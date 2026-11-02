@@ -1,0 +1,3330 @@
+import 'app_icons.dart';
+import 'adaptive.dart';
+import 'background.dart';
+import 'strong_reminder_screen.dart';
+import 'device_preview.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/services.dart';
+
+import 'haptics.dart';
+import '../data/preferences.dart';
+import '../data/quick_add_bridge.dart';
+import '../l10n/app_locale.dart';
+import '../l10n/docs_en.dart';
+import '../data/license.dart';
+import '../data/reminder_service.dart';
+import '../model/task.dart';
+import '../sync/sync_settings.dart';
+import 'text_page.dart';
+import 'theme.dart';
+import 'toast_overlay.dart';
+
+/// 独立的设置页，从首页右上角的设置入口进入。
+///
+/// 页面由六张圆角卡片组成：除「我的数据」只做跳转外，其余卡片都可以展开，
+/// 并且同一时间只展开一张（手风琴）。页面自身只保存展示状态，真实的数据
+/// 读写都通过构造参数里的回调交给外层。
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.onOpenData,
+    this.onOpenTrash,
+    this.onOpenRecent,
+    required this.taskCount,
+    required this.openCount,
+    required this.overdueCount,
+    required this.notificationsAllowed,
+    required this.exactAlarmAllowed,
+    this.onTestReminder,
+    this.onTestNormal,
+    this.onTestStrong,
+    this.onRequestNotifications,
+    this.onOpenExactAlarm,
+    this.onShowTestNotification,
+    this.onOpenNotificationSettings,
+    this.onSave,
+    this.onSync,
+    this.onThemeChanged,
+    this.onLanguageChanged,
+    this.onExport,
+    this.onImport,
+    this.onClearTasks,
+    this.lastSyncLabel,
+    this.initialThemeLabel,
+    this.initialLanguage,
+    this.initialSettings = const SyncSettings(),
+    this.lists = const [],
+    this.onAddList,
+    this.onRenameList,
+    this.onDeleteList,
+    this.onLocaleChange,
+    this.upcomingTasks = const [],
+    this.onRegenerateSyncKey,
+    this.onSetPassphrase,
+  });
+
+  /// 生成一份新的 12 词同步密钥，返回那 12 个词。
+  ///
+  /// 手机自己也能生成：恢复码只在创建时显示过一次，之后谁也取不回来。换手机、
+  /// 或者手上这把钥匙打不开网盘上的文件时，这是唯一的出路。
+  final Future<List<String>> Function()? onRegenerateSyncKey;
+
+  /// 给这份数据设一个主口令（已经有就替换）。主密钥不变。
+  final Future<void> Function(String passphrase)? onSetPassphrase;
+
+  /// 点击「我的数据」卡片时调用，用于跳转到统计页。
+  final VoidCallback onOpenData;
+
+  /// 打开「最近删除」。null 时不显示这一行。
+  final VoidCallback? onOpenTrash;
+
+  /// 打开「近期完成」。null 时不显示这一行。
+  final VoidCallback? onOpenRecent;
+
+  /// 「我的数据」卡片里展示的三项统计。
+  final int taskCount;
+  final int openCount;
+  final int overdueCount;
+
+  /// 系统通知权限与精确闹钟权限的当前状态。
+  final bool notificationsAllowed;
+  final bool exactAlarmAllowed;
+
+  /// 立即发一条普通通知 / 强提醒，用来分别验证两种效果。
+  final Future<String?> Function()? onTestNormal;
+  final Future<String?> Function()? onTestStrong;
+
+  /// 排一条 60 秒后的测试提醒；为 null 时按钮只给出触感反馈。
+  final Future<void> Function()? onTestReminder;
+
+  /// 「保存」按钮：把表单里的设置交给外层持久化。
+  final Future<void> Function(SyncSettings)? onSave;
+
+  /// 「立即同步」：外层用给出的设置跑一轮同步并回报结果。
+  final Future<void> Function(SyncSettings)? onSync;
+
+  /// 申请通知权限，返回申请后的状态。
+  final Future<bool> Function()? onRequestNotifications;
+
+  /// 跳到系统的精确闹钟授权页，返回回来之后的状态。
+  final Future<bool> Function()? onOpenExactAlarm;
+
+  /// 立刻发一条通知，用来当场验证通知通道；返回是否发送成功。
+  /// 立刻发一条通知。返回 null 表示成功，否则是给用户看的原因。
+  final Future<String?> Function()? onShowTestNotification;
+
+  /// 打开本应用在系统里的通知设置页，那里能逐个开关通知分类。
+  final VoidCallback? onOpenNotificationSettings;
+
+  /// 主题切换回调，参数是「浅色」「深色」「跟随系统」之一。
+  final ValueChanged<String>? onThemeChanged;
+
+  /// 语言切换回调，参数是「简体中文」「English」之一。
+  final ValueChanged<String>? onLanguageChanged;
+
+  /// 导出全部任务为 JSON 文本，由外层决定写到哪里。
+  final Future<String> Function()? onExport;
+
+  /// 导入 JSON 文本，返回写入（或合并）的任务条数。
+  final Future<int> Function(String json)? onImport;
+
+  /// 清空本机上的全部任务。危险操作，只有用户明确确认了才调用。
+  final Future<void> Function()? onClearTasks;
+
+  /// 上一轮同步的结果，直接显示在同步卡片底部。
+  final String? lastSyncLabel;
+
+  /// 打开页面时主题/语言卡片应该显示的当前值。
+  ///
+  /// 之前这两个分段控件固定从「浅色」「简体中文」起步，于是应用已经是深色时
+  /// 设置页仍显示浅色被选中。由外层把真实状态传进来。
+  final String? initialThemeLabel;
+  final String? initialLanguage;
+
+  /// 已保存的网盘设置，用于回填表单。
+  final SyncSettings initialSettings;
+
+  /// 当前清单（不含界面上的「全部」）。
+  final List<String> lists;
+
+  /// 清单的增删改。返回 false 表示名字重复或为空。
+  final Future<bool> Function(String name)? onAddList;
+  final Future<void> Function(String from, String to)? onRenameList;
+  final Future<void> Function(String name)? onDeleteList;
+
+  /// Change the app locale (Chinese / English).
+  final Future Function(Locale locale)? onLocaleChange;
+
+  /// 还没到点、排好等着响的提醒从这份任务里算出来。
+  ///
+  /// 通知插件只回 id 和标题、没有触发时间，所以「几点响」只能自己按任务算。
+  final List<TaskItem> upcomingTasks;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  static const _licenseCard = 'license';
+  static const _syncCard = 'sync';
+  static const _themeCard = 'theme';
+  static const _languageCard = 'language';
+  static const _notificationsCard = 'notifications';
+  static const _appearanceCard = 'appearance';
+  static const _backupCard = 'backup';
+  // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
+  // ignore: unused_field
+  static const _securityCard = 'security';
+  // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
+  // ignore: unused_field
+  static const _deviceCard = 'device';
+  // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
+  // ignore: unused_field
+  static const _dangerCard = 'danger';
+  static const _aboutCard = 'about';
+
+  // 项目里没有 lib/data/background_guide.dart，按要求把 5 条引导文案内联；
+  // 以后有了共享数据源，把这里换成 BackgroundGuide.steps 即可。
+
+  final DateTime _today = DateTime.now();
+
+  final TextEditingController _server = TextEditingController();
+  final TextEditingController _account = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+
+  /// 远端目录。留空表示「URL 本身就是同步根目录」，与桌面端的约定一致。
+  final TextEditingController _directory = TextEditingController();
+
+  /// 同步密钥：电脑端显示的 12 个单词，或当初设的密码。
+  /// 两边填的是同一个，任务才能互相同步；只在本机使用，不会上传。
+  final TextEditingController _recovery = TextEditingController();
+
+  /// 当前展开的卡片，null 表示全部收起。
+  String? _expanded;
+
+  /// 「关于」里当前展开的子模块（device / security / danger）。
+  String _aboutSection = '';
+
+  String _theme = tr('浅色');
+  double _radius = AppPrefs.radius;
+  double _floatingBarRadius = AppPrefs.floatingBarRadius;
+
+  String _language = tr('简体中文');
+
+  /// 外观这几项：动画效果、每周起始日与信息密度。
+  late bool _motionEnabled = AppPrefs.motionEnabled;
+  late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
+  late bool _compact = AppPrefs.compact;
+  late bool _floatingTabBar = AppPrefs.floatingTabBar;
+  late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
+
+  /// 设备名：同步时写进文档，用来分辨是哪台设备改的。
+  final TextEditingController _deviceName = TextEditingController();
+
+  /// 权限状态是本页自己的可变状态：从系统设置里回来之后要就地刷新，
+  /// 只读 widget 的入参会让用户看到过期的「未允许」。
+  late bool _notificationsAllowed = widget.notificationsAllowed;
+  late bool _exactAlarmAllowed = widget.exactAlarmAllowed;
+
+  /// 系统里已经排好、等着触发的通知条数。
+  ///
+  /// 排程调用成功不代表系统真的收下了，所以这里直接问系统还有多少条待触发：
+  /// 一条都没有，说明提醒根本没排上，任务到点也不会响。
+  int? _pendingNotifications;
+
+  /// 全屏通知权限（强提醒能不能盖住屏幕）。未知时按「未允许」显示。
+  bool _fullScreenOn = false;
+
+  /// 「从哪些地方识别」这一段默认折起来。
+  bool _clipFoldOpen = false;
+
+  /// 保存后的回执，用来在按钮下方显示一行小字。
+  String? _savedLabel;
+
+  @override
+  void initState() {
+    super.initState();
+    _theme = widget.initialThemeLabel ?? _theme;
+    _language = widget.initialLanguage ?? _language;
+    // 回填已保存的设置，否则每次进来都要重打一遍网盘地址。
+    final saved = widget.initialSettings;
+    _server.text = saved.url;
+    _account.text = saved.username;
+    _password.text = saved.password;
+    _directory.text = saved.root;
+    _recovery.text = saved.credential;
+    // 设备名从同步设置里来。
+    _deviceName.text = saved.deviceName;
+    // 通知分类要问系统要，问自己没用。
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _refreshSystemChannels());
+    _refreshQuickAddGrants();
+  }
+
+  /// 重新问系统：现在排着几条待触发的提醒。
+  Future<void> _refreshSystemChannels() async {
+    final pending = await ReminderService.pendingCount();
+    if (!mounted) return;
+    setState(() => _pendingNotifications = pending);
+  }
+
+  /// 申请「全屏通知」权限。
+  ///
+  /// Android 14 及以上要单独给这个权限，没有它强提醒只会退化成普通的悬浮通知，
+  /// 不会亮屏。
+  Future<void> _requestFullScreenIntent() async {
+    final granted = await ReminderService.requestFullScreenIntent();
+    if (!mounted) return;
+    setState(() => _fullScreenOn = granted);
+    showToast(
+      context,
+      granted ? tr('已允许全屏提醒') : tr('没有拿到全屏通知权限，强提醒会退化成普通提醒'),
+    );
+  }
+
+  @override
+  void dispose() {
+    _server.dispose();
+    _account.dispose();
+    _password.dispose();
+    _directory.dispose();
+    _recovery.dispose();
+    super.dispose();
+  }
+
+  /// 表单当前内容。口令两边都要一致，所以这里统一 trim。
+  SyncSettings _collect() => SyncSettings(
+        url: _server.text.trim(),
+        username: _account.text.trim(),
+        password: _password.text,
+        root: _directory.text.trim(),
+        credential: _recovery.text.trim(),
+        deviceName: _deviceName.text.trim(),
+      );
+
+  String get _dateLabel {
+    // 用系统的本地化格式：英文下就是 "Tuesday, October 27, 2026"，
+    // 不再拼「年月日 周一」这种只在中文里成立的写法。
+    return MaterialLocalizations.of(context).formatFullDate(_today);
+  }
+
+  void _toggleCard(String card) {
+    Haptics.select();
+    setState(() => _expanded = _expanded == card ? null : card);
+    // 展开通知卡片时补登记一次分类：系统里没有登记过的分类，
+    // 通知设置页只会显示「此应用未发布任何通知」。
+    if (card == _notificationsCard && _expanded == _notificationsCard) {
+      ReminderService.ensureChannels().then((_) => _refreshSystemChannels());
+    }
+  }
+
+  void _openData() {
+    Haptics.select();
+    widget.onOpenData();
+  }
+
+  void _back() {
+    Haptics.select();
+    Navigator.of(context).maybePop();
+  }
+
+  void _sync() {
+    widget.onSync?.call(_collect());
+  }
+
+  Future<void> _save() async {
+    Haptics.select();
+    final save = widget.onSave;
+    if (save == null) return;
+    await save(_collect());
+    if (!mounted) return;
+    setState(() => _savedLabel = tr('已保存'));
+  }
+
+
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 外部（应用级）改了模式：把卡片上的选中项也跟上，否则看起来像没点动。
+    final next = widget.initialThemeLabel;
+    if (next != null && next != oldWidget.initialThemeLabel && next != _theme) {
+      setState(() => _theme = next);
+    }
+  }
+
+  /// 把翻译后的主题标签翻回中文原值（`_theme` 一直存中文）。
+  String _rawThemeLabel(String label) {
+    for (final raw in ['浅色', '深色', '跟随系统']) {
+      if (tr(raw) == label) return raw;
+    }
+    return label;
+  }
+
+  void _selectTheme(String value) {
+    if (value == _theme && themeModeFromLabel(value) == appThemeMode.value) {
+      // 同一档再点一次也写一次盘，防止上一次写盘丢了。
+      _persistTheme(value);
+      return;
+    }
+    setState(() => _theme = value);
+    // 直接改全局状态：不经过任何回调链，点了立刻生效。
+    appThemeMode.value = themeModeFromLabel(value);
+    _persistTheme(value);
+    widget.onThemeChanged?.call(value);
+  }
+
+  /// 主题写进本地。
+  Future<void> _persistTheme(String label) async {
+    final stored = prefsValueForMode(themeModeFromLabel(label));
+    await PrefsBackend.write('theme_mode', stored);
+  }
+
+
+  /// 导出：把 JSON 显示在一个可选中的弹窗里，顺手复制到剪贴板。
+  ///
+  /// 没有引入文件选择器/分享插件，所以走剪贴板这条路——它不需要新依赖，而且
+  /// 用户可以直接粘到任何地方保存。
+  Future<void> _export() async {
+    final export = widget.onExport;
+    if (export == null) return;
+    Haptics.select();
+    final json = await export();
+    if (!mounted) return;
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('已复制到剪贴板')),
+        content: SizedBox(
+          height: 260,
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              json,
+              style: const TextStyle(fontSize: 11, height: 1.4),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr('关闭'))),
+        ],
+      ),
+    );
+  }
+
+  /// 导入：粘贴 JSON，解析后合并进本地库。
+  Future<void> _import() async {
+    final import = widget.onImport;
+    if (import == null) return;
+    Haptics.select();
+    final controller = TextEditingController();
+    final json = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('粘贴备份内容')),
+        content: TextField(
+          controller: controller,
+          maxLines: 8,
+          style: const TextStyle(fontSize: 12),
+          decoration: InputDecoration(
+            hintText: tr('把导出的 JSON 粘贴到这里'),
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr('取消'))),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: Text(tr('导入')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (json == null || json.trim().isEmpty || !mounted) return;
+    try {
+      final count = await import(json);
+      if (!mounted) return;
+      showToast(context, tr('已导入 {count} 条任务', args: {'count': '$count'}));
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      showToast(context, tr('导入失败：{msg}', args: {'msg': '${error.message}'}));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Colours are read from AppColors, which is not an InheritedWidget, so nothing
+    // would otherwise mark this screen dirty when the mode changes. Reading the
+    // theme here creates that dependency: a light/dark switch rebuilds the screen
+    // and every card on it picks up the new palette.
+    Theme.of(context);
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        // 设置页是纯文字卡片：平板上一行拉到 1200dp 很难读，收在 760dp 里居中。
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+              20, topInset(context) + 6, 20, bottomInset(context) + 28),
+          children: [
+            _buildHeader(),
+            const SizedBox(height: 22),
+            _buildDataCard(),
+            // 试用到期且没激活：整张同步卡片都不出现（不是灰掉、不是点了提示），
+            // 本地待办照常。判断只走 syncUiVisible 一处。
+            if (syncUiVisible)
+              _SettingsCard(
+                title: tr('settings.sync'),
+              icon: AppIcons.cloudSync,
+              expanded: _expanded == _syncCard,
+              onTap: () => _toggleCard(_syncCard),
+              child: _buildSyncBody(),
+            ),
+            _SettingsCard(
+              title: tr('settings.theme'),
+              icon: AppIcons.moon,
+              summary: tr(_theme),
+              expanded: _expanded == _themeCard,
+              onTap: () => _toggleCard(_themeCard),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 状态里存中文原值，显示与回传都经过翻译；否则英文下
+                  // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
+                  _SegmentedControl(
+                    options: [tr('浅色'), tr('深色'), tr('跟随系统')],
+                    value: tr(_theme),
+                    onChanged: (label) => _selectTheme(_rawThemeLabel(label)),
+                  ),
+                ],
+              ),
+            ),
+            // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
+            _SettingsCard(
+              title: tr('settings.language'),
+              icon: AppIcons.globe,
+              summary: localeLabel(appLocale.value),
+              expanded: _expanded == _languageCard,
+              onTap: () => _toggleCard(_languageCard),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final option in const [
+                    AppLocale.zhHans,
+                    AppLocale.zhHant,
+                    AppLocale.ja,
+                    AppLocale.es,
+                    AppLocale.fr,
+                    AppLocale.de,
+                    AppLocale.en,
+                    AppLocale.system,
+                  ])
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () async {
+                        Haptics.select();
+                        await setLocale(option);
+                        // 通知通道名也跟着语言走。
+                        await ReminderService.refreshChannels();
+                        if (!mounted) return;
+                        setState(() {});
+                        widget.onLocaleChange?.call(
+                          resolveLocale(option) == AppLocale.en ||
+                                  resolveLocale(option) == AppLocale.es ||
+                                  resolveLocale(option) == AppLocale.fr ||
+                                  resolveLocale(option) == AppLocale.de ||
+                                  resolveLocale(option) == AppLocale.ja
+                              ? const Locale('en')
+                              : resolveLocale(option) == AppLocale.zhHant
+                                  ? const Locale('zh', 'TW')
+                                  : const Locale('zh', 'CN'),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                localeLabel(option),
+                                style: TextStyle(
+                                    fontSize: 15, color: AppColors.ink),
+                              ),
+                            ),
+                            if (option == appLocale.value)
+                              Icon(Icons.check_rounded,
+                                  size: 18, color: AppColors.ink),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            _SettingsCard(
+              title: tr('settings.notifications'),
+              icon: AppIcons.bell,
+              expanded: _expanded == _notificationsCard,
+              onTap: () => _toggleCard(_notificationsCard),
+              child: _buildNotificationsBody(),
+            ),
+            if (appearanceAllowed)
+              _SettingsCard(
+                title: tr('settings.appearance'),
+              icon: AppIcons.palette,
+
+              expanded: _expanded == _appearanceCard,
+              onTap: () => _toggleCard(_appearanceCard),
+              child: _buildAppearanceBody(),
+            ),
+            _SettingsCard(
+              title: tr('settings.backup'),
+              icon: AppIcons.archiveBox,
+              expanded: _expanded == _backupCard,
+              onTap: () => _toggleCard(_backupCard),
+              child: _buildBackupBody(),
+            ),
+            _SettingsCard(
+              title: tr('许可证'),
+              icon: AppIcons.shieldCheck,
+              summary: LicenseStore.instance.activated
+                  ? tr('已激活 · {n} 台设备',
+                      args: {'n': '${LicenseStore.instance.info?.maxDevices ?? 10}'})
+                  : tr('未激活'),
+              expanded: _expanded == _licenseCard,
+              onTap: () => _toggleCard(_licenseCard),
+              child: _buildLicenseBody(),
+            ),
+            _SettingsCard(
+              title: tr('settings.about'),
+              icon: AppIcons.info,
+              expanded: _expanded == _aboutCard,
+              onTap: () => _toggleCard(_aboutCard),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildAboutBody(),
+                  // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
+                  // 细节按需展开。
+                  const SizedBox(height: 12),
+                  _AboutFold(
+                    title: tr('设备名称'),
+              icon: AppIcons.phone,
+                    expanded: _aboutSection == 'device',
+                    onTap: () => setState(() => _aboutSection =
+                        _aboutSection == 'device' ? '' : 'device'),
+                    child: _buildDeviceBody(),
+                  ),
+                  _AboutFold(
+                    title: tr('安全'),
+              icon: AppIcons.shieldCheck,
+                    expanded: _aboutSection == 'security',
+                    onTap: () => setState(() => _aboutSection =
+                        _aboutSection == 'security' ? '' : 'security'),
+                    child: _buildSecurityBody(),
+                  ),
+                  _AboutFold(
+                    title: tr('危险操作'),
+              icon: AppIcons.warning,
+                    expanded: _aboutSection == 'danger',
+                    onTap: () => setState(() => _aboutSection =
+                        _aboutSection == 'danger' ? '' : 'danger'),
+                    child: _buildDangerBody(),
+                  ),
+                  // 支持作者：和「危险操作」同级，默认收起。
+                  _AboutFold(
+                    title: tr('支持作者'),
+                    icon: AppIcons.warning,
+                    expanded: _aboutSection == 'support',
+                    onTap: () => setState(
+                      () => _aboutSection =
+                          _aboutSection == 'support' ? '' : 'support',
+                    ),
+                    child: const _SupportBody(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    // 平板上返回键按 44dp 的最小触摸目标给；手机保持原来 42 的圆。
+    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          label: tr('返回'),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _back,
+            child: Container(
+              width: backSide,
+              height: backSide,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 17,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(tr('设置'), style: AppText.pageTitle),
+        const SizedBox(height: 3),
+        Text(_dateLabel, style: AppText.pageSubtitle),
+      ],
+    );
+  }
+
+  Widget _buildDataCard() {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _openData,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.card,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  AppIcon(AppIcons.chart, size: 18, color: AppColors.ink),
+                  const SizedBox(width: 5),
+                  Expanded(child: Text(tr('我的数据'), style: AppText.cardTitle)),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 14,
+                    color: AppColors.inkTertiary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _StatRow(label: tr('任务总数'), value: widget.taskCount),
+              Divider(height: 1, thickness: 1, color: AppColors.divider),
+              _StatRow(label: tr('待完成'), value: widget.openCount),
+              Divider(height: 1, thickness: 1, color: AppColors.divider),
+              _StatRow(label: tr('逾期数量'), value: widget.overdueCount),
+              if (widget.onOpenRecent != null) ...[
+                Divider(height: 1, thickness: 1, color: AppColors.divider),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Haptics.select();
+                    widget.onOpenRecent!();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        AppIcon(AppIcons.archive,
+                            size: 16, color: AppColors.inkSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(tr('近期完成'),
+                              style: TextStyle(
+                                  fontSize: 15, color: AppColors.ink)),
+                        ),
+                        Icon(Icons.arrow_forward_ios_rounded,
+                            size: 13, color: AppColors.inkTertiary),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (widget.onOpenTrash != null) ...[
+                Divider(height: 1, thickness: 1, color: AppColors.divider),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Haptics.select();
+                    widget.onOpenTrash!();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        AppIcon(AppIcons.archiveBox,
+                            size: 16, color: AppColors.inkSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(tr('最近删除'),
+                              style: TextStyle(
+                                  fontSize: 15, color: AppColors.ink)),
+                        ),
+                        Text(tr('保留一天'),
+                            style: TextStyle(
+                                fontSize: 13, color: AppColors.inkTertiary)),
+                        const SizedBox(width: 6),
+                        Icon(Icons.arrow_forward_ios_rounded,
+                            size: 13, color: AppColors.inkTertiary),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSyncBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WhiteField(
+          controller: _server,
+          hint: tr('服务器地址'),
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _account,
+          hint: tr('账号'),
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _password,
+          hint: tr('应用密码'),
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
+          obscureText: true,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _directory,
+          hint: tr('同步目录（留空 = 自动找 remindsync）'),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _recovery,
+          hint: tr('同步密钥（电脑上的 12 个单词，或当初设的密码）'),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.done,
+        ),
+        const SizedBox(height: 14),
+        // 同步这一块只留两个动作：保存 / 立即同步。
+        //
+        // 「测试连接」和「同步自检」都拿掉了：它们问的是同一件事（网盘通不通），
+        // 而「立即同步」本来就会在下面那行回执里说清楚结果——多两个按钮只会让
+        // 用户先猜该点哪一个。
+        Row(
+          children: [
+            Expanded(child: _PrimaryButton(label: tr('保存'), onPressed: _save)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: _SecondaryButton(
+                    label: tr('立即同步'), onPressed: _sync)),
+          ],
+        ),
+        if (_savedLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _savedLabel!,
+              style: TextStyle(fontSize: 12.5, color: AppColors.priorityLow),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Text(
+          tr('填电脑端显示的同步密钥（12 个单词，或当初设的密码）；两台设备填一样的，任务就能互相同步。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tr('上次同步：{when}', args: {'when': widget.lastSyncLabel ?? tr('未同步')}),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _requestNotifications() async {
+    final callback = widget.onRequestNotifications;
+    if (callback == null) return;
+    final allowed = await callback();
+    if (!mounted) return;
+    setState(() => _notificationsAllowed = allowed);
+    await _refreshSystemChannels();
+  }
+
+  Future<void> _openExactAlarm() async {
+    final callback = widget.onOpenExactAlarm;
+    if (callback == null) return;
+    final allowed = await callback();
+    if (!mounted) return;
+    setState(() => _exactAlarmAllowed = allowed);
+  }
+
+  /// 备份与恢复：导出、导入与自动备份的说明。
+  /// 通知：权限入口 + 测试按钮 + 后台运行引导。
+  /// 把三个来源开关推给原生。
+  Future<void> _pushClipSources() async {
+    await QuickAddBridge.setSources(
+      input: AppPrefs.clipSourceInput,
+      copy: AppPrefs.clipSourceCopy,
+      screen: AppPrefs.clipSourceScreen,
+    );
+  }
+
+  /// 无障碍服务是否已授权（「不用进应用」的前提之一）。
+  bool _accessibilityOn = false;
+
+  /// 悬浮窗权限（悬浮卡要靠它显示）。
+  bool _overlayOn = false;
+
+  Future<void> _refreshQuickAddGrants() async {
+    final accessibility = await QuickAddBridge.accessibilityEnabled();
+    final overlay = await QuickAddBridge.canOverlay();
+    if (!mounted) return;
+    setState(() {
+      _accessibilityOn = accessibility;
+      _overlayOn = overlay;
+    });
+  }
+
+  /// 发一条测试通知，并把结果说清楚：成功、失败原因、还是这个平台不支持。
+  Future<void> _runTestNotification(
+      Future<String?> Function()? callback) async {
+    if (callback == null) {
+      if (mounted) showToast(context, tr('这个平台不能发通知'));
+      return;
+    }
+    final error = await callback();
+    if (!mounted) return;
+    showToast(
+      context,
+      error == null
+          ? tr('通知已发送，看看通知栏')
+          : tr('发送失败：{msg}', args: {'msg': error}),
+    );
+  }
+
+  Widget _buildNotificationsBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('提醒由系统通知承载。下面这几项权限决定了「到点能不能真的响」。'),
+          style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+        ),
+        const SizedBox(height: 12),
+        _NavRow(
+          label: tr('系统里排上的提醒'),
+          value: tr('{count} 条', args: {'count': '$_pendingNotifications'}),
+          onTap: () {
+            Haptics.select();
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => _ScheduledRemindersPage(tasks: widget.upcomingTasks),
+            ));
+          },
+        ),
+        for (final channel in ReminderService.channels)
+          _ActionRow(label: channel.name, value: tr('已创建')),
+        const SizedBox(height: 12),
+        _ActionRow(
+          label: tr('允许通知'),
+          value: _notificationsAllowed ? tr('已允许') : tr('未允许'),
+          onTap: _requestNotifications,
+        ),
+        _ActionRow(
+          label: tr('允许精确闹钟'),
+          value: _exactAlarmAllowed ? tr('已允许') : tr('未允许'),
+          onTap: _openExactAlarm,
+        ),
+        // 悬浮窗（「不用打开应用也能加清单」）放前面，全屏提醒紧随其后：
+        // 两个都是「到点能不能盖住屏幕」的开关，放一起更好理解。
+        _ActionRow(
+          label: tr('悬浮窗：不用打开应用也能加清单'),
+          value: _overlayOn ? tr('已允许') : tr('未允许'),
+          onTap: () async {
+            await ReminderService.requestOverlayPermission();
+            await _refreshQuickAddGrants();
+          },
+        ),
+        _ActionRow(
+          label: tr('允许全屏提醒'),
+          value: _fullScreenOn ? tr('已允许') : tr('未允许'),
+          onTap: _requestFullScreenIntent,
+        ),
+        _ActionRow(
+          label: tr('打开系统通知设置'),
+          onTap: () => ReminderService.openNotificationSettings(),
+        ),
+        const SizedBox(height: 12),
+        _TestRow(
+          label: tr('测试普通通知'),
+          onTest: () => _runTestNotification(widget.onTestNormal),
+        ),
+        _TestRow(
+          label: tr('测试强提醒'),
+          onTest: () async {
+            // 用真正的全屏页来演示：锁屏/在其他 App 里长什么样，这里就是什么样。
+            // 三处出口都只关闭页面，不会真的动数据。
+            final now = DateTime.now();
+            final demo = TaskItem(
+              id: 'demo-strong-${now.millisecondsSinceEpoch}',
+              title: tr('开会'),
+              dueAt: now,
+              createdAt: now,
+              reminderCount: 1,
+              reminderOffsets: const [0],
+              strongReminder: true,
+            );
+            if (!mounted) return null;
+            await Navigator.of(context).push(MaterialPageRoute<void>(
+              fullscreenDialog: true,
+              builder: (context) => StrongReminderScreen(
+                task: demo,
+                onComplete: () async {
+                  Navigator.of(context).maybePop();
+                },
+                onSnooze: (_) async {
+                  Navigator.of(context).maybePop();
+                },
+              ),
+            ));
+            return null;
+          },
+        ),
+        const SizedBox(height: 14),
+        // 这几项是「加清单的来源」，用得少：默认折起来，点开才看到。
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _clipFoldOpen = !_clipFoldOpen),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Text(
+                  tr('从哪些地方识别'),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink),
+                ),
+                const Spacer(),
+                Icon(
+                  _clipFoldOpen
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 20,
+                  color: AppColors.inkTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_clipFoldOpen) ...[
+        const SizedBox(height: 2),
+        _SwitchRow(
+          label: tr('从剪贴板快速添加'),
+          value: AppPrefs.clipboardQuickAdd,
+          onChanged: (value) async {
+            await AppPrefs.setClipboardQuickAdd(value);
+            await QuickAddBridge.setEnabled(value);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+        _SwitchRow(
+          label: tr('识别输入框里打的字'),
+          value: AppPrefs.clipSourceInput,
+          onChanged: (value) async {
+            await AppPrefs.setClipSource('input', value);
+            await _pushClipSources();
+            if (mounted) setState(() {});
+          },
+        ),
+        _SwitchRow(
+          label: tr('识别选中的文字（刚复制的那段）'),
+          value: AppPrefs.clipSourceCopy,
+          onChanged: (value) async {
+            await AppPrefs.setClipSource('copy', value);
+            await _pushClipSources();
+            if (mounted) setState(() {});
+          },
+        ),
+        _SwitchRow(
+          label: tr('识别屏幕上的文字（容易误报，默认关）'),
+          value: AppPrefs.clipSourceScreen,
+          onChanged: (value) async {
+            await AppPrefs.setClipSource('screen', value);
+            await _pushClipSources();
+            if (mounted) setState(() {});
+          },
+        ),
+        const SizedBox(height: 12),
+        _ActionRow(
+          label: tr('不用进应用'),
+          value: _accessibilityOn && _overlayOn ? tr('已就绪') : tr('还差系统授权'),
+          onTap: () async {
+            await QuickAddBridge.openAccessibilitySettings();
+            await _refreshQuickAddGrants();
+          },
+        ),
+        if (_accessibilityOn && _overlayOn)
+          _TestRow(
+            label: tr('试一下悬浮卡'),
+            onTest: () => QuickAddBridge.testOverlay(),
+          ),
+        ],
+      ],
+    );
+  }
+
+
+  Widget _buildAppearanceBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('底部栏样式'),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink)),
+        const SizedBox(height: 6),
+        _SegmentedControl(
+          options: [tr('通栏'), tr('悬浮')],
+          value: _floatingTabBar ? tr('悬浮') : tr('通栏'),
+          onChanged: (value) async {
+            final floating = value == tr('悬浮');
+            await AppPrefs.setFloatingTabBar(floating);
+            if (!mounted) return;
+            setState(() => _floatingTabBar = floating);
+          },
+        ),
+        if (_floatingTabBar) ...[
+          const SizedBox(height: 16),
+          Text(
+            tr('悬浮栏圆角 {r}', args: {'r': _floatingBarRadius.toStringAsFixed(0)}),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink),
+          ),
+          Slider(
+            value: _floatingBarRadius,
+            min: 8,
+            max: 28,
+            divisions: 20,
+            activeColor: AppColors.ink,
+            // 拖动时只改本地值：每动一格就写盘会卡手，松手再存。
+            onChanged: (value) => setState(() => _floatingBarRadius = value),
+            onChangeEnd: (value) async {
+              await AppPrefs.setFloatingBarRadius(value);
+              if (!mounted) return;
+              setState(() => _floatingBarRadius = AppPrefs.floatingBarRadius);
+            },
+          ),
+        ],
+        const SizedBox(height: 16),
+        _BackgroundSection(),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(tr('圆角 {r}', args: {'r': _radius.toStringAsFixed(0)}),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink)),
+            ),
+            IconButton(
+              tooltip: tr('恢复默认圆角'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () async {
+                await AppPrefs.setRadius(8);
+                if (!mounted) return;
+                setState(() => _radius = 8);
+                appRadius.value = 8;
+              },
+              icon: SvgPicture.string(
+                _iconReset,
+                width: 20,
+                height: 20,
+                colorFilter: ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: _radius.clamp(0, 20),
+          min: 0,
+          max: 20,
+          divisions: 20,
+          activeColor: AppColors.ink,
+          onChanged: (value) async {
+            setState(() => _radius = value);
+            await AppPrefs.setRadius(value);
+            appRadius.value = value;
+          },
+        ),
+        const SizedBox(height: 8),
+        _SwitchRow(
+          label: tr('动画效果'),
+          value: _motionEnabled,
+          onChanged: (value) async {
+            await AppPrefs.setMotionEnabled(value);
+            if (!mounted) return;
+            setState(() => _motionEnabled = value);
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(tr('每周从哪天开始'),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink)),
+        const SizedBox(height: 6),
+        // 二选一：周一还是周日。以前是个开关，用户看不出「开着」是哪一天。
+        _SegmentedControl(
+          options: [tr('周一'), tr('周日')],
+          value: _weekStartsOnMonday ? tr('周一') : tr('周日'),
+          onChanged: (value) async {
+            final monday = value == tr('周一');
+            await AppPrefs.setWeekStartsOnMonday(monday);
+            if (!mounted) return;
+            setState(() => _weekStartsOnMonday = monday);
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(tr('信息密度'),
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink)),
+        const SizedBox(height: 6),
+        _SegmentedControl(
+          options: [tr('标准'), tr('紧凑')],
+          value: _compact ? tr('紧凑') : tr('标准'),
+          onChanged: (value) async {
+            final compact = value == tr('紧凑');
+            await AppPrefs.setCompact(compact);
+            if (!mounted) return;
+            setState(() => _compact = compact);
+          },
+        ),
+        const SizedBox(height: 8),
+        // 震动反馈：按钮、下拉、滑动这些操作要不要震。统一在这里关。
+        _SwitchRow(
+          label: tr('震动反馈'),
+          value: _hapticsEnabled,
+          onChanged: (value) async {
+            await AppPrefs.setHapticsEnabled(value);
+            if (!mounted) return;
+            setState(() => _hapticsEnabled = value);
+          },
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(tr('优先级颜色'),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink)),
+            ),
+            IconButton(
+              tooltip: tr('恢复默认颜色'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () async {
+                for (final entry in PriorityColors.defaults.entries) {
+                  await PriorityColors.set(
+                    entry.key,
+                    Color(int.parse('FF${entry.value}', radix: 16)),
+                  );
+                }
+                if (!mounted) return;
+                setState(() {});
+              },
+              icon: SvgPicture.string(
+                _iconReset,
+                width: 20,
+                height: 20,
+                colorFilter:
+                    ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        _ColorRow(
+          label: tr('高'),
+          value: PriorityColors.colorOf('high'),
+          onPick: (color) async {
+            await PriorityColors.set('high', color);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+        _ColorRow(
+          label: tr('中'),
+          value: PriorityColors.colorOf('medium'),
+          onPick: (color) async {
+            await PriorityColors.set('medium', color);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+        _ColorRow(
+          label: tr('低'),
+          value: PriorityColors.colorOf('low'),
+          onPick: (color) async {
+            await PriorityColors.set('low', color);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+        _ColorRow(
+          label: tr('无'),
+          value: PriorityColors.colorOf('none'),
+          onPick: (color) async {
+            await PriorityColors.set('none', color);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+      ],
+    );
+  }
+
+  /// 许可证：爱发电买断码，离线验签。
+  ///
+  /// 未激活不影响本地待办和提醒——只有「多设备同步」需要激活。
+  Widget _buildLicenseBody() {
+    return AnimatedBuilder(
+      animation: LicenseStore.instance,
+      builder: (context, _) {
+        final store = LicenseStore.instance;
+        final info = store.info;
+        if (info != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ActionRow(label: tr('状态'), value: tr('已激活')),
+              _ActionRow(label: tr('许可证 ID'), value: '${info.shortId}…'),
+              _ActionRow(label: tr('签发日期'), value: info.issuedDay),
+              _ActionRow(label: tr('最多设备数'), value: '${info.maxDevices}'),
+              const SizedBox(height: 10),
+              _ActionRow(
+                label: tr('更换激活码'),
+                value: tr('换机器时把新码输进来即可'),
+                onTap: _enterLicenseCode,
+              ),
+            ],
+          );
+        }
+        final daysLeft = LicenseStore.instance.trialDaysLeft;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              daysLeft > 0
+                  ? tr('全功能试用中 · 还剩 {n} 天。到期后本地待办照常，同步和外观自定义需要激活。',
+                      args: {'n': '$daysLeft'})
+                  : tr('试用已结束 · 同步和外观自定义需要激活（本地待办与提醒照常可用）'),
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+            ),
+            const SizedBox(height: 10),
+            const SizedBox(height: 10),
+            const _LicenseCompare(),
+            const SizedBox(height: 12),
+            _ActionRow(
+              label: tr('输入激活码'),
+              onTap: _enterLicenseCode,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _enterLicenseCode() async {
+    final controller = TextEditingController();
+    var busy = false;
+    String? inlineError;
+
+    Future<void> submit(Element dialogContext) async {
+      final code = controller.text.trim();
+      if (code.isEmpty) return;
+      busy = true;
+      inlineError = null;
+      dialogContext.markNeedsBuild();
+      try {
+        await LicenseStore.instance.activate(code);
+        if (!dialogContext.mounted) return;
+        Navigator.of(dialogContext).pop();
+        if (!mounted) return;
+        setState(() {});
+        showToast(context, tr('激活成功，强提醒与同步已解锁'));
+      } on LicenseError catch (error) {
+        inlineError = error.messageKey;
+        busy = false;
+        if (dialogContext.mounted) dialogContext.markNeedsBuild();
+      } on Object catch (error) {
+        // 只给用户一句人话。技术细节进日志，绝不把它铺在对话框里。
+        debugPrint('license activate failed: $error');
+        inlineError = tr('激活失败，请稍后再试；多次失败请把激活码发给客服核对。');
+        busy = false;
+        if (dialogContext.mounted) dialogContext.markNeedsBuild();
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          // StatefulBuilder 的 setState 才是这里的正主；上面用 markNeedsBuild
+          // 只是为了让 submit() 不依赖闭包捕获。
+          return AlertDialog(
+            backgroundColor: AppColors.surfaceRaised,
+            title: Text(tr('输入激活码')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  enabled: !busy,
+                  minLines: 2,
+                  maxLines: 5,
+                  style: TextStyle(fontSize: 13, color: AppColors.ink),
+                  decoration:
+                      InputDecoration(hintText: tr('粘贴激活码（RSYNC1.…）')),
+                ),
+                if (inlineError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    inlineError!,
+                    style: const TextStyle(
+                        fontSize: 12, color: Color(0xFFE5484D)),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                child: Text(tr('取消')),
+              ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => submit(dialogContext as Element),
+                child: Text(busy ? tr('激活中…') : tr('激活')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+  }
+
+  Widget _buildBackupBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+                child: _SecondaryButton(label: tr('导出备份'), onPressed: _export)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: _SecondaryButton(label: tr('导入备份'), onPressed: _import)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          tr('导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在手机本地，同步到网盘的是另一份加密文件。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+      ],
+    );
+  }
+
+  /// 安全：同步密钥的说明。
+  Widget _buildSecurityBody() {
+    final hasCredential = _recovery.text.trim().isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StatusRow(
+          label: tr('同步密钥'),
+          allowed: hasCredential,
+          allowedLabel: tr('已填写'),
+          deniedLabel: tr('未填写'),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          hasCredential
+              ? tr('已填同步密钥，同步的文件可以被解开。')
+              : tr('没填同步密钥时，只有普通任务会同步；要和电脑端互相同步，得填电脑上那 12 个单词。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          tr('同步密钥只保存在这台设备上（跟任务数据库放在同一个应用私有目录里），不会写进同步文件，也不会发到任何地方。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+        if (syncUiVisible && widget.onRegenerateSyncKey != null) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: _SecondaryButton(
+              label: _generatingKey ? tr('正在生成…') : tr('生成 12 词同步密钥'),
+              onPressed: _generatingKey ? null : _generateSyncKey,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('生成一把新的：旧的 12 个词立刻作废，电脑端要换成新的。主密钥不变，已经同步过的任务不用重传。'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+          ),
+          if (widget.onSetPassphrase != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              tr('主口令'),
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: _SecondaryButton(
+                label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
+                onPressed: _settingPassphrase ? null : _setPassphrase,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr('设了主口令，在别的设备上就可以用它解锁，不用非填 12 个词。主密钥不变，数据不重传。'),
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+
+  bool _settingPassphrase = false;
+
+  /// 设置主口令：输入两次，确认后写进网盘的 vault.bin。
+  Future<void> _setPassphrase() async {
+    final pass = TextEditingController();
+    final again = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('设置主口令')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr('至少 8 个字符。忘了还能用 12 词恢复码进来。'),
+              style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: pass,
+              obscureText: true,
+              autofocus: true,
+              decoration: InputDecoration(hintText: tr('主口令')),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: again,
+              obscureText: true,
+              decoration: InputDecoration(hintText: tr('再输一次')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('保存')),
+          ),
+        ],
+      ),
+    );
+    final value = pass.text.trim();
+    pass.dispose();
+    again.dispose();
+    if (confirmed != true || !mounted) return;
+    if (value.length < 8) {
+      showToast(context, tr('主口令至少 8 个字符'));
+      return;
+    }
+    setState(() => _settingPassphrase = true);
+    try {
+      await widget.onSetPassphrase!(value);
+      if (mounted) showToast(context, tr('主口令已设置'));
+    } catch (error) {
+      if (mounted) {
+        debugPrint('settings save failed: $error');
+      showToast(context, tr('设置没保存成功，请再试一次'));
+      }
+    } finally {
+      if (mounted) setState(() => _settingPassphrase = false);
+    }
+  }
+
+  /// 生成一份新的 12 词同步密钥，然后把它摊给用户看、允许一键复制。
+  bool _generatingKey = false;
+
+  Future<void> _generateSyncKey() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(tr('生成新的同步密钥？')),
+        content: Text(
+          tr('旧的 12 个单词会立刻作废，另一台设备要换成新词才能继续同步。\n任务本身不会动。'),
+          style: TextStyle(fontSize: 14.5, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(tr('生成')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _generatingKey = true);
+    try {
+      final words = await widget.onRegenerateSyncKey!.call();
+      if (!mounted) return;
+      await _showWords(words);
+    } on Object catch (error) {
+      if (!mounted) return;
+      debugPrint('key generation failed: $error');
+      showToast(context, tr('没能生成，请再试一次'));
+    } finally {
+      if (mounted) setState(() => _generatingKey = false);
+    }
+  }
+
+  /// 把 12 个词摊出来：一行可复制，下面按序号排开。
+  Future<void> _showWords(List<String> words) async {
+    final text = words.join(' ');
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(tr('新的同步密钥')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('把这 12 个词填到电脑端的「同步密钥」里，两边就能互相同步。'),
+              style: TextStyle(fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadius.card,
+                border: Border.all(color: AppColors.surfaceBorder),
+              ),
+              child: SelectableText(
+                text,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.5,
+                  letterSpacing: 0.3,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr('抄下来或者复制走；关掉这个窗口之后，这台设备也不会再显示它。'),
+              style: TextStyle(
+                  fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (!context.mounted) return;
+              showToast(context, tr('同步密钥已复制'));
+            },
+            child: Text(tr('复制')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(tr('完成')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 设备名称：同步时写进文档的一个标签。
+  Widget _buildDeviceBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WhiteField(
+          controller: _deviceName,
+          hint: tr('这台设备的名字'),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.done,
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: _SecondaryButton(label: tr('保存设备名'), onPressed: _save),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('只是给人看的标签：同步记录里会写上是哪台设备改的，方便回头查。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+      ],
+    );
+  }
+
+  /// 危险操作：删掉本地数据之类的，不能手滑。
+  Widget _buildDangerBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DangerButton(
+          label: tr('清空本机任务'),
+          hint: tr('删除这台设备上的全部任务，不能撤销'),
+          onPressed: _confirmClearTasks,
+        ),
+        // 同步用不了的时候（试用到期未激活），「重置同步设置」也是同步入口，
+        // 一并收起来，别留一个点了只会清空的按钮。
+        if (syncUiVisible) ...[
+          const SizedBox(height: 10),
+          _DangerButton(
+            label: tr('重置同步设置'),
+            hint: tr('清掉网盘地址、账号与设备名，不动任务'),
+            onPressed: _confirmResetSync,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _confirmClearTasks() async {
+    final confirmed = await _confirm(
+      title: tr('清空本机任务？'),
+      message: tr('这台设备上的全部任务都会被删掉，撤不回来。同步到网盘的那份不受影响。'),
+      confirmLabel: tr('清空'),
+    );
+    if (!confirmed || !mounted) return;
+    final clear = widget.onClearTasks;
+    if (clear != null) {
+      await clear();
+      if (mounted) showToast(context, tr('已清空本机任务'));
+    }
+  }
+
+  Future<void> _confirmResetSync() async {
+    final confirmed = await _confirm(
+      title: tr('重置同步设置？'),
+      message: tr('网盘地址、账号、应用密码和设备名都会清空，任务本身不受影响。'),
+      confirmLabel: tr('重置'),
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _server.clear();
+      _account.clear();
+      _password.clear();
+      _directory.clear();
+      _recovery.clear();
+      _deviceName.clear();
+    });
+    await _save();
+    if (mounted) showToast(context, tr('同步设置已重置'));
+  }
+
+  /// 危险操作的二次确认。
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
+  /// 关于：版本与这个应用是干什么的。
+  Widget _buildAboutBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'RemindSync',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr('加密提醒 · 同步到自己的网盘'),
+          style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+        ),
+        const SizedBox(height: 12),
+        _StatRow(label: tr('版本'), value: '1.82.0'),
+        Divider(height: 1, thickness: 1, color: AppColors.divider),
+
+        const SizedBox(height: 12),
+        Text(
+          tr('任务保存在手机本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 14),
+        // 使用手册 / 隐私说明：和「设备名称 / 安全」同一套行样式，
+        // 但箭头朝右——点开的是一整页，不是就地展开。
+        _AboutLink(
+          title: tr('使用手册'),
+          onTap: () {
+            Haptics.select();
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => TextPage(
+              title: tr('使用手册'),
+              body: resolveLocale(appLocale.value) == AppLocale.en
+                  ? manualEn
+                  : _manualText,
+            ),
+            ));
+          },
+        ),
+        // 没有平板也能看平板排版：三种形态并排渲染真实组件。
+        _AboutLink(
+          title: tr('设备预览（平板布局）'),
+          onTap: () {
+            Haptics.select();
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const DevicePreviewPage(),
+            ));
+          },
+        ),
+        _AboutLink(
+          title: tr('隐私说明'),
+          onTap: () {
+            Haptics.select();
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => TextPage(
+              title: tr('隐私说明'),
+              body: resolveLocale(appLocale.value) == AppLocale.en
+                  ? privacyEn
+                  : _privacyText,
+            ),
+            ));
+          },
+        ),
+      ],
+    );
+  }
+}
+
+
+/// 「普通 / 激活」对比表：把差别写在用户眼前，比一句「去激活」有用。
+class _LicenseCompare extends StatelessWidget {
+  const _LicenseCompare();
+
+  @override
+  Widget build(BuildContext context) {
+    const rows = <({String label, String free, String paid})>[
+      (label: '本地待办 · 提醒 · 日历 · 小部件', free: '有', paid: '有'),
+      (label: '导出 JSON / ICS', free: '有', paid: '有'),
+      (label: '多设备同步（WebDAV 加密）', free: '—', paid: '有'),
+      (label: '强提醒（到点全屏）', free: '—', paid: '有'),
+      (label: '外观自定义（颜色 · 底部栏样式）', free: '—', paid: '有'),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.base),
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(flex: 5, child: SizedBox()),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  tr('普通'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkTertiary),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  tr('激活后'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final row in rows) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Text(
+                      tr(row.label),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      row.free,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 12.5, color: AppColors.inkTertiary),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      row.paid,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: AppColors.divider),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+
+/// 一行「可以点进去」的设置：右侧带一个向右的箭头。
+///
+/// 和 [_ActionRow] 的区别只在箭头——有箭头就说明点进去是另一页，
+/// 而不是就地展开或立刻执行。
+class _NavRow extends StatelessWidget {
+  const _NavRow({required this.label, this.value, required this.onTap});
+
+  final String label;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(fontSize: 14.5, color: AppColors.ink)),
+              ),
+              if (value != null)
+                Text(value!,
+                    style: TextStyle(
+                        fontSize: 13, color: AppColors.inkSecondary)),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded,
+                  size: 20, color: AppColors.inkTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 已排好的提醒：按时间排序，一条一行。
+///
+/// 用户点进来要回答的问题只有一个——「哪些提醒真的排上了」。
+/// 所以这里只列标题 + 时间（+ 提前几分钟），不堆别的。
+class _ScheduledRemindersPage extends StatelessWidget {
+  const _ScheduledRemindersPage({required this.tasks});
+
+  final List<TaskItem> tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final entries = <({TaskItem task, DateTime at, int offset})>[];
+    for (final task in tasks) {
+      if (task.done || task.dueAt == null) continue;
+      final offsets = ReminderService.reminderOffsetsFor(task);
+      if (offsets.isEmpty) continue;
+      // 重复任务的下一次才是真正排上闹钟的时间点，原始 dueAt 是过去。
+      final due = task.repeat == RepeatRule.none
+          ? task.dueAt!
+          : nextPendingOccurrence(task, after: now);
+      if (due == null) continue;
+      for (final offset in offsets) {
+        final at = due.subtract(Duration(minutes: offset));
+        if (at.isBefore(now)) continue;
+        entries.add((task: task, at: at, offset: offset));
+      }
+    }
+    entries.sort((a, b) => a.at.compareTo(b.at));
+
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      appBar: AppBar(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        title: Text(tr('已排好的提醒'),
+            style: TextStyle(fontSize: 17, color: AppColors.ink)),
+        iconTheme: IconThemeData(color: AppColors.ink),
+      ),
+      body: entries.isEmpty
+          ? Center(
+              child: Text(
+                tr('还没有排上的提醒。给任务设一个时间，它就会出现在这里。'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: AppColors.inkTertiary),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              itemCount: entries.length,
+              separatorBuilder: (_, __) =>
+                  Divider(height: 1, color: AppColors.divider),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final at = entry.at;
+                final offsetLabel = entry.offset == 0
+                    ? tr('准时')
+                    : tr('提前 {n} 分钟', args: {'n': '${entry.offset}'});
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.task.title.trim().isEmpty
+                                  ? tr('未命名任务')
+                                  : entry.task.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              tr('{when} · {offset}',
+                                  args: {
+                                    'when': _whenLabel(at),
+                                    'offset': offsetLabel,
+                                  }),
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.inkTertiary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (entry.task.strongReminder)
+                        Icon(Icons.notifications_active_rounded,
+                            size: 16, color: const Color(0xFFE5484D)),
+                    ],
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  /// 「今天 09:30」「明天 08:00」——比完整日期好读。
+  String _whenLabel(DateTime at) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(at.year, at.month, at.day);
+    final diff = day.difference(today).inDays;
+    final time =
+        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    if (diff == 0) return tr('今天 {time}', args: {'time': time});
+    if (diff == 1) return tr('明天 {time}', args: {'time': time});
+    return tr('{m}月{d}日 {time}', args: {
+      'm': '${at.month}',
+      'd': '${at.day}',
+      'time': time,
+    });
+  }
+}
+
+
+/// 「设置背景」：折叠一块，展开后可以选图、调位置、调模糊。
+///
+/// 背景本身存在应用私有目录，位置与模糊存在 meta 表里——重启还在。
+class _BackgroundSection extends StatefulWidget {
+  const _BackgroundSection();
+
+  @override
+  State<_BackgroundSection> createState() => _BackgroundSectionState();
+}
+
+class _BackgroundSectionState extends State<_BackgroundSection> {
+  bool _open = false;
+  bool _busy = false;
+
+  Future<void> _pick() async {
+    setState(() => _busy = true);
+    try {
+      final ok = await AppBackground.instance.pickFromGallery();
+      if (!mounted) return;
+      if (!ok) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const BackgroundEditorPage(),
+      ));
+    } on Object catch (error) {
+      debugPrint('pick background failed: $error');
+      if (!mounted) return;
+      showToast(context, tr('没能读取这张照片，换一张试试'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: AppBackground.instance,
+      builder: (context, _) {
+        final bg = AppBackground.instance;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Text(
+                      tr('设置背景'),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink),
+                    ),
+                    const SizedBox(width: 8),
+                    if (bg.enabled)
+                      Text(
+                        tr('已设置'),
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.inkTertiary),
+                      ),
+                    const Spacer(),
+                    Icon(
+                      _open
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: AppColors.inkTertiary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_open) ...[
+              const SizedBox(height: 4),
+              Text(
+                tr('选一张照片当作背景；卡片和页面会变成毛玻璃，透出这张图。'),
+                style: TextStyle(
+                    fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniButton(
+                      label: bg.enabled ? tr('换一张') : tr('从相册选择'),
+                      busy: _busy,
+                      onTap: _pick,
+                    ),
+                  ),
+                  if (bg.enabled) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MiniButton(
+                        label: tr('调整位置'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const BackgroundEditorPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (bg.enabled) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      tr('背景模糊 {v}', args: {'v': bg.blur.toStringAsFixed(0)}),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.blur,
+                        min: 0,
+                        max: 24,
+                        divisions: 24,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setBlur(value),
+                      ),
+                    ),
+                  ],
+                ),
+                // 第二个旋钮：卡片/弹窗有多「实」。
+                // 模糊固定 8 —— 糊得一样，透出多少才是强弱。
+                Row(
+                  children: [
+                    Text(
+                      tr('小卡片不透明度 {v}%', args: {
+                        'v': '${(bg.cardOpacity * 100).round()}',
+                      }),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.cardOpacity,
+                        min: 0.20,
+                        max: 0.90,
+                        divisions: 14,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setCardOpacity(value),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  tr('越小越透：30% 已经能看清背后的照片，90% 只透一点。'),
+                  style: TextStyle(
+                      fontSize: 11.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      tr('大卡片不透明度 {v}%', args: {
+                        'v': '${(bg.largeOpacity * 100).round()}',
+                      }),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.largeOpacity,
+                        min: 0.50,
+                        max: 0.90,
+                        divisions: 16,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setLargeOpacity(value),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  tr('大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。'),
+                  style: TextStyle(
+                      fontSize: 11.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 4),
+                _MiniButton(
+                  label: tr('移除背景'),
+                  onTap: () async {
+                    await bg.clear();
+                    if (!mounted) return;
+                    setState(() {});
+                  },
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 设置页里的小按钮：和 _ActionRow 不同，它是一颗明确的动作。
+class _MiniButton extends StatelessWidget {
+  const _MiniButton({required this.label, required this.onTap, this.busy = false});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadius.base),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.base),
+        onTap: busy ? null : onTap,
+        child: SizedBox(
+          height: 38,
+          child: Center(
+            child: busy
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: AppColors.inkTertiary),
+                  )
+                : Text(label,
+                    style: TextStyle(fontSize: 13, color: AppColors.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 一张可展开的设置卡片：浅灰底、圆角 18，标题行点击切换内容。
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({
+    required this.title,
+    required this.expanded,
+    required this.onTap,
+    required this.child,
+    this.summary,
+    this.icon,
+  });
+
+  final String title;
+
+  /// 模块图标（Mage 图标集）。标题左侧，与文字相距 [_iconGap]。
+  final String? icon;
+
+  /// 图标和标题之间的距离。
+  static const double _iconGap = 5;
+
+  /// 收起时仍在标题右侧显示的当前值。
+  final String? summary;
+  final bool expanded;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (icon != null) ...[
+                            AppIcon(icon!, size: 18, color: AppColors.ink),
+                            const SizedBox(width: _iconGap),
+                          ],
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: AppText.cardTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (summary != null) ...[
+                      const SizedBox(width: 8),
+                      Text(summary!, style: AppText.cardMeta),
+                    ],
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 22,
+                        color: AppColors.inkTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                    child: child,
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 「我的数据」里的一行统计。
+class _StatRow extends StatelessWidget {
+  const _StatRow({required this.label, required this.value});
+
+  final String label;
+
+  /// 数字或文字都可以，比如版本号。
+  final Object value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          Text(label, style: AppText.cardMeta),
+          const Spacer(),
+          Text(
+            '$value',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 白底圆角 14 的输入框，用于 WebDAV 配置。
+class _WhiteField extends StatelessWidget {
+  const _WhiteField({
+    required this.controller,
+    required this.hint,
+    required this.keyboardType,
+    required this.textInputAction,
+    this.obscureText = false,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final TextInputType keyboardType;
+  final TextInputAction textInputAction;
+  final bool obscureText;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceRaised,
+        borderRadius: AppRadius.card,
+      ),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        textInputAction: textInputAction,
+        obscureText: obscureText,
+        autocorrect: false,
+        enableSuggestions: !obscureText,
+        style: TextStyle(fontSize: 15, color: AppColors.ink),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(fontSize: 15, color: AppColors.inkTertiary),
+          border: InputBorder.none,
+          isDense: true,
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
+  }
+}
+
+/// 黑底白字的主按钮。
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Haptics.medium();
+          onPressed();
+        },
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.ink,
+            borderRadius: AppRadius.card,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: AppColors.surfaceRaised,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 白底描边的次要按钮。
+class _SecondaryButton extends StatelessWidget {
+  const _SecondaryButton({
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+
+  /// 为空表示这个按钮暂时不可用（比如正在生成同步密钥）。
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled
+            ? () {
+                Haptics.medium();
+                onPressed!();
+              }
+            : null,
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceRaised,
+            borderRadius: AppRadius.card,
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: enabled ? AppColors.ink : AppColors.inkTertiary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 一行开关：左边标题和说明，右边一个开关。
+/// 开关行：标题 + 开关。行间统一 5px。
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // 行间统一 5px：几条开关看起来是一组，而不是一块块卡片。
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: AppRadius.card,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      style: TextStyle(fontSize: 14, color: AppColors.ink)),
+                ],
+              ),
+            ),
+            Switch(
+              value: value,
+              onChanged: (next) {
+                Haptics.select();
+                onChanged(next);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 危险操作按钮：一行说明加一个红色的按钮。
+class _DangerButton extends StatelessWidget {
+  const _DangerButton({
+    required this.label,
+    required this.hint,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String hint;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceRaised,
+        borderRadius: AppRadius.card,
+        border:
+            Border.all(color: AppColors.overdueMark.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            hint,
+            style: TextStyle(
+                fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  Haptics.medium();
+                  onPressed();
+                },
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.overdueMark.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.card,
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.overdueMark,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+/// 自定义分段控件：白色轨道，选中项是黑底白字胶囊。
+class _SegmentedControl extends StatelessWidget {
+  const _SegmentedControl({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceRaised,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          for (final option in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option == value,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Haptics.select();
+                    if (option == value) return;
+                    onChanged(option);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color:
+                          option == value ? AppColors.ink : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight:
+                            option == value ? FontWeight.w600 : FontWeight.w400,
+                        color: option == value
+                            ? AppColors.onInk
+                            : AppColors.inkSecondary,
+                      ),
+                      child: Text(
+                        option,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({
+    required this.label,
+    required this.allowed,
+    this.allowedLabel = '',
+    this.deniedLabel = '',
+  });
+
+  final String label;
+  final bool allowed;
+  final String allowedLabel;
+  final String deniedLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceRaised,
+        borderRadius: AppRadius.card,
+      ),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 14, color: AppColors.ink),
+          ),
+          const Spacer(),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: allowed ? AppColors.ink : AppColors.inkTertiary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            allowed ? allowedLabel : deniedLabel,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: allowed ? FontWeight.w600 : FontWeight.w400,
+              color: allowed ? AppColors.ink : AppColors.inkSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+
+/// 使用手册正文。
+///
+/// 按「要做哪件事」分节，而不是按功能名罗列：用户遇到问题时先想的是场景。
+/// 每一步都给具体位置，不写「在设置里调整」这种等于没说的话。
+const String _manualText = r""";
+RemindSync 使用手册
+适用版本：手机 1.8.x / 电脑 1.3.x
+最后更新：2026-10-22
+本文适用于两端全部功能；标「电脑」或「手机」的步骤仅在该端存在。
+
+一、添加任务
+1. 手机：点首页右下角的 ＋，在输入框里打一句话即可保存。
+   说「明天下午三点提醒我交方案」，会自动识别出时间、提醒和标题。
+2. 输入框下方的工具可以细调：清单、提醒、重复、时间、展开编辑。
+3. 电脑：顶栏 ＋ 或快捷键 Ctrl+Shift+K 唤起快速添加。
+4. 从剪贴板识别：复制一段带时间的文字（如「今晚八点拿快递」），
+   打开应用时会询问是否建任务；没有具体时间的文字不会打扰你。
+
+二、完成、编辑、删除
+1. 手机：点卡片左侧的圆圈打勾即完成；点卡片正文进入编辑。
+2. 电脑：卡片右侧是圆角方形对钩，点一下完成；鼠标悬停会出现编辑与删除按钮。
+   已完成的条目会在标题上划线，颜色也比未完成的淡。
+3. 删除不可撤销，但已完成的任务可以在「已完成」里找回。
+
+三、清单
+1. 设置 → 清单 → 新建清单；电脑端在清单页右上角「新建清单」。
+2. 每条任务属于一个清单，清单名会随任务一起同步到另一端。
+3. 今日页顺序：逾期 → 今天 → 近三日；清单页顺序：逾期 → 近七日 → 其余。
+
+四、提醒
+1. 编辑任务时在「提醒」下拉里选提前量（准点 / 提前 5 分 / 提前 1 小时…）；
+   也可以直接在右侧填任意分钟数后点「添加」。一条任务可以有多个提醒。
+2. 强提醒会亮屏并全屏弹出，适合必须看见的事。
+3. 提醒由系统闹钟承载，杀掉应用也会响；但若系统限制了「闹钟和提醒」权限，
+   时间会不准。到 系统设置 → 应用 → RemindSync → 闹钟和提醒 里允许。
+4. 国产系统还需：允许自启动、电池不限制、在最近任务里锁定，否则清后台后
+   不会响。设置 → 通知 里有「测试普通通知 / 测试强提醒」可以逐个验证。
+
+五、同步
+1. 设置 → 同步：填设备名称、同步密钥，再填网盘地址、账号、应用密码。
+2. 另一端填**同一个同步密钥**即可互通。数据在离开设备前已加密，
+   网盘服务商看不到任务内容。
+3. 频率：本机改动后约 1.5 秒推送；对方最长 1 分钟内拉到。
+   网盘限流（如坚果云 503）时会自动停五分钟再试。
+4. 每台设备的名称就是「正在同步的设备」里那一行；删除记录不会撤销钥匙。
+
+六、外观
+1. 设置 → 主题：浅色 / 深色 / 跟随系统。选浅色或深色后不再跟系统变；
+   选跟随系统则随系统设置即时切换。选择会被记住。
+2. 设置 → 圆角：滑块 0–20，默认 8；「恢复默认」一键回到 8。
+
+七、桌面小组件（Android）
+1. 长按桌面 → 小组件 → RemindSync，可选 1×4 / 2×2 / 4×2 / 4×4。
+2. 1×4 显示最近一件事；2×2 上面一条清单 + 两个数字（逾期 / 今天待完成）；
+   4×4 显示最近逾期 + 今天统计 + 最近三条。
+3. 数据变化后组件自动刷新；系统也保证至少每 30 分钟刷新一次。
+
+八、备份与迁移
+1. 设置 → 关于 → 导出，会把全部任务导出为 JSON 文本，可复制保存。
+2. 换设备时，填同一个同步密钥并同步一次，比导入导出更省事。
+
+九、常见问题
+1. 提醒晚了两三分钟：系统没给「闹钟和提醒」权限，非精确闹钟会被攒着发。
+2. 两边都显示已同步却互相看不见：确认两端**同步密钥是否同一个**，
+   以及网盘目录是否都指向 dav/remindsync。
+3. 小组件显示「打开一次 RemindSync」：说明数据还没写进快照，打开应用几秒即可。
+4. 清单名显示成「收件箱」：另一端只同步了内部 id，等它补齐清单名后会自动变回来。
+""";
+
+/// 隐私说明正文。
+///
+/// 交付版本必须能回答「我的数据去哪了」。这个应用的设计恰好让答案很短：
+/// 数据不经过我们的服务器，因为我们没有服务器。
+const String _privacyText = r""";
+RemindSync 隐私说明
+适用版本：手机 1.8.x / 电脑 1.3.x
+最后更新：2026-10-22
+
+一句话：这个应用没有服务器，你的任务不经过任何第三方。
+
+1. 数据存在哪里
+   - 任务、清单、设置都存在本机的应用私有目录（本地数据库与系统偏好）。
+   - 卸载应用即删除这些数据，没有云端副本。
+
+2. 同步时什么会离开设备
+   - 只有你自己填的那台网盘（例如坚果云）会收到数据文件。
+   - 上传内容在离开设备前已用同步密钥加密：网盘服务商只能看到随机字节，
+     看不到任务标题、备注、清单名。
+   - 同步密钥只保存在你输入的设备上。我们不留存、也无法帮你恢复；
+     忘记密钥等于失去已同步的数据，只能靠仍记得密钥的旧设备重新生成。
+
+3. 会不会收集使用数据
+   - 不会。没有埋点、没有崩溃上报、没有广告 SDK。
+   - 只在你自己使用时联网：同步，以及可选的 AI 解析（如果你填了自己的
+     接口地址，请求直接发往那个地址，不经过我们）。
+
+4. 权限都用来做什么
+   - 通知 / 闹钟和提醒：在设定的时间提醒你。
+   - 全屏通知：强提醒时亮屏弹出。
+   - 开机自启（可选）：重启后补排尚未触发的提醒。
+   - 剪贴板：只在应用回到前台时读取，且仅当文字里含具体时间才询问是否建任务；
+     从不后台读取，从不发送。
+
+5. 你的控制权
+   - 随时可以断开同步、清除同步密钥、导出全部任务为 JSON。
+   - 删除某台设备的记录只是让它不再出现在列表里，并不撤销钥匙；
+     真正的撤销是重新生成同步密钥（旧设备将无法再解密新数据）。
+""";
+
+
+/// 一行颜色选择：左边是档位名，右边是八个可选色块 + 当前值。
+class _ColorRow extends StatelessWidget {
+  const _ColorRow({
+    required this.label,
+    required this.value,
+    required this.onPick,
+  });
+
+  final String label;
+  final Color value;
+  final ValueChanged<Color> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+          for (final color in PriorityColors.palette)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPick(color),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: color.toARGB32() == value.toARGB32()
+                        ? Border.all(color: AppColors.ink, width: 2.5)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 「恢复默认」图标（Mage Icons：循环箭头）。
+const String _iconReset =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.75 6.75h-12a4 4 0 0 0-4 4v2m16-1v2a4 4 0 0 1-4 4h-12"/><path d="m16.75 9.75l3-3l-3-3m-10 11l-3 3l3 3"/></g></svg>';
+
+/// 「关于」里的一行跳转：和 `_AboutFold` 同样的行高与字重，
+/// 但箭头朝右——点开的是独立页面，不是就地展开。
+class _AboutLink extends StatelessWidget {
+  const _AboutLink({required this.title, required this.onTap});
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink),
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded,
+                size: 22, color: AppColors.inkSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 「关于」里的可折叠子模块：一行标题 + 箭头，点开才显示内容。
+class _AboutFold extends StatelessWidget {
+  const _AboutFold({
+    required this.title,
+    required this.expanded,
+    required this.onTap,
+    required this.child,
+    this.icon,
+  });
+
+  final String title;
+
+  /// 子模块图标，与标题相距 5px。
+  final String? icon;
+
+  static const double _iconGap = 5;
+  final bool expanded;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Haptics.select();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      if (icon != null) ...[
+                        AppIcon(icon!, size: 17, color: AppColors.ink),
+                        const SizedBox(width: _iconGap),
+                      ],
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(Icons.keyboard_arrow_down_rounded,
+                      size: 22, color: AppColors.inkSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedCrossFade(
+          firstChild: const SizedBox(width: double.infinity),
+          secondChild: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: child,
+          ),
+          crossFadeState:
+              expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 200),
+        ),
+      ],
+    );
+  }
+}
+
+/// 设置里的一行：左边标题，右边当前值 + 箭头。行距 5px。
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.label, this.value, this.onTap});
+
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap == null
+            ? null
+            : () {
+                Haptics.select();
+                onTap!();
+              },
+        child: SizedBox(
+          height: 34,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                ),
+              ),
+              if (value != null) ...[
+                Text(value!,
+                    style:
+                        TextStyle(fontSize: 13.5, color: AppColors.inkSecondary)),
+                const SizedBox(width: 4),
+              ],
+              if (onTap != null)
+                Icon(Icons.chevron_right_rounded,
+                    size: 20, color: AppColors.inkTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「测试某某」这一行：左侧标题，右侧一颗小胶囊按钮。
+class _TestRow extends StatelessWidget {
+  const _TestRow({required this.label, required this.onTest});
+
+  final String label;
+  final VoidCallback onTest;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Haptics.select();
+          onTest();
+        },
+        child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+              ),
+            ),
+            Container(
+                width: 66,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.ink,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  tr('测试'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    // 压在 ink 色块上：必须用 onInk，canvas 在玻璃模式下是透明的。
+                    color: AppColors.onInk,
+                  ),
+                ),
+            ),
+          ],
+        ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「支持作者」：一张图，两个收款码。默认收起，点开才看得到。
+class _SupportBody extends StatelessWidget {
+  const _SupportBody();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('这个应用是个人作品：没有订阅、没有广告、数据也只存在你自己的网盘里。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.6, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: AppRadius.card,
+          child: Image.asset(
+            'assets/support/support.png',
+            width: double.infinity,
+            fit: BoxFit.fitWidth,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('左边微信、右边支付宝，随缘就好。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.6, color: AppColors.inkTertiary),
+        ),
+      ],
+    );
+  }
+}

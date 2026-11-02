@@ -1,0 +1,198 @@
+import '../data/license.dart';
+import 'background.dart';
+import 'package:flutter/material.dart';
+import '../../l10n/app_locale.dart';
+import 'package:flutter/services.dart';
+
+import 'haptics.dart';
+import 'panel_dialog.dart';
+
+import 'theme.dart';
+
+/// 可以直接勾选的提醒提前量（分钟）。
+///
+/// 0 表示准点。提前量是分钟数，模型里存的就是这个数。
+final Map<int, String> kReminderOptions = {
+  0: tr('准点'),
+  5: tr('5 分钟前'),
+  10: tr('10 分钟前'),
+  30: tr('30 分钟前'),
+  60: tr('1 小时前'),
+  1440: tr('1 天前'),
+};
+
+/// 提醒的多选面板。
+///
+/// 一条任务可以同时设几个提醒（准点、提前 10 分钟、提前 1 小时……），所以这里
+/// 是复选而不是单选：以前那个下拉框只能留一个，存下去还会丢。
+class ReminderPickerSheet extends StatefulWidget {
+  const ReminderPickerSheet({
+    super.key,
+    required this.options,
+    required this.selected,
+    this.strong = false,
+  });
+
+  final Map<int, String> options;
+  final Set<int> selected;
+
+  /// 强提醒：到点全屏亮屏，而不是只往通知栏里放一条。
+  final bool strong;
+
+  @override
+  State<ReminderPickerSheet> createState() => _ReminderPickerSheetState();
+}
+
+class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
+  late final Set<int> _selected = Set.of(widget.selected);
+  late bool _strong = widget.strong;
+
+  @override
+  Widget build(BuildContext context) {
+    // 面板本身比半屏高，默认的底弹窗只给一半高度，强提醒那一行会被挤到
+    // 屏幕外、藏在底部安全区下面。所以这里放开高度限制，内容超出就自己滚。
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
+    // 和「大卡片」同一套：底色 sheetCard + 磨砂 8。
+    return GlassSurface(
+      radius: 24,
+      color: AppColors.sheetCard,
+      child: SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('提醒'),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () {
+                        Haptics.select();
+                        Navigator.of(context).pop(
+                          (offsets: Set<int>.of(_selected), strong: _strong),
+                        );
+                      },
+                      child: Text(
+                        tr('完成'),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final entry in widget.options.entries)
+                CheckboxListTile(
+                  value: _selected.contains(entry.key),
+                  activeColor: AppColors.ink,
+                  checkColor: AppColors.page,
+                  title: Text(entry.value,
+                      style: TextStyle(fontSize: 16, color: AppColors.ink)),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  onChanged: (checked) {
+                    Haptics.select();
+                    setState(() {
+                      if (checked == true) {
+                        _selected.add(entry.key);
+                      } else {
+                        _selected.remove(entry.key);
+                      }
+                    });
+                  },
+                ),
+              // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
+              if (strongReminderAllowed) ...[
+                Divider(height: 20, color: AppColors.inkTertiary),
+                // 强提醒：锁屏或者应用在后台时直接亮屏提醒。
+                SwitchListTile(
+                  value: _strong,
+                  activeColor: AppColors.ink,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  title: Text(tr('强提醒（全屏）'),
+                      style: TextStyle(fontSize: 16, color: AppColors.ink)),
+                  subtitle: Text(
+                    tr('到点直接亮屏全屏提醒，锁屏时也会弹出来'),
+                    style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+                  ),
+                  onChanged: (value) {
+                    Haptics.select();
+                    setState(() => _strong = value);
+                  },
+                ),
+              ],
+              const SizedBox(height: 8),
+              // 底部安全区（手势条）之上再留 10px，强提醒那一行就不会被挡住。
+              const SizedBox(height: 10),
+            ],
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+/// 打开提醒的多选面板，返回选中的提前量与强提醒开关；用户取消时返回 null。
+Future<({Set<int> offsets, bool strong})?> showReminderPicker(
+  BuildContext context, {
+  required Set<int> selected,
+  bool strong = false,
+  Map<int, String>? options,
+}) {
+  Haptics.select();
+  options ??= kReminderOptions;
+  // 平板：从整块屏底边升起的面板改成屏幕中间的一张卡片。三栏里右栏只有
+  // 整屏 2/5 宽，底部面板会横跨整个屏幕、把左栏也盖住，离手指和视线都远。
+  if (useCenterDialog(context)) {
+    return showPanelDialog<({Set<int> offsets, bool strong})>(
+      context,
+      maxWidth: 420,
+      maxHeight: 560,
+      child: ReminderPickerSheet(
+        options: options,
+        selected: selected,
+        strong: strong,
+      ),
+    );
+  }
+  return showModalBottomSheet<({Set<int> offsets, bool strong})>(
+    context: context,
+    // 放开高度：默认的底弹窗只有半屏高，强提醒那一行会被挤到屏幕外。
+    isScrollControlled: true,
+    backgroundColor: AppColors.canvas,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) => ReminderPickerSheet(
+      options: options!,
+      selected: selected,
+      strong: strong,
+    ),
+  );
+}
+
+/// 提醒的显示文案：没选就是「不提醒」，选一个就是它自己，选多个就说几个。
+String reminderLabel(Set<int> offsets, {bool strong = false}) {
+  final base = offsets.isEmpty
+      ? tr('不提醒')
+      : offsets.length == 1
+          ? (kReminderOptions[offsets.first] ?? tr('${offsets.first} 分钟前'))
+          : tr('{n} 个提醒', args: {'n': '${offsets.length}'});
+  // 强提醒是加在提醒之上的，不是替代提醒：提醒的时间点照旧，只是到点
+  // 的时候用全屏的方式喊醒你。
+  return strong ? tr('{base} · 强提醒', args: {'base': base}) : base;
+}

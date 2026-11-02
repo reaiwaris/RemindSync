@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 色条的形状：纯白圆角矩形，运行时用 setColorFilter 染成优先级颜色。
+     用 ImageView + colorFilter 而不是 setBackgroundColor，是因为后者会把
+     圆角背景整个替换成纯色矩形。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="4dp" />
+</shape>

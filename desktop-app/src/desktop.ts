@@ -1,0 +1,261 @@
+/**
+ * Desktop (Electron) integration for the web client.
+ *
+ * The app is one codebase: this module is the only place that knows it might be
+ * running inside the desktop shell. Everything degrades gracefully — in a plain
+ * browser `desktopAvailable()` is false and the caller keeps using the web APIs.
+ *
+ * Why prefer the native path when it exists:
+ *   - notifications come from the OS, so a reminder still fires after the window
+ *     is closed (the app stays in the tray) — the single biggest reliability gap
+ *     of the browser build;
+ *   - launch-at-login and close-to-tray are real OS settings, not suggestions.
+ */
+
+import type { SoundMode } from './audio';
+
+export interface DesktopInfo {
+  platform: string;
+  version: string;
+  electron: string;
+  closeToTray: boolean;
+  openAtLogin: boolean;
+  notificationsSupported: boolean;
+  /** True when the OS offers a keyring we can encrypt the device key with. */
+  secureStorage: boolean;
+  /** True when the master key is currently stored for automatic unlock. */
+  stayUnlocked: boolean;
+  /** True when this launch registered the app to start with the OS. */
+  firstRunApplied: boolean;
+  /** Absolute path of the running executable (what autostart points at). */
+  loginItemPath: string;
+}
+
+export type DesktopCommandChannel =
+  | 'quick-add'
+  | 'sync-now'
+  | 'open-task'
+  | 'close-to-tray'
+  | 'login-item'
+  /** The main process fired a reminder; the renderer records it as delivered. */
+  | 'reminder-fired'
+  /** The shell asks the web layer to play a synthesised tone. */
+  | 'play-sound';
+
+export interface DesktopCommand {
+  channel: DesktopCommandChannel;
+  payload?: unknown;
+}
+
+/** How a reminder should sound. One definition, shared with the audio module. */
+export type ReminderSound = SoundMode;
+
+interface DesktopBridge {
+  isDesktop: true;
+  info: () => Promise<DesktopInfo>;
+  notify: (payload: {
+    title: string;
+    body?: string;
+    taskId?: string;
+    silent?: boolean;
+    sound?: ReminderSound;
+  }) => Promise<boolean>;
+  setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
+  setCloseToTray: (enabled: boolean) => Promise<boolean>;
+  saveDeviceKey: (value: string) => Promise<boolean>;
+  loadDeviceKey: () => Promise<string | null>;
+  clearDeviceKey: () => Promise<boolean>;
+  show: () => Promise<boolean>;
+  quit: () => Promise<boolean>;
+  /** Drive the native window frame (title bar colour) from the app theme. */
+  setTheme: (mode: 'light' | 'dark' | 'system') => Promise<{ source: string; dark: boolean }>;
+  getTheme: () => Promise<{ source: string; dark: boolean }>;
+  /** Arm reminders in the main process (renderer timers get throttled). */
+  scheduleReminders: (
+    items: Array<{ key: string; fireAt: number; title: string; body?: string; taskId?: string; sound?: ReminderSound }>,
+  ) => Promise<{ armed: number; received: number }>;
+  clearReminders: () => Promise<{ cleared: number }>;
+  /** True when the OS will really show notifications (Windows can switch them off). */
+  notificationHealth: () => Promise<{ toastsEnabled: boolean; balloonFallback: boolean; settingsHint: string }>;
+  /** Open an OS settings page (ms-settings:…). */
+  openSystemSettings: (page: string) => Promise<boolean>;
+  onCommand: (handler: (command: DesktopCommand) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    remindsyncDesktop?: DesktopBridge;
+  }
+}
+
+export function desktopBridge(): DesktopBridge | null {
+  if (typeof window === 'undefined') return null;
+  return window.remindsyncDesktop ?? null;
+}
+
+export function desktopAvailable(): boolean {
+  return desktopBridge() !== null;
+}
+
+export async function desktopInfo(): Promise<DesktopInfo | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    return await bridge.info();
+  } catch {
+    return null;
+  }
+}
+
+/** Native notification; returns false when the shell is unavailable. */
+export async function desktopNotify(payload: {
+  title: string;
+  body?: string;
+  taskId?: string;
+  silent?: boolean;
+  sound?: ReminderSound;
+}): Promise<boolean> {
+  const bridge = desktopBridge();
+  if (!bridge) return false;
+  try {
+    return await bridge.notify(payload);
+  } catch {
+    return false;
+  }
+}
+
+export async function setOpenAtLogin(enabled: boolean): Promise<boolean | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  return bridge.setOpenAtLogin(enabled);
+}
+
+export async function setCloseToTray(enabled: boolean): Promise<boolean | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  return bridge.setCloseToTray(enabled);
+}
+
+/**
+ * Keep the native window frame in step with the app theme.
+ *
+ * The renderer only controls the page: the title bar, window frame and
+ * scrollbars are the OS's. On Windows an app that switches to dark while its
+ * title bar stays white looks broken, so the theme choice is forwarded to the
+ * main process, which sets `nativeTheme.themeSource`.
+ */
+export async function setNativeTheme(mode: 'light' | 'dark' | 'system'): Promise<void> {
+  const bridge = desktopBridge();
+  if (!bridge?.setTheme) return;
+  try {
+    await bridge.setTheme(mode);
+  } catch {
+    /* the window frame is cosmetic; never let it break theme switching */
+  }
+}
+
+/** What the native layer currently uses; diagnostics only. */
+export async function nativeThemeState(): Promise<{ source: string; dark: boolean } | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.getTheme) return null;
+  try {
+    return await bridge.getTheme();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the desktop shell can actually deliver a notification.
+ *
+ * Windows has a system-wide notification switch; when it is off, every toast is
+ * discarded silently. The shell falls back to a tray balloon, so reminders still
+ * arrive — but the user should know why they look different.
+ */
+export async function notificationHealth(): Promise<{
+  toastsEnabled: boolean;
+  balloonFallback: boolean;
+  settingsHint: string;
+} | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.notificationHealth) return null;
+  try {
+    return await bridge.notificationHealth();
+  } catch {
+    return null;
+  }
+}
+
+/** Open a Windows settings page (e.g. ms-settings:notifications). */
+export async function openSystemSettings(page: string): Promise<boolean> {
+  const bridge = desktopBridge();
+  if (!bridge) return false;
+  try {
+    await bridge.openSystemSettings(page);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Arm reminders in the desktop shell.
+ *
+ * Returns the number of timers the main process accepted, or null in a browser.
+ * Passing the whole plan every time is intentional: the main process replaces its
+ * schedule wholesale, so a cancelled or edited reminder cannot linger.
+ */
+export async function scheduleDesktopReminders(
+  items: Array<{ key: string; fireAt: number; title: string; body?: string; taskId?: string; sound?: ReminderSound }>,
+): Promise<number | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.scheduleReminders) return null;
+  try {
+    const result = await bridge.scheduleReminders(items);
+    return result.armed;
+  } catch {
+    return null;
+  }
+}
+
+/** Subscribe to tray menu / global shortcut commands coming from the shell. */
+export function onDesktopCommand(handler: (command: DesktopCommand) => void): () => void {
+  const bridge = desktopBridge();
+  if (!bridge) return () => undefined;
+  return bridge.onCommand(handler);
+}
+
+/* ------------------------------------------------------------------ */
+/* Stay-unlocked device key (OS keyring)                               */
+/* ------------------------------------------------------------------ */
+
+/** Store the master key encrypted by the OS keyring; false when unavailable. */
+export async function saveDeviceKey(value: string): Promise<boolean> {
+  const bridge = desktopBridge();
+  if (!bridge) return false;
+  try {
+    return await bridge.saveDeviceKey(value);
+  } catch {
+    return false;
+  }
+}
+
+export async function loadDeviceKey(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    return await bridge.loadDeviceKey();
+  } catch {
+    return null;
+  }
+}
+
+export async function clearDeviceKey(): Promise<boolean> {
+  const bridge = desktopBridge();
+  if (!bridge) return false;
+  try {
+    return await bridge.clearDeviceKey();
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面在 onUpdate 之前先加载这张布局，所以它必须是「绝对不会失败」的那种：
+     只有 LinearLayout + 两个 TextView，没有 shape、没有 FrameLayout、没有
+     任何可能被 RemoteViews 拒绝的东西。真正的三个尺寸布局在 onUpdate 里换上去，
+     万一那边出错，用户看到的也是这张，而不是「载入窗口小部件时出现问题」。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/widget_headline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:text="RemindSync"
+        android:textColor="@color/widget_text"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:maxLines="1"
+        android:text="正在读取今天的任务…"
+        android:textColor="@color/widget_text_dim"
+        android:textSize="12sp" />
+</LinearLayout>

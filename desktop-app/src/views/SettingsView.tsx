@@ -1,0 +1,1866 @@
+/**
+ * Settings: appearance, notifications, sync (with diagnostics and a step-by-step
+ * self check), the optional AI assistant, backup/restore, security and about.
+ *
+ * The self check exists because "sync failed" is not actionable on its own: it
+ * runs the same steps a real sync runs and prints the failing one with the raw
+ * error text.
+ */
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  Bot,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Cloud,
+  Copy,
+  Download,
+  Globe,
+  HardDriveDownload,
+  Key,
+  Languages,
+  Lock,
+  Monitor,
+  Moon,
+  RefreshCw,
+  Search,
+  Shield,
+  Smartphone,
+  Stethoscope,
+  Sun,
+  Upload,
+  Trash2,
+} from 'lucide-react';
+import { useT } from '../i18n/useT';
+import { appStore, useApp } from '../state/store';
+import { Button, Field, Modal, Segmented, Switch } from '../components/primitives';
+import { localeLabels } from '../i18n';
+import { formatTime } from '../core/time';
+import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
+import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
+import { isNativeApp } from '../native';
+import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
+import { fetchRemoteVault } from '../core/sync';
+import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
+import { APP_VERSION } from '../version';
+
+function isRateLimited(detail: string | null | undefined): boolean {
+  if (!detail) return false;
+  return /\b(429|503)\b/.test(detail) || /blockedtemporarily|too many requests/i.test(detail);
+}
+
+/** 跳到下面「许可证」那一块：所有「需要激活」的提示都指向同一个入口。 */
+function scrollToLicense(): void {
+  document.getElementById('license')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/**
+ * 统一的一条「需要激活」提示。
+ *
+ * 三处（同步 / 外观 / 未来更多）共用同一个样子和同一句解释：标题说缺什么，
+ * 小字说免费版还能做什么，右边一个按钮直接滚到激活框。
+ */
+function LockedNotice({ title, hint, onActivate }: { title: string; hint: string; onActivate: () => void }) {
+  const t = useT();
+  return (
+    <div className="notice notice--locked">
+      <Lock size={14} aria-hidden />
+      <span className="notice__body">
+        <span className="notice__title">{title}</span>
+        <span className="dim notice__hint">{hint}</span>
+      </span>
+      <Button small onClick={onActivate}>
+        {t('license.go_activate')}
+      </Button>
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const t = useT();
+  const theme = useApp((s) => s.theme);
+  const locale = useApp((s) => s.locale);
+  const density = useApp((s) => s.density);
+  const weekStartMonday = useApp((s) => s.weekStartMonday);
+  const notifications = useApp((s) => s.notifications);
+  const watched = useApp((s) => s.watched);
+  const sound = useApp((s) => s.notificationSound);
+  const desktop = useApp((s) => s.desktop);
+  const nativeNotifications = useApp((s) => s.nativeNotifications);
+  /** Whether UI animations run; mirrors `<html data-motion>` and localStorage. */
+  const [motionOn, setMotionOn] = useState(() => {
+    try {
+      return localStorage.getItem('remindsync.motion') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  /**
+   * Windows has a system-wide notification switch. When it is off every toast is
+   * dropped silently, which looks exactly like a broken reminder — so the state
+   * is read and surfaced instead of leaving the user to guess.
+   */
+  const [notificationIssues, setNotificationIssues] = useState<{ toastsEnabled: boolean; settingsHint: string } | null>(null);
+  useEffect(() => {
+    if (!desktop.available) return;
+    let cancelled = false;
+    void notificationHealth().then((health) => {
+      if (!cancelled && health && !health.toastsEnabled) setNotificationIssues(health);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop.available]);
+  const storageKind = useApp((s) => s.storageKind);
+  const updating = useApp((s) => s.updating);
+  const [recoveryWords, setRecoveryWords] = useState<string[] | null>(null);
+  /**
+   * 权益要跟着「激活 / 试用到期」变，所以这里订阅那两项再算一次。
+   * 主题与语言属于可无障碍性，免费档保留；密度这类纯观感选项才需要激活。
+   */
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const entitlement = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt]);
+  const appearanceLocked = !entitlement.canCustomizeAppearance;
+
+  return (
+    <div className="content__inner">
+      {/* On a phone the tab bar carries only Today / Lists / Settings, so the
+          remaining screens are reached from here. */}
+      <section className="section mobile-only">
+        <div className="section__head">{t('settings.more_views')}</div>
+        <div className="viewgrid">
+          <button type="button" className="viewgrid__item" onClick={() => appStore.setView('calendar')}>
+            <CalendarDays size={20} />
+            <span>{t('nav.calendar')}</span>
+          </button>
+          <button type="button" className="viewgrid__item" onClick={() => appStore.setView('search')}>
+            <Search size={20} />
+            <span>{t('nav.search')}</span>
+          </button>
+          <button type="button" className="viewgrid__item" onClick={() => appStore.setView('dashboard')}>
+            <BarChart3 size={20} />
+            <span>{t('nav.dashboard')}</span>
+          </button>
+          <button type="button" className="viewgrid__item" onClick={() => appStore.setView('trash')}>
+            <Trash2 size={20} />
+            <span>{t('trash.title')}</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="section" data-appearance-locked={appearanceLocked ? 'true' : 'false'}>
+        <div className="section__head">{t('settings.appearance')}</div>
+        {appearanceLocked ? (
+          <LockedNotice
+            title={t('license.appearance_locked')}
+            hint={t('license.appearance_hint')}
+            onActivate={scrollToLicense}
+          />
+        ) : null}
+        <div className="panel stack" style={{ gap: 'var(--space-3)' }} aria-disabled={appearanceLocked}>
+          <div className="settingrow">
+            <span className="settingrow__label">
+              {theme === 'dark' ? <Moon size={16} /> : theme === 'light' ? <Sun size={16} /> : <Monitor size={16} />}
+              {t('settings.theme')}
+            </span>
+            <span className="settingrow__control">
+              <Segmented
+                label={t('settings.theme')}
+                value={theme}
+                onChange={(next: ThemeMode) => void appStore.setTheme(next)}
+                options={[
+                  { value: 'light', label: t('settings.theme.light') },
+                  { value: 'dark', label: t('settings.theme.dark') },
+                  { value: 'system', label: t('settings.theme.system') },
+                ]}
+              />
+            </span>
+          </div>
+          <div className="settingrow">
+            <span className="settingrow__label">
+              <Languages size={16} />
+              {t('settings.language')}
+            </span>
+            <span className="settingrow__control">
+              <Segmented
+                label={t('settings.language')}
+                value={locale}
+                onChange={(next: Locale) => void appStore.setLocale(next)}
+                options={[
+                  { value: 'zh-Hans', label: localeLabels['zh-Hans'] },
+                  { value: 'zh-Hant', label: localeLabels['zh-Hant'] },
+                  { value: 'ja', label: localeLabels.ja },
+                  { value: 'es', label: localeLabels.es },
+                  { value: 'fr', label: localeLabels.fr },
+                  { value: 'de', label: localeLabels.de },
+                  { value: 'en', label: localeLabels.en },
+                  { value: 'system', label: localeLabels.system },
+                ]}
+              />
+            </span>
+          </div>
+          <div className="settingrow">
+            <span className="settingrow__label">{t('settings.density')}</span>
+            <span className="settingrow__control">
+              <Segmented
+                label={t('settings.density')}
+                value={density}
+                disabled={appearanceLocked}
+                onChange={(next) => void appStore.setDensity(next)}
+                options={[
+                  { value: 'compact', label: t('settings.density.compact') },
+                  { value: 'standard', label: t('settings.density.standard') },
+                  { value: 'relaxed', label: t('settings.density.relaxed') },
+                ]}
+              />
+            </span>
+          </div>
+          <div className="settingrow">
+            <span className="settingrow__label">{t('settings.week_start')}</span>
+            <span className="settingrow__control">
+              <Segmented
+                label={t('settings.week_start')}
+                value={weekStartMonday ? 'monday' : 'sunday'}
+                onChange={(next) => void appStore.setWeekStart(next === 'monday')}
+                options={[
+                  { value: 'monday', label: t('settings.monday') },
+                  { value: 'sunday', label: t('settings.sunday') },
+                ]}
+              />
+            </span>
+          </div>
+
+          {/**
+           * Motion switch.
+           *
+           * Lives beside the theme because it is the same kind of choice: how the app
+           * feels rather than what it does. The value goes to `<html data-motion>`,
+           * where one CSS rule stops every animation in the app at once.
+           */}
+          <div className="settingrow">
+            <span className="settingrow__label">{t('settings.motion')}</span>
+            <span className="settingrow__control">
+              <Switch
+                checked={motionOn}
+                label={t('settings.motion')}
+                onChange={(next) => {
+                  setMotionOn(next);
+                  document.documentElement.dataset.motion = next ? 'on' : 'off';
+                  try {
+                    localStorage.setItem('remindsync.motion', next ? 'on' : 'off');
+                  } catch {
+                    // Private browsing can refuse the write; the choice still applies now.
+                  }
+                }}
+              />
+            </span>
+          </div>
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+            {t('settings.motion_hint')}
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section__head">{t('settings.notifications')}</div>
+        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+          <div className="settingrow">
+            <span className="settingrow__label">
+              <Bell size={16} />
+              {t('settings.notifications')}
+            </span>
+            <span className="settingrow__control muted">
+              {notifications.permission === 'granted'
+                ? desktopAvailable()
+                  ? t('settings.notifications.desktop')
+                  : t('settings.notifications.granted')
+                : notifications.permission === 'denied'
+                  ? t('settings.notifications.denied')
+                  : notifications.permission === 'unsupported'
+                    ? t('settings.notifications.unsupported')
+                    : t('settings.notifications.default')}
+            </span>
+          </div>
+          <div className="settingrow">
+            <span className="settingrow__label">
+              <Bell size={16} />
+              {t('settings.sound')}
+            </span>
+            <span className="settingrow__control">
+              {isNativeApp() ? (
+                <span className="muted" style={{ fontSize: 'var(--fs-caption)' }}>{t('settings.sound.device_hint')}</span>
+              ) : (
+                <Segmented
+                  label={t('settings.sound')}
+                  value={sound}
+                  onChange={(next) => void appStore.setNotificationSound(next)}
+                  options={[
+                    { value: 'system', label: t('settings.sound.system') },
+                    { value: 'chime', label: t('settings.sound.chime') },
+                    { value: 'bell', label: t('settings.sound.bell') },
+                    { value: 'pulse', label: t('settings.sound.pulse') },
+                    { value: 'none', label: t('settings.sound.none') },
+                  ]}
+                />
+              )}
+            </span>
+          </div>
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)', marginTop: 'calc(-1 * var(--space-2))' }}>
+            {t('settings.sound.hint')}
+          </div>
+
+          {isNativeApp() && (!nativeNotifications.granted || !nativeNotifications.exactAlarms) ? (
+            <div className="notice">
+              <AlertTriangle size={14} aria-hidden />
+              <span style={{ flex: 1 }}>
+                {!nativeNotifications.granted ? t('native.notify.permission_missing') : t('native.notify.exact_missing')}
+              </span>
+              <Button small onClick={() => void appStore.openNativeNotificationSettings()}>
+                {t('native.notify.open_settings')}
+              </Button>
+            </div>
+          ) : null}
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <Button
+              small
+              onClick={() => {
+                // 直接跳到系统的通知设置页：Windows 上是 ms-settings:notifications。
+                // 打不开时（浏览器里跑）先要一次权限，至少把浏览器的提示弹出来。
+                void openSystemSettings('ms-settings:notifications').then((ok) => {
+                  if (!ok) void appStore.requestNotificationPermission();
+                });
+              }}
+            >
+              {t('settings.notifications.enable')}
+            </Button>
+            <Button
+              small
+              onClick={() => {
+                void appStore.sendTestNotification().then((ok) => {
+                  if (ok) appStore.toast({ messageKey: 'settings.notifications.sent' });
+                });
+              }}
+            >
+              {t('settings.notifications.test')}
+            </Button>
+          </div>
+          {desktop.available && notificationIssues ? (
+            <div className="notice">
+              <AlertTriangle size={14} aria-hidden />
+              <span style={{ flex: 1 }}>{t('desktop.notify.system_off')}</span>
+              <Button small onClick={() => void openSystemSettings(notificationIssues.settingsHint)}>
+                {t('native.notify.open_settings')}
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="notice">
+            <AlertTriangle size={14} aria-hidden />
+            <span>{t('settings.notifications.limit_hint')}</span>
+          </div>
+
+          {/**
+           * The setup guide, collapsed by default.
+           *
+           * A reminder app that does not tell the user about "Alarms & reminders",
+           * battery optimisation and ROM autostart will be blamed for not ringing —
+           * and the blame is fair, because on Android those switches decide whether
+           * an alarm is allowed to fire at all.
+           */}
+          <details className="guide">
+            <summary>
+              <Bell size={14} aria-hidden />
+              <span className="guide__title">{t('settings.notify.guide_title')}</span>
+              <span className="dim guide__summary">{t('settings.notify.guide_summary')}</span>
+            </summary>
+            <pre className="guide__steps">{t('settings.notify.guide_steps')}</pre>
+          </details>
+          {watched.length > 0 ? (
+            <div className="stack">
+              {watched.slice(0, 6).map((item, index) => (
+                <div className="settingrow" key={`${item.taskId}-${index}`} style={{ minHeight: 24 }}>
+                  <span style={{ fontSize: 'var(--fs-caption)' }}>{item.taskTitle}</span>
+                  <span className="mono dim" style={{ fontSize: 'var(--fs-caption)' }}>
+                    {formatTime(item.fireAt, locale)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <SyncSection />
+      <VaultSection />
+      <SelfTestSection />
+      <DesktopSection />
+      <AiSection />
+      <BackupSection />
+
+      <section className="section">
+        <div className="section__head">{t('settings.security')}</div>
+        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <Button small onClick={() => appStore.lock()}>
+              <Lock size={14} />
+              {t('settings.lock_now')}
+            </Button>
+            <Button small onClick={() => void appStore.regenerateRecoveryCode().then(setRecoveryWords)}>
+              <Key size={14} />
+              {t('onboarding.recovery.title')}
+            </Button>
+          </div>
+          <div className="notice">
+            <Shield size={14} aria-hidden />
+            <span>{t('sync.encryption_on')}</span>
+          </div>
+
+          <div className="settingrow">
+            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span>{t('auth.keep_unlocked')}</span>
+              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                {desktop.secureStorage ? t('auth.keep_unlocked_hint') : t('auth.keep_unlocked_unavailable')}
+              </span>
+            </span>
+            <span className="settingrow__control">
+              <Switch
+                checked={desktop.stayUnlocked}
+                label={t('auth.keep_unlocked')}
+                disabled={!desktop.secureStorage}
+                onChange={(next) => void appStore.setStayUnlocked(next)}
+              />
+            </span>
+          </div>
+
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('auth.auto_lock_hint')}</div>
+        </div>
+      </section>
+
+      <DeviceNameSection />
+
+      <section className="section">
+        <div className="section__head">{t('settings.danger_zone')}</div>
+        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+          <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('settings.wipe_desc')}</div>
+          <div>
+            <Button
+              variant="danger"
+              small
+              onClick={() => {
+                if (window.confirm(t('settings.wipe_confirm'))) void appStore.wipeLocal();
+              }}
+            >
+              {t('settings.wipe')}
+            </Button>
+          </div>
+
+        </div>
+      </section>
+
+      {/* 支持作者：和「危险操作」同级，默认收起。 */}
+      <section className="section">
+        <div className="panel stack" style={{ gap: 'var(--space-2)' }}>
+          <details>
+            <summary style={{ cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
+              {t('support.title')}
+            </summary>
+            <div className="stack" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+              <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                {t('support.hint')}
+              </div>
+              <img
+                src="./images/support.png"
+                alt={t('support.title')}
+                style={{
+                  width: '100%',
+                  maxWidth: 420,
+                  borderRadius: 'var(--radius-control)',
+                  border: '1px solid var(--border-default)',
+                }}
+              />
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <LicenseSection />
+
+      <section className="section">
+        <div className="section__head">{t('settings.about')}</div>
+        <div className="panel stack" style={{ fontSize: 'var(--fs-caption)' }}>
+          <div className="settingrow">
+            <span className="muted">{t('settings.version')}</span>
+            <span className="mono">v{APP_VERSION}</span>
+          </div>
+          <div className="settingrow">
+            <span className="muted">{t('settings.storage')}</span>
+            <span className="mono">{storageKind}</span>
+          </div>
+          <div className="settingrow">
+            <span className="muted">{t('app.tagline')}</span>
+            <span>{t('sync.encryption_on')}</span>
+          </div>
+          <div className="settingrow">
+            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span>{t('update.force')}</span>
+              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('update.force_hint')}</span>
+            </span>
+            <span className="settingrow__control">
+              <Button small loading={updating} onClick={() => void appStore.reloadLatest()}>
+                <RefreshCw size={14} />
+                {updating ? t('update.reloading') : t('update.reload')}
+              </Button>
+            </span>
+          </div>
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('update.stale_hint')}</div>
+        </div>
+      </section>
+
+      {recoveryWords ? (
+        <SyncKeyModal
+          words={recoveryWords}
+          onClose={() => setRecoveryWords(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function DeviceNameSection() {
+  const t = useT();
+  const deviceName = useApp((s) => s.deviceName);
+  const [draft, setDraft] = useState(deviceName);
+  useEffect(() => setDraft(deviceName), [deviceName]);
+  return (
+    <section className="section">
+      <div className="section__head">{t('settings.device_name')}</div>
+      <div className="panel">
+        <div className="settingrow">
+          <span className="settingrow__control" style={{ flex: '1 1 240px' }}>
+            <input className="input" value={draft} onChange={(event) => setDraft(event.target.value)} aria-label={t('settings.device_name')} />
+          </span>
+          <Button small onClick={() => void appStore.setDeviceName(draft.trim() || 'Web')}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sync                                                                */
+/* ------------------------------------------------------------------ */
+
+function SyncSection() {
+  const t = useT();
+  const webdav = useApp((s) => s.webdav);
+  const sync = useApp((s) => s.sync);
+  // 本机清单数（用于同步诊断）。
+  const listCount = useApp((s) => s.lists.length);
+  const devices = useApp((s) => s.devices);
+  const locale = useApp((s) => s.locale);
+  const [form, setForm] = useState<WebdavConfig>(
+    webdav ?? {
+      // 空地址：不替用户选服务商。
+      url: '',
+      username: '',
+      password: '',
+      root: 'remindsync',
+      mode: isNativeApp() ? 'direct' : 'relay',
+    },
+  );
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; messageKey: string; detail?: string } | null>(null);
+  const [syncKey, setSyncKey] = useState('');
+  const [computerPass, setComputerPass] = useState('');
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinMsg, setJoinMsg] = useState<string | null>(null);
+  const looksLikeWords = isRecoveryWellFormed(normalizeRecovery(syncKey));
+
+  /**
+   * 用手机端生成的 12 个词（或一个密码）连上网盘上那份 vault。
+   *
+   * 十二个词是「恢复码」：它只解主密钥，不负责这台电脑自己的密码，所以还要
+   * 一个至少 8 位的密码给本机用。填的是密码时直接用它解。
+   */
+  async function joinWithKey(): Promise<void> {
+    setJoinBusy(true);
+    setJoinMsg(null);
+    try {
+      const vault = await fetchRemoteVault(form);
+      if (!vault) throw new Error(t('vault.join.nothing'));
+      const words = normalizeRecovery(syncKey);
+      if (words.length > 0 && isRecoveryWellFormed(words)) {
+        if (computerPass.length < 8) throw new Error(t('onboarding.pass.too_short'));
+        await appStore.unlockWithRecoveryWordsAndRepass(vault, words, computerPass);
+      } else {
+        if (syncKey.trim().length === 0) throw new Error(t('auth.wrong_pass'));
+        await appStore.adoptVault(vault, syncKey);
+      }
+      await appStore.saveWebdav(form);
+      setSyncKey('');
+      setComputerPass('');
+      setJoinMsg(t('vault.join_done'));
+    } catch (caught) {
+      setJoinMsg(caught instanceof Error ? caught.message : t('error.unknown'));
+    } finally {
+      setJoinBusy(false);
+    }
+  }
+
+  const [showLog, setShowLog] = useState(false);
+  // Configured connection first, details on demand: the device list is what most
+  // visits are about, so it stays visible while the form folds away.
+  const [showConnection, setShowConnection] = useState(false);
+
+  /**
+   * Mirror the *saved* configuration into the form — but only when the saved values
+   * actually change.
+   *
+   * Depending on `webdav` directly compared object identity: every time the store
+   * re-emitted its state, the effect ran and replaced whatever the user had typed
+   * with the last saved values. Clicking "test connection" was enough to wipe the
+   * username field, which is exactly what the user reported.
+   */
+  const savedConfigKey = webdav ? JSON.stringify(webdav) : '';
+  useEffect(() => {
+    if (webdav) setForm(webdav);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedConfigKey]);
+
+  /**
+   * 未激活：同步面板不能凭空消失（看得见才找得到），但也不能再配。
+   *
+   * 这里保留标题 + 一句说明 + 一个禁用状态的「立即同步」，再给一个直接跳到
+   * 「许可证」的按钮。这样试用到期的人看到的是「需要激活」而不是「同步坏了」。
+   */
+  if (!appStore.syncAllowed) {
+    return (
+      <section className="section">
+        <div className="section__head">{t('settings.sync')}</div>
+        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+          <LockedNotice
+            title={t('license.sync_locked')}
+            hint={t('license.sync_locked_hint')}
+            onActivate={scrollToLicense}
+          />
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <Button small disabled title={t('license.sync_locked')}>
+              <RefreshCw size={14} />
+              {t('sync.sync_now')}
+            </Button>
+            <span className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
+              {t('license.sync_off')}
+            </span>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="section">
+      <div className="section__head">{t('settings.sync')}</div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <button
+          type="button"
+          className="settingrow settingrow--button"
+          aria-expanded={showConnection}
+          onClick={() => setShowConnection(!showConnection)}
+        >
+          <span className="settingrow__label">
+            <Cloud size={16} />
+            {t('sync.title')}
+          </span>
+          <span className="settingrow__control muted" style={{ fontSize: 'var(--fs-caption)' }}>
+            {sync.lastSyncedAt ? t('sync.last_synced', { time: new Date(sync.lastSyncedAt).toLocaleTimeString() }) : t('sync.never')}
+            {devices.length > 0 ? ` · ${t('sync.devices', { count: devices.length })}` : ''}
+            <ChevronDown size={14} className={showConnection ? 'chevron chevron--open' : 'chevron'} aria-hidden />
+          </span>
+        </button>
+
+        <DeviceList />
+
+        {showConnection ? (
+          <>
+        <Field label={t('onboarding.dav.url')} htmlFor="dav-url">
+          <input
+            id="dav-url"
+            className="input"
+            value={form.url}
+            onChange={(event) => setForm({ ...form, url: event.target.value })}
+            placeholder="https://dav.example.com/dav"
+          />
+        </Field>
+
+        <div className="fieldrow">
+          <Field label={t('onboarding.dav.username')} htmlFor="dav-user">
+            <input id="dav-user" className="input" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} autoComplete="username" />
+          </Field>
+          <Field label={t('onboarding.dav.password')} htmlFor="dav-pass">
+            <input
+              id="dav-pass"
+              className="input"
+              type="password"
+              value={form.password}
+              onChange={(event) => setForm({ ...form, password: event.target.value })}
+              autoComplete="current-password"
+            />
+          </Field>
+          <Field label={t('onboarding.dav.root')} htmlFor="dav-root">
+            <input id="dav-root" className="input" value={form.root} onChange={(event) => setForm({ ...form, root: event.target.value })} />
+          </Field>
+        </div>
+
+        {/* 手机端生成的 12 个词填在这里：填完这台电脑就和手机用同一把钥匙了。 */}
+        <Field label={t('vault.credential')} htmlFor="dav-synckey">
+          <input
+            id="dav-synckey"
+            className="input"
+            type="password"
+            value={syncKey}
+            onChange={(event) => setSyncKey(event.target.value)}
+            placeholder={t('vault.credential_hint')}
+            autoComplete="off"
+          />
+        </Field>
+        {looksLikeWords ? (
+          <Field label={t('vault.new_pass')} htmlFor="dav-newpass">
+            <input
+              id="dav-newpass"
+              className="input"
+              type="password"
+              value={computerPass}
+              onChange={(event) => setComputerPass(event.target.value)}
+              placeholder={t('vault.new_pass_hint')}
+              autoComplete="new-password"
+            />
+          </Field>
+        ) : null}
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button
+            small
+            loading={joinBusy}
+            onClick={() => void joinWithKey()}
+            disabled={syncKey.trim().length === 0}
+          >
+            <Key size={14} />
+            {t('vault.join_confirm')}
+          </Button>
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.join_hint')}</div>
+        {joinMsg ? (
+          <div className="notice">
+            <Check size={14} aria-hidden />
+            <span>{joinMsg}</span>
+          </div>
+        ) : null}
+
+        <div className="settingrow">
+          <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
+          <span className="settingrow__control">
+            <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
+          </span>
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+          {form.mode === 'relay' ? t('sync.relay_hint') : t('sync.cors_hint')}
+        </div>
+          </>
+        ) : null}
+
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button small onClick={() => void appStore.syncNow()}>
+            <RefreshCw size={14} />
+            {t('sync.sync_now')}
+          </Button>
+          <Button small loading={testing} onClick={() => setShowConnection(true)}>
+            {t('sync.connection_settings')}
+          </Button>
+          <Button small variant="text" onClick={() => setShowLog(!showLog)}>
+            {t('sync.diagnostics')}
+          </Button>
+        </div>
+
+        {showConnection ? (
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            <Button
+              small
+              loading={testing}
+              onClick={() => {
+                setTesting(true);
+                void appStore
+                  .testConnection(form)
+                  .then(setTestResult)
+                  .finally(() => setTesting(false));
+              }}
+            >
+              {testing ? t('sync.testing') : t('sync.test_connection')}
+            </Button>
+            <Button
+              small
+              variant="primary"
+              onClick={() => {
+                void appStore.saveWebdav(form).then(() => appStore.toast({ messageKey: 'common.save' }));
+              }}
+            >
+              {t('common.save')}
+            </Button>
+          </div>
+        ) : null}
+
+        {testResult ? (
+          <div className="notice">
+            {testResult.ok ? <Shield size={14} aria-hidden /> : <AlertTriangle size={14} aria-hidden />}
+            <span>
+              {testResult.ok ? t('sync.connection_success') : t('sync.connection_failed', { reason: t(testResult.messageKey) })}
+              {!testResult.ok && testResult.detail ? <span className="dim"> · {testResult.detail.slice(0, 160)}</span> : null}
+            </span>
+          </div>
+        ) : null}
+
+        {sync.status === 'error' ? (
+          <div className="notice">
+            <AlertTriangle size={14} aria-hidden />
+            <span>
+              {isRateLimited(sync.lastErrorDetail)
+                ? t('error.rate_limited')
+                : t(sync.lastError ?? 'error.unknown')}
+              {/* 503 的原文是一段 XML，摆出来只会让人以为配置坏了。 */}
+              {sync.lastErrorDetail && !isRateLimited(sync.lastErrorDetail) ? (
+                <span className="logline__reason">{sync.lastErrorDetail.slice(0, 300)}</span>
+              ) : null}
+            </span>
+          </div>
+        ) : null}
+
+        <div className="row" style={{ gap: 'var(--space-4)', flexWrap: 'wrap', fontSize: 'var(--fs-caption)' }}>
+          <span className="muted">
+            {t('sync.phase')}: <span className="mono">{sync.phase}</span>
+          </span>
+          <span className="muted">
+            {t('sync.ops')}: <span className="mono">{sync.opsLastRun}</span>
+          </span>
+          <span className="muted">
+            {t('sync.bytes')}: <span className="mono">{Math.round(sync.bytesLastRun / 1024)} KB</span>
+          </span>
+          {sync.nextRetryAt ? <span className="muted">{t('sync.retry_in', { time: new Date(sync.nextRetryAt).toLocaleTimeString() })}</span> : null}
+          {/* 诊断：本机文档里有多少张清单。手机建的清单这里不涨，
+              说明 op 没到；涨了但列表里没有，说明 refreshDocs 没跑。 */}
+          <span className="muted">
+            清单文档: <span className="mono">{listCount}</span>
+          </span>
+        </div>
+
+        {showLog ? (
+          <div className="stack" style={{ fontSize: 'var(--fs-caption)' }}>
+            <span className="dim">{t('sync.diagnostics_desc')}</span>
+            {sync.log.length === 0 ? (
+              <span className="dim">{t('sync.log.empty')}</span>
+            ) : (
+              sync.log.map((entry, index) => (
+                <div key={index}>
+                  <div className="settingrow" style={{ minHeight: 20 }}>
+                    <span className={entry.level === 'error' ? '' : 'muted'}>{t(entry.messageKey, entry.args)}</span>
+                    <span className="mono dim">{formatTime(entry.at, locale)}</span>
+                  </div>
+                  {entry.args?.reason ? <span className="logline__reason">{String(entry.args.reason).slice(0, 300)}</span> : null}
+                </div>
+              ))
+            )}
+            <div>
+              <Button
+                small
+                variant="text"
+                onClick={() => {
+                  if (window.confirm(t('sync.reset_confirm'))) void appStore.resetSync();
+                }}
+              >
+                {t('sync.reset')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Self check                                                          */
+/* ------------------------------------------------------------------ */
+
+function SelfTestSection() {
+  const t = useT();
+  const selfTest = useApp((s) => s.selfTest);
+  const running = useApp((s) => s.selfTesting);
+  const updateReady = useApp((s) => s.updateReady);
+  const updating = useApp((s) => s.updating);
+  const failed = useMemo(() => (selfTest ?? []).filter((step) => !step.ok).length, [selfTest]);
+
+  return (
+    <section className="section">
+      <div className="section__head">
+        {t('selftest.title')} · v{APP_VERSION}
+      </div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <div className="settingrow">
+          <span className="settingrow__label">
+            <Stethoscope size={16} />
+            {t('selftest.desc')}
+          </span>
+          <span className="settingrow__control">
+            {updateReady ? (
+              <Button small variant="primary" loading={updating} onClick={() => void appStore.reloadLatest()}>
+                <RefreshCw size={14} />
+                {updating ? t('update.reloading') : t('update.reload')}
+              </Button>
+            ) : null}
+            <Button small loading={running} onClick={() => void appStore.runSelfTest()}>
+              {running ? t('selftest.running') : t('selftest.run')}
+            </Button>
+          </span>
+        </div>
+
+        {updateReady ? (
+          <div className="notice">
+            <RefreshCw size={14} aria-hidden />
+            <span>{t('update.available')}</span>
+          </div>
+        ) : null}
+
+        {selfTest ? (
+          <div className="selftest">
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              {failed === 0 ? <Check size={14} aria-hidden /> : <AlertTriangle size={14} aria-hidden />}
+              <span>{failed === 0 ? t('selftest.ok') : t('selftest.failed', { count: failed })}</span>
+            </div>
+            {selfTest.map((step, index) => (
+              <div className="selftest__row" data-ok={step.ok} key={`${step.labelKey}-${index}`}>
+                <span className="selftest__dot" aria-hidden />
+                <span style={{ minWidth: 0 }}>
+                  <span>
+                    {t(step.labelKey)} <span className="dim">{step.ms} ms</span>
+                  </span>
+                  {step.detail ? <span className="selftest__detail">{step.detail}</span> : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+
+
+/** 普通 / 激活 对比表：差别写在眼前，比一句「去激活」有用。 */
+function LicenseCompare() {
+  const t = useT();
+  const rows: Array<{ label: string; free: string; paid: string }> = [
+    { label: t('license.row.local'), free: t('license.has'), paid: t('license.has') },
+    { label: t('license.row.export'), free: t('license.has'), paid: t('license.has') },
+    { label: t('license.row.sync'), free: '—', paid: t('license.has') },
+    { label: t('license.row.strong'), free: '—', paid: t('license.has') },
+    { label: t('license.row.look'), free: '—', paid: t('license.has') },
+  ];
+
+  return (
+    <div className="panel" style={{ padding: 'var(--space-3)' }}>
+      <div className="settingrow" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+        <span className="muted" style={{ flex: 1 }} />
+        <span className="dim" style={{ width: 64, textAlign: 'center', fontSize: 'var(--fs-micro)' }}>
+          {t('license.free')}
+        </span>
+        <span style={{ width: 64, textAlign: 'center', fontSize: 'var(--fs-micro)', fontWeight: 600 }}>
+          {t('license.paid')}
+        </span>
+      </div>
+      {rows.map((row) => (
+        <div className="settingrow" key={row.label}>
+          <span className="muted" style={{ flex: 1 }}>{row.label}</span>
+          <span className="dim" style={{ width: 64, textAlign: 'center' }}>{row.free}</span>
+          <span style={{ width: 64, textAlign: 'center' }}>{row.paid}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 许可证：爱发电买断码，离线验签。
+ *
+ * 位置放在「关于」之前：它不是日常功能，但也不是危险操作。
+ * 未激活只影响同步——本地待办和提醒始终可用，这样试用的人不会被卡住。
+ */
+function LicenseSection() {
+  const t = useT();
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const status = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt]);
+  const [code, setCode] = useState('');
+  const [orderTail, setOrderTail] = useState('');
+  const [showOrder, setShowOrder] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** 一句话状态：试用剩 N 天 / 已激活 · xxxxxxxx / 未激活。 */
+  const statusText =
+    status.kind === 'licensed' && license
+      ? t('license.status_licensed', { id: license.info.licenseId.slice(0, 8) })
+      : status.kind === 'trial'
+        ? t('license.status_trial', { n: String(status.trialDaysLeft) })
+        : t('license.status_free');
+
+  async function activate(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await appStore.activateLicense(code, showOrder ? orderTail.trim() : undefined);
+      setCode('');
+      setOrderTail('');
+      appStore.toast({ messageKey: 'license.activated' });
+    } catch (caught) {
+      // 只把「人话」给用户：格式不对 / 不是本软件的码 / 签名无效 / 订单号不符。
+      // 未知异常归到通用错误，不把堆栈或原始异常抛到界面上。
+      const errCode = (caught as { code?: string } | null)?.code;
+      const known = typeof errCode === 'string' && errCode.startsWith('E_');
+      setError(t(known ? `license.err.${errCode.slice(2).toLowerCase()}` : 'error.unknown'));    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="section" id="license">
+      <div className="section__head">{t('license.title')}</div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <div className="settingrow" data-license-status={status.kind}>
+          <span className="muted">{t('license.status')}</span>
+          <span className="mono" data-status={status.kind}>
+            {statusText}
+          </span>
+        </div>
+        <div className="settingrow">
+          <span className="muted">{t('license.sync_state')}</span>
+          <span className="mono" data-status={status.canSync ? 'on' : 'off'}>
+            {status.canSync && REQUIRE_LICENSE_FOR_SYNC ? t('license.sync_on') : t('license.sync_off')}
+          </span>
+        </div>
+
+        {license ? (
+          <>
+            <div className="settingrow">
+              <span className="muted">{t('license.id')}</span>
+              <span className="mono">{license.info.licenseId.slice(0, 8)}…</span>
+            </div>
+            <div className="settingrow">
+              <span className="muted">{t('license.issued')}</span>
+              <span className="mono">{license.info.issuedAt.slice(0, 10)}</span>
+            </div>
+            <div className="settingrow">
+              <span className="muted">{t('license.devices')}</span>
+              <span className="mono">{license.info.maxDevices}</span>
+            </div>
+            <div>
+              <Button
+                small
+                variant="danger"
+                onClick={() => {
+                  if (window.confirm(t('license.deactivate_confirm'))) void appStore.deactivateLicense();
+                }}
+              >
+                {t('license.deactivate')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
+              {t('license.none')}
+            </div>
+            <LicenseCompare />
+            <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
+              {status.kind === 'trial'
+                ? t('license.trial_left', { n: String(status.trialDaysLeft) })
+                : t('license.trial_over')}
+            </div>
+            <Field label={t('license.code')} htmlFor="license-code">
+              <input
+                id="license-code"
+                className="input"
+                value={code}
+                placeholder={t('license.code_hint')}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setCode(event.target.value)}
+              />
+            </Field>
+            {/**
+             * 订单号后 6 位是可选的：发码时没带 order_tail 的码不看这一栏，
+             * 带了就必须对上。默认收起，免得每人都以为要填。
+             */}
+            {showOrder ? (
+              <Field label={t('license.order_tail')} htmlFor="license-order" hint={t('license.order_hint')}>
+                <input
+                  id="license-order"
+                  className="input"
+                  value={orderTail}
+                  placeholder="ABC123"
+                  maxLength={12}
+                  autoComplete="off"
+                  onChange={(event) => setOrderTail(event.target.value)}
+                />
+              </Field>
+            ) : (
+              <button type="button" className="linkbtn" onClick={() => setShowOrder(true)}>
+                {t('license.order_add')}
+              </button>
+            )}
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              <Button small variant="primary" loading={busy} disabled={!code.trim()} onClick={() => void activate()}>
+                {t('license.activate')}
+              </Button>
+            </div>
+            {error ? (
+              <div className="notice notice--error">
+                <AlertTriangle size={14} aria-hidden />
+                <span>{error}</span>
+              </div>
+            ) : null}
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+              {t('license.hint')}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Vault                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The sync key: the one key every device shares.
+ *
+ * The phone asks for it by name ("同步密钥" — the passphrase or the twelve
+ * words), and the desktop had no place to answer that. This section is the
+ * desktop's answer: it says whether there is a key at all, and it can join the
+ * one that already lives on the drive — which is what "the phone made the key,
+ * now let the computer in" needs.
+ */
+/**
+ * 同步密钥弹窗：12 个单词，一行可复制、也能全选。
+ *
+ * 手机端要填的就是这一串字。只画成 12 个格子的话，用户得在手机上一个个词抄，
+ * 错一个整串就作废——所以这里给出一整行，按钮能复制，点进文本框也能全选。
+ */
+function SyncKeyModal({ words, onClose }: { words: string[]; onClose: () => void }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const text = words.join(' ');
+
+  async function copy(): Promise<void> {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      /* 复制被拦下也没关系：下面的文本框可以自己全选复制 */
+    }
+    setCopied(true);
+    if (!ok) return;
+    // 复制成功就自己收起来：密钥已经进了剪贴板，留在屏幕上只会多一个要关的弹窗。
+    window.setTimeout(() => onClose(), 1200);
+  }
+
+  return (
+    <Modal
+      title={t('vault.regen')}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={() => void copy()}>
+            <Copy size={14} />
+            {copied ? t('common.copied') : t('common.copy')}
+          </Button>
+          <Button variant="primary" onClick={onClose}>
+            {t('common.done')}
+          </Button>
+        </>
+      }
+    >
+      <p>{t('vault.regen_use')}</p>
+      {/* 词本身不摊在屏幕上：屏幕上能看见，旁边的摄像头就能看见。要用的地方
+          都是粘贴，所以给一个复制按钮就够了。 */}
+      <div
+        className="mono"
+        style={{
+          fontSize: 18,
+          letterSpacing: '0.35em',
+          padding: 'var(--space-3) var(--space-4)',
+          border: '1px solid var(--border-default)',
+          borderRadius: 'var(--radius-control)',
+          background: 'var(--bg-base)',
+          userSelect: 'none',
+        }}
+        aria-label={t('vault.regen_hidden')}
+      >
+        ••••••••••••••••••••••••
+      </div>
+      <div className="dim" style={{ fontSize: 'var(--fs-micro)', marginTop: 6 }}>
+        {t('vault.regen_hidden')}
+      </div>
+      <div className="notice" style={{ marginTop: 'var(--space-4)' }}>
+        <AlertTriangle size={14} aria-hidden />
+        <span>{t('vault.regen_warning')}</span>
+      </div>
+    </Modal>
+  );
+}
+
+function VaultSection() {
+  const t = useT();
+  const hasVault = useApp((s) => s.hasVault);
+  const locked = useApp((s) => s.locked);
+  const webdav = useApp((s) => s.webdav);
+  const [open, setOpen] = useState(false);
+  const [credential, setCredential] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  /** 刚重新生成过：下面显示一句「已生成」，不用弹窗。 */
+  const [regenerated, setRegenerated] = useState(false);
+  const [passOpen, setPassOpen] = useState(false);
+  const [passValue, setPassValue] = useState('');
+  const [passError, setPassError] = useState<string | null>(null);
+  const [keyWords, setKeyWords] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // 打开设置就把上次生成的那串词读出来：这一栏一直显示，随时能复制。
+  useEffect(() => {
+    let alive = true;
+    void appStore.syncKeyWords().then((value) => {
+      if (alive) setKeyWords(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function copyKey(): Promise<void> {
+    if (!keyWords) return;
+    try {
+      await navigator.clipboard.writeText(keyWords);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+      appStore.toast({ messageKey: 'common.copied' });
+    } catch {
+      /* 复制被拦下就安静失败：用户可以重新生成一次 */
+    }
+  }
+
+  const state = !hasVault ? t('vault.state.none') : locked ? t('vault.state.locked') : t('vault.state.unlocked');
+
+
+  async function savePassphrase(): Promise<void> {
+    setBusy(true);
+    setPassError(null);
+    try {
+      await appStore.setPassphrase(passValue);
+      setPassValue('');
+      setPassOpen(false);
+      appStore.toast({ messageKey: 'vault.passphrase_done' });
+    } catch (caught) {
+      setPassError(caught instanceof Error ? caught.message : t('error.unknown'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function regen(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setDone(false);
+    // 生成期间先把这一栏收起来：等新的出来再显示，用户一眼就知道换过了。
+    setKeyWords(null);
+    try {
+      const next = await appStore.regenerateRecoveryCode();
+      // 不弹窗：这一栏本身就把新密钥显示成星号，用户要的只有「复制」。
+      setKeyWords(next.join(' '));
+      setRegenerated(true);
+      window.setTimeout(() => setRegenerated(false), 4000);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('error.unknown'));
+      setKeyWords(await appStore.syncKeyWords());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function join(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    setDone(false);
+    try {
+      if (!webdav) throw new Error(t('vault.join.needs_dav'));
+      const vault = await fetchRemoteVault(webdav);
+      if (!vault) throw new Error(t('vault.join.nothing'));
+      const words = normalizeRecovery(credential);
+      if (words.length > 0) {
+        if (!isRecoveryWellFormed(words)) throw new Error(t('auth.wrong_pass'));
+        if (newPass.length < 8) throw new Error(t('onboarding.pass.too_short'));
+        await appStore.unlockWithRecoveryWordsAndRepass(vault, words, newPass);
+      } else {
+        if (credential.length === 0) throw new Error(t('auth.wrong_pass'));
+        await appStore.adoptVault(vault, credential);
+      }
+      setDone(true);
+      setCredential('');
+      setNewPass('');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t('error.unknown'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="section">
+      <div className="section__head">{t('vault.title')}</div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <div className="settingrow">
+          <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+            <span>{t('vault.state')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.state_hint')}</span>
+          </span>
+          <span className="settingrow__control">
+            <span className="mono">{state}</span>
+          </span>
+        </div>
+
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button small onClick={() => setOpen((value) => !value)}>
+            <Key size={14} />
+            {t('vault.join')}
+          </Button>
+          {/* 恢复码只在创建时显示过一次，之后取不回来。手机端填的那串打不开这台
+              电脑的 vault 时，唯一的出路是重新生成一份，再把新词填过去。 */}
+          <Button
+            small
+            onClick={() => void regen()}
+            disabled={busy || !hasVault || locked}
+          >
+            <Key size={14} />
+            {t('vault.regen')}
+          </Button>
+        </div>
+
+        {/* 当前这把同步密钥：一直在这儿，星号隐藏，右边一个复制。
+            生成的过程中整行收起来，生成完再出现——用户就知道确实换了新的。 */}
+        <div className="settingrow">
+          <span
+            className="settingrow__label"
+            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+          >
+            <span>{t('vault.current')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+              {t('vault.current_hint')}
+            </span>
+          </span>
+          <span
+            className="settingrow__control"
+            style={{ gap: 'var(--space-2)', display: 'flex', alignItems: 'center' }}
+          >
+            {busy ? (
+              <span className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
+                {t('common.loading')}
+              </span>
+            ) : (
+              <>
+                <span className="mono" style={{ letterSpacing: '0.25em' }} aria-label={t('vault.regen_hidden')}>
+                  {keyWords ? '••••••••••••' : t('vault.current_none')}
+                </span>
+                <Button small onClick={() => void copyKey()} disabled={!keyWords}>
+                  <Copy size={14} />
+                  {copied ? t('common.copied') : t('common.copy')}
+                </Button>
+              </>
+            )}
+          </span>
+        </div>
+        {regenerated ? (
+          <div
+            className="row"
+            style={{ gap: 'var(--space-2)', fontSize: 'var(--fs-caption)' }}
+          >
+            <Check size={14} aria-hidden />
+            <span>{t('vault.regen_done')}</span>
+          </div>
+        ) : null}
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.regen_hint')}</div>
+
+        {/* 主口令：创建时不需要设，想设随时在设置里设。 */}
+        <div className="settingrow">
+          <span
+            className="settingrow__label"
+            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+          >
+            <span>{t('vault.passphrase')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+              {t('vault.passphrase_hint')}
+            </span>
+          </span>
+          <span className="settingrow__control" style={{ gap: 'var(--space-2)', display: 'flex' }}>
+            <Button small onClick={() => setPassOpen((value) => !value)} disabled={busy || !hasVault}>
+              {passOpen ? t('common.cancel') : t('vault.passphrase_set')}
+            </Button>
+          </span>
+        </div>
+        {passOpen ? (
+          <div className="stack" style={{ gap: 'var(--space-2)' }}>
+            <Field label={t('vault.passphrase')} htmlFor="vault-pass">
+              <input
+                id="vault-pass"
+                className="input"
+                type="password"
+                value={passValue}
+                placeholder={t('vault.passphrase_hint2')}
+                onChange={(event) => setPassValue(event.target.value)}
+              />
+            </Field>
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              <Button
+                small
+                variant="primary"
+                disabled={busy || passValue.trim().length < 8}
+                onClick={() => void savePassphrase()}
+              >
+                {t('common.save')}
+              </Button>
+            </div>
+            {passError ? <div className="notice">{passError}</div> : null}
+          </div>
+        ) : null}
+
+        {open ? (
+          <div className="stack" style={{ gap: 'var(--space-2)' }}>
+            <Field label={t('vault.credential')} htmlFor="vault-credential">
+              <input
+                id="vault-credential"
+                className="input"
+                type="password"
+                value={credential}
+                placeholder={t('vault.credential_hint')}
+                onChange={(event) => setCredential(event.target.value)}
+              />
+            </Field>
+            <Field label={t('vault.new_pass')} htmlFor="vault-new-pass">
+              <input
+                id="vault-new-pass"
+                className="input"
+                type="password"
+                value={newPass}
+                placeholder={t('vault.new_pass_hint')}
+                onChange={(event) => setNewPass(event.target.value)}
+              />
+            </Field>
+            <div className="row" style={{ gap: 'var(--space-2)' }}>
+              <Button small onClick={() => void join()} disabled={busy}>
+                {busy ? t('common.loading') : t('vault.join_confirm')}
+              </Button>
+            </div>
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.join_hint')}</div>
+            {error ? (
+              <div className="notice">
+                <AlertTriangle size={14} aria-hidden />
+                <span>{error}</span>
+              </div>
+            ) : null}
+            {done ? (
+              <div className="notice">
+                <Check size={14} aria-hidden />
+                <span>{t('vault.join_done')}</span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Devices                                                             */
+/* ------------------------------------------------------------------ */
+
+/** "just now" / "5 minutes ago" / "3 days ago", from a timestamp. */
+function relativeTime(at: number, locale: Locale, t: ReturnType<typeof useT>): string {
+  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (seconds < 90) return t('time.just_now');
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return t('time.minutes_ago', { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return t('time.hours_ago', { count: hours });
+  const days = Math.round(hours / 24);
+  if (days < 30) return t('time.days_ago', { count: days });
+  return new Date(at).toLocaleDateString(locale === 'zh-Hans' ? 'zh-Hans-CN' : 'en-US');
+}
+
+/** A device counts as "active" if it synced recently. */
+const DEVICE_ACTIVE_MS = 15 * 60 * 1000;
+
+function platformIcon(platform: string | undefined): JSX.Element {
+  switch (platform) {
+    case 'android':
+    case 'ios':
+      return <Smartphone size={14} aria-hidden />;
+    case 'windows':
+    case 'macos':
+    case 'linux':
+    case 'chromeos':
+      return <Monitor size={14} aria-hidden />;
+    default:
+      return <Globe size={14} aria-hidden />;
+  }
+}
+
+function platformLabel(platform: string | undefined, t: ReturnType<typeof useT>): string {
+  const known = ['windows', 'macos', 'linux', 'chromeos', 'android', 'ios'];
+  if (platform && known.includes(platform)) return t(`platform.${platform}`);
+  return t('platform.web');
+}
+
+/**
+ * Which devices are syncing.
+ *
+ * Every device writes a small encrypted presence record (name, platform, last
+ * seen) next to the sync data; this list is built from those records, so it needs
+ * no server of its own. Only the account's own key can read them.
+ */
+function DeviceList() {
+  const t = useT();
+  const devices = useApp((s) => s.devices);
+  const locale = useApp((s) => s.locale);
+  const syncing = useApp((s) => s.sync.status === 'syncing');
+  const webdav = useApp((s) => s.webdav);
+
+  if (!webdav) {
+    return <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('sync.devices_needs_config')}</div>;
+  }
+
+  return (
+    <div className="devices">
+      <div className="devices__head">
+        <span>{t('sync.devices_title')}</span>
+        {syncing ? (
+          <span className="devices__syncing">
+            <span className="pulse-dot" aria-hidden />
+            {t('sync.syncing_now')}
+          </span>
+        ) : null}
+      </div>
+
+      {devices.length === 0 ? (
+        <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('sync.devices_empty')}</div>
+      ) : (
+        <ul className="devices__list">
+          {devices.map((device) => {
+            const active = Date.now() - device.lastSeenAt < DEVICE_ACTIVE_MS;
+            return (
+              <li className="devices__item" key={device.deviceId}>
+                <span className={active || syncing ? 'devices__dot devices__dot--on' : 'devices__dot'} aria-hidden />
+                <span className="devices__icon">{platformIcon(device.platform)}</span>
+                <span className="devices__name">
+                  {device.name}
+                  {device.thisDevice ? <span className="devices__badge">{t('sync.device_this')}</span> : null}
+                </span>
+                <span className="devices__meta">
+                  <span className="dim">{platformLabel(device.platform, t)}</span>
+                  <span className="dim">·</span>
+                  <span className="dim">{relativeTime(device.lastSeenAt, locale, t)}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('sync.devices_hint')}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop shell                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Only rendered inside the desktop app; a browser has none of these abilities. */
+function DesktopSection() {
+  const t = useT();
+  const desktop = useApp((s) => s.desktop);
+  const sound = useApp((s) => s.notificationSound);
+  if (!desktop.available) return null;
+
+  return (
+    <section className="section">
+      <div className="section__head">
+        {t('desktop.title')} · {desktop.version ? `v${desktop.version}` : ''}
+      </div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <div className="settingrow">
+          <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+            <span>{t('desktop.open_at_login')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+              {t('desktop.open_at_login_hint')}
+            </span>
+          </span>
+          <span className="settingrow__control">
+            <Switch checked={desktop.openAtLogin} label={t('desktop.open_at_login')} onChange={(next) => void appStore.setOpenAtLogin(next)} />
+          </span>
+        </div>
+
+        <div className="settingrow">
+          <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+            <span>{t('desktop.close_to_tray')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('desktop.close_to_tray_hint')}</span>
+          </span>
+          <span className="settingrow__control">
+            <Switch checked={desktop.closeToTray} label={t('desktop.close_to_tray')} onChange={(next) => void appStore.setCloseToTray(next)} />
+          </span>
+        </div>
+
+        <div className="settingrow">
+          <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+            <span>{t('settings.sound')}</span>
+            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sound.hint')}</span>
+          </span>
+          <span className="settingrow__control">
+            <Segmented
+              label={t('settings.sound')}
+              value={sound}
+              onChange={(next) => void appStore.setNotificationSound(next)}
+              options={[
+                { value: 'system', label: t('settings.sound.system') },
+                { value: 'chime', label: t('settings.sound.chime') },
+                { value: 'none', label: t('settings.sound.none') },
+              ]}
+            />
+          </span>
+        </div>
+
+        {/* 这一段原来有：发送测试通知 / 立即同步 / 退出应用、快捷键提示、
+            自启程序路径、外壳版本。都是排查用的信息，日常设置里纯属噪音。 */}
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* AI assistant                                                        */
+/* ------------------------------------------------------------------ */
+
+function AiSection() {
+  const t = useT();
+  const ai = useApp((s) => s.ai);
+  const [draft, setDraft] = useState<AiConfig>(ai);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; detail: string } | null>(null);
+
+  useEffect(() => setDraft(ai), [ai]);
+
+  return (
+    <section className="section">
+      <div className="section__head">{t('ai.assistant')}</div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <div className="settingrow">
+          <span className="settingrow__label">
+            <Bot size={16} />
+            {t('ai.enable')}
+          </span>
+          <span className="settingrow__control">
+            <Switch
+              checked={draft.enabled}
+              label={t('ai.enable')}
+              onChange={(next) => {
+                setDraft({ ...draft, enabled: next });
+                void appStore.setAiConfig({ enabled: next });
+              }}
+            />
+          </span>
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('ai.enable_desc')}</div>
+
+        <div className="fieldrow">
+          <Field label={t('ai.base_url')} htmlFor="ai-base">
+            <input
+              id="ai-base"
+              className="input"
+              value={draft.baseUrl}
+              placeholder="https://api.openai.com/v1"
+              onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
+            />
+          </Field>
+          <Field label={t('ai.model')} htmlFor="ai-model">
+            <input id="ai-model" className="input" value={draft.model} placeholder="gpt-4o-mini" onChange={(event) => setDraft({ ...draft, model: event.target.value })} />
+          </Field>
+        </div>
+        <div className="fieldrow">
+          <Field label={t('ai.api_key')} htmlFor="ai-key">
+            <input
+              id="ai-key"
+              className="input"
+              type="password"
+              value={draft.apiKey}
+              onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label={t('ai.asr_model')} htmlFor="ai-asr" hint={t('ai.asr_model_hint')}>
+            <input
+              id="ai-asr"
+              className="input"
+              value={draft.asrModel}
+              placeholder="whisper-1"
+              onChange={(event) => setDraft({ ...draft, asrModel: event.target.value })}
+            />
+          </Field>
+        </div>
+
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button small variant="primary" onClick={() => void appStore.setAiConfig(draft).then(() => appStore.toast({ messageKey: 'common.save' }))}>
+            {t('common.save')}
+          </Button>
+          <Button
+            small
+            loading={testing}
+            onClick={() => {
+              setTesting(true);
+              void appStore
+                .setAiConfig(draft)
+                .then(() => appStore.testAiConnection())
+                .then(setResult)
+                .finally(() => setTesting(false));
+            }}
+          >
+            {testing ? t('ai.testing') : t('ai.test')}
+          </Button>
+        </div>
+
+        {result ? (
+          <div className="notice">
+            {result.ok ? <Check size={14} aria-hidden /> : <AlertTriangle size={14} aria-hidden />}
+            <span>{result.ok ? t('ai.test_ok') : t('ai.test_failed', { reason: result.detail.slice(0, 200) })}</span>
+          </div>
+        ) : null}
+
+        <div className="notice">
+          <Shield size={14} aria-hidden />
+          <span>{t('ai.privacy_desc')}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Backup                                                             */
+/* ------------------------------------------------------------------ */
+
+function BackupSection() {
+  const t = useT();
+  const tasks = useApp((s) => s.tasks);
+  const [passphrase, setPassphrase] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const taskCount = useMemo(() => tasks.filter((task) => !task.deleted).length, [tasks]);
+
+  return (
+    <section className="section">
+      <div className="section__head">{t('backup.title')}</div>
+      <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+        <Field label={t('backup.pass')} hint={t('backup.export_desc')} htmlFor="backup-pass">
+          <input
+            id="backup-pass"
+            className="input"
+            type="password"
+            value={passphrase}
+            onChange={(event) => setPassphrase(event.target.value)}
+            placeholder={t('backup.pass')}
+          />
+        </Field>
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <Button
+            small
+            loading={busy}
+            onClick={() => {
+              if (passphrase.length < 6) return;
+              setBusy(true);
+              void appStore
+                .exportBackup(passphrase)
+                .then((result) => appStore.toast({ messageKey: 'backup.export_done', args: { count: result.tasks } }))
+                .catch(() => appStore.toast({ messageKey: 'backup.import_failed', args: { reason: t('error.unknown') } }))
+                .finally(() => setBusy(false));
+            }}
+          >
+            <HardDriveDownload size={14} />
+            {t('backup.export')}
+          </Button>
+          <Button small onClick={() => fileRef.current?.click()}>
+            <Upload size={14} />
+            {t('backup.import')}
+          </Button>
+          <Button
+            small
+            onClick={() => {
+              const { events } = appStore.exportIcs();
+              appStore.toast({ messageKey: 'settings.export_ics', args: { count: events } });
+            }}
+          >
+            <Download size={14} />
+            {t('settings.export_ics')}
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".rsbackup,application/json"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file || passphrase.length < 6) return;
+              void file.text().then((text) => {
+                if (!window.confirm(t('backup.import_confirm'))) return;
+                setBusy(true);
+                void appStore
+                  .importBackup(text, passphrase)
+                  .then((result) => appStore.toast({ messageKey: 'backup.import_done', args: { count: result.tasks } }))
+                  .catch((error: unknown) =>
+                    appStore.toast({
+                      messageKey: 'backup.import_failed',
+                      args: { reason: error instanceof Error ? error.message.slice(0, 80) : t('error.unknown') },
+                    }),
+                  )
+                  .finally(() => setBusy(false));
+              });
+              event.target.value = '';
+            }}
+          />
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+          {t('backup.import_desc')} · {taskCount}
+        </div>
+      </div>
+    </section>
+  );
+}

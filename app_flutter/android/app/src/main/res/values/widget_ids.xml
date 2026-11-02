@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="row1" type="id" />
+    <item name="row2" type="id" />
+    <item name="row2_bar_high" type="id" />
+    <item name="row2_bar_low" type="id" />
+    <item name="row2_bar_medium" type="id" />
+    <item name="row2_bar_none" type="id" />
+    <item name="row2_bell" type="id" />
+    <item name="row2_clock" type="id" />
+    <item name="row2_count" type="id" />
+    <item name="row2_inbox" type="id" />
+    <item name="row2_list" type="id" />
+    <item name="row2_meta" type="id" />
+    <item name="row2_title" type="id" />
+    <item name="row2_warn" type="id" />
+    <item name="row3" type="id" />
+    <item name="row3_bar_high" type="id" />
+    <item name="row3_bar_low" type="id" />
+    <item name="row3_bar_medium" type="id" />
+    <item name="row3_bar_none" type="id" />
+    <item name="row3_bell" type="id" />
+    <item name="row3_clock" type="id" />
+    <item name="row3_count" type="id" />
+    <item name="row3_inbox" type="id" />
+    <item name="row3_list" type="id" />
+    <item name="row3_meta" type="id" />
+    <item name="row3_title" type="id" />
+    <item name="row3_warn" type="id" />
+    <item name="widget_stats" type="id" />
+</resources>

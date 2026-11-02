@@ -1,0 +1,23 @@
+﻿ERROR|COMPILE_TIME_ERROR|INVALID_CONSTANT|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\data_screen.dart|53|56|17|Invalid constant value.
+INFO|LINT|DANGLING_LIBRARY_DOC_COMMENTS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\model\\task.dart|1|1|376|Dangling library doc comment.
+INFO|LINT|PREFER_FINAL_FIELDS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\home_shell.dart|52|14|67|The private field _syncConfig could be 'final'.
+INFO|LINT|NON_CONSTANT_IDENTIFIER_NAMES|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\home_shell.dart|159|8|10|The variable name 'void_apply' isn't a lowerCamelCase identifier.
+INFO|LINT|USE_BUILD_CONTEXT_SYNCHRONOUSLY|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\home_shell.dart|231|36|7|Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check.
+INFO|LINT|USE_BUILD_CONTEXT_SYNCHRONOUSLY|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\home_shell.dart|239|36|7|Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check.
+INFO|LINT|PREFER_FINAL_FIELDS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\lists_and_calendar.dart|246|10|14|The private field _view could be 'final'.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\lists_and_calendar.dart|396|21|8|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\lists_and_calendar.dart|402|27|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\lists_and_calendar.dart|417|24|24|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\settings_screen.dart|544|13|8|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_FINAL_FIELDS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\task_detail_sheet.dart|94|20|72|The private field _valueStyle could be 'final'.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\task_editor.dart|277|21|19|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_FINAL_FIELDS|D:\\vibe_coding\\my_web\\app_flutter\\lib\\ui\\voice_input_button.dart|70|16|35|The private field _activeRed could be 'final'.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|118|25|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|118|45|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|119|25|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|119|45|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|120|25|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|120|45|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|121|25|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|121|45|18|Use 'const' with the constructor to improve performance.
+INFO|LINT|PREFER_CONST_CONSTRUCTORS|D:\\vibe_coding\\my_web\\app_flutter\\test\\crypto_and_crdt_test.dart|137|22|21|Use 'const' with the constructor to improve performance.

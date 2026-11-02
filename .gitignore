@@ -1,0 +1,57 @@
+node_modules/
+dist/
+dist-mobile/
+build/
+安装包/Windows/RemindSync-*-win-x64/
+安装包/Windows/*.zip
+安装包/分享/Android/
+安装包/分享/Windows/
+app_flutter/build/
+app_flutter/.dart_tool/
+app_flutter/android/.gradle/
+app_flutter/android/app/.cxx/
+android-native/.gradle/
+.tmp-reminder-test/
+tmp-shots/
+*.hprof
+java_pid*
+*.log
+.DS_Store
+Thumbs.db
+
+# 安装包不进 git：每一个版本 150MB+，仓库会被撑爆（Gitee 会直接拒收）。
+# 它们挂在 Releases 上，需要时从那里下载。
+发布/**/*.apk
+发布/**/*.zip
+发布/**/*.zip.*
+发布/**/*.dmg
+发布/**/*.exe
+安装包/**/*.apk
+安装包/**/*.zip
+安装包/**/*.zip.*
+安装包/**/*.dmg
+安装包/**/*.exe
+!安装包/**/app.asar
+
+# 激活码体系：私钥和发码结果永不入 Git
+# 私钥目录（gen-license-keys.mjs 的产物）、发码台账（issue-license.mjs 的产物）
+tools/keys/
+out/
+out/codes.txt
+out/ledger.csv
+# 任何地方出现的私钥 / 证书，以及生成过程中的临时文件
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+keys/
+# 临时截图与视觉核查产物
+.visual-audit/
+# Gradle/Kotlin 会话文件
+app_flutter/android/.kotlin/
+# build outputs
+desktop-app/安装包/
+desktop-app/dist/
+desktop-app/node_modules/

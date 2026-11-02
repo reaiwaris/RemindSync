@@ -1,0 +1,158 @@
+/**
+ * Design tokens — the single source of colour, spacing, type and motion.
+ *
+ * Monochrome by construction: there is no brand colour and no semantic hue. The
+ * only "semantic" signals allowed are shape, weight, icon and motion, which is
+ * why overdue/danger tokens are pure greys.
+ *
+ * v1.3.66 refresh: one neutral ramp (near-black text → mid grey → faint grey on
+ * a single warm-neutral surface), one hairline for every card, and a radius scale
+ * that only has three steps (card / control / tag). Colour values are listed in
+ * the report as "before → after"; nothing here introduces a new hue.
+ */
+
+:root {
+  /* ---- colour: light ---- */
+  --bg-base: #ffffff;
+  --bg-surface: #f6f6f4;
+  --bg-elevated: #ffffff;
+  --bg-hover: #f0f0ed;
+  --bg-active: #e7e7e3;
+  /* "Chosen" pill inside a segmented control: one step up from its track. */
+  --bg-selected: #ffffff;
+  --bg-overlay: rgba(12, 12, 11, 0.48);
+  --text-primary: #101010;
+  --text-secondary: #5f5f5c;
+  --text-tertiary: #8a8a86;
+  --text-inverse: #ffffff;
+  --border-subtle: #e8e8e4;
+  --border-default: #d6d6d1;
+  --border-strong: #101010;
+  --accent-bg: #101010;
+  --accent-fg: #ffffff;
+  /* Floating things (menus, toasts, sheets) may lift; cards only get an edge. */
+  --shadow-sm: 0 1px 2px rgba(16, 16, 16, 0.04);
+  --shadow-md: 0 6px 20px rgba(16, 16, 16, 0.08);
+  --shadow-lg: 0 16px 40px rgba(16, 16, 16, 0.12);
+  --card-border: 1px solid var(--border-subtle);
+
+  /* ---- spacing (8pt grid) ---- */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* ---- radii: card → control → tag, nothing in between ---- */
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-tag: 7px;
+  --radius-sheet: 22px;
+  --radius-sm: 8px;
+  --radius-lg: var(--radius-card);
+  --radius-full: 999px;
+
+  /* ---- type ---- */
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-display: 34px;
+  --lh-display: 40px;
+  --fs-title: 22px;
+  --lh-title: 28px;
+  --fs-headline: 17px;
+  --lh-headline: 22px;
+  --fs-body: 15px;
+  --lh-body: 20px;
+  --fs-caption: 13px;
+  --lh-caption: 18px;
+  --fs-micro: 11px;
+  --lh-micro: 14px;
+
+  /* ---- motion ---- */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /**
+   * Priority colours.
+   *
+   * The app is monochrome by design, with one deliberate exception: the phone
+   * calendar, where "which of these matters most" has to be readable at a glance.
+   * These are muted enough to sit inside a black-and-white UI without shouting.
+   */
+  /* 和手机端逐字一致：红=高、深灰=中、绿=低、浅灰=无。 */
+  --priority-high: #e5484d;
+  --priority-medium: #6b6b6b;
+  --priority-low: #5fb865;
+  --priority-none: #c9c9c9;
+  /* Danger actions reuse the one red that already exists — no second red. */
+  --danger: var(--priority-high);
+  --duration-press: 100ms;
+  --duration-hover: 150ms;
+  --duration-card: 240ms;
+  --duration-page: 320ms;
+  --duration-sheet-in: 280ms;
+  --duration-sheet-out: 200ms;
+
+  /* ---- layout ---- */
+  --sidebar-width: 248px;
+  --detail-width: 340px;
+  --row-min-height: 56px;
+  --control-height: 44px;
+  /* One page column, shared by the top bar and the content so they line up. */
+  --page-width: 760px;
+  --page-width-wide: 1100px;
+  --page-gutter: var(--space-6);
+}
+
+[data-theme='dark'] {
+  --bg-base: #0b0b0a;
+  --bg-surface: #151513;
+  --bg-elevated: #1b1b19;
+  --bg-hover: #212120;
+  --bg-active: #2a2a28;
+  /* 暗色下「选中」要比轨道更亮，否则那颗药丸看起来像被按下去的洞。 */
+  --bg-selected: #2e2e2b;
+  --bg-overlay: rgba(0, 0, 0, 0.7);
+  --text-primary: #f4f4f1;
+  --text-secondary: #a6a6a1;
+  --text-tertiary: #7a7a75;
+  --text-inverse: #0b0b0a;
+  --border-subtle: #262624;
+  --border-default: #3a3a37;
+  --border-strong: #f4f4f1;
+  --accent-bg: #f4f4f1;
+  --accent-fg: #0b0b0a;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
+  /* 暗色下的重要程度：高和低保持同一个色相（手机端如此），中间档提亮一档，
+     这样黑底上也一眼分得出来。 */
+  --priority-high: #e5484d;
+  --priority-medium: #9a9a9a;
+  --priority-low: #5fb865;
+  --priority-none: #4a4a4e;
+}
+
+[data-density='compact'] {
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 20px;
+  --row-min-height: 44px;
+}
+
+[data-density='relaxed'] {
+  --space-3: 16px;
+  --space-4: 20px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --row-min-height: 68px;
+}

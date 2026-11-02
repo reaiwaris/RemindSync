@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 悬浮快捷添加卡：跟随系统深浅色。 -->
+    <color name="qa_card_bg">#FFFFFF</color>
+    <color name="qa_card_stroke">#1A000000</color>
+    <color name="qa_title">#111111</color>
+    <color name="qa_meta">#6B6B6B</color>
+    <color name="qa_button_bg">#111111</color>
+    <color name="qa_button_text">#FFFFFF</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「添加」按钮：70x40 的胶囊，颜色跟随深浅色。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/qa_button_bg" />
+    <corners android:radius="20dp" />
+</shape>

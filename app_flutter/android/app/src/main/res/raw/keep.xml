@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  资源压缩器会删掉「没有被静态引用」的资源。
+
+  通知栏的小图标是 flutter_local_notifications 用 getIdentifier 按名字找的，
+  压缩器看不见这条动态引用，于是在 release 构建里把它删掉了。图标一没，
+  插件初始化就报 "Invalid drawable name" 直接失败：通知渠道登记不上
+  （系统里于是显示「此应用未发布任何通知」），通知也发不出去。
+
+  这个文件把图标钉住，让压缩器别动它。
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_reminder" />

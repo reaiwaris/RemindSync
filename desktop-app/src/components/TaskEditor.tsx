@@ -1,0 +1,343 @@
+/**
+ * Task editor (bottom sheet on mobile, centred dialog on desktop).
+ *
+ * Edits are kept in a local draft and committed on save, which keeps the op log
+ * clean: one op per field that actually changed, not one per keystroke.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { Bell, X } from 'lucide-react';
+import { useT } from '../i18n/useT';
+import { appStore, useApp } from '../state/store';
+import { Button, Field, Modal, Panel, Picker } from './primitives';
+import type { Due, Locale, Priority, Reminder, Task } from '../core/types';
+import { currentTimezone, formatDurationShort, formatRelative, fromDateValue, fromDateTimeLocalValue, toDateValue, toDateTimeLocalValue } from '../core/time';
+import { recurrenceKey } from './TaskCard';
+import { uuid } from '../core/crdt';
+
+const REMINDER_PRESETS: Array<{ seconds: number; key: string }> = [
+  { seconds: 0, key: 'task.reminder.at_due' },
+  { seconds: 300, key: '5' },
+  { seconds: 600, key: '10' },
+  { seconds: 1800, key: '30' },
+  { seconds: 3600, key: '60' },
+  { seconds: 86400, key: '1440' },
+];
+
+export function TaskEditor({ inline = false }: { inline?: boolean } = {}) {
+  const editingId = useApp((s) => s.editingTaskId);
+  const tasks = useApp((s) => s.tasks);
+  const locale = useApp((s) => s.locale);
+  const task = useMemo(() => tasks.find((x) => x.id === editingId) ?? null, [tasks, editingId]);
+  if (!task) return null;
+  return (
+    <EditorSheet
+      key={task.id}
+      task={task}
+      locale={locale}
+      inline={inline}
+      onClose={() => appStore.setEditingTask(null)}
+    />
+  );
+}
+
+function EditorSheet({
+  task,
+  locale,
+  onClose,
+  inline = false,
+}: {
+  inline?: boolean;
+  task: Task;
+  locale: Locale;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const [title, setTitle] = useState(task.title);
+  const [notes, setNotes] = useState(task.notes);
+  const [allDay, setAllDay] = useState(task.due?.isAllDay ?? false);
+  const [dateValue, setDateValue] = useState(task.due && !task.due.isAllDay ? toDateTimeLocalValue(task.due.at) : task.due ? `${toDateValue(task.due.at)}T09:00` : '');
+  const [priority, setPriority] = useState<Priority>(task.priority);
+  const [recurrence, setRecurrence] = useState(recurrenceKey(task.recurrence ?? ''));
+  const [tags, setTags] = useState(task.tags.join(', '));
+  const [tagDraft, setTagDraft] = useState('');
+  const tagList = tags
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag, index, all) => tag.length > 0 && all.indexOf(tag) === index);
+  const addTag = () => {
+    const name = tagDraft.trim();
+    if (!name) return;
+    if (!tagList.includes(name)) setTags([...tagList, name].join(', '));
+    setTagDraft('');
+  };
+  const removeTag = (name: string) =>
+    setTags(tagList.filter((tag) => tag !== name).join(', '));
+  const [reminders, setReminders] = useState<Reminder[]>(task.reminders);
+  const [reminderChoice, setReminderChoice] = useState<string>('due');
+  const listId = task.listId;
+  const [customReminder, setCustomReminder] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, notes, dateValue, allDay, priority, recurrence, tags, reminders, listId]);
+
+  const due: Due | null = useMemo(() => {
+    if (!dateValue) return null;
+    if (allDay) {
+      const at = fromDateValue(dateValue.slice(0, 10));
+      return at === null ? null : { at, isAllDay: true, tz: currentTimezone() };
+    }
+    const at = fromDateTimeLocalValue(dateValue);
+    return at === null ? null : { at, isAllDay: false, tz: currentTimezone() };
+  }, [dateValue, allDay]);
+
+  async function save(): Promise<void> {
+    setSaving(true);
+    try {
+      await appStore.updateTask(task.id, {
+        title: title.trim() || t('task.untitled'),
+        notes,
+        due,
+        priority,
+        recurrence: recurrence === 'none' ? null : `FREQ=${recurrence.toUpperCase()}`,
+        tags: tags
+          .split(/[,，\s]+/)
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        reminders,
+        listId,
+      });
+      // 子任务编辑已从面板移除（保留读到的既有子任务不动）。
+      appStore.toast({ messageKey: 'task.toast.updated' });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** 把「自定义」里的分钟数加进提醒；空值或重复就什么也不做。 */
+  function addCustomReminder(): void {
+    const minutes = Number.parseInt(customReminder, 10);
+    if (!Number.isFinite(minutes) || minutes <= 0) return;
+    if (!reminders.some((r) => r.offsetSecs === minutes * 60)) {
+      setReminders([...reminders, { id: uuid(), offsetSecs: minutes * 60, absolute: null, firedAt: null }]);
+    }
+    setCustomReminder('');
+  }
+
+  const reminderLabel = (seconds: number): string =>
+    seconds === 0 ? t('task.reminder.at_due') : t('task.reminder.before', { amount: formatDurationShort(seconds, locale) });
+
+  const sheetTitle = t('task.detail.title');
+  const footer = (
+        <>
+          <Button
+            variant="text"
+            onClick={() => {
+              void appStore.deleteTask(task.id);
+              onClose();
+            }}
+          >
+            {t('task.action.delete')}
+          </Button>
+          <div className="topbar__spacer" />
+          <Button variant="text" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" onClick={() => void save()} loading={saving}>
+            {t('common.save')}
+          </Button>
+        </>
+  );
+
+  const body = (
+    <>
+      <Field label={t('task.field.title')} htmlFor="task-title">
+        <input id="task-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('task.title_placeholder')} />
+      </Field>
+
+      <div className="row" style={{ gap: 'var(--space-4)', alignItems: 'flex-end' }}>
+        <div style={{ flex: 1 }}>
+          <Field label={t('task.field.due')} htmlFor="task-due">
+            <input
+              id="task-due"
+              className="input"
+              type={allDay ? 'date' : 'datetime-local'}
+              value={allDay ? dateValue.slice(0, 10) : dateValue}
+              onChange={(event) => setDateValue(event.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="row" style={{ paddingBottom: 'var(--space-4)' }}>
+          <label className="check-row">
+            <input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
+            <span>{t('task.all_day')}</span>
+          </label>
+        </div>
+      </div>
+
+      {/* These were native <select> elements, which render as a grey system dialog
+          on Android and Windows alike. They now open the app's own sheet. */}
+      <div className="fieldrow">
+        <Field label={t('task.field.priority')}>
+          <Picker
+            value={priority}
+            label={t('task.field.priority')}
+            onChange={(next) => setPriority(next)}
+            options={(['none', 'low', 'medium', 'high'] as Priority[]).map((value) => ({
+              value,
+              label: t(`task.priority.${value}`),
+            }))}
+          />
+        </Field>
+        <Field label={t('task.field.recurrence')}>
+          <Picker
+            value={recurrence}
+            label={t('task.field.recurrence')}
+            onChange={(next) => setRecurrence(next)}
+            options={(['none', 'daily', 'weekly', 'monthly'] as const).map((value) => ({
+              value,
+              label: t(`task.recurrence.${value}`),
+            }))}
+          />
+        </Field>
+      </div>
+
+
+      <Field label={t('task.field.reminders')}>
+        {/* 一个下拉选预设；选「自定义」就在同一行里填数字 + 单位 + 添加。
+            已加的提醒列在下面，点一下就删。 */}
+        {/* 三个部件排在同一行：下拉 / 分钟数 / 添加。
+            以前用 flexWrap，窄一点就把「添加」挤到下一行。 */}
+        <div className="reminderrow">
+          <div className="reminderrow__picker">
+            <Picker
+              value={reminderChoice}
+              label={t('task.field.reminders')}
+              onChange={(next) => {
+                if (next === 'custom') {
+                  setReminderChoice('custom');
+                  return;
+                }
+                setReminderChoice('due');
+                const seconds = Number(next);
+                if (!reminders.some((r) => r.offsetSecs === seconds)) {
+                  setReminders([...reminders, { id: uuid(), offsetSecs: seconds, absolute: null, firedAt: null }]);
+                }
+              }}
+              options={[
+                { value: 'due', label: t('task.reminder.at_due') },
+                ...REMINDER_PRESETS.filter((preset) => preset.seconds > 0).map((preset) => ({
+                  value: String(preset.seconds),
+                  label: t('task.reminder.before', { amount: formatDurationShort(preset.seconds, locale) }),
+                })),
+                { value: 'custom', label: t('task.reminder.custom') },
+              ]}
+            />
+          </div>
+          {/* 自定义输入一直可见：选完下拉可以直接填分钟数再点添加。 */}
+          <input
+            className="input reminderrow__minutes"
+            inputMode="numeric"
+            value={customReminder}
+            placeholder="5"
+            aria-label={t('task.reminder.custom')}
+            onChange={(event) => setCustomReminder(event.target.value.replace(/[^0-9]/g, ''))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              addCustomReminder();
+            }}
+          />
+          <span className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
+            {t('task.reminder.offset_minutes')}
+          </span>
+          <Button small onClick={addCustomReminder}>
+            {t('task.reminder.add_custom')}
+          </Button>
+        </div>
+
+        {reminders.length > 0 ? (
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap', marginTop: 'var(--space-2)' }}>
+            {reminders.map((reminder) => (
+              <button
+                key={reminder.id}
+                type="button"
+                className="tag tag--button"
+                onClick={() => setReminders(reminders.filter((r) => r.id !== reminder.id))}
+                aria-label={t('task.reminder.remove')}
+              >
+                <Bell size={12} aria-hidden />
+                {reminderLabel(reminder.offsetSecs ?? 0)}
+                <X size={12} aria-hidden />
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </Field>
+
+      <Field label={t('task.field.tags')}>
+        {/* 先输入、再加；已经加上的标签排在输入框下面——先有动作，后有结果。 */}
+        <div className="tagentry">
+          <input
+            className="input"
+            value={tagDraft}
+            onChange={(event) => setTagDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              addTag();
+            }}
+            placeholder={t('task.add_tag')}
+          />
+          <Button small onClick={addTag}>
+            {t('task.add_tag_button')}
+          </Button>
+        </div>
+        {tagList.length > 0 ? (
+          <div className="taglist">
+            {tagList.map((tag) => (
+              <span key={tag} className="tagchip">
+                {tag}
+                <button
+                  type="button"
+                  className="tagchip__x"
+                  aria-label={`${t('task.remove_tag')} ${tag}`}
+                  onClick={() => removeTag(tag)}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </Field>
+
+      <Field label={t('task.field.notes')} htmlFor="task-notes">
+        <textarea id="task-notes" className="textarea" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('task.notes_placeholder')} />
+      </Field>
+
+      <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+        {t('task.detail.created_at')} {formatRelative(task.createdAt, locale, Date.now())}
+        {task.completedAt ? ` · ${t('task.detail.completed_at')} ${formatRelative(task.completedAt, locale, Date.now())}` : ''}
+      </div>
+    </>
+  );
+
+  return inline ? (
+    <Panel title={sheetTitle} onClose={onClose} footer={footer}>
+      {body}
+    </Panel>
+  ) : (
+    <Modal title={sheetTitle} onClose={onClose} footer={footer}>
+      {body}
+    </Modal>
+  );
+}

@@ -1,0 +1,200 @@
+import 'dart:convert';
+
+import '../../l10n/app_locale.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../model/task.dart';
+import '../ui/theme.dart';
+
+/// 桌面小组件的数据源。
+///
+/// 小组件是原生画的（`TaskWidgetProvider`），它读不到 sqflite 的数据库，所以这里
+/// 在每次任务变化后写一份**极小的快照**过去：只有今天剩余的标题、时间、重要程度，
+/// 不写备注、不带 id。原生侧只读不写，快照坏了顶多显示成空，不会反过来影响应用。
+///
+/// 键名带 `flutter.` 前缀：shared_preferences 在 Android 上把值写进
+/// `FlutterSharedPreferences` 这个 SharedPreferences 文件，键名都会加上这个前缀，
+/// 原生侧按 `flutter.widget_snapshot` 取。
+class WidgetBridge {
+  WidgetBridge._();
+
+  static const MethodChannel _channel = MethodChannel('app.remindsync/widgets');
+  static const String snapshotKey = 'widget_snapshot';
+
+  /// 把当前任务整理成小组件要的形状，写进偏好，再让所有实例重画。
+  ///
+  /// [tasks] 是应用里的全部任务；这里自己筛出「今天还没做」的那些，调用方不用管。
+  static Future<void> sync(List<TaskItem> tasks) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final dayAfter = today.add(const Duration(days: 2));
+
+    final pending = <TaskItem>[
+      for (final task in tasks)
+        if (!task.done &&
+            task.dueAt != null &&
+            // 重复任务当天勾掉后 done 仍是 false：这里先排除，
+            // 后面的逾期数、今日数、卡片列表都不会再把它算进去。
+            !(task.repeat != RepeatRule.none &&
+                isCompletedOn(task, task.dueAt!)))
+          task,
+    ];
+
+    final todayAll = <TaskItem>[
+      for (final task in pending)
+        if (!task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow)) task,
+    ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+
+    final upcoming = todayAll.where((task) => !task.dueAt!.isBefore(now)).toList();
+    final overdueToday =
+        todayAll.where((task) => task.dueAt!.isBefore(now)).toList();
+
+    // 今天的事优先：最近的、还没到点的那件。
+    // 今天没有未到点的，就取**离现在最近**的那条逾期（也就是最晚的那条逾期）。
+    // 今天一条都没有，才退去看明天第一条。
+    TaskItem? hero;
+    var kind = 'upcoming';
+    if (upcoming.isNotEmpty) {
+      hero = upcoming.first;
+    } else if (overdueToday.isNotEmpty) {
+      hero = overdueToday.last;
+      kind = 'overdue';
+    } else {
+      final tomorrowTasks = <TaskItem>[
+        for (final task in pending)
+          if (!task.dueAt!.isBefore(tomorrow) && task.dueAt!.isBefore(dayAfter)) task,
+      ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+      if (tomorrowTasks.isNotEmpty) {
+        hero = tomorrowTasks.first;
+        kind = 'tomorrow';
+      }
+    }
+
+    // 4×4 额外要一条「最近的逾期」和最近三条。
+    final nearestOverdue = overdueToday.isEmpty ? null : overdueToday.last;
+    final rows = <Map<String, Object?>>[
+      for (final task in todayAll.where((task) => !identical(task, hero)).take(3))
+        _row(task, now),
+    ];
+
+    final doneToday = tasks.where((task) {
+      // 重复任务当天勾掉的那一次也算「今天已完成」。
+      if (task.repeat != RepeatRule.none) {
+        return task.completedDays.contains(dayKey(today));
+      }
+      if (!task.done) return false;
+      final at = task.completedAt ?? task.dueAt;
+      if (at == null) return false;
+      return !at.isBefore(today) && at.isBefore(tomorrow);
+    }).length;
+
+    final snapshot = <String, Object?>{
+      'hero': hero == null ? null : _row(hero, now),
+      'kind': kind,
+      'overdueHero': nearestOverdue == null ? null : _row(nearestOverdue, now),
+      'othersCount': rows.length,
+      'othersText': _othersText(todayAll.where((task) => !identical(task, hero)).toList()),
+      'stats': tr('今天 {n} 件 · 已完成 {done}',
+          args: {'n': '${todayAll.length}', 'done': '$doneToday'}),
+      // 2×2 下面两个方块要的两个数：今天逾期的条数、今天还没做完的条数。
+      'overdueCount': overdueToday.length,
+      'todayPendingCount': todayAll.length,
+      'rows': rows,
+      // 小组件里的固定文案：Kotlin 没有 i18n，这些由 Flutter 翻译好传过去。
+      'strings': <String, String>{
+        'emptyApp': tr('打开一次 RemindSync'),
+        'emptyToday': tr('今天没有安排了'),
+        'emptyMeta': tr('读一次数据就会显示最近的清单'),
+        'emptyTomorrow': tr('明天也没有安排'),
+        'noSchedule': tr('今天没有安排'),
+        'todayUnit': tr('{n} 件', args: {'n': ''}).trim(),
+      },
+      'at': now.millisecondsSinceEpoch,
+    };
+
+    final payload = jsonEncode(snapshot);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(snapshotKey, payload);
+    } catch (error) {
+      // 快照写不上就不写：小组件显示上一次的内容，比整页崩掉好。
+    }
+    await push(payload);
+  }
+
+  /// 一条任务在小组件里的样子：和应用卡片上的三行一一对应。
+  static Map<String, Object?> _row(TaskItem task, DateTime now) => {
+        'title': task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
+        'meta': _metaFor(task, now),
+        'count': task.reminderCount,
+        // 清单已经移除：不再往小组件传清单名。
+        'strong': task.strongReminder,
+        'priority': task.priority.name,
+        'priorityColor': _priorityHex(task.priority),
+        'overdue': task.dueAt!.isBefore(now),
+      };
+
+  /// 卡片第二行的前半段：逾期/今天/明天 + 时间，和应用卡片上那一行同构。
+  static String _metaFor(TaskItem task, DateTime now) {
+    final due = task.dueAt!;
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(due.year, due.month, due.day);
+    final gap = day.difference(today).inDays;
+    final clock = _clock(due);
+    if (due.isBefore(now)) return tr('逾期 · {clock}', args: {'clock': '$clock'});
+    return switch (gap) {
+      0 => clock,
+      1 => tr('明天 {clock}', args: {'clock': '$clock'}),
+      _ => tr('${due.month}月${due.day}日 $clock'),
+    };
+  }
+
+  /// 「今天还有 4 件 · 逾期 2 件」：4×1 下方那一行和 2×2 的第二张卡都用它。
+  static String _othersText(List<TaskItem> rest) {
+    if (rest.isEmpty) return tr('今天没有别的安排了');
+    final live = rest.where(
+      (task) => !(task.repeat != RepeatRule.none && isCompletedOn(task, task.dueAt!)),
+    );
+    final overdue =
+        live.where((task) => task.dueAt!.isBefore(DateTime.now())).length;
+    final total = live.length;
+    return overdue > 0 ? tr('今天还有 {total} 件 · 逾期 {overdue} 件',
+        args: {'total': '$total', 'overdue': '$overdue'}) : tr('今天还有 {total} 件', args: {'total': '$total'});
+  }
+
+  /// 把快照交给原生，并让它重画。
+  static Future<void> push(String payload) async {
+    try {
+      await _channel.invokeMethod<void>('update', payload);
+    } on MissingPluginException {
+      // 非 Android，或者原生还没接上：忽略。
+    } on PlatformException {
+      // 同上。
+    }
+  }
+
+  /// 让桌面上所有小组件重画（不改数据）。
+  static Future<void> refresh() async {
+    try {
+      await _channel.invokeMethod<void>('refresh');
+    } on MissingPluginException {
+    } on PlatformException {
+    }
+  }
+
+  static String _clock(DateTime at) =>
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+}
+
+/// 优先级色（和用户在外观里选的四个颜色一致），传给小组件画左侧色条。
+String _priorityHex(Priority priority) {
+  final color = switch (priority) {
+    Priority.high => AppColors.priorityHigh,
+    Priority.medium => AppColors.priorityMedium,
+    Priority.low => AppColors.priorityLow,
+    Priority.none => AppColors.priorityNone,
+  };
+  return '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+}

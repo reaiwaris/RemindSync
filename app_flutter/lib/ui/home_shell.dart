@@ -1,0 +1,2605 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'haptics.dart';
+import '../data/backup.dart';
+import '../data/license.dart';
+import '../data/preferences.dart';
+import '../data/quick_add_bridge.dart';
+import '../l10n/app_locale.dart';
+import 'clipboard_offer.dart';
+import 'data_screen.dart';
+import '../data/reminder_service.dart';
+import '../data/task_store.dart';
+import '../data/widget_bridge.dart';
+import '../sync/sync_controller.dart';
+import '../sync/sync_engine.dart';
+import '../sync/sync_settings.dart';
+import '../model/task.dart';
+import '../voice/quick_parse.dart';
+import 'adaptive.dart';
+import 'background.dart';
+import 'app_icons.dart';
+import 'empty_state.dart';
+import 'lists_and_calendar.dart';
+import 'particle_burst.dart';
+import 'quick_add.dart';
+import 'recent_screen.dart';
+import 'settings_screen.dart';
+import 'strong_reminder_screen.dart';
+import 'sync_status_dialog.dart';
+import 'task_card.dart';
+import 'task_detail_sheet.dart';
+import 'spring_sheet.dart';
+import 'theme.dart';
+import 'swipe_coordinator.dart';
+import 'toast_overlay.dart';
+import 'trash_screen.dart';
+
+/// The application shell: a header, one of three screens, and the floating tab bar.
+///
+/// The shell owns the task list, the selected tab and the persistence calls, so the
+/// screens stay presentational and every mutation lands in SQLite and the OS
+/// reminder schedule in exactly one place.
+class HomeShell extends StatefulWidget {
+  const HomeShell({
+    super.key,
+    required this.store,
+    required this.initialTasks,
+    this.themeMode = ThemeMode.system,
+    this.onThemeMode,
+    this.onThemeChanged,
+    this.onLanguageChanged,
+    this.onLocaleChange,
+  });
+
+  final TaskStore store;
+  final List<TaskItem> initialTasks;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeMode;
+
+  final Future Function(Locale)? onLocaleChange;
+
+  /// Set the app theme mode ('light', 'dark', 'system').
+
+  final ValueChanged<String>? onThemeChanged;
+
+  /// Called when user picks a language ('简体中文' or 'English').
+
+  final ValueChanged<String>? onLanguageChanged;
+
+  /// Change the app locale (Chinese / English). Used by the Settings route.
+
+  /// Change the app locale (Chinese / English). Used by the Settings route.
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell>
+    with WidgetsBindingObserver {
+  /// 冷启动那条「从通知/悬浮窗进来」的处理是否已经做过。
+  ///
+  /// 用 static：切主题会重建 State，实例字段会被重置，就又会弹一次。
+  static bool _coldLaunchHandled = false;
+
+  /// 清单从数据库读，用户可以在设置里增删改；「全部」是界面上固定的一档。
+  List<String> _lists = [tr('全部'), tr('收件箱'), tr('工作'), tr('个人'), tr('订阅')];
+
+  late List<TaskItem> _tasks = List.of(widget.initialTasks);
+  int _tab = 0;
+  bool _loading = true;
+
+  /// The controller is created once the persisted settings have been read, because it
+  /// needs the device id stored alongside them. Keeping the instance alive across
+  /// settings visits also means Argon2id is paid once, not on every sync.
+  SyncController? _sync;
+  SyncSettings _settings = const SyncSettings();
+  bool _syncing = false;
+
+  /// 同步闸门关着（未激活）：同步不启动，界面给一个去激活的入口。
+  bool _syncLocked = false;
+  String _lastSyncLabel = tr('未同步');
+
+  /// When the last sync pass finished, and whether it worked.
+  ///
+  /// The header badge draws a different cloud for each of the three: never
+  /// synced, synced, or the sync did not go through.
+  DateTime? _lastSyncAt;
+  bool _lastSyncFailed = false;
+
+  /// How much the last pass moved, in both directions.
+  int _lastPulled = 0;
+  int _lastPushed = 0;
+
+  /// 同步最近遇到的问题，新的在前。
+  ///
+  /// 每一轮失败都留下一句话，弹窗里实时显示它们——用户不用猜「为什么手机上的
+  /// 东西没变」，那句话就写在弹窗里。留最近五条，再多的旧问题没有意义。
+  final List<String> _syncProblems = [];
+
+  /// 自动同步的节奏。
+  ///
+  /// 网盘上没有变化时，间隔慢慢拉长到四分钟；一有动静就缩回三十秒——安静的时候
+  /// 不去打扰网盘，有变化的时候立刻跟上。跟电脑端是同一套做法。
+  // 网盘（尤其坚果云）有请求频率限制：两台设备各自每 30 秒轮询一次，一轮里还要
+  // PROPFIND + GET manifest + 若干 GET/PUT，很快就撞上 503「请求太频繁」。
+  // 一分钟一次是够用的实时性，也是这类 WebDAV 主机的安全区间。
+  static const Duration _pollMin = Duration(seconds: 60);
+  static const Duration _pollMax = Duration(minutes: 4);
+  Duration _pollEvery = _pollMin;
+  Timer? _pollTimer;
+
+  /// Whether the OS actually allows notifications and exact alarms.
+  ///
+  /// These used to be passed to the settings screen as hard-coded `true`, so a user
+  /// who had denied notifications still saw a green "已允许". They are queried from
+  /// the platform, and refreshed whenever the settings screen is opened because the
+  /// user may have changed them in system settings in between.
+  bool _notificationsAllowed = false;
+  bool _exactAlarmAllowed = false;
+
+  /// Remembered language choice, until the i18n pass makes it change the UI.
+  String _language = tr('简体中文');
+
+  /// The calendar, so that the bar can ask it to go back to today.
+  final GlobalKey<CalendarScreenState> _calendarKey =
+      GlobalKey<CalendarScreenState>();
+
+  /// 平板三栏里，左栏月历和右栏当天清单共用的「看的是哪个月、哪一天」。
+  ///
+  /// 两块面板是两个 widget 实例，状态得寄存在这一层；手机上用不到它
+  /// （整页只有一个实例，状态在 CalendarScreen 自己身上）。
+  final CalendarLink _calendarLink = CalendarLink();
+
+  /// 从剪贴板抓到的、正在问用户要不要建成任务的那段文字。
+  String? _clipboardText;
+
+  /// 剪贴板那段文字解析出来的标题与时间，卡片上直接展示、可改。
+  String _clipboardTitle = '';
+  DateTime? _clipboardDue;
+  List<int> _clipboardReminders = const [5];
+
+  /// 从剪贴板卡片直接建任务：不进编辑页，建完提示一句。
+  Future<void> _addFromClipboard(
+      String title, DateTime due, List<int> reminders) async {
+    final now = DateTime.now();
+    final task = TaskItem(
+      id: '${now.microsecondsSinceEpoch}',
+      title: title,
+      dueAt: due,
+      createdAt: now,
+      reminderCount: reminders.length,
+      reminderOffsets: reminders,
+    );
+    setState(() {
+      _clipboardText = null;
+      _tasks = [..._tasks, task];
+    });
+    void_apply(_persist(task));
+    showToast(context, tr('已创建'));
+  }
+
+  /// 收下悬浮卡里添加的任务（不用打开应用就能加，靠的就是这一步）。
+  Future<void> _drainQuickAddQueue() async {
+    final pending = await QuickAddBridge.popPending();
+    if (pending.isEmpty || !mounted) return;
+    setState(() => _tasks = [..._tasks, ...pending]);
+    for (final task in pending) {
+      void_apply(_persist(task));
+    }
+    _announce(tr('已添加 {n} 条', args: {'n': '${pending.length}'}));
+  }
+
+  /// 看一眼剪贴板，有值得问的东西就浮一张卡片出来。
+  ///
+  /// 只在「进应用」和「回到前台」时看，不在页面里反复读——剪贴板是别人的东西，
+  /// 没事不该一直翻。太长的不问（多半是整篇文章），和上次忽略过的一样也不问。
+  Future<void> _checkClipboard() async {
+    if (!mounted) return;
+    final String text;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      text = (data?.text ?? '').trim();
+    } on Object catch (error) {
+      debugPrint('clipboard read failed: $error');
+      return;
+    }
+    if (!mounted) return;
+    if (text.length < 2 || text.length > 300) return;
+    // 只推荐「像一条任务」的：里面得有一个能认出来的时间。
+    //
+    // 以前只要有字就弹，复制一个手机号、一段网址、一句聊天记录都会问「要建任务吗」，
+    // 那是骚扰。现在要求解析出一个具体的截止时间，才值得打断用户。
+    final parsed = QuickParse.parse(text);
+    if (!AppPrefs.clipboardQuickAdd) return;
+    if (parsed.dueAt == null || parsed.title.trim().isEmpty) return;
+    if (text == AppPrefs.dismissedClipboard) return;
+    if (text == _clipboardText) return;
+    // 已经有添加面板开着的时候不插队。
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    setState(() {
+      _clipboardText = text;
+      _clipboardTitle = parsed.title.trim();
+      _clipboardDue = parsed.dueAt;
+      _clipboardReminders = const [5];
+    });
+  }
+
+  /// 「忽略」：把这段文字记下来，下次进应用不再问同一个。
+  void _dismissClipboard() {
+    final text = _clipboardText;
+    setState(() => _clipboardText = null);
+    if (text != null) unawaited(AppPrefs.setDismissedClipboard(text));
+  }
+
+  /// 「创建任务」：带着这段文字打开添加栏，时间、标题都由它自己认。
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // 授权状态决定同步入口显不显示（见 syncEntryVisible）：读出来 / 激活之后
+    // 要让顶栏重画一次，否则「激活成功」之后那朵云要等下一次重建才出现。
+    LicenseStore.instance.addListener(_onLicenseChanged);
+    _startup();
+    _refreshPermissions();
+    _loadSettings();
+    // 通知权限要等界面出来再问。
+    //
+    // 申请通知权限会弹系统的对话框，那个对话框要用户点一下才会消失。以前这个
+    // 申请放在 runApp 之前，用户不点，界面就一直停在启动图上——看起来就是「应用
+    // 打不开」。放到第一帧之后再问，就只是正常的首次使用提示。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_askForNotifications());
+      // 剪贴板也要等第一帧之后再看：进应用时抓一次，看看有没有刚复制的东西。
+      unawaited(_checkClipboard());
+      unawaited(_drainQuickAddQueue());
+    });
+  }
+
+  /// 第一次打开时问一句要不要允许通知。
+  ///
+  /// 已经允许过就直接跳过；用户拒绝过一次也不再反复问——设置页里有开关可以
+  /// 自己去改。
+  Future<void> _askForNotifications() async {
+    try {
+      final allowed = await ReminderService.notificationsEnabled();
+      if (allowed) return;
+      await ReminderService.requestNotifications();
+    } catch (error) {
+      debugPrint(tr('申请通知权限失败: $error'));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    LicenseStore.instance.removeListener(_onLicenseChanged);
+    _pushDebounce?.cancel();
+    _pollTimer?.cancel();
+    _calendarLink.dispose();
+    super.dispose();
+  }
+
+  /// 授权变了（读完了 / 激活了）：重画一次，同步入口跟着出现或消失。
+  void _onLicenseChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 回到前台先同步一次。
+  ///
+  /// 用户在另一个设备上改的东西，手机回到前台就该看见——不能等他去戳那朵云。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ReminderService.takeStrongTaskId().then((id) {
+        if (id != null && mounted) _openStrongReminder(id);
+      });
+    }
+    if (state == AppLifecycleState.resumed) {
+      // 回到前台：立刻同步一次，节奏也缩回三十秒。
+      _pollEvery = _pollMin;
+      _syncNow(reason: 'resume');
+      _startPolling();
+      // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
+      unawaited(_checkClipboard());
+    } else if (state == AppLifecycleState.paused) {
+      // 退到后台就不用盯着网盘了：十分钟一次足够，省电。
+      _pollEvery = const Duration(minutes: 10);
+      _startPolling();
+    }
+  }
+
+  /// 打开强提醒全屏页。
+  ///
+  /// 两条触发路径：应用在前台时点通知；以及被通知冷启动（launchPayload）。
+  Future<void> _openStrongReminder(String taskId) async {
+    final task = _tasks.firstWhere(
+      (item) => item.id == taskId,
+      orElse: () => TaskItem(id: '', title: ''),
+    );
+    if (task.id.isEmpty) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => StrongReminderScreen(
+        task: task,
+        onComplete: () async {
+          await widget.store.upsert(
+            task.copyWith(done: true, completedAt: DateTime.now()),
+          );
+          await ReminderService.cancel(task.id);
+          await _reload();
+        },
+        onSnooze: (minutes) async {
+          await ReminderService.snooze(task, minutes);
+        },
+      ),
+    ));
+  }
+
+
+  /// 用户点了通知（或在通知里点开应用）时该去哪儿。
+  ///
+  /// 只有**强提醒**任务才进全屏页——普通提醒只是「提醒一下」，点开应该回到
+  /// 应用首页看见今天的事，而不是被一页全屏挡住。
+  void _openForReminder(String taskId) {
+    final task = _tasks.where((item) => item.id == taskId).firstOrNull;
+    if (task == null) return;
+    // 试用到期后强提醒不可用：这种情况下也按普通提醒处理。
+    if (task.strongReminder && strongReminderAllowed) {
+      _openStrongReminder(taskId);
+      return;
+    }
+    // 普通提醒：关掉可能还开着的全屏页，回到首页。
+    Navigator.of(context).maybePop();
+    setState(() => _tab = 0);
+  }
+
+  /// 开机第一件事：把任务读出来，再替它们排好提醒。
+  ///
+  /// 提醒以前只在「保存任务」的时候排过，所以数据库里早就存在的任务从没有人
+  /// 替它们排过闹钟——任务有时间，到点却不响。现在启动时补上这一课。
+  Future<void> _startup() async {
+    // 先清掉超过一天的回收站条目：不占空间，也不让同步层反复搬它们。
+    await widget.store.purgeTrash();
+    await _reload();
+    unawaited(WidgetBridge.sync(_tasks));
+    if (!mounted) return;
+    if (TaskStore.isEphemeral) {
+      // 本地库没能打开，界面上的空清单不是用户自己清掉的。说明白，别让人以为
+      // 任务丢了。
+      showToast(context, tr('本地数据库打不开，这次没有历史任务'));
+    }
+    ReminderService.onReminderOpened = (taskId) {
+      if (!mounted) return;
+      _openForReminder(taskId);
+    };
+    // 这两件事**每个进程只能做一次**。
+    //
+    // 切主题、换语言、改圆角都会把整棵树重建一次，`_startup()` 会再跑一遍。
+    // 原生侧那条「被强提醒拉起」的任务 id 如果没被消费掉，就会在每次重建时
+    // 弹一次全屏页——这就是「切深色/跟随系统时突然全屏响铃」的来源。
+    if (!_coldLaunchHandled) {
+      _coldLaunchHandled = true;
+      final coldPayload = await ReminderService.launchPayload();
+      if (coldPayload != null && mounted) {
+        _openForReminder(coldPayload);
+      }
+      // 悬浮窗通道：被强提醒闹钟直接拉起时，任务 id 在原生侧等着。
+      final strongId = await ReminderService.takeStrongTaskId();
+      if (strongId != null && mounted) {
+        _openStrongReminder(strongId);
+      }
+    }
+    await _rearmReminders();
+  }
+
+  /// 重新给所有还没到点的任务排提醒。
+  ///
+  /// 排不上的当场说清楚：默默不响，用户只会觉得「这应用不提醒人」。
+  Future<void> _rearmReminders() async {
+    final tasks = List<TaskItem>.of(_tasks);
+    final result = await ReminderService.rescheduleAll(tasks);
+    if (!mounted) return;
+    if (result.failed > 0) {
+      showToast(
+        context,
+        tr('有 {n} 条提醒没排上：{msg}', args: {'n': '${result.failed}', 'msg': result.error ?? tr('系统拒绝了排程')}),
+      );
+    }
+  }
+
+  /// Read the saved WebDAV settings, mint a device id on first run, and build the
+  /// controller around them.
+  Future<void> _loadSettings() async {
+    try {
+      final store = await SyncSettingsStore.open();
+      var settings = await store.load();
+      if (settings.deviceId.isEmpty) {
+        settings = settings.copyWith(deviceId: SyncSettings.newDeviceId());
+        await store.save(settings);
+      }
+      if (!mounted) return;
+      setState(() {
+        _settings = settings;
+        _sync =
+            SyncController(store: widget.store, deviceId: settings.deviceId);
+      });
+      // 设置读到了就把自动同步开起来：先同步一次（网盘上的东西手机得先看见），
+      // 然后开始定期轮询，盯着网盘上的变化。
+      if (_settings.canSync && !syncAllowed) {
+        // 未激活：同步不启动，但本地一切照常。设置里会显示「去激活」。
+        _syncLocked = true;
+      } else if (_settings.canSync) {
+        _syncNow(reason: 'startup');
+        _startPolling();
+      }
+    } catch (error) {
+      debugPrint('sync settings unavailable: $error');
+      if (!mounted) return;
+      setState(() => _lastSyncLabel = tr('同步设置读取失败'));
+    }
+  }
+
+  /// Persist and reflect an edited settings form.
+  ///
+  /// The recovery code is kept in this app's private directory, next to the task
+  /// database it protects. That is the same bargain the WebDAV app password
+  /// already gets: both live in a sandboxed directory that only this app can
+  /// read. It also has to be there — the app is supposed to load the drive's
+  /// data by itself when it opens, and it cannot derive the vault's key without
+  /// it. The vault holds the very tasks the database already holds in plain
+  /// text, so keeping the code next to them opens no new door.
+  Future<void> _saveSettings(SyncSettings settings) async {
+    try {
+      final store = await SyncSettingsStore.open();
+      await store.save(
+        settings.copyWith(deviceId: _settings.deviceId),
+      );
+      if (!mounted) return;
+      setState(() {
+        _settings = settings.copyWith(deviceId: _settings.deviceId);
+        // A different recovery code means different keys: drop the cached controller
+        // so the next sync re-derives instead of reusing the old vault.
+        _sync =
+            SyncController(store: widget.store, deviceId: _settings.deviceId);
+      });
+      // 网盘信息刚填好：现在就能去取一次数据，顺便把自动同步开起来。
+      if (_settings.canSync && !syncAllowed) {
+        setState(() => _syncLocked = true);
+      } else if (_settings.canSync) {
+        setState(() => _syncLocked = false);
+        _syncNow(reason: 'settings');
+        _startPolling();
+      }
+    } on SyncSettingsError catch (error) {
+      if (!mounted) return;
+      showToast(context, error.message);
+    }
+  }
+
+  /// Run one sync pass, guarding against a double tap while Argon2 and the network
+  /// round trips are still in flight.
+  Future<SyncOutcome?> _runSync() async {
+    if (!syncAllowed) {
+      if (mounted) {
+        setState(() => _syncLocked = true);
+        showToast(context, tr('未激活 · 同步不可用，可在 设置 → 许可证 里激活'));
+      }
+      return null;
+    }
+    final controller = _sync;
+    if (controller == null) return null;
+    if (_syncing) return null;
+    setState(() => _syncing = true);
+    try {
+      final outcome = await controller.sync(_settings);
+      if (mounted) {
+        setState(() {
+          _lastSyncAt = DateTime.now();
+          _lastSyncFailed = !outcome.ok;
+          _lastPulled = outcome.pulled;
+          _lastPushed = outcome.pushed;
+          if (!outcome.ok) _recordProblem(outcome.message);
+        });
+      }
+      return outcome;
+    } on Object catch (error) {
+      final text = '$error';
+      final throttled = text.contains('503') ||
+          text.contains('429') ||
+          text.contains('BlockedTemporarily') ||
+          text.contains('Too many requests');
+      if (throttled) {
+        // 坚果云这类主机直接回一段 XML，原文对用户没有任何意义。
+        _rateLimitedUntil = DateTime.now().add(const Duration(minutes: 5));
+        if (mounted) setState(() {});
+      }
+      // 坚果云在请求过多时回一段 XML（BlockedTemporarily），原文对用户没有
+      // 任何意义；统一翻译成一句能照做的提示。
+      final message = throttled
+          ? tr('网盘临时限制访问（请求太频繁），已暂停 5 分钟，之后会自动重试')
+          : tr('同步失败：{msg}', args: {'msg': text});
+      if (mounted) {
+        setState(() {
+          _lastSyncAt = DateTime.now();
+          _lastSyncFailed = true;
+          _lastPulled = 0;
+          _lastPushed = 0;
+          _recordProblem(message);
+        });
+      }
+      return SyncOutcome(pulled: 0, pushed: 0, message: message, ok: false);
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  /// 记下这一轮遇到的问题，带上时间。
+  ///
+  /// 只留最近五条：更早的旧问题留着只会把新的那一条挤到屏幕外面。
+  void _recordProblem(String message) {
+    final text = message.trim();
+    if (text.isEmpty) return;
+    final at = DateTime.now();
+    _syncProblems.insert(
+      0,
+      '${_clockTime(at)} · $text',
+    );
+    if (_syncProblems.length > 5) {
+      _syncProblems.removeRange(5, _syncProblems.length);
+    }
+  }
+
+  /// 同步一轮，然后按结果调整轮询的快慢。
+  ///
+  /// 这一轮是应用自己发起的（启动、回到前台、轮询、下拉刷新），所以失败的时候
+  /// 不弹提示打断用户——那句话写进「最近的问题」，弹窗里能看到。
+  Future<SyncOutcome?> _syncNow({String reason = 'manual'}) async {
+    if (!_settings.isComplete) return null;
+    // 被限流期间别再去撞：自动触发的（轮询/回前台/本地改动）直接跳过，
+    // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次。
+    if (_rateLimited && reason != 'manual') return null;
+    final outcome = await _runSync();
+    if (outcome == null) return null;
+    if (outcome.ok) {
+      // 目录是这一轮自己找出来的（留空 → 先找 remindsync）：把它写回去，设置页
+      // 和弹窗从此显示的就是真地址，用户不必再猜为什么两边不同步。
+      final resolved = _sync?.resolvedRoot ?? '';
+      if (resolved.isNotEmpty && resolved != _settings.root) {
+        await _adoptRoot(resolved);
+      }
+      // 网盘上有东西在动：把拉回来的任务重新读一遍，界面马上跟上。
+      await _reload(authoritative: true);
+      // 从别的设备拉回来的任务，手机也得替它们排好提醒——不然它们到了点
+      // 照样不响。
+      await _rearmReminders();
+    }
+    _tunePolling(hadActivity: outcome.pulled > 0 || outcome.pushed > 0);
+    return outcome;
+  }
+
+  /// 把自动找到的同步目录写回设置。
+  ///
+  /// 只改这一个字段，不重建 controller：这一轮已经用它同步成功了，重建会把
+  /// 刚解出来的密钥丢掉，白白多算一次 Argon2id。
+  Future<void> _adoptRoot(String root) async {
+    final next = _settings.copyWith(root: root);
+    try {
+      final store = await SyncSettingsStore.open();
+      await store.save(next);
+    } catch (error) {
+      debugPrint('could not save the sync folder: $error');
+    }
+    if (!mounted) return;
+    setState(() => _settings = next);
+  }
+
+  /// 开始定期看网盘。
+  void _startPolling() {
+    // 没有恢复码就同步不了，这时候轮询只会一遍遍重复同一条错误。
+    if (!_settings.canSync) return;
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(_pollEvery, (_) {
+      // 被限流时这一拍什么都不做，省下一次必然失败的请求。
+      if (_rateLimited) return;
+      _syncNow(reason: 'poll');
+    });
+  }
+
+  /// 拉长或缩短轮询的间隔。
+  ///
+  /// 网盘上没变化就慢慢退到四分钟一次，一有动静立刻缩回三十秒：安静的时候不
+  /// 打扰网盘，有变化的时候不让人等。
+  void _tunePolling({required bool hadActivity}) {
+    final next = hadActivity
+        ? _pollMin
+        : Duration(
+            milliseconds: (_pollEvery.inMilliseconds * 1.6)
+                .round()
+                .clamp(_pollMin.inMilliseconds, _pollMax.inMilliseconds),
+          );
+    if (next == _pollEvery) return;
+    _pollEvery = next;
+    _startPolling();
+  }
+
+  /// The cloud in the header says how the sync is doing.
+  String get _syncIcon => syncIconFor(
+        configured: _settings.isComplete,
+        syncing: _syncing,
+        failed: _lastSyncFailed,
+        everSynced: _lastSyncAt != null,
+      );
+
+  /// The sentence under the dialog's title: what the sync is doing right now.
+  String get _syncStatusLabel {
+    if (!_settings.isComplete) return tr('还没设置网盘，先去设置里填上');
+    if (_syncing) return tr('正在同步…');
+    if (_lastSyncFailed) return tr('上次同步没成功');
+    if (_lastSyncAt == null) return tr('还没有同步过');
+    return tr('已同步 · {clock}', args: {'clock': _clockTime(_lastSyncAt!)});
+  }
+
+  /// 网盘地址，弹窗里写成一行字：`dav.jianguoyun.com/dav`。
+  ///
+  /// 带上路径是有意的：`/dav` 这一段在不在，决定了手机和电脑是不是在看同一个
+  /// 目录——排查「两边都说同步了却互相看不见」时，第一个要看的就是这一行。
+  /// `14:32` 这样的短时间，用在「已同步 · 14:32」里。
+  String _clockOf(DateTime at) =>
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+
+  /// 网盘限流后的冷却截止时间。
+  ///
+  /// 撞到 503「Too many requests」之后继续按原节奏轮询，只会一直被拒；停一段
+  /// 时间再试才是对的，也顺便把注意力从「怎么又报错」上移开。
+  DateTime? _rateLimitedUntil;
+
+  bool get _rateLimited =>
+      _rateLimitedUntil != null && DateTime.now().isBefore(_rateLimitedUntil!);
+
+  String get _syncServer {
+    final raw = _settings.url.trim();
+    if (raw.isEmpty) return '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return raw;
+    final path = uri.path.replaceAll(RegExp(r'/+$'), '');
+    return '${uri.host}$path';
+  }
+
+  /// 同步密钥在这台设备上的状态。
+  ///
+  /// 填了但还没解锁的时候说不出指纹，就只说「已填」——不编一个猜出来的。
+  String get _syncKeyState {
+    if (_settings.credential.trim().isEmpty) return '';
+    final fingerprint = _sync?.fingerprint;
+    return fingerprint == null
+        ? tr('已填（还没解锁）')
+        : tr('已解锁 · {fingerprint}', args: {'fingerprint': fingerprint});
+  }
+
+  /// The sync's state, read live by the dialog.
+  ///
+  /// 弹窗每隔不到一秒问一次，屏幕上写的就是应用此刻知道的——同步刚开始、刚失败、
+  /// 刚拉回来一批任务，弹窗自己就变了，不用用户关掉重开。
+  SyncStatus _readSyncStatus() => SyncStatus(
+        label: _syncStatusLabel,
+        detail: _lastSyncLabel == tr('未同步') ? null : _lastSyncLabel,
+        syncing: _syncing,
+        lastSyncAt: _lastSyncAt,
+        pulled: _lastPulled,
+        pushed: _lastPushed,
+        problems: List.unmodifiable(_syncProblems),
+        server: _syncServer,
+        folder: _sync?.resolvedRoot.isNotEmpty == true
+            ? _sync!.resolvedRoot
+            : _settings.root.trim(),
+        keyState: _syncKeyState,
+        remoteOps: _remoteOpsLabel,
+        listDocs: _listDocsLabel,
+      );
+
+  /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
+  String get _listDocsLabel {
+    final engine = _sync?.lastEngine;
+    if (_settings.credential.trim().isEmpty) return '';
+    if (engine == null) return tr('还没读取');
+    final stats = engine.listStats;
+    return tr('本机 {local} 个 · 网盘 {remote} 个',
+        args: {'local': '${stats.local}', 'remote': '${stats.remote}'});
+  }
+
+  /// 「网盘上一共 N 条操作，其中 M 条是本机写的」。
+  ///
+  /// 这一行是给排查用的：M 为 0 说明本机的东西一条都没推上去；
+  /// N 为 0 说明这个目录里什么都没有（目录或钥匙不对）。
+  String get _remoteOpsLabel {
+    final engine = _sync?.lastEngine;
+    if (_settings.credential.trim().isEmpty) return '';
+    if (engine == null) return tr('还没读取');
+    final stats = engine.indexStats;
+    return tr('{total} 条 · 本机 {mine} 条',
+        args: {'total': '${stats.total}', 'mine': '${stats.mine}'});
+  }
+
+  /// Open the sync dialog: this device, its state, and everybody else in the vault.
+  Future<void> _openSyncStatus() async {
+    Haptics.select();
+    if (_syncLocked) {
+      // 闸门关着：给一个说清楚的弹窗，而不是一句 toast——用户是来问
+      // 「同步怎么没动」的，这里要回答「还没有许可证」。
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppColors.surfaceRaised,
+          title: Text(tr('同步状态')),
+          content: Text(
+            tr('还没有许可证 · 同步未启用。\n\n激活后可用：多设备同步、强提醒、外观自定义。'),
+            style: TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.inkSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr('知道了')),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _openSettings();
+              },
+              child: Text(tr('去设置')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final controller = _sync;
+    final name = _sync?.deviceNameFor(_settings) ?? tr('这台设备');
+    await showSyncStatusDialog(
+      context,
+      deviceName: name,
+      readStatus: _readSyncStatus,
+      loadDevices: () async {
+        if (controller == null) return const [];
+        return controller.listDevices(_settings);
+      },
+      onRemoveDevice: _settings.canSync ? _forgetDevice : null,
+      onOpenSettings: _settings.isComplete ? null : _openSettings,
+      onSyncNow: _settings.isComplete
+          ? () {
+              Haptics.select();
+              _syncNow(reason: 'manual');
+            }
+          : null,
+    );
+  }
+
+  /// 14:30 — the time of day, without the date.
+  String _clockTime(DateTime at) =>
+      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+
+  /// Ask the platform for the two permission states the settings screen displays.
+  Future<void> _refreshPermissions() async {
+    final notifications = await ReminderService.notificationsEnabled();
+    final exact = await ReminderService.canScheduleExact();
+    if (!mounted) return;
+    setState(() {
+      _notificationsAllowed = notifications;
+      _exactAlarmAllowed = exact;
+    });
+  }
+
+  /// Load from the database, falling back to the sample list on a first run.
+  ///
+  /// [authoritative] says the database is the truth — which is the case right
+  /// after a sync, where an empty table means "the other device deleted
+  /// everything", not "this is a fresh install". Without it the old list would
+  /// stay on screen and the user would never see the deletions.
+  Future<void> _reload({bool authoritative = false}) async {
+    try {
+      final loaded = await widget.store.loadAll();
+      // 按 id 去重：同步偶尔会把同一条落成两行（本地 + 远端各一份），
+      // 界面就会显示两张一样的卡 —— 那时删掉一张，另一张跟着消失，
+      // 看起来像「删一条丢两条」。库里只留第一条。
+      final seen = <String>{};
+      final stored = <TaskItem>[
+        for (final task in loaded)
+          if (seen.add(task.id)) task,
+      ];
+      final lists = await widget.store.loadLists();
+      if (!mounted) return;
+      setState(() {
+        if (authoritative || stored.isNotEmpty) _tasks = stored;
+        if (lists.isNotEmpty) _lists = [tr('全部'), ...lists];
+        _loading = false;
+      });
+    } catch (error) {
+      debugPrint('load failed: $error');
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// 这一轮里有没有已经提醒过「精确闹钟没开」。只提示一次，别每次保存都弹。
+  bool _warnedAboutExactAlarms = false;
+
+  /// 本机刚改过东西：等 1.5 秒没有新改动就推一次网盘。
+  ///
+  /// 以前保存只写本地，要等下一轮轮询（30 秒）才会传上去——用户在这 30 秒里
+  /// 看电脑，看到的就是「手机上明明建了清单，电脑没有」。
+  Timer? _pushDebounce;
+
+  void _schedulePush() {
+    if (!_settings.canSync) return;
+    _pushDebounce?.cancel();
+    _pushDebounce = Timer(const Duration(milliseconds: 1500), () {
+      _pushDebounce = null;
+      _syncNow(reason: 'local-change');
+    });
+  }
+
+  /// Persist and re-arm the reminder in one step.
+  ///
+  /// Saving and scheduling must not drift apart: a task whose date changed but
+  /// whose alarm did not is precisely the failure this app exists to avoid.
+  Future<void> _persist(TaskItem task) async {
+    setState(() {
+      final index = _tasks.indexWhere((item) => item.id == task.id);
+      if (index >= 0) {
+        _tasks[index] = task;
+      } else {
+        _tasks = [..._tasks, task];
+      }
+    });
+    try {
+      // 重复规则会让任务住进同名清单，保存时把清单补出来。
+      await _ensureList(task.listName);
+      await widget.store.upsert(task);
+      await ReminderService.cancel(task.id);
+
+      // 重复任务：提醒要排给**下一次**，不是最初那个 dueAt。
+      // 以前直接拿 dueAt 去排，今天勾掉之后 dueAt 还是过去的时间，于是
+      // 系统里那条到点照样响（用户看到的「已完成也响铃」）。
+      var scheduled = task;
+      if (task.repeat != RepeatRule.none && task.dueAt != null) {
+        final next = nextFutureOccurrence(task, after: DateTime.now());
+        if (next == null) return;
+        scheduled = task.copyWith(dueAt: next);
+      }
+
+      if (!scheduled.done && scheduled.dueAt != null) {
+        if (scheduled.strongReminder) {
+          // 强提醒要亮屏，系统得给全屏通知的许可。已经给过就不会再弹窗；没给过
+          // 就现在问一句——问的结果决定这条提醒到底弹不弹全屏，所以要排在
+          // 排程之前。
+          await ReminderService.requestFullScreenIntent();
+        }
+        final error = await ReminderService.schedule(scheduled);
+        if (error != null && mounted) {
+          // 排不上就说明白。默默不响，用户只会觉得「这应用不提醒人」。
+          // 系统给的错误串又长又难懂，只提示结论；细节进日志。
+          debugPrint('schedule failed: $error');
+          showToast(context, tr('提醒没排上：检查系统的通知/精确闹钟权限'));
+        } else if (scheduled.reminderCount > 0 && mounted) {
+          await _makeSureNotificationsAreAllowed();
+          // 没有精确闹钟权限时只能排非精确的：系统会把它们攒着发，晚几分钟是
+          // 常态。这件事必须说一次，否则用户只会觉得「提醒不准」。
+          if (ReminderService.usedInexactAlarms && !_warnedAboutExactAlarms) {
+            _warnedAboutExactAlarms = true;
+            showToast(context, tr('系统没开「精确闹钟」，提醒可能晚几分钟：设置 → 通知里可以开启'));
+          }
+        }
+      }
+    } catch (error) {
+      debugPrint('persist failed: $error');
+    }
+    // 本地变了就尽快推上去，别等轮询。
+    _schedulePush();
+    // 桌面小组件跟着一起更新：它读的是这份快照。
+    unawaited(WidgetBridge.sync(_tasks));
+  }
+
+  /// 提醒要响，系统得先允许通知。
+  ///
+  /// 没允许时当场问一句——用户拒绝了就告诉他提醒不会响，而不是让任务到点
+  /// 静悄悄地过去。
+  Future<void> _makeSureNotificationsAreAllowed() async {
+    final allowed = await ReminderService.notificationsEnabled();
+    if (allowed || !mounted) return;
+    final granted = await ReminderService.requestNotifications();
+    if (!granted && mounted) {
+      showToast(context, tr('没有通知权限，这条任务的提醒不会响'));
+    }
+  }
+
+  String get _title {
+    switch (_tab) {
+      case 1:
+        return tr('tab.lists');
+      case 2:
+        return tr('tab.calendar');
+      default:
+        return tr('tab.today');
+    }
+  }
+
+  String get _dateLabel {
+    final now = DateTime.now();
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    return tr('{year}年{month}月{day}日 周{weekday}', args: {
+      'year': '${now.year}',
+      'month': '${now.month}',
+      'day': '${now.day}',
+      'weekday': tr(weekdays[now.weekday - 1]),
+    });
+  }
+
+  /// 勾选 / 取消勾选。
+  ///
+  /// [day] 是「在哪一天勾的」：日历里勾「明天」那一条，记录就落在明天。
+  /// 传进来的永远是**原始任务**（不是那天的实例），否则会把 dueAt 改掉，
+  /// 整串重复都会挪位置——这是之前「勾完只剩当天」的根因。
+  /// 重复任务这一次的「那一天」。
+  ///
+  /// 列表里传进来的可能只是数据库里那条（dueAt 还是很久以前的起始日），
+  /// 也可能只是分组后的展示副本。所以按语义推：
+  ///  · 勾完成 → 今天还没做就是今天，否则是下一次；
+  ///  · 改回未完成 → 最近一次打过卡的那一天。
+  DateTime _occurrenceDayFor(TaskItem task, bool done) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (!done) {
+      DateTime? latest;
+      for (final stamp in task.completedDays) {
+        // dayOfStamp 给的是 `yyyy-mm-dd` 字符串，转成日期再比。
+        final at = DateTime.tryParse(dayOfStamp(stamp));
+        if (at == null) continue;
+        if (latest == null || at.isAfter(latest)) latest = at;
+      }
+      if (latest != null) return latest;
+      return now;
+    }
+    if (occursOn(task, today) && !isCompletedOn(task, today)) return today;
+    final next = nextFutureOccurrence(task, after: now);
+    if (next != null) return DateTime(next.year, next.month, next.day);
+    return today;
+  }
+
+  void _complete(TaskItem task, bool done, {DateTime? day}) {
+    Haptics.medium();
+    // 列表里传进来的常常是**展示副本**（分组时把 dueAt 换成了那一天，
+    // 「近期完成」还会带上完成时刻）。写库必须落回原始那条，
+    // 否则把副本的 dueAt 存回去 → 系列起始日被顶到未来 → 任务从列表和
+    // 日历上一起消失（圆点也没了）。
+    final base = _tasks.firstWhere(
+      (item) => item.id == task.id,
+      orElse: () => task,
+    );
+    // 重复任务在「今日」列表里勾掉时，勾的是**今天**这一次；
+    // 日历里勾的是那一天（day 有值）。以前统一用 dueAt，于是逾期很久的
+    // 每日任务勾完记录落在很久以前，今天依旧显示未完成。
+    final at = day ??
+        (base.repeat != RepeatRule.none
+            ? _occurrenceDayFor(base, done)
+            : (base.dueAt ?? DateTime.now()));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(at.year, at.month, at.day);
+    // 完成记录要落在**被勾的那一天**：
+    //  · 勾的是今天 → 记真实时刻（用户想知道几点做完的）；
+    //  · 勾的是别的日子（日历里的明天/补昨天的）→ 记那一天的时刻，
+    //    否则「明天的重复」永远勾不上。
+    final key = done
+        ? (target == today
+            ? stampKey(now)
+            : stampKey(DateTime(at.year, at.month, at.day, at.hour, at.minute)))
+        : dayKey(at);
+    final TaskItem next;
+    if (base.repeat != RepeatRule.none) {
+      final days = [...base.completedDays];
+      if (done) {
+        if (!days.any((stamp) => dayOfStamp(stamp) == dayKey(at))) days.add(key);
+      } else {
+        final target = dayKey(at);
+        days.removeWhere((stamp) => dayOfStamp(stamp) == target);
+      }
+      // 只改 completedDays，dueAt / repeat 一律不动。
+      next = base.copyWith(completedDays: days);
+    } else {
+      next = base.copyWith(
+        done: done,
+        completedAt: done ? DateTime.now() : null,
+        clearCompletedAt: !done,
+      );
+    }
+    void_apply(_persist(next));
+    _announce(
+      done
+          ? tr('{title} 已标记完成', args: {'title': task.title})
+          : tr('{title} 已改回未完成', args: {'title': task.title}),
+      undo: done
+          ? () {
+              // 撤回：一次性任务改回未完成；重复任务只去掉这一天的记录，
+              // 其他日子、dueAt、重复规则都不动。
+              final back = base.repeat != RepeatRule.none
+                  ? base.copyWith(completedDays: [...base.completedDays])
+                  : base.copyWith(
+                      done: false,
+                      completedAt: null,
+                      clearCompletedAt: true,
+                    );
+              void_apply(_persist(back));
+            }
+          : null,
+    );
+  }
+
+  void _delete(TaskItem task) {
+    // 重复任务在列表里是「某一天的那一次」：从列表删掉时只跳过那一天，
+    // 不要整串删光。整串删除走详情页的「删除所有」。
+    if (task.repeat != RepeatRule.none && task.dueAt != null) {
+      _deleteScoped(task, DeleteScope.thisOne, day: task.dueAt);
+      return;
+    }
+    // 记住它原来在第几位：撤回时任务要回到原位，而不是排到最后面。
+    final index = _tasks.indexWhere((item) => item.id == task.id);
+    // 软删除：打时间戳进「最近删除」，一天内都能捞回来。
+    // 以前这里直接 DELETE，点错一下就真没了。
+    final deleted = task.copyWith(deletedAt: DateTime.now());
+    setState(() => _tasks = _tasks
+        .where((item) => item.id != task.id)
+        .toList(growable: false));
+    void_apply(widget.store.upsert(deleted).then((_) async {
+      await ReminderService.cancel(task.id);
+    }));
+    _announce(
+      tr('{title} 已删除', args: {'title': task.title}),
+      undo: () {
+        // 撤回：任务回到清单里，粒子在它原来的位置重新聚拢。
+        setState(() {
+          final restored = [..._tasks];
+          restored.insert(index < 0 ? restored.length : index, task);
+          _tasks = restored;
+        });
+        void_apply(widget.store.upsert(task.copyWith(clearDeletedAt: true)));
+        _reformAt(task.id);
+      },
+    );
+  }
+
+  /// 完成和删除都走这一句提示，格式一样，带一个撤回按钮。
+  void _announce(String message, {VoidCallback? undo}) {
+    if (!mounted) return;
+    showToast(
+      context,
+      message,
+      action:
+          undo == null ? null : SnackBarAction(label: tr('撤回'), onPressed: undo),
+    );
+  }
+
+  /// 粒子在卡片最后出现的位置重新聚拢：任务回到清单时，是「聚回来」的，
+  /// 不是「啪地一下出现」。
+  void _reformAt(String taskId) {
+    final rect = TaskCardFx.lastRectOf(taskId);
+    if (rect == null || !mounted) return;
+    showParticleReform(context, rect, color: AppColors.inkMeta);
+  }
+
+  /// 删除一条重复任务时，用户可以只删这一条，也可以把这个重复的整组都删掉。
+  ///
+  /// 重复的任务住在同名清单里（"每天"、"每周"……），所以「删除所有」= 把这个
+  /// 清单里的任务连同清单本身一起清掉。
+  /// 详情页当前对应的日期（从日历打开时才有值）。
+  DateTime? _detailDay;
+
+  void _deleteScoped(TaskItem task, DeleteScope scope, {DateTime? day}) {
+    if (scope == DeleteScope.series) {
+      final list = task.listName;
+      final doomed = list == null
+          ? <TaskItem>[task]
+          : _tasks.where((item) => item.listName == list).toList();
+      setState(() {
+        _tasks = _tasks.where((item) => !doomed.contains(item)).toList();
+      });
+      for (final item in doomed) {
+        void_apply(widget.store
+            .delete(item.id)
+            .then((_) => ReminderService.cancel(item.id)));
+      }
+      // 清单本身也一起收拾掉，别留一个空壳。
+      if (list != null) {
+        void_apply(widget.store.deleteList(list));
+        setState(() => _lists = _lists.where((name) => name != list).toList());
+      }
+      return;
+    }
+    // 「只删这次」：删掉的是**用户点的那个日子**，不是永远今天。
+    // 以前这里写死 DateTime.now()，于是在日历里删未来某一天时，跳过的是
+    // 今天——那一天的卡当然还在，看着就像「删不掉」。
+    if (task.repeat != RepeatRule.none) {
+      final target = day ?? DateTime.now();
+      final key = '${target.year.toString().padLeft(4, '0')}-'
+          '${target.month.toString().padLeft(2, '0')}-'
+          '${target.day.toString().padLeft(2, '0')}';
+      if (task.skippedDays.contains(key)) {
+        // 已经跳过这一天了：别静默什么都不做，直接把界面也刷新一遍。
+        setState(() {
+          _tasks = [
+            for (final item in _tasks) item.id == task.id ? task : item,
+          ];
+        });
+        return;
+      }
+      final next = task.copyWith(skippedDays: [...task.skippedDays, key]);
+      // 先改内存再落库：删完立刻从列表里消失，不等 IO。
+      setState(() {
+        _tasks = [
+          for (final item in _tasks) item.id == task.id ? next : item,
+        ];
+      });
+      void_apply(_persist(next));
+      return;
+    }
+    _delete(task);
+  }
+
+  /// 清单页的筛选选项：全部 + 任务里出现过的标签（按名称排序，去重）。
+  List<String> get _tagFilters {
+    final tags = <String>{
+      for (final task in _tasks) ...task.tags,
+    }.toList()
+      ..sort();
+    return [tr('全部'), ...tags];
+  }
+
+  /// 确保清单存在；重复规则带来的同名清单在这里被建出来。
+  Future<void> _ensureList(String? name) async {
+    if (name == null || name.trim().isEmpty) return;
+    if (_lists.contains(name)) return;
+    try {
+      final created = await widget.store.addList(name);
+      if (!created || !mounted) return;
+      setState(() => _lists = [tr('全部'), ..._lists.skip(1), name]);
+    } catch (error) {
+      debugPrint('create list failed: $error');
+    }
+  }
+
+  /// Fire-and-forget a future without tripping the unawaited-future lint.
+  void void_apply(Future<void> future) {
+    future
+        .catchError((Object error) => debugPrint('side effect failed: $error'));
+  }
+
+  /// Open the editor.
+  ///
+  /// A new task and an existing one are different jobs: the first is a capture
+  /// form, the second is a detail view that can also delete. Two sheets rather than
+  /// one with a flag, so each can be shaped for its purpose.
+  ///
+  /// [day] 是日历上正在看的那一天：从日历里点「添加」时，新任务的默认时间就是
+  /// 那天上午 10 点，而不是「现在」。
+  void _openEditor([TaskItem? task, DateTime? day]) {
+    Haptics.select();
+    final isNew = task == null;
+    final target = task ??
+        TaskItem(
+          id: 'new-${DateTime.now().microsecondsSinceEpoch}',
+          title: '',
+          dueAt: _defaultDueAt(day),
+        );
+    // 新任务先给一条浮在键盘上的输入栏：随手记一句就能存，需要细调再展开成
+    // 完整编辑页。编辑已有任务仍然直接进详情页——那不是「记一件事」，是「改一件」。
+    if (isNew) {
+      _openQuickAdd(target);
+      return;
+    }
+    showSpringSheet<void>(
+      context,
+      builder: (context) => Padding(
+        // 手机上这个 10% 的空隙是「弹窗贴着底边走」的呼吸位。平板上弹窗是
+        // 从右侧滑出的整高面板，再让掉 10% 就是白扔 80dp 的表单高度。
+        padding: AppLayout.of(context).isTablet
+            ? EdgeInsets.zero
+            : EdgeInsets.only(top: MediaQuery.of(context).size.height * 0.10),
+        child: TaskDetailSheet(
+          task: target,
+          lists: _lists.skip(1).toList(),
+          onSave: (saved) => void_apply(_persist(saved)),
+          onDelete: (scope) {
+            // The confirmation dialog already gave the buzz. Let the card
+            // dissolve itself when it is on screen, so the row closes and the
+            // rest of the list moves up; fall back to a plain removal when the
+            // task is not visible. A whole group goes at once, so there the
+            // list just drops them.
+            if (scope == DeleteScope.thisOne &&
+                TaskCardFx.requestDelete(target.id)) {
+              return;
+            }
+            _deleteScoped(target, scope, day: _detailDay);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 打开快捷添加栏，带着一份草稿（默认时间、可选的预填文字）。
+  void _openQuickAdd(TaskItem draft) {
+    showQuickAdd(
+      context,
+      draft: draft,
+      lists: _lists.skip(1).toList(),
+      onSave: (saved) => void_apply(_persist(saved)),
+    );
+  }
+
+  /// 新任务的默认时间：看的是哪一天就用哪一天的上午 10 点。
+  ///
+  /// 但时间不能落在过去：任务一建出来就是逾期的，提醒也永远排不上（排程
+  /// 要求触发时间严格在未来），用户看到的现象就是「加了任务没有通知，直接
+  /// 逾期」。所以时间已经过去时，往后挪到下一个整点。
+  static DateTime _defaultDueAt(DateTime? day) {
+    final now = DateTime.now();
+    if (day == null) {
+      // 今日页的添加按钮：随手记的事，落在这个小时剩下的时间里。
+      return DateTime(now.year, now.month, now.day, now.hour + 1);
+    }
+    final target = DateTime(day.year, day.month, day.day, 10);
+    if (target.isAfter(now)) return target;
+    // 看的就是今天、而 10 点已经过去了：落在今天接下来的整点上。
+    if (day.year == now.year && day.month == now.month && day.day == now.day) {
+      return DateTime(now.year, now.month, now.day, now.hour + 1);
+    }
+    // 更早的日子：时间就在那一天，老老实实算逾期。
+    return target;
+  }
+
+  /// 生成一份新的 12 词同步密钥，并把它存成本机以后用的那个。
+  ///
+  /// 主密钥不变（已经同步过的任务不用重传），变的只是打开它的钥匙。生成之后
+  /// 给这份数据设一个主口令（网盘上的 vault.bin 会被重写）。
+  Future<void> _setPassphrase(String passphrase) async {
+    final controller = _sync;
+    if (controller == null) {
+      throw StateError(tr('同步还没准备好，稍后再试'));
+    }
+    if (!_settings.canSync) {
+      throw StateError(tr('先在同步里填好网盘和同步密钥'));
+    }
+    await controller.setPassphrase(_settings, passphrase);
+  }
+
+  /// 立刻用新词解锁并同步一次，电脑端下一次就能读到新的 vault。
+  Future<List<String>> _regenerateSyncKey() async {
+    final controller = _sync;
+    if (controller == null) {
+      throw StateError(tr('同步还没准备好，稍后再试'));
+    }
+    if (!_settings.canSync) {
+      throw StateError(tr('先在同步里填好网盘和同步密钥'));
+    }
+    await controller.unlock(_settings);
+    final words = await controller.regenerateSyncKey(_settings);
+    // 以后的同步都用新词。
+    await _saveSettings(_settings.copyWith(credential: words.join(' ')));
+    return words;
+  }
+
+  /// 把一台设备从同步列表里去掉（只删它在网盘上的在场记录）。
+  Future<void> _forgetDevice(SyncDevice device) async {
+    final controller = _sync;
+    if (controller == null) return;
+    await controller.forgetDevice(_settings, device);
+  }
+
+  /// 打开「近期完成」：单独一页，最近七天完成的任务。
+  ///
+  /// 那一页里左滑一条，就把它改回未完成——已经做完的事，偶尔还是需要重新捡起来；
+  /// 右滑打开它的详情。
+  Future<void> _openRecent() async {
+    Haptics.select();
+    final recent = RecentScreen.recentCompleted(_tasks);
+    if (recent.isEmpty) {
+      showToast(context, tr('最近七天还没有完成的任务'));
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => RecentScreen(
+          tasks: recent,
+          onReopen: _reopenFromRecent,
+          onOpen: (task) => _openEditor(task),
+        ),
+      ),
+    );
+    // 回到首页重新读一次库：那一页里改过状态，以库为准，
+    // 免得列表和日历各自拿着一份副本。
+    if (mounted) await _reload();
+  }
+
+  /// 「近期完成」里左滑：把一条改回未完成。
+  ///
+  /// 一次性任务清 done/completedAt 就够；**重复任务的完成记录在 completedDays**，
+  /// done 一直是 false —— 以前只清 done，于是提示「已改回未完成」但什么都没变。
+  void _reopenFromRecent(TaskItem task) {
+    if (task.repeat != RepeatRule.none) {
+      // 「近期完成」里每一条对应**一次**打卡，时间就存在 completedAt 上。
+      // 明确按那一天撤回：靠猜「最近一次」有可能撤到别的那一天上去。
+      _complete(task, false, day: task.completedAt);
+      return;
+    }
+    final back = task.copyWith(
+      done: false,
+      completedAt: null,
+      clearCompletedAt: true,
+    );
+    void_apply(_persist(back));
+  }
+
+  /// 「最近删除」：删掉的任务留一天，都能要回来。
+  Future<void> _openTrash() async {
+    Haptics.select();
+    final trash = await widget.store.loadTrash();
+    if (!mounted) return;
+    if (trash.isEmpty) {
+      showToast(context, tr('最近删除是空的'));
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => TrashScreen(
+          tasks: trash,
+          onRestore: (task) {
+            void_apply(widget.store.upsert(task.copyWith(clearDeletedAt: true)));
+          },
+          onPurgeAll: () async {
+            for (final task in trash) {
+              await widget.store.delete(task.id);
+            }
+          },
+        ),
+      ),
+    );
+    if (mounted) await _reload();
+  }
+
+  Future<void> _openSettings() async {
+    // 设置页里能改底部栏样式，回来要重建一次。
+    Haptics.select();
+    // Re-read the permissions first: the user may have toggled them in the system
+    // settings since the app started.
+    await _refreshPermissions();
+    if (!mounted) return;
+    final open = _tasks.where((task) => !task.done).length;
+    final overdue = _tasks.where((task) => task.isOverdue).length;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          backgroundColor: AppColors.canvas,
+          body: SettingsScreen(
+            taskCount: _tasks.length,
+            openCount: open,
+            overdueCount: overdue,
+            notificationsAllowed: _notificationsAllowed,
+            exactAlarmAllowed: _exactAlarmAllowed,
+            onOpenData: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => DataScreen(tasks: _tasks),
+                ),
+              );
+            },
+            onOpenTrash: _openTrash,
+            onOpenRecent: _openRecent,
+            onTestReminder: null,
+            onTestNormal: () => ReminderService.showTestNormal(),
+            onTestStrong: () => ReminderService.showTestStrong(),
+            onRequestNotifications: () async {
+              final allowed = await ReminderService.requestNotifications();
+              if (!mounted) return allowed;
+              setState(() => _notificationsAllowed = allowed);
+              // 权限刚拿到时发一条确认通知：系统只有真的收到过通知，
+              // 才会在通知设置里把分类列出来。
+              if (allowed) {
+                await ReminderService.showNow();
+              }
+              return allowed;
+            },
+            onShowTestNotification: () => ReminderService.showNow(),
+            onOpenNotificationSettings: () {
+              ReminderService.openNotificationSettings();
+            },
+            onRegenerateSyncKey: _regenerateSyncKey,
+            onSetPassphrase: _setPassphrase,
+            onOpenExactAlarm: () async {
+              await ReminderService.openExactAlarmSettings();
+              // Coming back from the system page does not rebuild anything, so ask the
+              // platform again rather than trusting the value we arrived with.
+              final allowed = await ReminderService.canScheduleExact();
+              if (mounted) setState(() => _exactAlarmAllowed = allowed);
+              return allowed;
+            },
+            onSave: _saveSettings,
+            lists: _lists.skip(1).toList(),
+            onAddList: (name) async {
+              final added = await widget.store.addList(name);
+              await _reload();
+              // 清单也是要同步的东西：建完立刻推，别等下一轮轮询。
+              _schedulePush();
+              return added;
+            },
+            onRenameList: (from, to) async {
+              await widget.store.renameList(from, to);
+              await _reload();
+              _schedulePush();
+            },
+            onDeleteList: (name) async {
+              await widget.store.deleteList(name);
+              await _reload();
+              _schedulePush();
+            },
+            onSync: (settings) async {
+              // The form may hold edits that were never saved; sync what the user is
+              // looking at, then persist it so the two cannot disagree.
+              await _saveSettings(settings);
+              final outcome = await _runSync();
+              if (outcome == null) return;
+              if (!mounted) return;
+              // 成功就说「已同步」+ 时间；只有真失败才保留失败原因。
+              setState(() => _lastSyncLabel = outcome.ok
+                  ? tr('已同步 · {clock}', args: {'clock': _clockOf(DateTime.now())})
+                  : outcome.message);
+              await _reload();
+              // 电脑端带回来的任务也要有人替它们排提醒。
+              await _rearmReminders();
+              if (!context.mounted) return;
+              showToast(context, outcome.message);
+            },
+            onThemeChanged: (label) =>
+                widget.onThemeMode?.call(_themeModeFromLabel(label)),
+            onLanguageChanged: (label) {
+              if (widget.onLocaleChange != null) {
+                final l = label == tr('简体中文')
+                    ? const Locale('zh', 'CN')
+                    : const Locale('en');
+                widget.onLocaleChange!(l);
+              }
+            },
+            onExport: () async => Backup.encode(_tasks),
+            onImport: (json) async {
+              final imported = Backup.decode(json);
+              for (final task in imported) {
+                await widget.store.upsert(task);
+              }
+              await _reload();
+              return imported.length;
+            },
+            onClearTasks: () async {
+              for (final task in _tasks) {
+                await widget.store.delete(task.id);
+                ReminderService.cancel(task.id);
+              }
+              await _reload();
+            },
+            lastSyncLabel: _lastSyncLabel,
+            initialThemeLabel: _themeLabelFromMode(widget.themeMode),
+            initialLanguage: _language,
+            initialSettings: _settings,
+            upcomingTasks: _tasks,
+          ),
+        ),
+      ),
+    );
+    // 设置页里能换底部栏样式，回到首页重建一次。
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Colours are read from AppColors, which is not an InheritedWidget, so nothing
+    // would otherwise mark this screen dirty when the mode changes. Reading the
+    // theme here creates that dependency: a light/dark switch rebuilds the screen
+    // and every card on it picks up the new palette.
+    Theme.of(context);
+    final layout = AppLayout.of(context);
+
+    return Scaffold(
+      // canvas：开背景时透明，关背景等同 page。
+      backgroundColor: AppColors.canvas,
+      body: layout.threePane
+          // 平板横屏：三栏。安全区交给这一层，两块面板整体落在状态栏和手势条
+          // 之内——面板是有圆角的盒子，不能再像手机那样把标题顶到刘海底下。
+          ? SafeArea(child: _threePane(context, layout))
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: _singleColumn(context, layout),
+            ),
+      // The bar paints over the content on purpose: its rounded top corners only read
+      // as corners if the list scrolls behind them. The lists reserve [bottomBarHeight]
+      // at the end so the last card still clears it.
+      extendBody: !layout.useRail,
+      bottomNavigationBar: layout.useRail ? null : _bottomBar(),
+    );
+  }
+
+  /// 手机 / 平板竖屏：原来的单列 + 底部栏。
+  Widget _singleColumn(BuildContext context, AppLayout layout) {
+    return Stack(
+      children: [
+        Column(
+          children: [
+            _Header(
+              title: _title,
+              subtitle: _dateLabel,
+              onSettings: _openSettings,
+              syncIcon: _syncIcon,
+              syncing: _syncing,
+              onSyncStatus: _openSyncStatus,
+              showSync: syncEntryVisible(_settings),
+            ),
+            _headerDivider(),
+            Expanded(
+              child: _loading
+                  ? const _Loading()
+                  // 平板上把正文收在 980dp 里并居中：一行拉满 1400dp 会很难读。
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(maxWidth: layout.contentMaxWidth),
+                        child: _body(),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+        // 「今」浮在日历页的右下角，比底部栏高出 60dp。
+        //
+        // 它不能挂在底部栏里：底部栏是一块有边界的盒子，伸出去的那截按钮
+        // 不参与命中测试，只有压进栏里的十几像素能点。放在页面这一层，整颗
+        // 按钮都点得动。
+        if (_tab == 2)
+          Positioned(
+            right: 16,
+            bottom: contentBottomPadding(context),
+            child:
+                TodayButton(onTap: () => _calendarKey.currentState?.goToToday()),
+          ),
+        // 剪贴板里刚复制的那句话：问一句要不要建成任务，就浮在底部栏上方。
+        if (_clipboardText != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: layout.useRail ? 24 : bottomBarHeight(context) + 10,
+            child: _clipboardCard(),
+          ),
+      ],
+    );
+  }
+
+  /// 平板横屏的三栏：左「清单 / 月历」、右「公共区域」、最右竖排导航。
+  ///
+  /// 和桌面端同一套比例：两块面板 3 : 2，中间 10dp，外层 10dp，导航固定
+  /// [AppLayout.railWidth]（76dp）。
+  Widget _threePane(BuildContext context, AppLayout layout) {
+    // 导航那一列占掉的横向空间：外层 10 + 导航 76 + 间距 10。
+    // 浮在面板上的东西（「今」按钮、剪贴板卡片）都要避开它。
+    final railEdge = 10 + layout.railWidth + 10;
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 3, child: _Panel(child: _listsPane())),
+              const SizedBox(width: 10),
+              Expanded(flex: 2, child: _Panel(child: _commonPane(context))),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: layout.railWidth,
+                child: Center(
+                  child: TabBarRail(
+                    index: _tab,
+                    onSelect: (index) {
+                      Haptics.select();
+                      setState(() => _tab = index);
+                    },
+                    onAdd: () => _openEditor(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 「今」浮在右栏（当天清单）的右下角：换到别的月份之后一键回来。
+        if (_tab == 2)
+          Positioned(
+            right: railEdge + 16,
+            bottom: 26,
+            child:
+                TodayButton(onTap: () => _calendarKey.currentState?.goToToday()),
+          ),
+        if (_clipboardText != null)
+          Positioned(
+            left: 20,
+            right: railEdge + 20,
+            bottom: 24,
+            child: _clipboardCard(),
+          ),
+      ],
+    );
+  }
+
+  /// 左栏：清单板块。日历 tab 上换成月历（和桌面端一样，点日期看右边）。
+  Widget _listsPane() {
+    if (_loading) return const _Loading();
+    if (_tab == 2) {
+      // 只画月历：当天清单在右栏，两块面板共用一份「看的是哪一天」。
+      return CalendarScreen(
+        key: _calendarKey,
+        part: CalendarPart.month,
+        link: _calendarLink,
+        tasks: _tasks,
+        onComplete: _complete,
+        onDelete: _delete,
+        onEdit: (task, day) {
+          _detailDay = day;
+          _openEditor(task);
+        },
+        onAddAt: (day) => _openEditor(null, day),
+        onSaveEdit: _saveFromCalendar,
+      );
+    }
+    return ListsScreen(
+      tasks: _tasks,
+      // 清单已经移除：这里传的是「全部 + 任务上出现过的标签」。
+      lists: _tagFilters,
+      heading: tr('清单'),
+      // 「今日」只在右栏不是今日页时才接进左栏：同一张卡一屏出现两次没有意义
+      // （桌面端也是这么分的——今日页在公共区域里时，左边就不重复它）。
+      includeToday: _tab != 0,
+      // 左栏按「先填满左列再填右列」排：逾期 / 今日 / 近三日 一列，
+      // 近七日 / 近十五日 一列。
+      columnMajor: true,
+      onComplete: _complete,
+      onDelete: _delete,
+      onEdit: (task) => _openEditor(task),
+    );
+  }
+
+  /// 右栏（公共区域）：当前 tab 的整页内容。
+  Widget _commonPane(BuildContext context) {
+    return Column(
+      children: [
+        _Header(
+          embedded: true,
+          title: _title,
+          // 日历的日期在下面那条头条里，这里说的是「怎么用」。
+          subtitle: _tab == 2 ? tr('点一天看那天的安排') : _dateLabel,
+          onSettings: _openSettings,
+          syncIcon: _syncIcon,
+          syncing: _syncing,
+          onSyncStatus: _openSyncStatus,
+          showSync: syncEntryVisible(_settings),
+        ),
+        _headerDivider(),
+        Expanded(
+          child: _loading
+              ? const _Loading()
+              : _tab == 2
+                  // 日历 tab：右边只画当天那一块（左栏是月历）。
+                  ? CalendarScreen(
+                      part: CalendarPart.day,
+                      link: _calendarLink,
+                      tasks: _tasks,
+                      onComplete: _complete,
+                      onDelete: _delete,
+                      onEdit: (task, day) {
+                        _detailDay = day;
+                        _openEditor(task);
+                      },
+                      onAddAt: (day) => _openEditor(null, day),
+                      onSaveEdit: _saveFromCalendar,
+                    )
+                  : _body(embedded: true),
+        ),
+      ],
+    );
+  }
+
+  /// 有背景时只把线透明化，高度照留（删掉会让内容整体上移）。
+  Widget _headerDivider() => Divider(
+        height: 1,
+        thickness: 1,
+        color: AppBackground.instance.enabled
+            ? Colors.transparent
+            : AppColors.divider,
+      );
+
+  /// 剪贴板那条卡片：问一句要不要把刚复制的文字建成任务。
+  Widget _clipboardCard() {
+    return Center(
+      child: ConstrainedBox(
+        // 平板上别让这条卡片横跨 1200dp：内容只有一行字。
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: ClipboardOfferCard(
+          text: _clipboardText!,
+          title: _clipboardTitle,
+          dueAt: _clipboardDue ?? DateTime.now(),
+          reminders: _clipboardReminders,
+          onAdd: (title, due, reminders) =>
+              _addFromClipboard(title, due, reminders),
+          onDismiss: _dismissClipboard,
+        ),
+      ),
+    );
+  }
+
+  /// 底部栏（手机 / 平板竖屏）。
+  Widget _bottomBar() {
+    return TabBarFloating(
+      index: _tab,
+      onSelect: (index) {
+        Haptics.select();
+        setState(() => _tab = index);
+      },
+      onAdd: () => _openEditor(),
+    );
+  }
+
+  /// 日历里改过一条（「重复任务只跳过这一天」）：先更新内存，再落库。
+  void _saveFromCalendar(TaskItem task) {
+    setState(() {
+      _tasks = [
+        for (final item in _tasks) item.id == task.id ? task : item,
+      ];
+    });
+    void_apply(_persist(task));
+  }
+
+  /// 当前 tab 的整页内容。
+  ///
+  /// [embedded] 为 true 表示这块内容被放进了三栏里的某一栏（不是整屏）：
+  /// 清单页这时不再画第二个搜索框——搜索留在左栏那一份，屏幕上只该有一个
+  /// 输入框，否则用户分不清打进去的字会筛哪一边。
+  Widget _body({bool embedded = false}) {
+    switch (_tab) {
+      case 1:
+        return ListsScreen(
+          tasks: _tasks,
+          // 清单已经移除：这里传的是「全部 + 任务上出现过的标签」。
+          lists: _tagFilters,
+          showSearch: !embedded,
+          onComplete: _complete,
+          onDelete: _delete,
+          onEdit: (task) => _openEditor(task),
+        );
+      case 2:
+        return CalendarScreen(
+          key: _calendarKey,
+          tasks: _tasks,
+          onComplete: _complete,
+          onDelete: _delete,
+          // 记下「看的是哪一天」：详情页里「只删这一次」要删那一天。
+          onEdit: (task, day) {
+            _detailDay = day;
+            _openEditor(task);
+          },
+          onAddAt: (day) => _openEditor(null, day),
+          // 重复任务「只删这一次」：写库 + 刷新界面（否则看着像没生效）。
+          onSaveEdit: _saveFromCalendar,
+        );
+      default:
+        return TodayList(
+          tasks: _tasks,
+          onComplete: _complete,
+          onDelete: _delete,
+          onEdit: (task) => _openEditor(task),
+          onRefresh: _refreshFromDrive,
+        );
+    }
+  }
+
+  /// 下拉刷新：去网盘上取一次，然后把结果读回界面。
+  ///
+  /// 用户自己伸手要的那一下，值得等：转圈结束之前不松手，直到数据真的换过。
+  Future<void> _refreshFromDrive() async {
+    if (!_settings.isComplete) {
+      showToast(context, tr('还没设置网盘，先去设置里填上'));
+      return;
+    }
+    if (!_settings.canSync) {
+      showToast(context, tr('还没填同步密钥，去设置里填上才能读网盘上的数据'));
+      return;
+    }
+    await _syncNow(reason: 'pull');
+  }
+}
+
+/// A quiet placeholder while the database opens; the list is usually one frame away.
+class _Loading extends StatelessWidget {
+  const _Loading();
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+              strokeWidth: 2, color: AppColors.inkTertiary),
+        ),
+      );
+}
+
+/// 平板三栏里的一块面板：和桌面端同一个外壳——细边、大圆角、轻轻浮起。
+///
+/// 面板自己只负责「裁进圆角」；里面的内容各管各的滚动（左栏是一张列表，
+/// 右栏是一整页），所以这里不能套 SingleChildScrollView——套了就没有高度可
+/// 分了，里面的 Expanded 会直接报「无限高度」。
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        // surfaceRaised 跟着主题和「自定义背景」一起变：浅色是白、深色是
+        // 深灰、开背景时半透明。
+        color: AppColors.surfaceRaised,
+        borderRadius: AppRadius.sheet,
+        border: Border.all(color: AppColors.surfaceBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0A0A0A),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+          BoxShadow(
+            color: Color(0x0D0A0A0A),
+            blurRadius: 28,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
+/// Large page title with the date under it and the settings hexagon on the right.
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.title,
+    required this.subtitle,
+    required this.onSettings,
+    required this.syncIcon,
+    required this.syncing,
+    required this.onSyncStatus,
+    required this.showSync,
+    this.embedded = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onSettings;
+
+  /// The cloud that says how the sync is doing.
+  final String syncIcon;
+
+  /// Whether a sync pass is running right now — the cloud breathes while it is.
+  final bool syncing;
+
+  /// 打开「同步状态」弹窗。
+  final VoidCallback onSyncStatus;
+
+  /// 顶栏画不画那朵云。
+  ///
+  /// 只有「试用期内或已激活」并且「保存过一份填全的网盘设置」时才画
+  /// （[syncEntryVisible]）：没配网盘的人看到一朵点了也没内容的云只会困惑，
+  /// 试用到期的人更不该看见同步入口。不画的时候整颗按钮都不在，
+  /// 不留一个空位。
+  final bool showSync;
+
+  /// 这块标题在面板里（平板三栏的右栏）。
+  ///
+  /// 状态栏那一截由面板的外边距让开，这里只留面板自己的内边距——不然
+  /// 刘海的高度会被算两遍，标题平白往下掉一大截。
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context) {
+    // 横屏平板纵向只有 700–800dp：标题与日期并成一行，把高度还给列表。
+    final compact = AppLayout.of(context).useRail;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        embedded ? 16 : topInset(context) + (compact ? 4 : 10),
+        10,
+        embedded ? 8 : (compact ? 6 : 12),
+      ),
+      child: Row(
+        crossAxisAlignment:
+            compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: compact
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(title, style: AppText.pageTitle),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.pageSubtitle,
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: AppText.pageTitle),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: AppText.pageSubtitle),
+                    ],
+                  ),
+          ),
+          // 左边那朵云说同步的状态：点开就知道现在是谁在同步、同步得怎么样。
+          //
+          // 同步进行中它会轻轻起伏——图标本身不动，动的只是那口气，用户一眼
+          // 就知道「它正在干活」，而不是「它卡住了」。
+          //
+          // 没配网盘 / 试用到期时这颗按钮整个不出现（见 [showSync]）。
+          if (showSync)
+            IconButton(
+              onPressed: onSyncStatus,
+              icon: syncing
+                  ? BusyAppIcon(syncIcon,
+                      size: 28, color: AppColors.inkSecondary)
+                  : AppIcon(syncIcon, size: 28, color: AppColors.inkSecondary),
+              tooltip: tr('同步状态'),
+            ),
+          // 「近期完成」不再放顶栏：它挪到 设置 → 我的数据 里，
+          // 顶栏只留「同步」和「设置」两枚，顶部更安静。
+          IconButton(
+            onPressed: onSettings,
+            icon: AppIcon(AppIcons.hexagon,
+                size: 28, color: AppColors.inkSecondary),
+            tooltip: tr('设置'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The grouped task list used by the Today screen.
+class TodayList extends StatelessWidget {
+  const TodayList({
+    super.key,
+    required this.tasks,
+    required this.onComplete,
+    required this.onDelete,
+    required this.onEdit,
+    this.onRefresh,
+  });
+
+  final List<TaskItem> tasks;
+  final void Function(TaskItem, bool) onComplete;
+  final void Function(TaskItem) onDelete;
+  final void Function(TaskItem) onEdit;
+
+  /// 往下拉的时候去网盘上取一次数据。
+  final Future<void> Function()? onRefresh;
+
+
+  /// 分组排布：手机上一条竖列；平板**这块面板真的够宽**时两列并排。
+  ///
+  /// 分组标题跟着自己那一列走，所以「今日 3」和「近三日 4」各自成块，
+  /// 不会出现标题在一列、卡片跑到另一列的情况。
+  ///
+  /// 判据是这块列表自己的宽度（[LayoutBuilder] 的 constraints.maxWidth），
+  /// 不是整屏宽：三栏的右栏只有整屏 2/5，用整屏判断会排成两列，每张卡只剩
+  /// 二百出头——标题被截断，第二行（逾期 / 时间 / 铃铛 / 标签）直接溢出。
+  /// 手机上 threePane 为 false，永远是单列，和以前一模一样。
+  Widget _groupBlocks(BuildContext context, List<TaskGroup> groups) {
+    Widget block(TaskGroup group) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10, top: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(group.label, style: AppText.groupHeader),
+                const SizedBox(width: 8),
+                Text(
+                  '${group.tasks.length}',
+                  style: AppText.groupHeader
+                      .copyWith(color: AppColors.inkTertiary, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+          for (final task in group.tasks)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TaskCard(
+                // 卡片显示的是哪一天，就按那一天判断完成状态：
+                // 重复任务明天那一次显然还没做，不该显示「已完成的返回箭头」。
+                day: task.dueAt ?? DateTime.now(),
+                task: task,
+                // 重复任务勾的是**卡片显示的那一天**；以前只传 done，
+                // _complete 就用 DateTime.now() 算，显示的若是明天就永远勾错日子。
+                onComplete: (done) => onComplete(task, done),
+                onDelete: () => onDelete(task),
+                onEdit: () => onEdit(task),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoColumns =
+            AppLayout.of(context).twoColumnsIn(constraints.maxWidth);
+        if (!twoColumns) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final group in groups) block(group)],
+          );
+        }
+
+        // 两列：成对的放一行，落单的那个占一整行。
+        final rows = <Widget>[];
+        for (var i = 0; i < groups.length; i += 2) {
+          if (i + 1 >= groups.length) {
+            rows.add(block(groups[i]));
+            continue;
+          }
+          rows.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: block(groups[i])),
+                const SizedBox(width: 14),
+                Expanded(child: block(groups[i + 1])),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = groupTasks(tasks, onlySoon: true);
+    if (groups.isEmpty) {
+      // 空列表也要能下拉刷新：那里套一层可滚动的空壳，好让「今天没有待办」
+      // 的时候也拉得出网盘上的新任务。
+      final empty = EmptyState(
+        title: tr('今天没有待办'),
+        hint: tr('轻触右下角的加号添一条，提醒会准时响。'),
+        icon: AppIcons.listCheck,
+      );
+      if (onRefresh == null) return empty;
+      return RefreshIndicator(
+        onRefresh: onRefresh!,
+        color: AppColors.ink,
+        backgroundColor: AppColors.canvas,
+        displacement: 28,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: empty,
+            ),
+          ),
+        ),
+      );
+    }
+    // 最该处理的那一条：贴在顶部，往下翻也一直在。
+    final urgent = mostUrgent(tasks);
+    final banner = urgent == null ? null : _UrgentBanner(task: urgent);
+    final list = SwipeResetOnScroll(
+      child: ListView(
+        // 夹住边缘（内容装得下就拖不动），但仍然允许下拉刷新：
+        // RefreshIndicator 需要「可滚动」才会响应手势。
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        padding: EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
+        children: [
+          if (banner != null) ...[
+            banner,
+            const SizedBox(height: 12),
+          ],
+          _groupBlocks(context, groups),
+        ],
+      ),
+    );
+    if (onRefresh == null) return list;
+    // 下拉刷新：指示器包在可滚动的部件外面，靠它收到的滚动通知判断用户是不是
+    // 在往下拉。
+    return RefreshIndicator(
+      onRefresh: onRefresh!,
+      color: AppColors.ink,
+      backgroundColor: AppColors.canvas,
+      displacement: 28,
+      child: list,
+    );
+  }
+}
+
+/// The docked bottom bar.
+///
+/// Full width, 72dp of content plus the system's bottom inset (gesture pill or
+/// navigation buttons), rounded 16dp on the two top corners, and four evenly spaced
+/// glyphs: three destinations and the add button.
+///
+/// It is a `bottomNavigationBar` rather than a floating pill so it can paint into the
+/// system area; the extra height comes from `MediaQuery.padding.bottom`, and the lists
+/// above reserve [bottomBarHeight] so nothing ends up underneath it.
+
+/// 平板上的竖排导航：右侧一枚浮起的胶囊，上下居中。
+///
+/// 和底部栏是同一组图标、同一套反馈，只是方向换了——平板的拇指落点在
+/// 两侧，不在正下方；横屏时底部还会顶到手势条。
+class TabBarRail extends StatelessWidget {
+  const TabBarRail({
+    super.key,
+    required this.index,
+    required this.onSelect,
+    required this.onAdd,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassSurface(
+      radius: AppPrefs.floatingBarRadius,
+      border: Border.all(color: AppColors.surfaceBorder),
+      child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _RailIcon(
+            svg: AppIcons.listCheck,
+            active: index == 0,
+            label: tr('tab.today'),
+            onTap: () => onSelect(0),
+          ),
+          const SizedBox(height: 6),
+          _RailIcon(
+            svg: AppIcons.cards,
+            active: index == 1,
+            label: tr('tab.lists'),
+            onTap: () => onSelect(1),
+          ),
+          const SizedBox(height: 6),
+          _RailIcon(
+            svg: AppIcons.calendar,
+            active: index == 2,
+            label: tr('tab.calendar'),
+            onTap: () => onSelect(2),
+          ),
+          const SizedBox(height: 12),
+          // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
+          Container(
+            width: 26,
+            height: 1,
+            color: AppColors.divider,
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: AppColors.ink,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                Haptics.select();
+                onAdd();
+              },
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Icon(Icons.add_rounded, size: 28, color: AppColors.onInk),
+              ),
+            ),
+          ),
+        ],
+      ),
+      ),
+    );
+  }
+}
+
+class _RailIcon extends StatelessWidget {
+  const _RailIcon({
+    required this.svg,
+    required this.active,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String svg;
+  final bool active;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      button: true,
+      selected: active,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: active ? AppColors.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: onTap,
+            child: SizedBox(
+              width: 56,
+              height: 52,
+              child: Center(
+                child: AppIcon(
+                  svg,
+                  size: 28,
+                  color: active ? AppColors.ink : AppColors.inkTertiary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TabBarFloating extends StatelessWidget {
+  const TabBarFloating({
+    super.key,
+    required this.index,
+    required this.onSelect,
+    required this.onAdd,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = bottomInset(context);
+    final tabs = [
+      _TabIcon(
+          svg: AppIcons.listCheck,
+          active: index == 0,
+          label: tr('tab.today'),
+          onTap: () => onSelect(0)),
+      _TabIcon(
+          svg: AppIcons.cards,
+          active: index == 1,
+          label: tr('tab.lists'),
+          onTap: () => onSelect(1)),
+      _TabIcon(
+          svg: AppIcons.calendar,
+          active: index == 2,
+          label: tr('tab.calendar'),
+          onTap: () => onSelect(2)),
+    ];
+
+    if (AppPrefs.floatingTabBar) {
+      // 悬浮样式：三个图标装在一个胶囊里，加号是旁边独立的圆钮，
+      // 中间留 12dp 的空隙，底下的内容能透出来。
+      final radius = AppPrefs.floatingBarRadius;
+      // 悬浮胶囊里的图标小一号。
+      final compactTabs = [
+        _TabIcon(
+            svg: AppIcons.listCheck,
+            active: index == 0,
+            label: tr('tab.today'),
+            size: 26,
+            onTap: () => onSelect(0)),
+        _TabIcon(
+            svg: AppIcons.cards,
+            active: index == 1,
+            label: tr('tab.lists'),
+            size: 26,
+            onTap: () => onSelect(1)),
+        _TabIcon(
+            svg: AppIcons.calendar,
+            active: index == 2,
+            label: tr('tab.calendar'),
+            size: 26,
+            onTap: () => onSelect(2)),
+      ];
+      return Container(
+        width: double.infinity,
+        // 52dp 的胶囊：48 有点扁，52 里 26 的图标比例更舒服。
+        height: 52 + 20 + inset,
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + inset),
+        color: Colors.transparent,
+        child: Row(
+          children: [
+            Expanded(
+              // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
+              child: GlassSurface(
+                radius: radius,
+                height: 52,
+                color: AppColors.barGlass,
+                border: Border.all(color: AppColors.surfaceBorder),
+                child: Row(children: compactTabs),
+              ),
+            ),
+            const SizedBox(width: 10),
+            GlassSurface(
+              radius: radius,
+              height: 52,
+              color: AppColors.barGlass,
+              border: Border.all(color: AppColors.surfaceBorder),
+              child: SizedBox(
+                width: 52,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(radius),
+                    onTap: onAdd,
+                    child: Icon(Icons.add_rounded,
+                        size: 26, color: AppColors.ink),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 默认样式：一条通栏，加号在右端。
+    // 通栏也走同一块玻璃面：开背景时它和悬浮样式一样透出照片。
+    return SizedBox(
+      width: double.infinity,
+      height: 72 + inset,
+      child: GlassSurface(
+        radius: 16,
+        topOnly: true,
+        // 栏比卡片再透一档：不然 0.8 的白几乎看不出磨砂。
+        color: AppColors.barGlass,
+        border: Border(top: BorderSide(color: AppColors.surfaceBorder)),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: inset),
+          child: Row(
+            children: [
+              ...tabs,
+              _AddButton(onTap: onAdd),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One destination. The whole quarter of the bar is tappable, not just the glyph —
+/// a 32dp icon is a small target on a 72dp bar.
+class _TabIcon extends StatelessWidget {
+  const _TabIcon(
+      {required this.svg,
+      required this.active,
+      required this.label,
+      required this.onTap,
+      this.size = 32});
+
+  final String svg;
+  final bool active;
+  final String label;
+  final VoidCallback onTap;
+
+  /// 图标尺寸：通栏 32，悬浮胶囊（48dp 高）用 26。
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Semantics(
+        label: label,
+        button: true,
+        selected: active,
+        child: SizedBox.expand(
+          child: InkResponse(
+            onTap: onTap,
+            radius: 40,
+            child: Center(
+              child: AppIcon(svg,
+                  size: size,
+                  color: active ? AppColors.ink : AppColors.inkTertiary),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: tr('tab.add'),
+        child: SizedBox.expand(
+          child: InkResponse(
+            onTap: onTap,
+            radius: 40,
+            child: const Center(child: _ThinPlus(size: 32)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The add glyph: the design's thin plus, drawn from SVG on a 32×32 grid so it
+/// renders at exactly the same box as the three tab icons (also 32dp).
+class _ThinPlus extends StatelessWidget {
+  const _ThinPlus({this.size = 32});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const ValueKey('plus_sizing'), // for tab_bar_test.dart
+      width: size,
+      height: size,
+      child: AppIcon(AppIcons.plus, size: size, color: AppColors.inkSecondary),
+    );
+  }
+}
+
+/// Map the settings label to a mode. The settings screen speaks labels because it
+/// renders Chinese strings; the app speaks ThemeMode.
+ThemeMode _themeModeFromLabel(String label) {
+  switch (label) {
+    case '深色':
+      return ThemeMode.dark;
+    case '跟随系统':
+      return ThemeMode.system;
+    default:
+      return ThemeMode.light;
+  }
+}
+
+/// The inverse, so the settings screen opens showing the mode actually in effect.
+String _themeLabelFromMode(ThemeMode mode) {
+  switch (mode) {
+    case ThemeMode.dark:
+      return tr('深色');
+    case ThemeMode.light:
+      return tr('浅色');
+    case ThemeMode.system:
+      return tr('跟随系统');
+  }
+}
+
+/// 最该处理的那一条：先看逾期（最早的最该处理），没有再取最近的未到点。
+TaskItem? mostUrgent(List<TaskItem> tasks) {
+  final now = DateTime.now();
+  final pending = tasks
+      // 重复任务勾掉当天之后，done 仍是 false：这里要按「哪天」排除，
+      // 否则刚做完的事还会被推成「最该处理 / 逾期」。
+      .where((task) =>
+          !task.done &&
+          task.dueAt != null &&
+          !(task.repeat != RepeatRule.none && isCompletedOn(task, task.dueAt!)))
+      .toList()
+    ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+  if (pending.isEmpty) return null;
+  final overdue = pending.where((task) => task.dueAt!.isBefore(now)).toList();
+  if (overdue.isNotEmpty) return overdue.first;
+  return pending.first;
+}
+
+/// 首页顶部那条「最该处理」提示。
+///
+/// 第一屏就该回答「现在最该做什么」，而不是让用户自己在几组里挑。
+/// 逾期用红条、即将到期用灰条，和卡片上的优先级条同一套语言。
+class _UrgentBanner extends StatelessWidget {
+  const _UrgentBanner({required this.task});
+
+  final TaskItem task;
+
+  @override
+  Widget build(BuildContext context) {
+    final due = task.dueAt!;
+    final now = DateTime.now();
+    final overdue = due.isBefore(now) &&
+        !(task.repeat != RepeatRule.none && isCompletedOn(task, due));
+    final clock =
+        '${due.hour.toString().padLeft(2, '0')}:${due.minute.toString().padLeft(2, '0')}';
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 34,
+            decoration: BoxDecoration(
+              color: overdue ? AppColors.priorityHigh : AppColors.inkMeta,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  overdue ? tr('最该处理') : tr('接下来'),
+                  style: TextStyle(fontSize: 11, color: AppColors.inkTertiary),
+                ),
+                Text(
+                  task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            overdue ? tr('逾期 · {clock}', args: {'clock': clock}) : clock,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color:
+                    overdue ? AppColors.priorityHigh : AppColors.inkSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}

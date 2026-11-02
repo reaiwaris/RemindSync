@@ -1,0 +1,548 @@
+/**
+ * CRDT layer: every task/list is an *LWW map* keyed by field name, where each
+ * field carries the HLC of the write that produced it.
+ *
+ * Why this shape:
+ *  - applying an op is one comparison per field, so merges are idempotent,
+ *    commutative and associative => all replicas converge (tested).
+ *  - no lost updates: two devices editing different fields both win.
+ *  - the same two devices editing the *same* field resolve deterministically by
+ *    HLC, and the loser is preserved in the op log for the conflict view.
+ *
+ * Sets and lists on top of the map:
+ *  - tags: LWW-element-set. `tag:<name> = true` adds, `tag:<name> = null`
+ *    removes; concurrent add/remove resolves by HLC instead of being lost.
+ *  - subtasks: keys `sub:<id>.title|done|order`. Membership is the presence of
+ *    a non-null `sub:<id>.title`; ordering uses fractional index keys so
+ *    concurrent inserts interleave deterministically by (order, id).
+ */
+
+import { compareHlc, HlcClock } from './hlc';
+import type {
+  DocId,
+  DocRecord,
+  Due,
+  FieldPatch,
+  Hlc,
+  Op,
+  OpKind,
+  Priority,
+  Reminder,
+  Subtask,
+  Task,
+  TaskList,
+  TaskSource,
+  TaskStatus,
+  Uuid,
+} from './types';
+
+export const F = {
+  title: 'title',
+  notes: 'notes',
+  due: 'due',
+  recurrence: 'recurrence',
+  priority: 'priority',
+  status: 'status',
+  completedAt: 'completedAt',
+  createdAt: 'createdAt',
+  listId: 'listId',
+  /** 清单的可读名字：光有 id，另一端只能显示一串 UUID。 */
+  listName: 'listName',
+  source: 'source',
+  order: 'order',
+  deleted: 'deleted',
+  deletedAt: 'deletedAt',
+  updatedAt: 'updatedAt',
+  reminders: 'reminders',
+  name: 'name',
+  icon: 'icon',
+} as const;
+
+export const tagKey = (name: string) => `tag:${name}`;
+export const subKey = (id: Uuid, field: 'title' | 'done' | 'order') => `sub:${id}.${field}`;
+
+const SUB_TITLE_RE = /^sub:([^.]+)\.title$/;
+
+/* ------------------------------------------------------------------ */
+/* Fractional index ordering                                           */
+/* ------------------------------------------------------------------ */
+
+const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const KEY_WIDTH = 12;
+const BASE = BigInt(ALPHABET.length);
+const KEY_MAX = BASE ** BigInt(KEY_WIDTH);
+
+export function encodeKey(n: bigint): string {
+  let out = '';
+  let v = n;
+  for (let i = 0; i < KEY_WIDTH; i += 1) {
+    out = ALPHABET[Number(v % BASE)] + out;
+    v /= BASE;
+  }
+  return out;
+}
+
+export function decodeKey(s: string | null | undefined): bigint {
+  if (!s) return 0n;
+  let v = 0n;
+  for (const ch of s) {
+    const idx = ALPHABET.indexOf(ch);
+    if (idx < 0) return 0n;
+    v = v * BASE + BigInt(idx);
+  }
+  return v;
+}
+
+/** First order key of an empty list. */
+export function firstKey(): string {
+  return encodeKey(KEY_MAX / 2n);
+}
+
+/**
+ * A key strictly between `a` and `b` (null = open end).
+ * Returns null when the gap is exhausted; the caller then rebalances the list.
+ */
+export function keyBetween(a: string | null, b: string | null): string | null {
+  const lo = a ? decodeKey(a) : 0n;
+  const hi = b ? decodeKey(b) : KEY_MAX;
+  if (hi - lo < 2n) return null;
+  return encodeKey(lo + (hi - lo) / 2n);
+}
+
+/** Evenly spaced keys for the whole list — used only when a gap runs out. */
+export function rebalance(count: number): string[] {
+  const step = KEY_MAX / BigInt(count + 1);
+  return Array.from({ length: count }, (_, i) => encodeKey(step * BigInt(i + 1)));
+}
+
+/* ------------------------------------------------------------------ */
+/* Documents                                                           */
+/* ------------------------------------------------------------------ */
+
+export const taskDocId = (id: Uuid): DocId => `t:${id}`;
+export const listDocId = (id: Uuid): DocId => `l:${id}`;
+export const isTaskDoc = (id: DocId) => id.startsWith('t:');
+export const docUuid = (id: DocId) => id.slice(2);
+
+export function emptyDoc(id: DocId): DocRecord {
+  return { id, values: {}, clocks: {} };
+}
+
+export interface ApplyResult {
+  changed: boolean;
+  /** Field keys whose value actually changed (drives UI diffing). */
+  changedKeys: string[];
+}
+
+/** Merge one op into a document. Idempotent: applying twice is a no-op. */
+export function applyOp(doc: DocRecord, op: Op): ApplyResult {
+  const changedKeys: string[] = [];
+  for (const patch of op.patches) {
+    const current = doc.clocks[patch.key];
+    if (current && compareHlc(patch.hlc, current) <= 0) continue;
+    const previous = doc.values[patch.key];
+    const next = patch.value === undefined ? null : patch.value;
+    if (!sameValue(previous, next)) changedKeys.push(patch.key);
+    doc.values[patch.key] = next;
+    doc.clocks[patch.key] = patch.hlc;
+  }
+  return { changed: changedKeys.length > 0, changedKeys };
+}
+
+/** Merge a whole document into another (used by backup import and snapshots). */
+export function mergeDoc(target: DocRecord, incoming: DocRecord): ApplyResult {
+  const changedKeys: string[] = [];
+  for (const [key, hlc] of Object.entries(incoming.clocks)) {
+    const current = target.clocks[key];
+    if (current && compareHlc(hlc, current) <= 0) continue;
+    if (!sameValue(target.values[key], incoming.values[key])) changedKeys.push(key);
+    target.values[key] = incoming.values[key];
+    target.clocks[key] = hlc;
+  }
+  return { changed: changedKeys.length > 0, changedKeys };
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || a === undefined || b === null || b === undefined) return false;
+  if (typeof a !== typeof b) return false;
+  if (typeof a === 'object') return JSON.stringify(a) === JSON.stringify(b);
+  return false;
+}
+
+/* ------------------------------------------------------------------ */
+/* Materialisation (doc -> UI view)                                    */
+/* ------------------------------------------------------------------ */
+
+const asString = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const asNumber = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const asBool = (v: unknown): boolean => v === true;
+
+function asDue(v: unknown): Due | null {
+  if (!v || typeof v !== 'object') return null;
+  const d = v as Partial<Due>;
+  if (typeof d.at !== 'number') return null;
+  return { at: d.at, isAllDay: d.isAllDay === true, tz: typeof d.tz === 'string' ? d.tz : null };
+}
+
+function asReminders(v: unknown): Reminder[] {
+  if (!Array.isArray(v)) return [];
+  const out: Reminder[] = [];
+  for (const item of v) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Partial<Reminder>;
+    if (typeof r.id !== 'string') continue;
+    out.push({
+      id: r.id,
+      offsetSecs: typeof r.offsetSecs === 'number' ? r.offsetSecs : null,
+      absolute: typeof r.absolute === 'number' ? r.absolute : null,
+      label: typeof r.label === 'string' ? r.label : undefined,
+      firedAt: typeof r.firedAt === 'number' ? r.firedAt : null,
+    });
+  }
+  return out;
+}
+
+export function materializeTask(doc: DocRecord): Task {
+  const v = doc.values;
+  const subtasks: Subtask[] = [];
+  for (const [key, value] of Object.entries(v)) {
+    const m = SUB_TITLE_RE.exec(key);
+    if (!m || typeof value !== 'string') continue;
+    const id = m[1];
+    subtasks.push({
+      id,
+      title: value,
+      done: asBool(v[subKey(id, 'done')]),
+      order: asString(v[subKey(id, 'order')], ''),
+    });
+  }
+  subtasks.sort((a, b) => (a.order === b.order ? a.id.localeCompare(b.id) : a.order < b.order ? -1 : 1));
+
+  const tags: string[] = [];
+  const completedDays: string[] = [];
+  for (const [key, value] of Object.entries(v)) {
+    if (key.startsWith('completedDay:') && value === true) {
+      completedDays.push(key.slice('completedDay:'.length));
+    }
+    if (key.startsWith('tag:') && value === true) tags.push(key.slice(4));
+  }
+  tags.sort((a, b) => a.localeCompare(b));
+
+  const status = asString(v[F.status], 'todo') as TaskStatus;
+  return {
+    id: docUuid(doc.id),
+    listId: asString(v[F.listId]),
+    title: asString(v[F.title], ''),
+    notes: asString(v[F.notes], ''),
+    due: asDue(v[F.due]),
+    recurrence: typeof v[F.recurrence] === 'string' ? (v[F.recurrence] as string) : null,
+    priority: asString(v[F.priority], 'none') as Priority,
+    tags,
+    completedDays: completedDays.sort(),
+    subtasks,
+    reminders: asReminders(v[F.reminders]),
+    status: status === 'done' || status === 'cancelled' ? status : 'todo',
+    createdAt: asNumber(v[F.createdAt]),
+    completedAt: typeof v[F.completedAt] === 'number' ? (v[F.completedAt] as number) : null,
+    source: asString(v[F.source], 'manual') as TaskSource,
+    order: asString(v[F.order], firstKey()),
+    deleted: asBool(v[F.deleted]),
+    deletedAt: typeof v[F.deletedAt] === 'number' ? (v[F.deletedAt] as number) : null,
+    updatedAt: maxClockMs(doc),
+  };
+}
+
+export function materializeList(doc: DocRecord): TaskList {
+  return {
+    id: docUuid(doc.id),
+    name: asString(doc.values[F.name]),
+    icon: asString(doc.values[F.icon], 'list'),
+    createdAt: asNumber(doc.values[F.createdAt]),
+    order: asString(doc.values[F.order], firstKey()),
+    deleted: asBool(doc.values[F.deleted]),
+  };
+}
+
+function maxClockMs(doc: DocRecord): number {
+  let max = 0;
+  for (const hlc of Object.values(doc.clocks)) if (hlc.wallMs > max) max = hlc.wallMs;
+  return max;
+}
+
+/* ------------------------------------------------------------------ */
+/* Op construction                                                     */
+/* ------------------------------------------------------------------ */
+
+let opCounter = 0;
+
+export function newOpId(seed?: string): string {
+  if (seed) return seed;
+  opCounter += 1;
+  const rnd =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `${rnd}-${opCounter.toString(36)}`;
+}
+
+export function uuid(): Uuid {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const val = c === 'x' ? r : (r & 0x3) | 0x8;
+    return val.toString(16);
+  });
+}
+
+export interface OpBuilder {
+  deviceId: string;
+  clock: HlcClock;
+}
+
+export function buildOp(
+  builder: OpBuilder,
+  docId: DocId,
+  kind: OpKind,
+  entries: Array<{ key: string; value: unknown }>,
+  hlc?: Hlc,
+): Op {
+  const stamp = hlc ?? builder.clock.tick();
+  const patches: FieldPatch[] = entries.map((e) => ({ key: e.key, value: e.value, hlc: stamp }));
+  return {
+    opId: newOpId(),
+    deviceId: builder.deviceId,
+    hlc: stamp,
+    docId,
+    kind,
+    patches,
+    ts: Date.now(),
+  };
+}
+
+/** Field entries that create a brand-new task document. */
+export function createTaskEntries(input: {
+  id: Uuid;
+  listId: Uuid;
+  /** 清单名。手机端只认名字，所以电脑端两个都写。 */
+  listName?: string;
+  title: string;
+  notes?: string;
+  due?: Due | null;
+  priority?: Priority;
+  tags?: string[];
+  reminders?: Reminder[];
+  subtasks?: Array<{ id: Uuid; title: string; order: string; done?: boolean }>;
+  source?: TaskSource;
+  order: string;
+  createdAt: number;
+  recurrence?: string | null;
+}): Array<{ key: string; value: unknown }> {
+  const entries: Array<{ key: string; value: unknown }> = [
+    { key: F.title, value: input.title },
+    { key: F.notes, value: input.notes ?? '' },
+    { key: F.due, value: input.due ?? null },
+    { key: F.recurrence, value: input.recurrence ?? null },
+    { key: F.listId, value: input.listId },
+    { key: F.listName, value: input.listName ?? '' },
+    { key: F.priority, value: input.priority ?? 'none' },
+    { key: F.status, value: 'todo' },
+    { key: F.createdAt, value: input.createdAt },
+    { key: F.source, value: input.source ?? 'manual' },
+    { key: F.order, value: input.order },
+    { key: F.deleted, value: false },
+    { key: F.reminders, value: input.reminders ?? [] },
+  ];
+  for (const tag of input.tags ?? []) entries.push({ key: tagKey(tag), value: true });
+  for (const st of input.subtasks ?? []) {
+    entries.push({ key: subKey(st.id, 'title'), value: st.title });
+    entries.push({ key: subKey(st.id, 'order'), value: st.order });
+    entries.push({ key: subKey(st.id, 'done'), value: st.done === true });
+  }
+  return entries;
+}
+
+/** Diff a desired task state against a document into a minimal patch list. */
+export function diffTask(
+  doc: DocRecord,
+  next: Partial<{
+    title: string;
+    notes: string;
+    due: Due | null;
+    recurrence: string | null;
+    priority: Priority;
+    status: TaskStatus;
+    completedAt: number | null;
+    listId: Uuid;
+    order: string;
+    deleted: boolean;
+    deletedAt: number | null;
+    reminders: Reminder[];
+    tags: string[];
+    completedDays: string[];
+  }>,
+): Array<{ key: string; value: unknown }> {
+  const current = materializeTask(doc);
+  const out: Array<{ key: string; value: unknown }> = [];
+  const put = (key: string, value: unknown, oldValue: unknown) => {
+    if (!sameValue(value, oldValue)) out.push({ key, value });
+  };
+
+  if (next.title !== undefined) put(F.title, next.title, current.title);
+  if (next.notes !== undefined) put(F.notes, next.notes, current.notes);
+  if (next.due !== undefined) put(F.due, next.due, current.due);
+  if (next.recurrence !== undefined) put(F.recurrence, next.recurrence, current.recurrence);
+  if (next.priority !== undefined) put(F.priority, next.priority, current.priority);
+  if (next.status !== undefined) put(F.status, next.status, current.status);
+  if (next.completedAt !== undefined) put(F.completedAt, next.completedAt, current.completedAt);
+  if (next.listId !== undefined) put(F.listId, next.listId, current.listId);
+  if (next.order !== undefined) put(F.order, next.order, current.order);
+  if (next.deleted !== undefined) put(F.deleted, next.deleted, current.deleted);
+  if (next.deletedAt !== undefined) put(F.deletedAt, next.deletedAt, current.deletedAt);
+  if (next.reminders !== undefined) put(F.reminders, next.reminders, current.reminders);
+  if (next.completedDays !== undefined) {
+    const beforeDone = new Set<string>(current.completedDays ?? []);
+    const afterDone = new Set<string>(next.completedDays);
+    for (const day of afterDone) if (!beforeDone.has(day)) out.push({ key: `completedDay:${day}`, value: true });
+    for (const day of beforeDone) if (!afterDone.has(day)) out.push({ key: `completedDay:${day}`, value: null });
+  }
+  if (next.tags !== undefined) {
+    const before = new Set(current.tags);
+    const after = new Set(next.tags);
+    for (const tag of after) if (!before.has(tag)) out.push({ key: tagKey(tag), value: true });
+    for (const tag of before) if (!after.has(tag)) out.push({ key: tagKey(tag), value: null });
+  }
+  return out;
+}
+
+/** Reminder offsets that should fire for a task, incl. recurrence expansion. */
+export function reminderFireTimes(
+  task: Task,
+  from: number,
+  until: number,
+  limit = 64,
+): Array<{ reminderId: Uuid; fireAt: number; occurrenceAt: number }> {
+  if (!task.due || task.status !== 'todo') return [];
+  const out: Array<{ reminderId: Uuid; fireAt: number; occurrenceAt: number }> = [];
+  const occurrences = expandOccurrences(task, from, until);
+  for (const occurrence of occurrences) {
+    for (const reminder of task.reminders) {
+      const fireAt =
+        reminder.absolute !== null
+          ? reminder.absolute
+          : occurrence + (reminder.offsetSecs === null ? 0 : -reminder.offsetSecs * 1000);
+      if (fireAt >= from && fireAt <= until) {
+        out.push({ reminderId: reminder.id, fireAt, occurrenceAt: occurrence });
+      }
+    }
+    if (out.length >= limit) break;
+  }
+  out.sort((a, b) => a.fireAt - b.fireAt);
+  return out.slice(0, limit);
+}
+
+/**
+ * Expand a task's due instants inside [from, until].
+ * Supports the RRULE subset FREQ=DAILY|WEEKLY|MONTHLY with INTERVAL, plus
+ * BYDAY for weekly rules — enough for real use without pulling in a full
+ * RFC 5545 engine.
+ */
+export function expandOccurrences(task: Task, from: number, until: number, cap = 128): number[] {
+  if (!task.due) return [];
+  const base = task.due.at;
+  if (!task.recurrence) return base >= from && base <= until ? [base] : base > until ? [] : [base];
+
+  const rule = parseRrule(task.recurrence);
+  if (!rule) return base >= from ? [base] : [];
+  const out: number[] = [];
+  const cursor = new Date(base);
+  let guard = 0;
+  while (guard < 4000 && out.length < cap) {
+    guard += 1;
+    const at = cursor.getTime();
+    if (at > until) break;
+    if (at >= from && matchesRule(cursor, rule, base)) out.push(at);
+    advance(cursor, rule);
+  }
+  return out;
+}
+
+interface Rrule {
+  freq: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  interval: number;
+  byDay: number[];
+}
+
+export function parseRrule(raw: string): Rrule | null {
+  const parts = new Map<string, string>();
+  for (const chunk of raw.split(';')) {
+    const [k, v] = chunk.split('=');
+    if (k && v) parts.set(k.trim().toUpperCase(), v.trim().toUpperCase());
+  }
+  const freq = parts.get('FREQ');
+  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY') return null;
+  const interval = Math.max(1, Number.parseInt(parts.get('INTERVAL') ?? '1', 10) || 1);
+  const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const byDay = (parts.get('BYDAY') ?? '')
+    .split(',')
+    .map((d) => days.indexOf(d.slice(-2)))
+    .filter((d) => d >= 0);
+  return { freq, interval, byDay };
+}
+
+function matchesRule(date: Date, rule: Rrule, base: number): boolean {
+  if (rule.freq !== 'WEEKLY' || rule.byDay.length === 0) return true;
+  if (date.getTime() === base) return true;
+  return rule.byDay.includes(date.getDay());
+}
+
+function advance(date: Date, rule: Rrule): void {
+  if (rule.freq === 'DAILY') date.setDate(date.getDate() + rule.interval);
+  else if (rule.freq === 'WEEKLY') date.setDate(date.getDate() + (rule.byDay.length > 1 ? 1 : 7 * rule.interval));
+  else date.setMonth(date.getMonth() + rule.interval);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sorting helper used across views                                    */
+/* ------------------------------------------------------------------ */
+
+export function sortTasks(tasks: Task[], weekStartsMonday: boolean): Task[] {
+  const startOfDay = (ms: number) => {
+    const d = new Date(ms);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const today = startOfDay(Date.now());
+  const weekStart = (() => {
+    const d = new Date(today);
+    const day = d.getDay();
+    const delta = weekStartsMonday ? (day === 0 ? -6 : 1 - day) : -day;
+    d.setDate(d.getDate() + delta);
+    return d.getTime();
+  })();
+  return [...tasks].sort((a, b) => {
+    const bucket = (t: Task) => {
+      if (t.status === 'done') return 3;
+      if (!t.due) return 2;
+      if (t.due.at < Date.now()) return 0;
+      return 1;
+    };
+    const ba = bucket(a);
+    const bb = bucket(b);
+    if (ba !== bb) return ba - bb;
+    if (ba === 0 || ba === 1) {
+      const av = a.due?.at ?? 0;
+      const bv = b.due?.at ?? 0;
+      // Overdue: most recent first. Upcoming: soonest first.
+      if (av !== bv) return ba === 0 ? bv - av : av - bv;
+    }
+    if (ba === 3) {
+      const av = a.completedAt ?? 0;
+      const bv = b.completedAt ?? 0;
+      if (av !== bv) return bv - av;
+    }
+    if (a.order !== b.order) return a.order < b.order ? -1 : 1;
+    void weekStart;
+    return a.createdAt - b.createdAt;
+  });
+}

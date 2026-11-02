@@ -1,0 +1,133 @@
+{
+  "$description": "RemindSync design tokens — monochrome, 8pt grid, motion-first. Mirrors src/styles/tokens.css. Style Dictionary compatible: every leaf is a value, every group a namespace.",
+  "color": {
+    "light": {
+      "bg": {
+        "base": { "value": "#FFFFFF" },
+        "surface": { "value": "#FAFAFA" },
+        "elevated": { "value": "#FFFFFF" },
+        "hover": { "value": "#F5F5F5" },
+        "active": { "value": "#EBEBEB" },
+        "overlay": { "value": "rgba(10,10,10,0.5)" }
+      },
+      "text": {
+        "primary": { "value": "#0A0A0A" },
+        "secondary": { "value": "#666666" },
+        "tertiary": { "value": "#999999" },
+        "inverse": { "value": "#FFFFFF" }
+      },
+      "border": {
+        "subtle": { "value": "#E5E5E5" },
+        "default": { "value": "#D4D4D4" },
+        "strong": { "value": "#0A0A0A" }
+      },
+      "accent": {
+        "bg": { "value": "#0A0A0A" },
+        "fg": { "value": "#FFFFFF" }
+      },
+      "shadow": {
+        "sm": { "value": "0 1px 3px rgba(0,0,0,.06)" },
+        "md": { "value": "0 4px 12px rgba(0,0,0,.08)" },
+        "lg": { "value": "0 12px 32px rgba(0,0,0,.12)" }
+      }
+    },
+    "dark": {
+      "bg": {
+        "base": { "value": "#0A0A0A" },
+        "surface": { "value": "#141414" },
+        "elevated": { "value": "#1A1A1A" },
+        "hover": { "value": "#1F1F1F" },
+        "active": { "value": "#262626" },
+        "overlay": { "value": "rgba(0,0,0,0.7)" }
+      },
+      "text": {
+        "primary": { "value": "#F5F5F5" },
+        "secondary": { "value": "#A0A0A0" },
+        "tertiary": { "value": "#666666" },
+        "inverse": { "value": "#0A0A0A" }
+      },
+      "border": {
+        "subtle": { "value": "#262626" },
+        "default": { "value": "#3A3A3A" },
+        "strong": { "value": "#F5F5F5" }
+      },
+      "accent": {
+        "bg": { "value": "#F5F5F5" },
+        "fg": { "value": "#0A0A0A" }
+      },
+      "shadow": {
+        "sm": { "value": "none", "comment": "dark mode uses a 1px border instead; shadows are invisible on #0A0A0A" },
+        "md": { "value": "0 4px 12px rgba(0,0,0,.4)" },
+        "lg": { "value": "0 12px 32px rgba(0,0,0,.6)" }
+      }
+    },
+    "series": {
+      "light": { "value": ["#0A0A0A", "#666666", "#999999", "#D4D4D4", "#F5F5F5"] },
+      "dark": { "value": ["#F5F5F5", "#A0A0A0", "#666666", "#3A3A3A", "#1A1A1A"] }
+    }
+  },
+  "space": {
+    "0": { "value": "0px" },
+    "1": { "value": "4px" },
+    "2": { "value": "8px" },
+    "3": { "value": "12px" },
+    "4": { "value": "16px" },
+    "5": { "value": "20px" },
+    "6": { "value": "24px" },
+    "8": { "value": "32px" },
+    "12": { "value": "48px" }
+  },
+  "radius": {
+    "card": { "value": "16px" },
+    "control": { "value": "12px" },
+    "tag": { "value": "8px" },
+    "sheet": { "value": "20px" },
+    "full": { "value": "999px" }
+  },
+  "font": {
+    "family": {
+      "sans": { "value": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif" },
+      "mono": { "value": "'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace" }
+    },
+    "display": { "size": { "value": "34px" }, "lineHeight": { "value": "40px" }, "weight": { "value": "700" }, "tracking": { "value": "-0.5px" } },
+    "title": { "size": { "value": "22px" }, "lineHeight": { "value": "28px" }, "weight": { "value": "600" }, "tracking": { "value": "-0.3px" } },
+    "headline": { "size": { "value": "17px" }, "lineHeight": { "value": "22px" }, "weight": { "value": "600" }, "tracking": { "value": "-0.2px" } },
+    "body": { "size": { "value": "15px" }, "lineHeight": { "value": "20px" }, "weight": { "value": "400" }, "tracking": { "value": "0" } },
+    "caption": { "size": { "value": "13px" }, "lineHeight": { "value": "18px" }, "weight": { "value": "400" }, "tracking": { "value": "0" } },
+    "micro": { "size": { "value": "11px" }, "lineHeight": { "value": "14px" }, "weight": { "value": "500" }, "tracking": { "value": "0.3px" } }
+  },
+  "motion": {
+    "easing": {
+      "standard": { "value": "cubic-bezier(0.4, 0, 0.2, 1)" },
+      "decelerate": { "value": "cubic-bezier(0, 0, 0.2, 1)" },
+      "accelerate": { "value": "cubic-bezier(0.4, 0, 1, 1)" },
+      "spring": { "value": "cubic-bezier(0.34, 1.56, 0.64, 1)" },
+      "emphasized": { "value": "cubic-bezier(0.2, 0, 0, 1)" }
+    },
+    "duration": {
+      "press": { "value": "100ms" },
+      "hover": { "value": "150ms" },
+      "card": { "value": "240ms" },
+      "page": { "value": "320ms" },
+      "sheetIn": { "value": "280ms" },
+      "sheetOut": { "value": "200ms" }
+    }
+  },
+  "size": {
+    "controlHeight": { "value": "48px" },
+    "rowMinHeight": { "value": "56px" },
+    "sidebarWidth": { "value": "248px" },
+    "detailWidth": { "value": "340px" },
+    "icon": {
+      "inline": { "value": "16px" },
+      "list": { "value": "20px" },
+      "nav": { "value": "24px" },
+      "empty": { "value": "48px" }
+    }
+  },
+  "a11y": {
+    "minTouchTarget": { "value": "44px" },
+    "contrastBody": { "value": "4.5:1" },
+    "contrastLarge": { "value": "3:1" }
+  }
+}

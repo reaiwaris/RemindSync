@@ -1,0 +1,4118 @@
+/* RemindSync — component styles. Monochrome, motion-first, no layout thrash. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /**
+   * Two browser tells, removed.
+   *
+   * `-webkit-tap-highlight-color` is the blue flash on every tap — the single
+   * strongest "this is a web page" cue, and visible in the screenshots the user
+   * sent. Text selection is the other: long-pressing a task offered to copy it,
+   * which is not something a native list does. Inputs opt back in below, because
+   * editing text must still work.
+   */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition:
+    background-color var(--duration-page) var(--ease-standard),
+    color var(--duration-page) var(--ease-standard),
+    border-color var(--duration-page) var(--ease-standard) !important;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+/* ------------------------------------------------------------------ */
+/* Layout                                                              */
+/* ------------------------------------------------------------------ */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.app[data-detail='true'] {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--detail-width);
+}
+
+.app[data-collapsed='true'] {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+
+.app[data-collapsed='true'][data-detail='true'] {
+  grid-template-columns: 68px minmax(0, 1fr) var(--detail-width);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-3);
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  font-size: var(--fs-headline);
+}
+
+.sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sidebar__label {
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.navitem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.navitem:hover {
+  background: var(--bg-hover);
+}
+
+.navitem[aria-current='true'] {
+  background: var(--bg-active);
+  font-weight: 600;
+}
+
+.navitem__count {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-base);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  /**
+   * 顶栏和内容列共用同一条左基线。
+   *
+   * 内容列是居中的 760px（日历/仪表盘是 1100px），而顶栏以前贴的是 24px 内边距，
+   * 于是在 1440 宽的窗口上标题落在 x=272、卡片却从 x=462 开始——两套对齐方式
+   * 并排出现，页面看着就是「飘」。这里用同一个公式给顶栏算左右内边距，
+   * 标题、图标和下面的卡片就落在同一条竖线上。
+   */
+  padding: var(--space-3) max(var(--page-gutter), calc((100% - var(--page-width)) / 2));
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+}
+
+/**
+ * 宽版页面（日历 / 仪表盘）用更宽的列，顶栏跟着一起放宽。
+ *
+ * 只在宽屏生效：手机上 `.topbar` 有自己的 12/16 内边距，`:has()` 的特异性比它高，
+ * 不加这层媒体查询会把手机端的留白顶掉。
+ */
+@media (min-width: 861px) {
+  .main:has(.content--wide) .topbar {
+    padding-inline: max(var(--page-gutter), calc((100% - var(--page-width-wide)) / 2));
+  }
+}
+
+.topbar__title {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+
+.topbar__sub {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.topbar__spacer {
+  flex: 1;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5) var(--page-gutter) var(--space-6);
+  /* Keep momentum scrolling inside the column instead of chaining to the page,
+     and isolate painting so a scroll repaints only this box. */
+  overscroll-behavior: contain;
+  contain: paint;
+}
+
+.content__inner {
+  max-width: var(--page-width);
+  margin: 0 auto;
+}
+
+.content--wide .content__inner {
+  max-width: var(--page-width-wide);
+}
+
+.detail {
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  padding: var(--space-5);
+  overflow: auto;
+  min-height: 0;
+}
+
+/* Bottom navigation, mobile only */
+.bottomnav {
+  display: none;
+}
+
+/**
+ * The floating tab bar is mobile-only, and that has to be said in the base rules.
+ *
+ * Its styles lived entirely inside the `max-width: 860px` block, so on a wide
+ * screen there was nothing to hide it: the bar rendered on the desktop, floating
+ * over the sidebar. A base `display: none` plus `display: flex` inside the media
+ * query is the arrangement the browser expects.
+ */
+.tabbar {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                             */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-weight: 500;
+  /* Buttons never wrap their label, and never get squeezed by a flex row. */
+  white-space: nowrap;
+  flex: 0 0 auto;
+  transition:
+    background-color var(--duration-hover) var(--ease-standard),
+    transform var(--duration-press) var(--ease-standard),
+    border-color var(--duration-hover) var(--ease-standard);
+}
+
+.btn:hover {
+  background: var(--bg-hover);
+}
+
+.btn:active {
+  background: var(--bg-active);
+  transform: scale(0.98);
+}
+
+.btn[disabled] {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.btn--primary {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.btn--primary:hover {
+  background: var(--accent-bg);
+  opacity: 0.88;
+}
+
+.btn--secondary {
+  border-color: var(--border-default);
+}
+
+.btn--danger {
+  border-color: var(--border-strong);
+}
+
+.btn--small {
+  height: 34px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-caption);
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-hover) var(--ease-standard),
+    transform var(--duration-press) var(--ease-standard);
+}
+
+.iconbtn:hover {
+  background: var(--bg-hover);
+}
+
+.iconbtn:active {
+  transform: scale(0.94);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-full);
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Forms                                                               */
+/* ------------------------------------------------------------------ */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.field__label {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  transition:
+    border-color var(--duration-hover) var(--ease-standard),
+    box-shadow var(--duration-hover) var(--ease-standard);
+}
+
+.textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: var(--lh-body);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-strong) 18%, transparent);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+.input--error {
+  border-color: var(--border-strong);
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.switch__track {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  padding: 2px;
+  transition:
+    background-color var(--duration-card) var(--ease-standard),
+    border-color var(--duration-card) var(--ease-standard);
+}
+
+.switch__thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform var(--duration-card) var(--ease-spring),
+    background-color var(--duration-card) var(--ease-standard);
+}
+
+.switch[data-on='true'] .switch__track {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+}
+
+.switch[data-on='true'] .switch__thumb {
+  background: var(--accent-fg);
+  transform: translateX(18px);
+}
+
+.radio-row,
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.radio-row:hover,
+.check-row:hover {
+  background: var(--bg-hover);
+}
+
+.radio-row input,
+.check-row input {
+  accent-color: var(--text-primary);
+  width: 18px;
+  height: 18px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  /* 10px 而不是 14px：语言那一组有 8 个选项，14px 会把它挤到第二行去。 */
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards, tasks                                                        */
+/* ------------------------------------------------------------------ */
+
+.card {
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  /* 边和影只留一种主张：卡片用细边，阴影只给真正浮起来的东西（菜单/托盘）。 */
+  box-shadow: none;
+}
+
+.section {
+  margin-bottom: var(--space-8);
+  /**
+   * The settings page is ~3300px tall. Skipping layout and paint for blocks that
+   * are off-screen keeps scrolling smooth and stops the blank band that appears
+   * while a long page repaints. `contain-intrinsic-size: auto …` remembers each
+   * block's real height once measured, so the scrollbar does not jump around.
+   */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 360px;
+}
+
+.section:last-child {
+  margin-bottom: 0;
+}
+
+.section__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.tasklist {
+  display: flex;
+  flex-direction: column;
+}
+
+.task {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  min-height: var(--row-min-height);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.task:first-child {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+.task:last-child {
+  border-bottom: 0;
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
+.task:hover {
+  background: var(--bg-hover);
+}
+
+.task[data-selected='true'] {
+  background: var(--bg-active);
+}
+
+.task__priority {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: transparent;
+}
+
+.task[data-priority='high'] .task__priority {
+  background: var(--priority-high);
+}
+
+.task[data-priority='medium'] .task__priority {
+  background: var(--priority-medium);
+}
+
+.task[data-priority='low'] .task__priority {
+  background: var(--priority-low);
+}
+
+.task[data-priority='none'] .task__priority {
+  background: var(--priority-none);
+}
+
+.task__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.task__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-headline);
+  line-height: var(--lh-headline);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  word-break: break-word;
+}
+
+.task__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.task__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.task[data-done='true'] .task__title {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.check {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: var(--accent-fg);
+  transition:
+    background-color var(--duration-hover) var(--ease-standard),
+    border-color var(--duration-hover) var(--ease-standard),
+    transform var(--duration-press) var(--ease-standard);
+}
+
+.check:hover {
+  border-width: 2px;
+  border-color: var(--border-strong);
+}
+
+.check:active {
+  transform: scale(0.9);
+}
+
+.check[data-checked='true'] {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+}
+
+.check svg {
+  opacity: 0;
+}
+
+.check[data-checked='true'] svg {
+  opacity: 1;
+  animation: check-draw var(--duration-card) var(--ease-decelerate) forwards;
+}
+
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.check path {
+  stroke-dasharray: 24;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-tag);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.tag:hover {
+  background: var(--bg-hover);
+}
+
+.tag--button {
+  cursor: pointer;
+  /**
+   * List chips are the primary navigation on the lists screen, not decorative
+   * badges, so they get a real touch target: 30px tall instead of the ~16px a text
+   * tag inherits, and caption-size text.
+   */
+  padding: 6px 12px;
+  gap: 6px;
+  font-size: var(--fs-caption);
+  line-height: 18px;
+}
+
+/* The list-name field that sits beside the chips, kept narrow so the row fits. */
+.input--compact {
+  width: 150px;
+  min-height: 36px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px dashed var(--text-tertiary);
+  border-radius: var(--radius-tag);
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+/* Low-confidence parsed fields: dashed underline, never colour. */
+.uncertain {
+  border-bottom: 1px dashed var(--text-tertiary);
+}
+
+/* ------------------------------------------------------------------ */
+/* Empty state + skeleton                                              */
+/* ------------------------------------------------------------------ */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-12) var(--space-6);
+  text-align: center;
+  color: var(--text-secondary);
+  animation: fade-up var(--duration-sheet-in) var(--ease-decelerate);
+}
+
+.empty__icon {
+  color: var(--text-tertiary);
+}
+
+.empty__title {
+  color: var(--text-primary);
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+
+.skeleton {
+  height: 16px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-hover) 50%, var(--bg-surface) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.stagger > * {
+  animation: fade-up 240ms var(--ease-decelerate) backwards;
+}
+
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 30ms; }
+.stagger > *:nth-child(3) { animation-delay: 60ms; }
+.stagger > *:nth-child(4) { animation-delay: 90ms; }
+.stagger > *:nth-child(5) { animation-delay: 120ms; }
+.stagger > *:nth-child(6) { animation-delay: 150ms; }
+.stagger > *:nth-child(7) { animation-delay: 180ms; }
+.stagger > *:nth-child(8) { animation-delay: 210ms; }
+
+/* ------------------------------------------------------------------ */
+/* Sync indicator                                                      */
+/* ------------------------------------------------------------------ */
+
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
+.sync:hover {
+  background: var(--bg-hover);
+}
+
+.sync__dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+}
+
+.sync[data-status='syncing'] .sync__dot {
+  background: transparent;
+  border: 2px solid var(--text-secondary);
+  border-top-color: transparent;
+  animation: spin 1s linear infinite;
+}
+
+.sync[data-status='pending'] .sync__dot {
+  animation: pulse 1.5s var(--ease-standard) infinite;
+}
+
+.sync[data-status='offline'] .sync__dot {
+  background: transparent;
+  border: 2px solid var(--text-tertiary);
+  animation: breathe 2s var(--ease-standard) infinite;
+}
+
+.sync[data-status='error'] .sync__dot {
+  background: var(--text-primary);
+  animation: nudge 300ms var(--ease-standard) 1;
+}
+
+.sync[data-status='synced'] .sync__dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--text-primary);
+  opacity: 0;
+}
+
+.sync[data-flash='true'] .sync__dot::after {
+  animation: ripple 400ms var(--ease-decelerate) 1;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.35); }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+@keyframes ripple {
+  from { opacity: 0.6; transform: scale(0.6); }
+  to { opacity: 0; transform: scale(2.2); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Modal / sheet                                                       */
+/* ------------------------------------------------------------------ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-overlay);
+  animation: fade-in var(--duration-sheet-in) var(--ease-decelerate);
+  padding: var(--space-4);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.sheet {
+  width: min(560px, 100%);
+  max-height: min(86vh, 820px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--card-border);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  animation: sheet-in var(--duration-sheet-in) var(--ease-decelerate);
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+
+.sheet__body {
+  padding: var(--space-5);
+  overflow: auto;
+}
+
+.sheet__foot {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ------------------------------------------------------------------ */
+/* Toasts                                                              */
+/* ------------------------------------------------------------------ */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-caption);
+  pointer-events: auto;
+  animation: toast-in 200ms var(--ease-decelerate);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast__action {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quick add                                                           */
+/* ------------------------------------------------------------------ */
+
+.quickadd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-base);
+  transition:
+    border-color var(--duration-hover) var(--ease-standard),
+    box-shadow var(--duration-hover) var(--ease-standard);
+}
+
+.quickadd:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-strong) 16%, transparent);
+}
+
+.quickadd input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  height: 44px;
+}
+
+.quickadd input:focus {
+  outline: none;
+}
+
+.preview {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  animation: fade-up var(--duration-sheet-in) var(--ease-decelerate);
+}
+
+.preview__row {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: var(--fs-caption);
+}
+
+.preview__key {
+  min-width: 84px;
+  color: var(--text-secondary);
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar                                                            */
+/* ------------------------------------------------------------------ */
+
+.calendar {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.calendar__head,
+.calendar__row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calendar__head div {
+  padding: var(--space-2);
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.calendar__cell {
+  min-height: 92px;
+  padding: var(--space-2);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.calendar__cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.calendar__cell:hover {
+  background: var(--bg-hover);
+}
+
+.calendar__cell[data-outside='true'] {
+  color: var(--text-tertiary);
+  background: var(--bg-surface);
+}
+
+.calendar__day {
+  font-size: var(--fs-caption);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar__cell[data-today='true'] .calendar__day {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.calendar__event {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--text-primary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.calendar__event::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--text-secondary);
+}
+
+.calendar__event[data-done='true'] {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard                                                           */
+/* ------------------------------------------------------------------ */
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.panel {
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: none;
+  padding: var(--space-4);
+}
+
+.panel__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chart {
+  width: 100%;
+  height: 200px;
+}
+
+.statrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  padding: var(--space-4);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat__value {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__label {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding                                                          */
+/* ------------------------------------------------------------------ */
+
+.onboard {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--bg-base);
+}
+
+.onboard__card {
+  width: min(520px, 100%);
+  border: var(--card-border);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-8);
+  animation: fade-up var(--duration-page) var(--ease-decelerate);
+}
+
+.onboard__steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: var(--space-5);
+}
+
+.onboard__pip {
+  flex: 1;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--border-subtle);
+}
+
+.onboard__pip[data-active='true'] {
+  background: var(--text-primary);
+}
+
+.onboard__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+.onboard__desc {
+  margin: 0 0 var(--space-5);
+  color: var(--text-secondary);
+}
+
+.checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.recovery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+}
+
+.recovery-grid span {
+  padding: 2px 0;
+}
+
+.meter {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.meter__fill {
+  height: 100%;
+  background: var(--text-primary);
+  transition: width var(--duration-card) var(--ease-standard);
+}
+
+.notice {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.row--between {
+  justify-content: space-between;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.dim {
+  color: var(--text-tertiary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px
+  ;padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.list-panel {
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: var(--space-4) 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--bg-active);
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+}
+
+.updatebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  animation: fade-up var(--duration-sheet-in) var(--ease-decelerate);
+}
+
+.updatebar:hover {
+  background: var(--bg-hover);
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings rows, menus, self-check                                    */
+/* ------------------------------------------------------------------ */
+
+.settingrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  min-height: 40px;
+}
+
+.settingrow__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settingrow__control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.fieldrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+  /* Label-to-label alignment: a field with a hint below must not push its input
+     out of line with its neighbour. */
+  align-items: start;
+}
+
+.menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 25;
+  min-width: 190px;
+  padding: 6px;
+  border: var(--card-border);
+  border-radius: var(--radius-control);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  animation: fade-up 160ms var(--ease-decelerate);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu button:hover {
+  background: var(--bg-hover);
+}
+
+.menu button[data-emphasis='true'] {
+  font-weight: 600;
+}
+
+.menu__hint {
+  padding: 6px 12px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.selftest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.selftest__row {
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+}
+
+.selftest__dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: var(--radius-full);
+  flex: 0 0 auto;
+}
+
+.selftest__row[data-ok='true'] .selftest__dot {
+  background: var(--text-primary);
+}
+
+.selftest__row[data-ok='false'] .selftest__dot {
+  border: 1.5px solid var(--text-primary);
+  background: transparent;
+}
+
+.selftest__detail {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  word-break: break-word;
+}
+
+.logline__reason {
+  display: block;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  word-break: break-word;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dictation                                                           */
+/* ------------------------------------------------------------------ */
+
+.mic[data-live='true'] {
+  position: relative;
+  color: var(--text-primary);
+}
+
+.mic[data-live='true']::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid var(--text-primary);
+  border-radius: var(--radius-full);
+  animation: mic-pulse 1.4s var(--ease-standard) infinite;
+}
+
+@keyframes mic-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar v2                                                         */
+/* ------------------------------------------------------------------ */
+
+.cal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cal__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.cal__title {
+  font-size: var(--fs-headline);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  min-width: 160px;
+}
+
+.cal__weekdays,
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal__weekdays div {
+  padding: var(--space-2) 0;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.4px;
+}
+
+.cal__grid {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.cal__day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 104px;
+  padding: var(--space-2);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.cal__day:nth-child(7n) {
+  border-right: 0;
+}
+
+.cal__day:hover {
+  background: var(--bg-hover);
+}
+
+.cal__day[data-outside='true'] {
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+}
+
+.cal__daynum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.cal__day[data-today='true'] .cal__daynum {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+/**
+ * 月历格子里的一条小事。
+ *
+ * 以前是 flex 排「色条 + 文字」，文字是匿名行盒，`text-overflow` 对匿名项不
+ * 生效——标题只能被硬切成「读《深」。改成块级 + 绝对定位的色条之后，
+ * 省略号才真正出现，长标题的收尾是「读《深度工作…」而不是半个字。
+ */
+.cal__chip {
+  position: relative;
+  display: block;
+  padding: 1px 4px 1px 10px;
+  border-radius: 6px;
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  color: var(--text-primary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cal__chip::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 3px;
+  height: 11px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-full);
+  background: var(--text-secondary);
+}
+
+.cal__chip[data-priority='high']::before {
+  background: var(--text-primary);
+}
+
+.cal__chip[data-done='true'] {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.cal__more {
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+}
+
+/* Week / day time grid */
+.timegrid {
+  display: grid;
+  grid-template-columns: 52px repeat(var(--days, 7), minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--bg-base);
+}
+
+.timegrid__corner,
+.timegrid__head {
+  padding: var(--space-2) 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+
+.timegrid__head[data-today='true'] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.timegrid__hour {
+  height: 44px;
+  padding-right: 6px;
+  text-align: right;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.timegrid__col {
+  position: relative;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 43px,
+    var(--border-subtle) 43px,
+    var(--border-subtle) 44px
+  );
+  min-height: 44px;
+}
+
+.timegrid__col:last-child {
+  border-right: 0;
+}
+
+.timegrid__event {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--fs-micro);
+  line-height: 15px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-hover) var(--ease-standard);
+}
+
+.timegrid__event:hover {
+  transform: translateY(-1px);
+}
+
+.timegrid__event[data-done='true'] {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+  border-color: var(--border-subtle);
+}
+
+.timegrid__allday {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cal__hint {
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard v2                                                        */
+/* ------------------------------------------------------------------ */
+
+.statgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+
+.statcard {
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.statcard__value {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statcard__label {
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+
+.ring {
+  --value: 0;
+  width: 92px;
+  height: 92px;
+  border-radius: var(--radius-full);
+  background: conic-gradient(var(--text-primary) calc(var(--value) * 1%), var(--bg-active) 0);
+  display: grid;
+  place-items: center;
+  transition: background var(--duration-card) var(--ease-standard);
+}
+
+.ring__inner {
+  width: 68px;
+  height: 68px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.heatcal {
+  display: grid;
+  grid-auto-flow: column;
+  /* Dense grid: 10px cells with a 2px gutter, filled to whatever the panel is
+     wide enough to show (the component measures itself and picks the week
+     count, so the calendar always spans the full width instead of stopping
+     half-way with empty space). */
+  grid-template-rows: repeat(7, 10px);
+  gap: 2px;
+  overflow: hidden;
+  padding-bottom: 2px;
+}
+
+.heatcal__cell {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--bg-active);
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.heatcal__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  margin-top: 6px;
+}
+
+.heatcal__legend .heatcal__cell {
+  width: 9px;
+  height: 9px;
+}
+
+.metrictoggle {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive: single column + bottom nav                              */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 860px) {
+  .app,
+  .app[data-detail='true'],
+  .app[data-collapsed='true'],
+  .app[data-collapsed='true'][data-detail='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar,
+  .detail {
+    display: none;
+  }
+
+  .content {
+    padding: var(--space-3) var(--space-4) 96px;
+  }
+
+  /**
+   * Phone layout for forms.
+   *
+   * `auto-fit, minmax(200px, 1fr)` fits two columns on a 420px-wide phone, which
+   * leaves ~200px per field: labels wrap ("同步 / 目录") and inputs collapse into
+   * unusable boxes. One field per row is the only readable arrangement at this
+   * width.
+   */
+  .fieldrow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  /* Comfortable touch targets: 44px is the documented minimum, and 16px text
+     stops mobile Safari from zooming the whole page on focus. */
+  .input,
+  .select select,
+  .field input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /**
+   * Status bar clearance, in plain pixels.
+   *
+   * `env(safe-area-inset-top)` reads as 0 in Android's WebView unless the activity
+   * is drawn edge to edge, and the `calc(var(...) + max(env(...), 26px))` version of
+   * this rule contributed nothing at all — a screenshot showed the title sitting
+   * under the clock. A fixed value cannot fail to apply, and 40px clears a status
+   * bar plus a little breathing room on every phone this ships to.
+   *
+   * If a future build runs truly edge-to-edge, the real inset can be added on top
+   * with `padding-top: calc(40px + env(safe-area-inset-top))`.
+   */
+  .topbar {
+    padding-top: 40px;
+    padding-bottom: 10px;
+  }
+
+  /* The tab bar floats above the gesture bar, never behind it. */
+  .tabbar {
+    bottom: 14px;
+  }
+
+  .content {
+    padding-bottom: 118px;
+  }
+
+  .toasts {
+    bottom: 108px;
+  }
+
+  /* The add action is the third tab, styled as an action rather than a location. */
+  .tabbar__item--add {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .btn {
+    min-height: 40px;
+    padding-inline: var(--space-4);
+  }
+
+  .btn--small {
+    min-height: 36px;
+  }
+
+  /* Roomier cards and spacing — the desktop rhythm reads as cramped on a phone. */
+  .onboard__card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .panel {
+    padding: var(--space-4);
+  }
+
+  .section {
+    margin-bottom: var(--space-5);
+  }
+
+  .settingrow {
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  /* A row's control (switch, segmented) should not be squeezed by a long label. */
+  .settingrow__control {
+    flex: 0 0 auto;
+  }
+
+  /* Phone: keep the header and full-screen cards clear of the status bar and the
+     camera cutout (the web view is edge-to-edge on Android). */
+  .topbar {
+    padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  }
+
+  .onboard {
+    padding-top: calc(var(--space-6) + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .bottomnav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    border-top: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-base) 92%, transparent);
+    backdrop-filter: blur(12px);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottomnav__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--space-2) 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-micro);
+    cursor: pointer;
+  }
+
+  .bottomnav__item[aria-current='true'] {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sheet {
+    width: 100%;
+    max-height: 92vh;
+  }
+
+  .overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheet {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    animation: sheet-up var(--duration-sheet-in) var(--ease-decelerate);
+  }
+
+  @keyframes sheet-up {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Floating tab bar                                                  */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * Three items in a rounded pill that floats above the bottom edge, with a
+   * raised Add button beside it. The bar sits *inside* the safe area rather than
+   * behind the gesture bar, and the content underneath gets matching padding so
+   * nothing hides behind it.
+   */
+  .tabbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    position: fixed;
+    left: max(var(--space-3), env(safe-area-inset-left, 0px));
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+    bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+  }
+
+  .tabbar__pill {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    align-items: center;
+    height: 60px;
+    padding: 0 var(--space-1);
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .tabbar__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    border: 0;
+    background: none;
+    border-radius: 999px;
+    color: var(--text-tertiary);
+    font-size: var(--fs-micro);
+    /* Springy press: the scale snaps back with a slight overshoot. */
+    transition: transform 260ms var(--ease-spring), color var(--duration-hover) var(--ease-standard);
+  }
+
+  .tabbar__item[aria-current='true'] {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .tabbar__item:active {
+    transform: scale(0.92);
+  }
+
+  .tabbar__add {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--text-primary);
+    color: var(--bg-surface);
+    box-shadow: var(--shadow-lg);
+    transition: transform 300ms var(--ease-spring);
+  }
+
+  .tabbar__add:active {
+    transform: scale(0.9) rotate(90deg);
+  }
+
+  /* The old square bar is gone; the shortcut bar stays for narrow desktops. */
+  .bottomnav {
+    display: none;
+  }
+
+  /* Content clears the floating bar plus the safe area. */
+  .content {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Sheets and toasts lift above it too. */
+  .toasts {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar + tap targets on a phone                                   */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 860px) {
+  /* ---------------------------------------------------------------- */
+  /* Calendar on a phone                                               */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * A month grid is unusable at 400px wide: the day cells collapse and the chips
+   * become unreadable slivers. The phone shows the month as a single column of
+   * rounded rows instead — one row per day that has anything on it — which is
+   * both legible and comfortable to tap.
+   *
+   * Priority is carried by colour (the one place the monochrome rule gives way,
+   * because "which of these matters" is the whole point of the screen).
+   */
+  /**
+   * Month view on a phone: seven columns, like every calendar the user already
+   * knows.
+   *
+   * An earlier version collapsed this to a single column of large cards, which
+   * turned the calendar into a list and no longer read as a month at all. The grid
+   * is what makes it a calendar.
+   */
+  .cal__weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    color: var(--text-tertiary);
+    text-align: center;
+    padding-bottom: 4px;
+  }
+
+  .cal__weekdays div {
+    font-size: var(--fs-micro);
+  }
+
+  .cal__grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    border: 0;
+    background: none;
+  }
+
+  .cal__day {
+    min-height: 56px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    align-content: start;
+    justify-items: center;
+  }
+
+  /* Today gets a soft disc; the selected day gets a solid one. */
+  .cal__day[data-today='true'] {
+    background: var(--bg-surface);
+  }
+
+  .cal__daynum {
+    font-size: var(--fs-body, 15px);
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  .cal__day[data-today='true'] .cal__daynum {
+    font-weight: 700;
+  }
+
+  /* Chips become dots: at this size a task title cannot be read, and a dot still
+     answers "is anything on this day". */
+  .cal__chip {
+    display: block;
+    width: 5px;
+    height: 5px;
+    min-height: 0;
+    margin-top: 3px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--text-secondary);
+    font-size: 0;
+    overflow: hidden;
+    color: transparent;
+  }
+
+  .cal__chip[data-done='true'] {
+    opacity: 0.35;
+  }
+
+  .cal__more {
+    display: none;
+  }
+
+  /* Only the current month: empty adjacent-month rows are just noise. */
+  .cal__day[data-outside='true'] {
+    visibility: hidden;
+  }
+
+  /* The per-day "+" is gone on phones — the add button in the tab bar covers it. */
+  .cal__day .iconbtn {
+    display: none;
+  }
+
+  .cal__daynum {
+    font-size: var(--fs-body, 15px);
+    font-weight: 600;
+  }
+
+  /* Left edge marks the day's highest priority at a glance. */
+  .cal__day[data-priority='high'] {
+    border-left: 3px solid var(--priority-high);
+  }
+
+  .cal__day[data-priority='medium'] {
+    border-left: 3px solid var(--priority-medium);
+  }
+
+  .cal__day[data-priority='low'] {
+    border-left: 3px solid var(--priority-low);
+  }
+
+  .cal__chip {
+    min-height: 34px;
+    align-items: center;
+    font-size: var(--fs-caption);
+  }
+
+  .cal__chip[data-priority='high']::before {
+    background: var(--priority-high);
+  }
+
+  .cal__chip[data-priority='medium']::before {
+    background: var(--priority-medium);
+  }
+
+  .cal__chip[data-priority='low']::before {
+    background: var(--priority-low);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Bigger tap targets                                                */
+  /* ---------------------------------------------------------------- */
+
+  /* Sidebar/list rows (the "收件箱" complaint): a 28px row is not tappable. */
+  .listrow,
+  .navitem {
+    min-height: 48px;
+  }
+
+  .settingrow {
+    min-height: 48px;
+  }
+
+  .task {
+    min-height: 56px;
+  }
+
+  /* Stage actions in the editor stay reachable with a thumb. */
+  .sheet__actions .btn,
+  .modal__actions .btn {
+    min-height: 46px;
+    flex: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Touch feedback                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * On a touch screen a button that does not move feels broken. These are the
+ * press states: a short scale-down with a spring back, applied only where the
+ * pointer is coarse so desktop hover behaviour is untouched.
+ */
+@media (pointer: coarse) {
+  .btn,
+  .iconbtn,
+  .navitem,
+  .taskitem,
+  .settingrow--button,
+  .chip,
+  .listrow {
+    transition: transform 280ms var(--ease-spring), background-color var(--duration-hover) var(--ease-standard);
+  }
+
+  .btn:active,
+  .iconbtn:active,
+  .navitem:active,
+  .taskitem:active,
+  .settingrow--button:active,
+  .chip:active,
+  .listrow:active {
+    transform: scale(0.97);
+  }
+
+  /* Comfortable minimum target size everywhere on touch devices. */
+  .iconbtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .chip {
+    min-height: 36px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Picker (replaces the native select)                                 */
+/* ------------------------------------------------------------------ */
+
+.picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  /* 和输入框一模一样：同样的高度、同样的细边、同样的圆角。以前这里是 1px 纯黑
+     边 + 一个不存在的 radius token（等于直角），在一堆白底圆角输入框中间格外
+     扎眼——截图里就是那三个方框。 */
+  min-height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: var(--fs-body, 15px);
+  text-align: left;
+  transition: transform 280ms var(--ease-spring), border-color var(--duration-hover) var(--ease-standard),
+    box-shadow var(--duration-hover) var(--ease-standard);
+}
+
+.picker:hover {
+  border-color: var(--border-strong);
+}
+
+.picker:focus-visible {
+  outline: none;
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-strong) 18%, transparent);
+}
+
+.picker:active {
+  transform: scale(0.98);
+}
+
+/* 已经选中的那个预设：反色，一眼看出这条任务的提醒是哪一个。 */
+.tag--button[data-current='true'] {
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.picker__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerlist {
+  display: flex;
+  flex-direction: column;
+  /* One row per option, sized for a thumb. */
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-4));
+}
+
+.pickerlist__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--fs-body, 15px);
+  text-align: left;
+  transition: background-color var(--duration-hover) var(--ease-standard);
+}
+
+.pickerlist__item:last-child {
+  border-bottom: 0;
+}
+
+.pickerlist__item[data-current='true'] {
+  font-weight: 600;
+}
+
+.pickerlist__item:active {
+  background: var(--bg-active);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile-only / desktop-only helpers                                  */
+/* ------------------------------------------------------------------ */
+
+.mobile-only {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: block;
+  }
+
+  /* Entry points to the screens that no longer have a tab. */
+  .viewgrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .viewgrid__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 84px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: var(--fs-caption);
+    transition: transform 280ms var(--ease-spring), background-color var(--duration-hover) var(--ease-standard);
+  }
+
+  .viewgrid__item:active {
+    transform: scale(0.95);
+    background: var(--bg-active);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Setup guide (settings → notifications)                              */
+/* ------------------------------------------------------------------ */
+
+.guide {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-base);
+}
+
+.guide summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide summary::after {
+  content: '⌄';
+  margin-left: auto;
+  color: var(--text-tertiary);
+  transition: transform var(--duration-hover) var(--ease-standard);
+}
+
+.guide[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.guide__title {
+  flex: 0 0 auto;
+}
+
+.guide__summary {
+  font-size: var(--fs-micro);
+  font-weight: 400;
+}
+
+.guide__steps {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  font-family: inherit;
+  font-size: var(--fs-caption);
+  line-height: 1.7;
+  /* The steps are numbered and multiline; wrapping keeps them readable on a phone. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+/* ------------------------------------------------------------------ */
+/* Device list (settings → sync)                                       */
+/* ------------------------------------------------------------------ */
+
+.settingrow--button {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.settingrow--button:hover .settingrow__label {
+  color: var(--text-primary);
+}
+
+.chevron {
+  transition: transform var(--duration-hover) var(--ease-standard);
+  flex: 0 0 auto;
+}
+
+.chevron--open {
+  transform: rotate(180deg);
+}
+
+.devices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+}
+
+.devices__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-secondary);
+}
+
+.devices__syncing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+}
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  animation: pulse-dot 1.4s var(--ease-standard) infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+.devices__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.devices__item {
+  display: grid;
+  grid-template-columns: 10px 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--fs-caption);
+}
+
+.devices__item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.devices__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.devices__dot--on {
+  background: var(--text-primary);
+}
+
+.devices__icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-tertiary);
+}
+
+.devices__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.devices__badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+}
+
+.devices__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: var(--fs-micro);
+}
+
+@media (max-width: 860px) {
+  .devices__item {
+    grid-template-columns: 10px 18px minmax(0, 1fr);
+  }
+
+  .devices__meta {
+    grid-column: 3;
+    white-space: normal;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile tab bar, priority bars, motion                               */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 860px) {
+  /**
+   * A pill of three icon-only destinations with the add button beside it, floating
+   * above the gesture bar. Icons carry no labels: at this size words crowd the bar
+   * and the shapes are recognisable on their own.
+   */
+  .tabbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+    z-index: 40;
+  }
+
+  .tabbar__pill {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    height: 62px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  }
+
+  .tabbar__item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 100%;
+    border: 0;
+    background: none;
+    border-radius: 999px;
+    color: var(--text-tertiary);
+  }
+
+  .tabbar__item[aria-current='true'] {
+    color: var(--text-primary);
+  }
+
+  .tabbar__add {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 62px;
+    height: 62px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Springy press feedback, matching the haptic buzz. */
+  .tabbar__item,
+  .tabbar__add {
+    transition: transform 260ms var(--ease-spring), color 150ms ease;
+  }
+
+  .tabbar__item:active {
+    transform: scale(0.9);
+  }
+
+  .tabbar__add:active {
+    transform: scale(0.9) rotate(90deg);
+  }
+
+  /**
+   * The card's priority bar carries the colour, not the whole card: red for urgent,
+   * grey for normal, green for low, pale for none. It is the one place the
+   * monochrome rule gives way, because "how urgent is this" is the first thing a
+   * glance should answer.
+   */
+  .task__priority {
+    width: 4px;
+    border-radius: 999px;
+    background: #c9c9c9;
+  }
+
+  .task[data-priority='high'] .task__priority {
+    background: #e5484d;
+  }
+
+  .task[data-priority='medium'] .task__priority {
+    background: #6b6b6b;
+  }
+
+  .task[data-priority='low'] .task__priority {
+    background: #5fb865;
+  }
+
+  /* Page transitions: a short fade and lift, so switching views has weight. */
+  .content__inner {
+    animation: view-enter 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @keyframes view-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Dialog and sheet entrances. */
+  .overlay {
+    animation: overlay-in 140ms ease-out;
+  }
+
+  @keyframes overlay-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .overlay > * {
+    animation: dialog-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .sheet {
+    animation: sheet-in 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/**
+ * Global motion switch.
+ *
+ * Some people want the app instantly responsive, and a laptop on battery wants
+ * fewer repaints. One attribute on the root disables every animation at once,
+ * including the ones declared deep inside components.
+ */
+[data-motion='off'] *,
+[data-motion='off'] *::before,
+[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Swipeable task row                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The row sits on top of an action layer.
+ *
+ * The layer is always there but only painted when the row moves aside, so revealing
+ * the actions costs no layout. The actions are buttons the user aims at; the swipe
+ * itself never deletes anything.
+ */
+.task-shell {
+  position: relative;
+  /* The revealed actions must not leak outside the row. */
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+
+.task-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--radius-card);
+  pointer-events: none;
+}
+
+.task-bg[data-side='right-done'] {
+  background: color-mix(in srgb, #5fb865 18%, var(--bg-base));
+}
+
+.task-bg[data-side='left-actions'] {
+  background: var(--bg-base);
+}
+
+.task-bg__done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 100%;
+  color: #3d8f45;
+}
+
+.task-bg__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-right: 8px;
+  margin-left: auto;
+  pointer-events: auto;
+}
+
+.task-bg__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 16px;
+  /* Dark blocks with light glyphs, as in the design: unmistakably actions. */
+  background: #3a3a3a;
+  color: #f5f5f5;
+  transition: transform 160ms var(--ease-spring);
+}
+
+.task-bg__action:active {
+  transform: scale(0.94);
+}
+
+/* The row itself sits above the action layer and slides over it. */
+.task-shell .task {
+  position: relative;
+  z-index: 1;
+  /* Horizontal swipes belong to the row; vertical scrolling still works. */
+  touch-action: pan-y;
+}
+
+.task[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+/* ------------------------------------------------------------------ */
+/* In-list search                                                      */
+/* ------------------------------------------------------------------ */
+
+.searchbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 46px;
+  padding: 0 var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+}
+
+.searchbar__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+}
+
+.searchbar__input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.searchbar__clear {
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark sheet on phones                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The editor and the other dialogs take the shape from the design: a dark sheet
+ * rising from the bottom, with white controls inside.
+ *
+ * Applied to every sheet rather than only the task editor, because two different
+ * dialog styles on one phone looks like two different apps. It is scoped to
+ * `max-width: 860px` so the desktop keeps its light centred dialogs.
+ */
+@media (max-width: 860px) {
+  .overlay .sheet {
+    background: #141414;
+    color: #f5f5f5;
+    border: 0;
+    border-radius: 26px 26px 0 0;
+    max-height: 88vh;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.36);
+  }
+
+  /* Controls invert: white fields on the dark sheet, which is what makes the shape
+     read as a camera-roll style action sheet rather than a web form. */
+  .overlay .sheet .input,
+  .overlay .sheet select,
+  .overlay .sheet textarea {
+    background: #ffffff;
+    color: #0a0a0a;
+    border: 0;
+    border-radius: 14px;
+    min-height: 46px;
+  }
+
+  .overlay .sheet select {
+    /* The native arrow is dark on dark otherwise. */
+    color-scheme: light;
+  }
+
+  .overlay .sheet .field__label,
+  .overlay .sheet label {
+    color: #b5b5b5;
+  }
+
+  .overlay .sheet .dim,
+  .overlay .sheet .field__hint {
+    color: #8e8e8e;
+  }
+
+  .overlay .sheet .btn--primary {
+    background: #ffffff;
+    color: #0a0a0a;
+  }
+
+  .overlay .sheet .btn--secondary {
+    background: #2a2a2a;
+    color: #f0f0f0;
+    border-color: #3a3a3a;
+  }
+
+  .overlay .sheet .tag {
+    background: #242424;
+    border-color: #383838;
+    color: #d0d0d0;
+  }
+
+  .overlay .sheet .chip {
+    border-color: #4a4a4a;
+    color: #d0d0d0;
+  }
+
+  /* Sheet title row gets a drag handle, the convention for a bottom sheet. */
+  .overlay .sheet .modal__title,
+  .overlay .sheet h2 {
+    color: #fafafa;
+    text-align: center;
+  }
+
+  /**
+   * Settings as card blocks.
+   *
+   * Each section becomes a rounded surface with its heading as the card title, so
+   * the screen reads as a list of groups rather than one continuous form. The
+   * heading is still a plain heading — the collapse interaction needs the section
+   * structure rewritten, which is the remaining step for this screen.
+   */
+  .settings .section {
+    margin-bottom: 12px;
+    padding: 0;
+    border-radius: 18px;
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+
+  .settings .section__head {
+    margin: 0;
+    padding: 18px 20px 6px;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .settings .section .panel {
+    padding: 0 20px 16px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Desktop overrides: card list + no bottom bar                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 桌面端永远不要底部栏。
+ *
+ * 那条胶囊是手机上的导航（三个图标 + 一个加号），由窄屏媒体查询打开；但窗口
+ * 只要窄到某个临界值它就会冒出来，跟左边的侧边栏同时存在，看起来像两套导航
+ * 叠在一起。这里按「比手机宽就不显示」再钉一次。
+ */
+@media (min-width: 641px) {
+  .tabbar {
+    display: none !important;
+  }
+
+  .content {
+    padding-bottom: var(--space-6);
+  }
+}
+
+/**
+ * 任务列表：一条一张卡，卡片之间有间距。
+ *
+ * 以前是一整块面板 + 每条之间一根分隔线（表格式），和手机端「一张张独立的
+ * 圆角卡片」差得远。现在两条线都不要：面板透明、卡片自己带底色和圆角。
+ */
+.list-panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.tasklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.task {
+  background: var(--bg-surface);
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  padding: 12px var(--space-4);
+  min-height: 64px;
+  overflow: hidden;
+}
+
+.task:first-child,
+.task:last-child {
+  border-radius: var(--radius-card);
+}
+
+.task:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-default);
+}
+
+.task[data-selected='true'] {
+  background: var(--bg-active);
+}
+
+/* 左侧那条重要程度色条：略宽一点、跟着卡片圆角裁。 */
+.task__priority {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Task card: square check on the right, hover actions, exit animation  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 桌面上任务卡不滑动——只能点。
+ *
+ * 原先那套滑动手势（右滑完成、左滑露出按钮）是手机的做法，在鼠标底下既用不上
+ * 又容易误触。这里直接把滑动层去掉，动作改成悬停出现的按钮和一个方形的钩。
+ */
+
+/* 外层容器不再需要「底下那一层」，但保留类名以免旧样式把它撑开。 */
+.task-shell {
+  background: transparent;
+}
+
+.task-bg {
+  display: none;
+}
+
+.task {
+  align-items: center;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-hover) var(--ease-standard),
+    transform 220ms var(--ease-spring),
+    opacity 180ms var(--ease-standard);
+}
+
+.task:hover {
+  transform: translateY(-1px);
+}
+
+/* 完成/删除的退场：先缩一点、淡出，再让 store 把它拿掉。 */
+.task[data-leaving='true'] {
+  opacity: 0;
+  transform: scale(0.97) translateY(2px);
+  pointer-events: none;
+}
+
+.task[data-leaving='complete'] {
+  opacity: 0.4;
+}
+
+/* 标题与任务行之间的可点区域，去掉浏览器默认的聚焦框，改用整卡描边。 */
+.task:focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+/* 右侧的圆角方形对钩：平时是一圈很淡的边，指上去才变深，别抢标题的视觉重量。 */
+.task__check {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: var(--space-2);
+  border: 1.5px solid var(--border-default);
+  border-radius: 8px;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-standard),
+    border-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    transform 200ms var(--ease-spring);
+}
+
+.task__check:hover {
+  border-color: var(--text-primary);
+  transform: scale(1.06);
+}
+
+.task__check:active {
+  transform: scale(0.92);
+}
+
+.task__check[data-checked='true'] {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-base);
+}
+
+/* 打钩出现时带一点回弹。 */
+.task__check svg {
+  animation: check-pop 260ms var(--ease-spring) both;
+}
+
+@keyframes check-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 编辑/删除：平时不占视觉重量，悬停才浮出来。 */
+.task__actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: var(--space-2);
+  opacity: 0;
+  transform: translateX(6px);
+  transition:
+    opacity 180ms var(--ease-standard),
+    transform 220ms var(--ease-spring);
+  pointer-events: none;
+}
+
+.task:hover .task__actions,
+.task:focus-within .task__actions {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.task__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-standard),
+    color 160ms var(--ease-standard),
+    transform 160ms var(--ease-standard);
+}
+
+.task__action:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  transform: scale(1.08);
+}
+
+.task__action--danger:hover {
+  color: var(--danger, #e5484d);
+}
+
+/* 已完成的行：标题划掉、整体变淡。 */
+.task[data-done='true'] .task__title span {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+/* 所有卡片、面板、输入框统一圆角，避免一层 14 一层 18 看着不齐。 */
+.list-panel,
+.settingrow,
+.facts,
+.fact,
+.menu,
+.card,
+.section__head + .list-panel {
+  border-radius: var(--radius-card);
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar: month grid + the selected day (no modal)                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 日历页只在桌面上有：左边月历、右边那一栏放选中那天的清单。
+ *
+ * 周/日视图和每个格子上的「+」都去掉了——月历上点一天，右边立刻给出那天，
+ * 新建和编辑也都在右边完成，不再弹窗。
+ */
+.cal--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .cal--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cal__main {
+  min-width: 0;
+}
+
+.cal__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 420px;
+  padding: var(--space-4);
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+
+.cal__sidehead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cal__sidedate {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 选中的那一天：和「今天」的填充区分开，是一圈描边。 */
+.cal__day[data-selected='true'] {
+  box-shadow: inset 0 0 0 2px var(--border-strong);
+  border-radius: var(--radius-control);
+}
+
+/**
+ * Modal 的排版，长在页面里。
+ *
+ * 去掉遮罩、浮动、阴影和大圆角之外，其余（标题栏、滚动区、底部按钮）和弹窗
+ * 完全一致，所以同一份表单放进右栏不需要再写一套。
+ */
+.sheet--inline {
+  position: static;
+  width: 100%;
+  max-height: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.sheet--inline .sheet__body {
+  overflow: visible;
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 清单卡片：贴近手机端那张卡                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 手机上的卡片：左侧一条圆角色条、标题又大又粗、下面是图标 + 时间 + 提醒数。
+ * 桌面按同样的比例放大：标题 17px/700，元信息 14px，色条 6px 圆角，右侧方钩 26px。
+ */
+.task {
+  /* 上下 12、左 16+6（给色条让位）、右 16：整卡 68 高，落在 8pt 节奏上。 */
+  padding: 12px var(--space-4) 12px calc(var(--space-4) + 6px);
+}
+
+.task__priority {
+  width: 6px;
+  border-radius: 3px;
+  left: 8px;
+  top: 12px;
+  bottom: 12px;
+  height: auto;
+}
+
+.task__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.task__meta {
+  font-size: 14px;
+  font-weight: 500;
+  gap: var(--space-2);
+}
+
+.task__meta svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 清单页的搜索框：和搜索页同一个外观。 */
+.listsearch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+  color: var(--text-secondary);
+}
+
+.listsearch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  outline: none;
+}
+
+/* 设置里剩下的硬边：统一到卡片圆角和控件圆角。 */
+.settingrow,
+.settings-card,
+.vaultrow,
+.devicerow {
+  border-radius: var(--radius-control);
+}
+
+/* ------------------------------------------------------------------ */
+/* Workspace: list on the left, editor on the right                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 点开一条任务，列表往左收、右栏滑进来——大屏上比弹窗更省事，也更好利用宽度。
+ * 没有选中任务时右栏宽度为 0，列表占满。
+ */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  gap: 0;
+  align-items: start;
+  transition:
+    grid-template-columns 280ms var(--ease-spring),
+    column-gap 280ms var(--ease-standard);
+  min-height: 0;
+}
+
+.workspace[data-split='true'] {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.78fr);
+  column-gap: var(--space-4);
+}
+
+.workspace__main {
+  min-width: 0;
+}
+
+.workspace__side {
+  min-width: 0;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  animation: workspace-slide 280ms var(--ease-spring) both;
+}
+
+@keyframes workspace-slide {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 980px) {
+  .workspace[data-split='true'] {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+
+  .workspace__side {
+    display: none;
+  }
+}
+
+/**
+ * 全局隐藏滚动条：鼠标滚轮照样滚，只是不要那条灰条。
+ * 桌面应用里滚动条常驻会一直占一条视觉噪音。
+ */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 日历右栏和左边月历一样高，视觉才平衡。 */
+.cal--split {
+  align-items: stretch;
+}
+
+.cal__side {
+  min-height: 0;
+  height: 100%;
+}
+
+/* 日历右栏的新建按钮要有底色，不再是一段裸文字。 */
+.cal__sidehead .btn {
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+}
+
+.cal__sidehead .btn:hover {
+  background: var(--bg-active);
+}
+
+/* ------------------------------------------------------------------ */
+/* Inline dropdown                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 选择器现在是下拉，不是弹窗：贴着触发按钮往下展开，没有遮罩，点外面关掉。
+ */
+.pickerwrap {
+  position: relative;
+  width: 100%;
+}
+
+.pickermenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: var(--card-border);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md, 0 12px 30px rgb(0 0 0 / 18%));
+  animation: picker-drop 160ms var(--ease-standard) both;
+}
+
+@keyframes picker-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pickermenu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickermenu__item:hover {
+  background: var(--bg-hover);
+}
+
+.pickermenu__item[data-current='true'] {
+  font-weight: 600;
+}
+
+/**
+ * 日历整体也放进一张卡片里：切换月份的按钮和网格在同一个圆角背景上。
+ */
+.cal__main {
+  padding: var(--space-4);
+  border: var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+
+/**
+ * 主内容高度和日历对齐，超出的部分在盒子里滚。
+ *
+ * 不再留 padding-right：滚动条本来就被隐藏了，那 4px 只会让上面的快速添加框
+ * 和下面的卡片列差一条看不见的边。
+ */
+.workspace__main {
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+  padding-right: 0;
+}
+
+/* 搜索框统一：和输入框完全一样的高度、细边、圆角，清单页和搜索页共用。 */
+.searchbar {
+  height: var(--control-height);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-base);
+}
+
+/**
+ * 日历页：整页**不滚**，月历一屏看全；右栏的清单自己滚（原地滚动）。
+ *
+ * 之前这里写的是 overflow: visible，结果整个内容区跟着页面一起滚，
+ * 右栏滚动时要连月历一起推上去，很难用。
+ */
+.workspace[data-view='calendar'] .workspace__main {
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+}
+
+.workspace[data-view='calendar'] .cal--split {
+  height: 100%;
+  min-height: 0;
+}
+
+/* 右栏的详情可以滚，日历侧边那张列表也可以滚。 */
+.cal__side {
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+}
+
+/* 已完成的任务在列表里也要出现，只是和未完成的区分开。 */
+.task[data-done='true'] {
+  opacity: 0.62;
+}
+
+.task[data-done='true'] .task__title span {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--text-secondary);
+}
+
+.task[data-done='true'] .task__priority {
+  opacity: 0.5;
+}
+
+.task[data-done='true'] .task__check {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-base);
+}
+
+/**
+ * 三栏等高：左列表、右详情、日历右栏都用同一个高度。
+ *
+ * 以前右栏用的是 max-height，内容少的时候它就自己缩了，底部比日历短一截，
+ * 两块并排看着不齐。改成固定高度 + 内部滚动，边界就永远对齐。
+ */
+:root {
+  --pane-height: calc(100vh - 170px);
+}
+
+.workspace__side,
+.cal__side {
+  height: var(--pane-height);
+  max-height: var(--pane-height);
+  overflow-y: auto;
+}
+
+.cal__main {
+  height: var(--pane-height);
+  overflow: hidden;
+}
+
+.workspace__main {
+  max-height: var(--pane-height);
+}
+
+/**
+ * 日历（以及所有宽屏页面）的内容区：四周留白由 `.content` 自己定义，
+ * 这里只负责让高度撑满可用区域。
+ *
+ * 之前这里写死 10px 内边距，把上面那份 20/24 的页面留白覆盖掉了——页面上下
+ * 贴边、左右和顶栏又对不齐，就是这个原因。
+ */
+.content {
+  min-height: 0;
+}
+
+.content__inner {
+  height: 100%;
+  min-height: 0;
+}
+
+.cal--split {
+  height: 100%;
+  min-height: 0;
+}
+
+.cal__main,
+.cal__side {
+  height: 100%;
+  max-height: none;
+}
+
+.workspace {
+  height: 100%;
+  min-height: 0;
+}
+
+.workspace__main,
+.workspace__side {
+  height: 100%;
+  max-height: none;
+}
+
+/**
+ * 日历右栏：标题固定，下面的清单自己滚。
+ *
+ * 以前整个 aside 设了 overflow，但里面的 .tasklist 没有高度约束，
+ * 内容一多就把 aside 撑长、滚动条落在最外层，视觉上像"滚不动"。
+ */
+.cal__side {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cal__side > .tasklist,
+.cal__side > .sheet--inline {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cal__side > .sheet--inline {
+  overflow-y: auto;
+}
+
+/**
+ * 清单页：搜索框和清单胶囊粘在顶部，任务列表自己滚。
+ *
+ * 以前三者在同一个滚动容器里，往下翻两屏就找不到筛选器了——想换个清单
+ * 必须先滚回顶部。
+ */
+.lists-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-bottom: var(--space-2);
+  background: var(--bg-base);
+}
+
+.lists-body {
+  min-height: 0;
+}
+
+/* 标签：深色小胶囊 + 右侧删除叉，和手机端一致。 */
+.tagentry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 输入框吃掉剩余宽度，按钮固定宽度、与输入框同高：视觉上是一条。 */
+.tagentry {
+  align-items: stretch;
+}
+
+.tagentry .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  box-sizing: border-box;
+}
+
+.tagentry > button {
+  flex: 0 0 auto;
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+
+.taglist {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tagchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: var(--text-primary);
+  color: var(--bg-base);
+  font-size: var(--fs-caption);
+}
+
+.tagchip__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  padding: 0;
+}
+
+.tagchip__x:hover {
+  opacity: 1;
+}
+
+/* 提醒：下拉 / 分钟数 / 添加 排在同一行，窄屏也不折行。 */
+.reminderrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.reminderrow__picker {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.reminderrow__minutes {
+  flex: 0 0 72px;
+  width: 72px;
+  height: var(--control-height);
+}
+
+.reminderrow > button {
+  flex: 0 0 auto;
+}
+
+/* 「最近删除」列表：一行一条，右边是恢复按钮。 */
+.trashlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.trashlist__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.trashlist__row:last-child {
+  border-bottom: none;
+}
+.trashlist__main {
+  min-width: 0;
+  flex: 1;
+}
+.trashlist__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trashlist__meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 视觉收尾 v1.3.66：提示条、禁用态、链接按钮                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 提示条：图标、两行文字、右侧按钮，三者的中线对齐。
+ *
+ * 以前 .notice 只装一句话；加了「标题 + 解释 + 去激活」之后需要真正的三段式
+ * 排版：文字区吃掉剩余宽度，按钮永远不被挤走。
+ */
+.notice {
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.notice > svg {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.notice__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notice__title {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+.notice__hint {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+/* 需要激活：比普通提示重一档的描边，但不引入颜色。 */
+.notice--locked {
+  border-color: var(--border-default);
+}
+
+.notice--error {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* 文字按钮：出现在表单里当「更多选项」，不占一个按钮的视觉重量。 */
+.linkbtn {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color var(--duration-hover) var(--ease-standard);
+}
+
+.linkbtn:hover {
+  color: var(--text-primary);
+}
+
+/* 禁用态：一眼看出不能点，但内容仍然读得清（不是藏起来）。 */
+.segmented[data-disabled='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.segmented[data-disabled='true'] button {
+  cursor: not-allowed;
+}
+
+.switch[data-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 设置面板里的行：左标签与右控件的中线对齐。 */
+.settingrow {
+  align-items: center;
+}

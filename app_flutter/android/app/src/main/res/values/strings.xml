@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clip_service_description">识别输入框里像任务的那句话，让你不用打开应用也能收进清单。只读输入框文字，不读其他窗口内容。</string>
+</resources>

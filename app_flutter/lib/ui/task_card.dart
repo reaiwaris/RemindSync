@@ -1,0 +1,811 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+
+import 'haptics.dart';
+
+import '../data/preferences.dart';
+import '../l10n/app_locale.dart';
+import '../model/task.dart';
+import 'app_icons.dart';
+import 'particle_burst.dart';
+import 'swipe_coordinator.dart';
+import 'theme.dart';
+
+/// A task row that carries the app's two card gestures.
+///
+/// **Swipe right** to change the completion state. The row follows the finger
+/// with a little elastic resistance; past **60 % of the card width** the release
+/// commits, the mark under it pops, and the phone gives one medium-impact buzz.
+/// Below 60 % the row springs back to rest.
+///
+/// The mark under the row says what the swipe will do: a tick for a task that is
+/// still open — the swipe finishes it — and a curling arrow for a task that is
+/// already done, because there the swipe **puts it back** into the open list. A
+/// tick on a finished task would say the opposite of what happens.
+///
+/// **Swipe left** to open the task. An edit icon slides in from the right as the
+/// row travels; past **40 % of the card width** the release opens the same
+/// detail sheet a tap used to open. The row always returns to its place — a
+/// left swipe never leaves a card hanging open.
+///
+/// Tapping the row does nothing on purpose: the list stays a list, and the only
+/// ways into a task are the two deliberate swipes.
+///
+/// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
+/// whatever held it before closes itself. Scrolling the list or switching tabs
+/// also puts every card back.
+class TaskCard extends StatefulWidget {
+  const TaskCard({
+    super.key,
+    required this.task,
+    required this.onComplete,
+    required this.onDelete,
+    required this.onEdit,
+    this.day,
+    this.leftActionIcon,
+    this.leftActionLabel,
+    this.onLeftAction,
+    this.rightActionIcon,
+    this.rightActionLabel,
+    this.onRightAction,
+  });
+
+  final TaskItem task;
+
+  /// 这张卡代表的是哪一天。
+  ///
+  /// 重复任务每一天是一次独立的实例：日历里看「明天」时，不能因为今天已经
+  /// 勾掉就把明天的卡也画成已完成（那样右滑就变成「标记未完成」了）。
+  /// 不给就取任务自己的 dueAt。
+  final DateTime? day;
+
+  /// 实际渲染用的任务：只按「这张卡显示的那一天」判断是否完成。
+  TaskItem get effective {
+    final task = this.task;
+    if (task.repeat == RepeatRule.none) return task;
+    final target = day ?? task.dueAt;
+    if (target == null) return task;
+    if (!isCompletedOn(task, target)) return task;
+    return task.copyWith(done: true, completedAt: target);
+  }
+  final ValueChanged<bool> onComplete;
+  final VoidCallback onDelete;
+  final VoidCallback onEdit;
+
+  /// 左滑时露出的图标。默认是编辑的图标。
+  ///
+  /// 「近三天已完成」那张列表里，左滑是「改为未完成」：把已经做完的事重新
+  /// 捡起来，滑一下就行，不用打开详情再改。
+  final String? leftActionIcon;
+
+  /// 左滑图标的提示文字。
+  final String? leftActionLabel;
+
+  /// 左滑滑够了要做的动作。默认是打开编辑。
+  final VoidCallback? onLeftAction;
+
+  /// 右滑时露出的图标。给了 [onRightAction] 才有用。
+  ///
+  /// 「近期完成」那张页面里，右滑是「查看详情」：已经做完的事，右滑把它打开看看，
+  /// 不再改完成状态。
+  final String? rightActionIcon;
+
+  /// 右滑图标的提示文字。
+  final String? rightActionLabel;
+
+  /// 右滑滑够了要做的动作。不给就还是改完成状态（未完成 → 完成，已完成 → 捡回来）。
+  final VoidCallback? onRightAction;
+
+  @override
+  State<TaskCard> createState() => _TaskCardState();
+}
+
+/// Lets a delete confirmed inside the detail sheet play the same dissolve the
+/// card used to play, instead of the row simply vanishing.
+///
+/// Deleting is destructive, so it stays behind a confirmation inside the sheet —
+/// the swipe itself only offers *edit*. When the sheet confirms, it asks the card
+/// to dissolve; if the task is not on screen, the caller removes it directly.
+class TaskCardFx {
+  TaskCardFx._();
+
+  static final Map<String, _TaskCardState> _cards = {};
+
+  /// 每张卡片最后一次出现的位置。
+  ///
+  /// 卡片被删掉之后，撤回时还要知道粒子该飞回哪里，所以这里不随卡片一起清掉。
+  static final Map<String, Rect> _lastRects = {};
+
+  /// Dissolve the card showing [taskId]. Returns false when that card is not on
+  /// screen, in which case the caller has to remove the task itself.
+  static bool requestDelete(String taskId) {
+    final card = _cards[taskId];
+    if (card == null) return false;
+    card._deleteWithParticles();
+    return true;
+  }
+
+  /// 卡片最后出现过的位置；从来没出现在屏幕上时是 null。
+  static Rect? lastRectOf(String taskId) => _lastRects[taskId];
+}
+
+class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
+  /// Horizontal translation of the card, in logical pixels. Driven by a spring on
+  /// release, which is what makes the row feel elastic instead of robotic.
+  late final AnimationController _pos;
+  late final AnimationController _exit;
+  late final AnimationController _pop;
+
+  late final Animation<double> _exitFactor;
+  late final Animation<double> _exitOpacity;
+
+  /// Width reserved for the revealed edit icon: 8 + 48 + 8.
+  static const double _actionsWidth = 64;
+
+  /// Share of the card width a right swipe must cover to commit — it completes
+  /// the task.
+  static const double _commitFraction = 0.60;
+
+  /// Share of the card width a left swipe must cover to open the editor.
+  ///
+  /// 左滑是"去编辑"，滑过四成就够了：编辑本身不是破坏性操作，值得更快到达；
+  /// 右滑是"完成"，滑过六成才算，省得误触。
+  static const double _openFraction = 0.40;
+
+  double _width = 0;
+  bool _busy = false;
+
+  /// 卡片最后一次在屏幕上的位置（全局坐标）。
+  Rect? _lastRect;
+
+  bool get _isMine => SwipeCoordinator.active.value == widget.task.id;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _pos = AnimationController.unbounded(vsync: this, value: 0);
+    _exit = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _pop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+
+    // A cubic Bézier rather than a linear tween: the collapse starts slowly and
+    // lands without a snap, which is what reads as "the others take its place".
+    const curve = Cubic(0.32, 0.0, 0.24, 1.0);
+    _exitFactor = Tween<double>(begin: 1, end: 0).animate(
+      CurvedAnimation(parent: _exit, curve: curve),
+    );
+    _exitOpacity = Tween<double>(begin: 1, end: 0).animate(
+      CurvedAnimation(
+          parent: _exit, curve: const Interval(0.15, 1, curve: Curves.easeIn)),
+    );
+
+    SwipeCoordinator.active.addListener(_onActiveChanged);
+    TaskCardFx._cards[widget.task.id] = this;
+  }
+
+  @override
+  void dispose() {
+    SwipeCoordinator.active.removeListener(_onActiveChanged);
+    if (TaskCardFx._cards[widget.task.id] == this) {
+      TaskCardFx._cards.remove(widget.task.id);
+    }
+    if (_isMine) SwipeCoordinator.release(widget.task.id);
+    _pos.dispose();
+    _exit.dispose();
+    _pop.dispose();
+    super.dispose();
+  }
+
+  /// Another card claimed the swipe: close this one without a buzz.
+  void _onActiveChanged() {
+    if (!mounted || _busy) return;
+    if (_isMine || _pos.value == 0) return;
+    _settleTo(0, releaseSlot: false);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Gestures                                                            */
+  /* ------------------------------------------------------------------ */
+
+  void _onDragStart(DragStartDetails details) {
+    if (_busy) return;
+    SwipeCoordinator.claim(widget.task.id);
+    _pos.stop();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_busy) return;
+    final openAt = _width <= 0 ? 160.0 : _width * _openFraction;
+    final limitRight = _width <= 0 ? 240.0 : _width * 0.92;
+    // Far enough left to reach the commit point and a little past it, so the
+    // rubber band can be felt at the end of the travel.
+    final limitLeft = -openAt * 1.08;
+
+    var next = _pos.value + details.delta.dx;
+
+    // Rubber band past the ends instead of a hard wall: the row keeps moving, just
+    // less and less. Feels like tension, not like a locked joint.
+    if (next > limitRight) {
+      next = limitRight + (next - limitRight) * 0.25;
+    } else if (next < limitLeft) {
+      next = limitLeft + (next - limitLeft) * 0.25;
+    }
+    _pos.value = next;
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (_busy) return;
+
+    final commitAt = _width <= 0 ? 200.0 : _width * _commitFraction;
+    final openAt = _width <= 0 ? 160.0 : _width * _openFraction;
+    final velocity = details.velocity.pixelsPerSecond.dx;
+
+    if (_pos.value >= commitAt) {
+      if (widget.onRightAction != null) {
+        _commitRightAction();
+      } else {
+        _commitRightSwipe();
+      }
+      return;
+    }
+    if (_pos.value <= -openAt) {
+      _openTask();
+      return;
+    }
+    // Anything shorter puts the row back where it was.
+    _settleTo(0, velocity: velocity);
+  }
+
+  /// Swiped far enough to the left: open the task, the same sheet a tap used to
+  /// open, and let the row settle back while the sheet comes up.
+  void _openTask() {
+    if (_busy) return;
+    _busy = true;
+    Haptics.medium();
+    SwipeCoordinator.release(widget.task.id);
+    // The row goes home first so it is never left hanging open behind the sheet.
+    unawaited(_settleTo(0, releaseSlot: false));
+    final action = widget.onLeftAction;
+    if (action != null) {
+      action();
+    } else {
+      widget.onEdit();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _busy = false);
+    });
+  }
+
+  /// Swiped far enough to the right on a card that has its own right action: let
+  /// the row go home and run that action.
+  ///
+  /// 「近期完成」那张页面用它：右滑去看这条任务的详情，而不是改完成状态。
+  void _commitRightAction() {
+    if (_busy) return;
+    _busy = true;
+    Haptics.medium();
+    SwipeCoordinator.release(widget.task.id);
+    // The mark slides away under the row, so the row is never left hanging open.
+    unawaited(_settleTo(0, releaseSlot: false));
+    widget.onRightAction!();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _busy = false);
+    });
+  }
+
+  /// Spring back (or into) [target].
+  ///
+  /// [elastic] is used for the release-to-rest move: a lightly damped spring gives
+  /// the small overshoot that reads as weight. The other transitions use a Bézier
+  /// so the reveal lands cleanly.
+  Future<void> _settleTo(
+    double target, {
+    bool elastic = true,
+    bool releaseSlot = true,
+    double velocity = 0,
+  }) async {
+    if (releaseSlot) SwipeCoordinator.release(widget.task.id);
+
+    if (elastic && (target - _pos.value).abs() > 0.5) {
+      final simulation = SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 360, damping: 30),
+        _pos.value,
+        target,
+        // Carrying the fling velocity keeps a fast flick feeling fast — but a
+        // wild flick is capped, otherwise the row would fly past its target and
+        // come back with a visible wobble.
+        velocity.clamp(-2200.0, 2200.0),
+      );
+      await _pos.animateWith(simulation).orCancel.catchError((_) {});
+    } else {
+      await _pos
+          .animateTo(
+            target,
+            duration: const Duration(milliseconds: 240),
+            curve: const Cubic(0.22, 0.9, 0.28, 1.0),
+          )
+          .orCancel
+          .catchError((_) {});
+    }
+    if (mounted) setState(() {});
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Committing                                                          */
+  /* ------------------------------------------------------------------ */
+
+  /// Swiped far enough to the right: the completion state flips.
+  ///
+  /// An open task becomes done (the mark under the row is a tick), a done task
+  /// goes back into the open list (the mark is a curling arrow).
+  Future<void> _commitRightSwipe() async {
+    if (_busy) return;
+    _busy = true;
+    // The one buzz for this gesture: on the commit, not while dragging.
+    Haptics.medium();
+    SwipeCoordinator.release(widget.task.id);
+
+    // 完成和删除共用同一套粒子，只是方向不同：完成是往上喷，删除是往外炸。
+    // 把做完的任务捡回来时不用绿色——那件事没有「完成」那么高兴。
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      showCompletionBurst(
+        context,
+        rect,
+        color: widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
+      );
+    }
+
+    // Fly a little further right while fading, so the gesture reads as "done".
+    unawaited(_pos.animateTo(
+      (_width <= 0 ? 240 : _width) * 0.55,
+      duration: const Duration(milliseconds: 220),
+      curve: const Cubic(0.3, 0.0, 0.2, 1.0),
+    ));
+    unawaited(_pop.forward(from: 0));
+
+    await _exit.forward(from: 0).orCancel.catchError((_) {});
+    if (!mounted) return;
+
+    widget.onComplete(!widget.effective.done);
+
+    // A repeating task is not removed from the list — it moves to its next
+    // occurrence. If we are still mounted next frame, the row stayed, so unfold it
+    // again instead of leaving a zero-height ghost.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pos.stop();
+      _exit.value = 0;
+      _pop.value = 0;
+      _pos.value = 0;
+      _busy = false;
+      setState(() {});
+    });
+  }
+
+  Future<void> _deleteWithParticles() async {
+    if (_busy) return;
+    _busy = true;
+    // No buzz here: the confirmation dialog in the sheet already gave one.
+    SwipeCoordinator.release(widget.task.id);
+
+    // The row slides home while it dissolves, so the dust falls where the card
+    // stood rather than where it was flicked to.
+    unawaited(_pos.animateTo(
+      0,
+      duration: const Duration(milliseconds: 200),
+      curve: const Cubic(0.22, 0.9, 0.28, 1.0),
+    ));
+
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      showParticleBurst(context, rect, color: AppColors.inkMeta);
+    }
+
+    await _exit.forward(from: 0).orCancel.catchError((_) {});
+    if (!mounted) return;
+    widget.onDelete();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Look                                                                */
+  /* ------------------------------------------------------------------ */
+
+  Color get _barColor {
+    switch (widget.task.priority) {
+      case Priority.high:
+        return AppColors.priorityHigh;
+      case Priority.medium:
+        return AppColors.priorityMedium;
+      case Priority.low:
+        return AppColors.priorityLow;
+      case Priority.none:
+        return AppColors.priorityNone;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 卡片本身不再叠 BackdropFilter：一张一个图层，长列表会掉帧。
+    // 背景已经整体糊过一次，卡片只要半透明，看起来就是磨砂玻璃。
+    return _buildCardFrame(context);
+  }
+
+  Widget _buildCardFrame(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _width = constraints.maxWidth;
+
+        // 记住卡片在屏幕上的位置：撤回时粒子要从这里重新聚拢回来。
+        final box = context.findRenderObject() as RenderBox?;
+        if (box != null && box.hasSize) {
+          _lastRect = box.localToGlobal(Offset.zero) & box.size;
+          TaskCardFx._lastRects[widget.task.id] = _lastRect!;
+        }
+
+        return SizeTransition(
+          sizeFactor: _exitFactor,
+          axisAlignment: -1,
+          child: FadeTransition(
+            opacity: _exitOpacity,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_pos, _pop]),
+              builder: (context, _) => _buildCard(context),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
+    final task = widget.task;
+    final offset = _pos.value;
+    final pull = (offset / (_width <= 0 ? 240 : _width)).clamp(0.0, 1.0);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // ── Underneath: the tick or the curling arrow (right swipe) ───────
+        if (offset > 4)
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 22),
+                child: _rightMark(pull),
+              ),
+            ),
+          ),
+
+        // ── Underneath: the edit icon (left swipe) ───────────────────────
+        if (offset < -4)
+          Positioned(
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: _actionsWidth,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _ActionBlock(
+                    key: const ValueKey('task_action_edit'),
+                    svg: widget.leftActionIcon ?? AppIcons.edit,
+                    tooltip: widget.leftActionLabel ?? tr('编辑'),
+                    onTap: _openTask,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        // ── The card ───────────────────────────────────────────────────────
+        Transform.translate(
+          key: ValueKey('task_card_offset_${task.id}'),
+          offset: Offset(offset, 0),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: _onDragStart,
+            onHorizontalDragUpdate: _onDragUpdate,
+            onHorizontalDragEnd: _onDragEnd,
+            onHorizontalDragCancel: () {
+              if (_busy) return;
+              _settleTo(0);
+            },
+            // No tap handler on purpose: a tap opens nothing, so the list stays
+            // a list. The two swipes are the only ways into a task.
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadius.card,
+                border: Border.all(color: AppColors.surfaceBorder),
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 9,
+                      margin:
+                          const EdgeInsets.only(left: 7, top: 10, bottom: 10),
+                      decoration: BoxDecoration(
+                        color: _barColor,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                            10,
+                            AppPrefs.compact ? 7 : 10,
+                            14,
+                            AppPrefs.compact ? 7 : 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              task.title,
+                              style: task.done
+                                  ? AppText.cardTitle.copyWith(
+                                      color: AppColors.inkSecondary,
+                                      decoration: TextDecoration.lineThrough,
+                                      decorationColor: AppColors.inkTertiary,
+                                    )
+                                  : AppText.cardTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 3),
+                            _MetaRow(task: task),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// What the right swipe will do, drawn under the row.
+  ///
+  /// Three cases, in this order: a card that brought its own right action shows
+  /// that action's icon; an open task shows a tick (the swipe finishes it); a
+  /// finished task shows the curling arrow (the swipe puts it back).
+  Widget _rightMark(double pull) {
+    final action = widget.onRightAction;
+    if (action != null) {
+      return _mark(
+        key: const ValueKey('task_action_right'),
+        base: AppColors.ink,
+        pull: pull,
+        child: AppIcon(widget.rightActionIcon ?? AppIcons.edit,
+            size: 21, color: Colors.white),
+      );
+    }
+    if (widget.effective.done) {
+      return _mark(
+        key: const ValueKey('task_action_undo'),
+        base: AppColors.ink,
+        pull: pull,
+        child: AppIcon(AppIcons.undo, size: 21, color: Colors.white),
+      );
+    }
+    return _mark(
+      key: const ValueKey('task_action_complete'),
+      base: AppColors.priorityLow,
+      pull: pull,
+      child: const Icon(Icons.check_rounded, size: 22, color: Colors.white),
+    );
+  }
+
+  /// The 34dp disc under a right swipe: faint while the row is barely moved,
+  /// solid by the time the gesture is about to commit.
+  Widget _mark({
+    required Key key,
+    required Color base,
+    required double pull,
+    required Widget child,
+  }) {
+    return Container(
+      key: key,
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: Color.lerp(base.withValues(alpha: 0.35), base, pull),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: child,
+    );
+  }
+}
+
+/// The action that slides in under a card: just the icon, no button box.
+class _ActionBlock extends StatelessWidget {  const _ActionBlock({
+    super.key,
+    required this.svg,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final String svg;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          // Just the icon — no button box behind it. The swipe itself already
+          // says what the gesture means; a filled block would only add noise.
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(child: AppIcon(svg, size: 24, color: AppColors.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The second line: warning, time, reminder bell, list name.
+///
+/// The pieces sit 5dp apart — close enough to read as one line, far enough that
+/// the bell does not look like it belongs to the time.
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({required this.task});
+
+  final TaskItem task;
+
+  /// The gap between two pieces of information.
+  static const double _gap = 5;
+
+  String _time() {
+    final due = task.dueAt;
+    if (due == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(due.year, due.month, due.day);
+    final hm =
+        '${due.hour.toString().padLeft(2, '0')}:${due.minute.toString().padLeft(2, '0')}';
+    final end = task.dueEnd;
+    final range = end == null
+        ? ''
+        : ' ~ ${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
+
+    if (day == today) return '$hm$range';
+    if (day == today.subtract(const Duration(days: 1))) return tr('昨天 {hm}', args: {'hm': hm});
+    if (day == today.add(const Duration(days: 1))) return tr('明天 {hm}', args: {'hm': hm});
+    return tr('{month}月{day}日 {hm}{range}', args: {
+          'month': '${due.month}',
+          'day': '${due.day}',
+          'hm': hm,
+          'range': range,
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pieces = <Widget>[];
+
+    // 已经做完的任务：这一行说的是它什么时候做完的，而不是它原本什么时候到期。
+    final completedAt = task.completedAt;
+    if (task.done && completedAt != null) {
+      pieces.add(Icon(Icons.check_circle_rounded,
+          size: 14, color: AppColors.priorityLow));
+      pieces.add(_text(_completedLabel(completedAt), AppText.cardMeta));
+      if (task.tags.isNotEmpty) {
+        pieces.add(AppIcon(AppIcons.tag, size: 14, color: AppColors.inkMeta));
+        pieces.add(_text('${task.tags.length}', AppText.cardMeta));
+      }
+      return _row(pieces);
+    }
+
+    // 逾期：图标、文字、**时间**都用同一支红笔。
+    // 只把「逾期」两个字染红时，扫一眼还是看不出时间已经过了。
+    final overdue = task.isOverdue;
+    final metaStyle = overdue
+        ? AppText.cardMeta.copyWith(color: AppColors.overdueMark)
+        : AppText.cardMeta;
+
+    if (overdue) {
+      pieces.add(Icon(Icons.warning_amber_rounded,
+          size: 14, color: AppColors.overdueMark));
+      pieces.add(_text(tr('逾期'), metaStyle));
+    }
+
+    final time = _time();
+    if (time.isNotEmpty) {
+      pieces.add(_text(time, metaStyle));
+    }
+
+    // The bell sits right after the date: the reminder belongs to that moment.
+    //
+    // 强提醒不再额外画一个闪电：直接把这颗铃铛画成红色就够了。
+    // 一颗红铃比「铃铛 + 闪电」两个图标更干净，也和桌面小组件保持一致。
+    if (task.reminderCount > 0) {
+      pieces.add(
+        AppIcon(
+          AppIcons.bell,
+          size: 14,
+          color: task.strongReminder ? AppColors.priorityHigh : AppColors.inkMeta,
+        ),
+      );
+    }
+
+    if (task.tags.isNotEmpty) {
+      // 清单已经移除：这一行显示标签图标和标签数量。
+      pieces.add(AppIcon(AppIcons.tag, size: 14, color: AppColors.inkMeta));
+      pieces.add(_text('${task.tags.length}', AppText.cardMeta));
+    }
+
+    if (pieces.isEmpty) return const SizedBox.shrink();
+
+    return _row(pieces);
+  }
+
+  /// 元信息里的一段文字：一行，放不下就省略号。
+  ///
+  /// 卡片在平板三栏的右栏里可能只有二百多宽，一行要放「逾期 + 时间 + 铃铛
+  /// + 标签」；不限制行数的话它会折行，把卡片顶高，或者在 Row 里直接报溢出。
+  Widget _text(String value, TextStyle style) =>
+      Text(value, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+
+  /// 把几块信息摆成一行，每块之间留 5dp。
+  ///
+  /// **最后一段文字**套一层 Flexible：窄卡片里先缩它（显示省略号），
+  /// 而不是让整行 RenderFlex overflow。图标和数字都是固定宽度，不参与缩。
+  Widget _row(List<Widget> pieces) {
+    final lastText = pieces.lastIndexWhere((piece) => piece is Text);
+    return Row(
+      children: [
+        for (var i = 0; i < pieces.length; i++) ...[
+          if (i > 0) const SizedBox(width: _gap),
+          if (i == lastText) Flexible(child: pieces[i]) else pieces[i],
+        ],
+      ],
+    );
+  }
+
+  /// 完成的说法：今天/昨天/更早 + 时刻。
+  String _completedLabel(DateTime at) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(at.year, at.month, at.day);
+    final hm =
+        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    if (day == today) return tr('{hm} 完成', args: {'hm': hm});
+    if (day == today.subtract(const Duration(days: 1))) return tr('昨天 {hm} 完成', args: {'hm': hm});
+    return tr('{month}月{day}日 {hm} 完成', args: {
+        'month': '${at.month}',
+        'day': '${at.day}',
+        'hm': hm,
+      });
+  }
+}

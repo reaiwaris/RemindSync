@@ -1,0 +1,583 @@
+import 'dart:convert';
+import '../l10n/app_locale.dart';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:http/http.dart' as http;
+
+import '../crypto/key_derivation.dart';
+import 'sync_engine.dart';
+import 'sync_settings.dart';
+import 'sync_store.dart';
+import 'vault.dart';
+
+/// Owns the keys and the engine for one set of sync settings.
+///
+/// ## How the keys are obtained
+///
+/// This is the desktop client's handshake, reproduced:
+///
+/// 1. `GET vault.bin` — plaintext JSON holding the master key wrapped one or more ways.
+/// 2. `KEK = Argon2id13("remindsync:recovery:v1:<words>", salt, opslimit, memlimit)`,
+///    with the salt and cost read from the vault's own `kdf` block.
+/// 3. `master = AES-KW-unwrap(KEK, wrap.ciphertext)` (or XChaCha20-Poly1305 when the
+///    vault says so).
+/// 4. The three subkeys come from `crypto_kdf_derive_from_key`, which
+///    `KeyDerivation` now reproduces byte for byte.
+///
+/// The consequence is that the phone needs **the same 12-word recovery code the
+/// desktop printed**, not a passphrase of its own. An earlier version invented a
+/// "同步口令" field; it derived a perfectly valid key that no other client could ever
+/// reproduce, which is worse than useless because it looks like it worked.
+class SyncController {
+  SyncController({
+    required this.store,
+    required this.deviceId,
+  });
+
+  /// The store the engine reads and writes through.
+  ///
+  /// Typed as the [SyncStore] interface rather than the app's SQLite store: the
+  /// controller never touches storage itself — it only hands it to the engine —
+  /// so a test can pass an in-memory one instead of opening a database.
+  final SyncStore store;
+  final String deviceId;
+
+  Uint8List? _contentKey;
+  Uint8List? _nameKey;
+
+  /// 主密钥本身。只有在解锁之后才拿得到，重新生成 12 词密钥时要用它重新包一次。
+  Uint8List? _masterKey;
+
+  String? _fingerprint;
+  String? _unlockedFor;
+
+  String? get fingerprint => _fingerprint;
+  bool get isUnlocked => _contentKey != null;
+
+  SyncConfig _configFor(SyncSettings settings) => SyncConfig(
+        url: settings.url.trim(),
+        username: settings.username.trim(),
+        password: settings.password,
+        // Empty means "work it out": see [_resolveRoot]. The desktop puts its files
+        // in a folder called `remindsync` under the address it was given, so that
+        // is the first place to look — otherwise the two clients sit in two
+        // different folders on the same drive and never see each other.
+        root: _resolvedRoot ?? settings.root.trim(),
+      );
+
+  /// The folder the two clients share, once it has been worked out.
+  String? _resolvedRoot;
+
+  /// The `url|root` pair [_resolvedRoot] belongs to.
+  String? _resolvedFor;
+
+  /// The folder this device ended up talking to.
+  ///
+  /// Shown in the sync dialog: "网盘 dav.jianguoyun.com / 目录 remindsync"是用户
+  /// 排查「为什么两边不同步」时要看的第一行。
+  String get resolvedRoot => _resolvedRoot ?? '';
+
+  /// 记着「上次同步用的是哪个目录」；换了目录就把本机的同步状态清掉。
+  ///
+  /// 这是「原有数据不过去」的成因：手机以前把任务推到了另一个目录（或者用
+  /// 另一把钥匙推的），本机记着"这些字段已经发过"，于是新目录里一条都没有，
+  /// 两边却都显示"已同步"。清掉之后下一轮会把本地任务整份重新发一遍——远端
+  /// 按字段时间戳合并，是合并不是覆盖。
+  Future<void> _ensureRootMatchesStore() async {
+    final root = _resolvedRoot ?? '';
+    try {
+      final previous = await store.readState('syncRoot');
+      if (previous == root) return;
+      if (previous != null) await store.resetSyncState();
+      await store.writeState('syncRoot', root);
+    } on Object catch (error) {
+      // 清不掉也不该挡住这一轮同步：最坏情况是这一轮少发几条。
+      debugPrint('reset sync state failed: $error');
+    }
+  }
+
+  /// Work out which folder inside the drive holds the vault.
+  ///
+  /// A filled-in 同步目录 is used as typed — but the *address* can still differ
+  /// between the two clients, and that is the failure that looks most like
+  /// "both say synced, nothing arrives":
+  ///
+  ///  * 坚果云 mounts WebDAV under `/dav`, and the desktop's settings page saves
+  ///    `https://dav.jianguoyun.com/dav`. A phone that was typed the bare host
+  ///    writes to `https://dav.jianguoyun.com/remindsync` instead — a folder on
+  ///    the same drive that no other client ever looks at. Both sides sync
+  ///    happily, forever, into two different folders.
+  ///  * The desktop puts everything in `remindsync/` under the address.
+  ///
+  /// So: if the address has no path of its own, the `/dav` form is tried first,
+  /// then the address as typed. Whichever folder actually has a `vault.bin`
+  /// wins, and the winner is written back into the settings (see
+  /// `resolvedRoot`), so the two clients end up on one path.
+  Future<void> _resolveRoot(SyncSettings settings) async {
+    final key = '${settings.url.trim()}|${settings.root.trim()}';
+    if (_resolvedFor == key) return;
+
+    for (final root in _candidateRoots(settings)) {
+      if (await _vaultExistsAt(settings, root)) {
+        _resolvedRoot = root;
+        _resolvedFor = key;
+        return;
+      }
+    }
+    // 一个都没有：停在用户填的那个目录上（留空就是地址本身），让解锁那一步
+    // 说「这里没有密钥文件」，而不是把地址悄悄换成猜出来的那个。
+    _resolvedRoot = settings.root.trim();
+    _resolvedFor = key;
+  }
+
+  /// 候选目录，最可能是电脑端那个的排在前面。
+  ///
+  /// 返回的是相对「地址」的路径（`dav/remindsync` 这种），可以直接交给
+  /// [SyncConfig.scopedUrl] 拼成完整 URL。
+  static List<String> _candidateRoots(SyncSettings settings) {
+    final url = settings.url.trim().replaceAll(RegExp(r'/+$'), '');
+    final typed = settings.root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    final names = typed.isNotEmpty ? <String>[typed] : <String>['remindsync', ''];
+
+    // 地址自己带路径（`.../dav`、`.../remote.php/dav/files/我`）就不再猜了。
+    final path = Uri.tryParse(url)?.path ?? '';
+    final prefixes = path.isEmpty || path == '/'
+        ? <String>['dav', '']
+        : <String>[''];
+
+    final roots = <String>[];
+    for (final prefix in prefixes) {
+      for (final name in names) {
+        final root = <String>[prefix, name].where((part) => part.isNotEmpty).join('/');
+        if (root.isNotEmpty && !roots.contains(root)) roots.add(root);
+      }
+    }
+    return roots;
+  }
+
+  /// Whether `<url>/<root>/vault.bin` answers 200.
+  Future<bool> _vaultExistsAt(SyncSettings settings, String root) async {
+    final config = SyncConfig(
+      url: settings.url.trim(),
+      username: settings.username.trim(),
+      password: settings.password,
+      root: root,
+    );
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    try {
+      final response = await http
+          .get(uri, headers: _authFor(config))
+          .timeout(const Duration(seconds: 15));
+      return response.statusCode == 200;
+    } on Object {
+      return false;
+    }
+  }
+
+  Map<String, String> _authFor(SyncConfig config) {
+    final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
+    return {'authorization': 'Basic $token'};
+  }
+
+  /// 这一轮在跟哪个地址说话，写成 `地址/目录` 的样子，报错时用得上。
+  String _where(String? url) {
+    final base = (url ?? '').trim();
+    final root = _resolvedRoot ?? '';
+    if (root.isEmpty) return base;
+    return '${base.replaceAll(RegExp(r'/+$'), '')}/$root';
+  }
+
+  /// Read `vault.bin` from the drive and return its text.
+  Future<String> _fetchVault(SyncSettings settings) async {
+    final config = _configFor(settings);
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    final http.Response response;
+    try {
+      response = await http
+          .get(uri, headers: _authFor(config))
+          .timeout(const Duration(seconds: 20));
+    } on Object catch (error) {
+      // 503 单独说清楚：这是「请求太频繁被临时拦了」，不是配置错了。
+      final text = describeNetworkError(error);
+      if (text.contains('503') || text.contains('429')) {
+        throw StateError(tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
+      }
+      throw StateError(tr('无法访问网盘：{msg}', args: {'msg': '$text'}));
+    }
+    if (response.statusCode == 401) {
+      throw StateError(tr('网盘账号或应用密码不正确（401）'));
+    }
+    if (response.statusCode == 404) {
+      throw StateError(tr('${_where(settings.url)}/vault.bin 不存在 —— 请先在电脑端同步一次，或者在「同步目录」里填上电脑端用的那个文件夹'));
+    }
+    if (response.statusCode != 200) {
+      throw StateError(tr('读取同步密钥文件失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
+    }
+    return utf8.decode(response.bodyBytes);
+  }
+
+  /// Derive the subkeys from the recovery code. Re-running with the same code is free.
+  Future<void> unlock(SyncSettings settings) async {
+    if (settings.url.trim().isEmpty ||
+        settings.username.trim().isEmpty ||
+        settings.password.isEmpty) {
+      throw StateError(tr('请先填写服务器地址、账号和应用密码'));
+    }
+    final code = settings.credential.trim();
+    if (code.isEmpty) throw StateError(tr('请填写同步密钥'));
+    if (_contentKey != null && _unlockedFor == code) return;
+
+    // 先确定是网盘上的哪个目录，再进去找钥匙。
+    await _resolveRoot(settings);
+    // 目录换了（例如手机终于找到电脑端那个 /dav/... 目录），本机「已经同步过」
+    // 的记录就作废了：那些操作推到了别的目录，新目录里一条都没有。
+    await _ensureRootMatchesStore();
+
+    // The vault is re-read on every unlock on purpose: the desktop may have re-wrapped
+    // the key (new salt, new recovery code) since this device last synced.
+    final vaultJson = await _fetchVault(settings);
+    final vault = VaultFile.parse(vaultJson);
+    final Uint8List master;
+    try {
+      master = await VaultFile.unlockWithCredential(
+          vault: vault, credential: code);
+    } on FormatException catch (error) {
+      // 打不开有两种完全不同的原因，用户没法从「密钥不正确」里分辨：
+      // 一是他自己填错了，二是网盘上那份 vault.bin 是别人的旧文件——电脑端
+      // 以前只在「远端变了」时才重发自己的 vault，一旦远端被一份陈旧文件占住，
+      // 就永远修不好，手机端每次都读到一个谁也打不开的文件。
+      throw FormatException(
+        tr('{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在电脑端「同步」一次，'
+            '再回手机试试。', args: {'msg': '${error.message}'}),
+      );
+    }
+    final keys = await KeyDerivation.subkeys(master);
+
+    _contentKey = keys.content;
+    _nameKey = keys.name;
+    _masterKey = master;
+    _fingerprint = KeyDerivation.fingerprint(master);
+    _unlockedFor = code;
+  }
+
+
+  /// 给这份数据设一个主口令（已经有就替换）。
+  ///
+  /// 主密钥不变，所以网盘上的任务文件不用重传；12 词那一份也保留，
+  /// 两把钥匙同时有效。之后在别的设备上既可以填 12 词，也可以填主口令。
+  Future<void> setPassphrase(SyncSettings settings, String passphrase) async {
+    final master = _masterKey;
+    if (master == null) {
+      throw StateError(tr('先解锁，才能设置主口令'));
+    }
+    if (passphrase.trim().length < 8) {
+      throw StateError(tr('主口令至少 8 个字符'));
+    }
+    await _resolveRoot(settings);
+    final config = _configFor(settings);
+    final vaultJson = await _fetchVault(settings);
+    final raw = jsonDecode(vaultJson);
+    if (raw is! Map) {
+      throw FormatException(tr('vault.bin 顶层不是对象'));
+    }
+
+    final nextJson = await VaultFile.setPassphrase(
+      raw: Map<String, Object?>.from(raw),
+      masterKey: master,
+      passphrase: passphrase,
+    );
+
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    final response = await http.put(
+      uri,
+      headers: {
+        ..._authFor(config),
+        'content-type': 'application/json; charset=utf-8',
+      },
+      body: utf8.encode(nextJson),
+    ).timeout(const Duration(seconds: 30));
+    if (response.statusCode >= 300) {
+      throw StateError(
+          tr('主口令没传上网盘：HTTP {code}', args: {'code': '${response.statusCode}'}));
+    }
+
+    // 手上这把钥匙没变，指纹也不变；只是重读一次，确保缓存和网盘一致。
+    _unlockedFor = null;
+    final vault = VaultFile.parse(nextJson);
+    final nextMaster =
+        await VaultFile.unlockWithPassphrase(vault: vault, passphrase: passphrase);
+    final keys = await KeyDerivation.subkeys(nextMaster);
+    _contentKey = keys.content;
+    _nameKey = keys.name;
+    _masterKey = nextMaster;
+  }
+
+  /// 生成一份新的 12 词同步密钥，并立刻上传到网盘。
+  ///
+  /// 主密钥不变，所以已经同步过的数据一条都不用重传——变的只是打开它的钥匙。
+  /// 旧的 12 个词同时作废。
+  ///
+  /// 需要先 [unlock]：手上没有主密钥的时候，没法重新包一份。
+  Future<List<String>> regenerateSyncKey(SyncSettings settings) async {
+    final master = _masterKey;
+    if (master == null) {
+      throw StateError(tr('先解锁，才能生成新的同步密钥'));
+    }
+    await _resolveRoot(settings);
+    final config = _configFor(settings);
+    final vaultJson = await _fetchVault(settings);
+    final raw = jsonDecode(vaultJson);
+    if (raw is! Map) {
+      throw FormatException(tr('vault.bin 顶层不是对象'));
+    }
+
+    final result = await VaultFile.regenerateRecovery(
+      raw: Map<String, Object?>.from(raw),
+      masterKey: master,
+    );
+
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    final response = await http.put(
+      uri,
+      headers: {
+        ..._authFor(config),
+        'content-type': 'application/json; charset=utf-8',
+      },
+      body: utf8.encode(result.vaultJson),
+    ).timeout(const Duration(seconds: 30));
+    if (response.statusCode >= 300) {
+      throw StateError(tr('新密钥没传上网盘：HTTP {code}', args: {'code': '${response.statusCode}'}));
+    }
+
+    // 用新词重新解锁一次，缓存里的指纹和密钥跟着更新。
+    _unlockedFor = null;
+    final newCredential = result.words.join(' ');
+    final vault = VaultFile.parse(result.vaultJson);
+    final nextMaster =
+        await VaultFile.unlockWithCredential(vault: vault, credential: newCredential);
+    final keys = await KeyDerivation.subkeys(nextMaster);
+    _contentKey = keys.content;
+    _nameKey = keys.name;
+    _masterKey = nextMaster;
+    _fingerprint = KeyDerivation.fingerprint(nextMaster);
+    _unlockedFor = newCredential;
+    return result.words;
+  }
+
+  /// 把一台设备从「正在同步的设备」里去掉。
+  ///
+  /// 删的是它在网盘上的那条在场记录（`presence/<派生名>`），所以下一轮它就
+  /// 不再出现在列表里。**这不是吊销**：它手里还有那把钥匙，只要它还开着应用就
+  /// 照样能读写。真要让它不能再同步，只能用「生成新的同步密钥」。
+  Future<void> forgetDevice(SyncSettings settings, SyncDevice device) async {
+    await unlock(settings);
+    final nameKey = _nameKey;
+    if (nameKey == null) return;
+    final fileName = await KeyDerivation.fileNameFor(
+      nameKey: nameKey,
+      logicalPath: '${SyncEngine.presenceDir}/${device.deviceId}',
+    );
+    final config = _configFor(settings);
+    final uri = Uri.parse(
+        '${config.scopedUrl()}/${SyncEngine.presenceDir}/$fileName');
+    final response = await http
+        .delete(uri, headers: _authFor(config))
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode >= 300 && response.statusCode != 404) {
+      throw StateError(tr('删除失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
+    }
+  }
+
+  /// 最近一次用来同步的引擎：界面要读它统计到的索引条数。
+  SyncEngine? _lastEngine;
+
+  SyncEngine? get lastEngine => _lastEngine;
+
+  SyncEngine engine(SyncSettings settings) {
+    if (_contentKey == null || _nameKey == null) {
+      throw StateError('call unlock() before engine()');
+    }
+    final built = SyncEngine(
+      config: _configFor(settings),
+      store: store,
+      contentKey: _contentKey!,
+      nameKey: _nameKey!,
+      deviceId: deviceId,
+      deviceName: deviceNameFor(settings),
+    );
+    _lastEngine = built;
+    return built;
+  }
+
+  /// The name this device goes by in the sync.
+  ///
+  /// It is the name the user typed in the settings; without one the device
+  /// calls itself 未命名, the same word the settings card shows.
+  String deviceNameFor(SyncSettings settings) {
+    final name = settings.deviceName.trim();
+    return name.isEmpty ? tr('未命名') : name;
+  }
+
+  /// The devices taking part in the sync, this one included.
+  ///
+  /// Reading the presence files needs the vault's keys, so it only works after
+  /// the recovery code has been entered in this session. When it does not, the
+  /// list comes back empty and the caller says so.
+  Future<List<SyncDevice>> listDevices(SyncSettings settings) async {
+    if (!settings.isComplete) return const [];
+    try {
+      await unlock(settings);
+      final devices = await engine(settings).listDevices();
+      return [
+        for (final device in devices)
+          device.copyWith(isCurrent: device.deviceId == deviceId),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// Only checks that the drive answers — no keys are involved, so a user with an
+  /// unreachable server gets the right message without needing a recovery code first.
+  Future<String> testConnection(SyncSettings settings) async {
+    if (!settings.isComplete) return tr('请先填写服务器地址、账号和应用密码');
+    await _resolveRoot(settings);
+    // The engine requires keys to exist, but this path never touches them.
+    final placeholder = Uint8List(32);
+    final engine = SyncEngine(
+      config: _configFor(settings),
+      store: store,
+      contentKey: placeholder,
+      nameKey: placeholder,
+      deviceId: deviceId,
+      deviceName: 'Flutter',
+    );
+    return engine.testConnection();
+  }
+
+  /// The full self-check, in the order a real sync runs.
+  ///
+  /// The engine answers the three questions the drive can answer (reachable,
+  /// readable, writable) and whether the vault is there; this method adds the one
+  /// only the credential can answer — does the recovery code actually open it.
+  /// A self-check that stops before that step would leave the most common
+  /// failure (a mistyped recovery code) unmentioned.
+  Future<List<SyncProbeStep>> diagnose(SyncSettings settings) async {
+    if (!settings.isComplete) {
+      return [
+        (label: tr('连接网盘'), ok: false, detail: tr('请先填写服务器地址、账号和应用密码')),
+      ];
+    }
+    final placeholder = Uint8List(32);
+    await _resolveRoot(settings);
+    final engine = SyncEngine(
+      config: _configFor(settings),
+      store: store,
+      contentKey: placeholder,
+      nameKey: placeholder,
+      deviceId: deviceId,
+      deviceName: 'Flutter',
+    );
+    final steps = <SyncProbeStep>[...await engine.diagnose()];
+
+    final code = settings.credential.trim();
+    if (code.isEmpty) {
+      steps.add((label: tr('同步密钥'), ok: false, detail: tr('没填同步密钥（电脑上的 12 个单词）')));
+      return steps;
+    }
+    try {
+      await unlock(settings);
+      steps.add((label: tr('同步密钥'), ok: true, detail: tr('同步密钥能打开网盘上的数据')));
+    } on FormatException catch (error) {
+      final message = error.message;
+      final detail = message.isEmpty ? tr('同步密钥打不开这份数据') : message;
+      steps.add((label: tr('同步密钥'), ok: false, detail: detail));
+    } on StateError catch (error) {
+      steps.add((label: tr('同步密钥'), ok: false, detail: error.message));
+    } on Object catch (error) {
+      steps.add((label: tr('同步密钥'), ok: false, detail: '$error'));
+    }
+    return steps;
+  }
+
+  /// 限流冷却截止时间：坚果云撞限流后会连着拒（503 / BlockedTemporarily），
+  /// 冷却期内一个请求都不发，否则越试封得越久。
+  DateTime? _cooldownUntil;
+
+  /// 冷却中吗？（界面据此显示「稍后再试」，也据此禁用按钮）
+  bool get coolingDown =>
+      _cooldownUntil != null && DateTime.now().isBefore(_cooldownUntil!);
+
+  Future<SyncOutcome> sync(SyncSettings settings) async {
+    if (coolingDown) {
+      final left = _cooldownUntil!.difference(DateTime.now()).inMinutes + 1;
+      return SyncOutcome(
+        pulled: 0,
+        pushed: 0,
+        message: '网盘暂时限流了，约 $left 分钟后再试',
+        ok: false,
+      );
+    }
+    if (!settings.isComplete) {
+      return SyncOutcome(
+          pulled: 0, pushed: 0, message: tr('请先填写网盘信息'), ok: false);
+    }
+    if (settings.credential.trim().isEmpty) {
+      return SyncOutcome(
+        pulled: 0,
+        pushed: 0,
+        message: tr('请填写同步密钥：电脑上那 12 个单词，或当初设的密码'),
+        ok: false,
+      );
+    }
+    try {
+      await unlock(settings);
+      final outcome = await engine(settings).syncOnce();
+      // 让别的设备看见这台设备：谁在同步、同步叫什么。
+      try {
+        await engine(settings).publishPresence();
+      } catch (_) {
+        // 这条记录只是给人看的：写不进去也不该让这一轮同步算失败。
+      }
+      // 这一轮的告警（例如网盘上有一份别的密钥写的索引）由 outcome 带出去，
+      // 消息里已经写明了，这里不再拼一次。
+      return outcome;
+    } on StateError catch (error) {
+      return SyncOutcome(pulled: 0, pushed: 0, message: error.message, ok: false);
+    } on FormatException catch (error) {
+      return SyncOutcome(
+          pulled: 0, pushed: 0, message: error.message.toString(), ok: false);
+    } on Object catch (error) {
+      final text = _explain(error);
+      final throttled = text.contains('503') ||
+          text.toLowerCase().contains('too many requests') ||
+          text.toLowerCase().contains('blockedtemporarily');
+      if (throttled) {
+        _cooldownUntil = DateTime.now().add(const Duration(minutes: 30));
+      }
+      return SyncOutcome(pulled: 0, pushed: 0, message: text, ok: false);
+    }
+  }
+
+  /// Turn the exceptions the crypto layer throws into a sentence.
+  ///
+  /// These used to reach the screen raw — `同步失败：SecretBoxAuthenticationError:
+  /// SecretBox has wrong message authentication code (MAC)` — which names no
+  /// cause and suggests no fix. The class name is the only thing worth matching
+  /// on: the message text is the implementation's, not ours.
+  static String _explain(Object error) {
+    final text = '$error';
+    if (text.contains('SecretBoxAuthenticationError') ||
+        text.contains('MessageAuthenticationCode')) {
+      return tr('同步密钥打不开网盘上的数据：那份数据是用另一个同步密钥写的，或者文件坏了');
+    }
+    if (text.contains('SocketException') || text.contains('ClientException')) {
+      return tr('连不上网盘，检查一下网络或同步地址');
+    }
+    if (text.contains('TimeoutException')) {
+      return tr('网盘没有响应，稍后再试');
+    }
+    return text;
+  }
+}

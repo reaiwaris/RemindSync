@@ -1,0 +1,538 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../data/appearance_sync.dart';
+import '../data/preferences.dart';
+import 'theme.dart';
+
+/// 自定义背景：用户从相册选一张图，自己缩放/挪位置，整个应用垫在它上面。
+///
+/// 图片拷贝到应用私有目录（`background.jpg`），位置与模糊强度存在 meta 表里。
+/// 用一个全局 notifier 驱动重建：切换背景不需要重启应用。
+class AppBackground extends ChangeNotifier {
+  AppBackground._();
+
+  static final AppBackground instance = AppBackground._();
+
+  static const _pathKey = 'background_path';
+  static const _transformKey = 'background_transform';
+  static const _blurKey = 'background_blur';
+  static const _cardOpacityKey = 'glass_card_alpha';
+  static const _largeOpacityKey = 'glass_large_alpha';
+
+  /// 图片文件的绝对路径；为空表示没有自定义背景。
+  String? _path;
+  String? get path => _path;
+  bool get enabled => (_path ?? '').isNotEmpty;
+
+  /// 缩放与位移（相对屏幕宽高的比例），跟着屏幕尺寸走。
+  double _scale = 1;
+  Offset _offset = Offset.zero;
+  double get scale => _scale;
+  Offset get offset => _offset;
+
+  /// 背景的模糊量（0–24，默认 8）：用户自己调。
+  double _blur = 8;
+  double get blur => _blur;
+
+
+  /// 卡片/弹窗那层的模糊：跟背景同步，单独开一个入口会让人困惑。
+  double get cardBlur => _blur;
+
+  /// 卡片/弹窗的不透明度：0.80 = 只有 20% 背景透出来（默认），
+  /// 0.10 = 几乎全透。这才是用户嘴里「毛玻璃强弱」的那个旋钮。
+  double _cardOpacity = 0.80;
+  double get cardOpacity => _cardOpacity;
+
+  /// 大卡片（弹窗、底部栏、快速添加）的不透明度，0.50–0.90。
+  double _largeOpacity = 0.80;
+  double get largeOpacity => _largeOpacity;
+
+  /// 背景图的平均亮度（0 暗 – 1 亮）。用来决定压暗多少：
+  /// 亮图压得多一点，暗图少一点，文字在任何照片上都读得清。
+  double _imageLuminance = 0.5;
+  double get imageLuminance => _imageLuminance;
+
+  Future<void> load() async {
+    try {
+      _path = await PrefsBackend.read(_pathKey);
+      if (!enabled) {
+        notifyListeners();
+        return;
+      }
+      if (!File(_path!).existsSync()) {
+        // 文件被系统清掉了：当作没有背景，不留半张黑图。
+        _path = null;
+        await PrefsBackend.write(_pathKey, '');
+        notifyListeners();
+        return;
+      }
+      final raw = await PrefsBackend.read(_transformKey);
+      if (raw != null && raw.isNotEmpty) {
+        final data = jsonDecode(raw) as Map<String, Object?>;
+        _scale = (data['s'] as num?)?.toDouble() ?? 1;
+        _offset = Offset(
+          (data['x'] as num?)?.toDouble() ?? 0,
+          (data['y'] as num?)?.toDouble() ?? 0,
+        );
+      }
+      final blurRaw = await PrefsBackend.read(_blurKey);
+      _blur = (double.tryParse(blurRaw ?? '') ?? _blur).clamp(0.0, 24.0);
+    AppBackgroundSync.blur = _blur;
+      await _measureLuminance();
+      final alphaRaw = await PrefsBackend.read(_cardOpacityKey);
+      AppBackgroundSync.cardAlpha = _cardOpacity;
+    _cardOpacity =
+          (double.tryParse(alphaRaw ?? '') ?? _cardOpacity).clamp(0.10, 0.80);
+    } on Object {
+      // 读不到就当没有背景。
+    }
+    notifyListeners();
+  }
+
+
+  /// 把图片缩成 1×1 读一个像素，就知道整体亮不亮——比逐像素扫快得多。
+  Future<void> _measureLuminance() async {
+    final file = File(_path ?? '');
+    if (!file.existsSync()) return;
+    try {
+      final bytes = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1, targetHeight: 1);
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (data == null) return;
+      final r = data.getUint8(0) / 255;
+      final g = data.getUint8(1) / 255;
+      final b = data.getUint8(2) / 255;
+      _imageLuminance = (0.2126 * r + 0.7152 * g + 0.0722 * b).clamp(0.0, 1.0);
+      frame.image.dispose();
+    } on Object {
+      // 算不出来就用默认值，不影响显示。
+    }
+  }
+
+  /// 从相册选一张，拷贝进应用目录并立刻生效。
+  Future<bool> pickFromGallery() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      // 4K 以内足够铺满手机屏，再大只是白占内存。
+      maxWidth: 2160,
+      maxHeight: 2160,
+      imageQuality: 88,
+    );
+    if (picked == null) return false;
+    final dir = await getApplicationDocumentsDirectory();
+    // 每次换图都写一个新文件名：`Image.file` 按路径缓存，路径不变就会一直
+    // 显示上一张（用户「换了一张还是旧图」就是这个原因）。
+    final target = File(
+      '${dir.path}/background-${DateTime.now().millisecondsSinceEpoch}.jpg',
+    );
+    final previous = _path;
+    await target.writeAsBytes(await picked.readAsBytes(), flush: true);
+    _path = target.path;
+    await _measureLuminance();
+    if (previous != null && previous.isNotEmpty) {
+      try {
+        await FileImage(File(previous)).evict();
+        final old = File(previous);
+        if (old.existsSync()) await old.delete();
+      } on Object {
+        // 旧文件删不掉就算了，不影响新图。
+      }
+    }
+    _scale = 1;
+    _offset = Offset.zero;
+    await PrefsBackend.write(_pathKey, target.path);
+    await _saveTransform();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> setTransform({required double scale, required Offset offset}) async {
+    _scale = scale.clamp(1.0, 4.0);
+    _offset = offset;
+    await _saveTransform();
+    notifyListeners();
+  }
+
+  /// 背景模糊：0 = 清晰照片，24 = 重度毛玻璃。
+  Future<void> setBlur(double value) async {
+    _blur = value.clamp(0.0, 24.0);
+    AppBackgroundSync.blur = _blur;
+    await PrefsBackend.write(_blurKey, _blur.toStringAsFixed(1));
+    notifyListeners();
+  }
+
+  /// 小卡片不透明度：0.30–0.90（低于 30% 任务卡的文字会糊在照片上）。
+  Future<void> setCardOpacity(double value) async {
+    _cardOpacity = value.clamp(0.20, 0.90);
+    AppColors.glassCardAlpha = _cardOpacity;
+    AppBackgroundSync.cardAlpha = _cardOpacity;
+    await PrefsBackend.write(_cardOpacityKey, _cardOpacity.toStringAsFixed(2));
+    notifyListeners();
+  }
+
+  /// 大卡片不透明度：0.50–0.90（低于 0.5 会看不清文字，所以压住下限）。
+  Future<void> setLargeOpacity(double value) async {
+    _largeOpacity = value.clamp(0.50, 0.90);
+    AppColors.glassLargeAlpha = _largeOpacity;
+    AppBackgroundSync.largeAlpha = _largeOpacity;
+    await PrefsBackend.write(_largeOpacityKey, _largeOpacity.toStringAsFixed(2));
+    notifyListeners();
+  }
+
+  Future<void> clear() async {
+    _path = null;
+    _scale = 1;
+    _offset = Offset.zero;
+    await PrefsBackend.write(_pathKey, '');
+    notifyListeners();
+  }
+
+  Future<void> _saveTransform() async {
+    await PrefsBackend.write(
+      _transformKey,
+      jsonEncode({'s': _scale, 'x': _offset.dx, 'y': _offset.dy}),
+    );
+  }
+}
+
+/// 铺满整屏的背景层：图片 + 模糊 + 压暗。
+///
+/// 放在 `Scaffold` 的 body 下面（Stack 底层），页面本身保留半透明底色，
+/// 这样卡片能透出背景，读起来又不会花。
+class BackgroundLayer extends StatelessWidget {
+  const BackgroundLayer({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: AppBackground.instance,
+      builder: (context, _) {
+        final bg = AppBackground.instance;
+        AppColors.glassEnabled = bg.enabled;
+        AppColors.glassCardAlpha = bg.cardOpacity;
+        AppColors.glassLargeAlpha = bg.largeOpacity;
+        if (!bg.enabled) {
+          AppColors.glassCardAlpha = 0.80;
+          AppColors.glassLargeAlpha = 0.80;
+        }
+        if (!bg.enabled) {
+          return ColoredBox(color: AppColors.page, child: child);
+        }
+        final size = MediaQuery.sizeOf(context);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // 先铺一层不透明的页面色，再画照片。
+            //
+            // 照片是异步解码的：解码完成之前 `Image.file` 那一帧什么都不画，
+            // 底下就是安卓窗口自己的底色（通常是白）。壁纸开着却先闪一下白，
+            // 靠的就是这一层挡住的——第一帧已经是「有色」的，不是空的。
+            ColoredBox(color: AppColors.page),
+            // 底图：按用户设置缩放/位移，铺满整屏。
+            // 图片只解码一次（cacheWidth 按屏宽），切页面时不再重新加载、
+            // 也就不会先白一下再出图。
+            RepaintBoundary(
+              child: ClipRect(
+                child: Transform.scale(
+                  scale: bg.scale,
+                  child: Transform.translate(
+                    offset: bg.offset,
+                    child: Image.file(
+                      File(bg.path!),
+                      fit: BoxFit.cover,
+                      width: size.width,
+                      height: size.height,
+                      cacheWidth:
+                          (size.width * MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.low,
+                      errorBuilder: (context, _, __) =>
+                          ColoredBox(color: AppColors.page),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // 模糊用 BackdropFilter 叠在图上，而不是去糊图片本身：
+            // ImageFiltered + decal 会在边缘留一条暗边（就是那条「阴影」）。
+            if (bg.blur > 0)
+              BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: bg.blur,
+                  sigmaY: bg.blur,
+                  tileMode: TileMode.clamp,
+                ),
+                child: const ColoredBox(color: Color(0x01000000)),
+              ),
+            // 垫一层，强度跟着图片亮度走。
+            //
+            // 浅色主题用**白纱**、深色主题用黑纱：浅色主题的字是黑的，
+            // 在黑照片上直接看会糊；压一层白把照片提亮，黑字才站得住。
+            // 两种主题用同一个公式：0.30 + 0.32 × 亮度。
+            // 之前浅色用了 0.52 起，白纱太重，整屏发白、看不到照片。
+            ColoredBox(
+              color: (AppColors.isDark ? Colors.black : Colors.white)
+                  .withValues(
+                alpha: AppColors.isDark
+                    ? (0.30 + 0.32 * bg.imageLuminance).clamp(0.30, 0.50)
+                    // 浅色再压轻一档：白纱一重整屏就发白，照片完全看不出。
+                    : (0.15 + 0.30 * bg.imageLuminance).clamp(0.15, 0.42),
+              ),
+            ),
+            if (child != null) child!,
+          ],
+        );
+      },
+    );
+  }
+}
+
+
+/// 一块「磨砂玻璃」：圆角裁剪 + 卡片模糊 + 半透明底色。
+///
+/// 卡片、悬浮底部栏、平板右侧栏都用它——这样它们的通透度完全一致，
+/// 用户调「卡片毛玻璃」时三处一起变。
+class GlassSurface extends StatelessWidget {
+  const GlassSurface({
+    super.key,
+    required this.child,
+    required this.radius,
+    this.color,
+    this.border,
+    this.height,
+    this.topOnly = false,
+  });
+
+  final Widget child;
+  final double radius;
+
+  /// 覆盖底色（默认用 [AppColors.surfaceRaised]）。
+  final Color? color;
+  final Border? border;
+  final double? height;
+
+  /// true = 只有上方左右圆角，下方是直角（贴着屏幕/键盘的弹层用）。
+  final bool topOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = AppBackground.instance;
+    final fill = color ?? AppColors.surfaceRaised;
+    final shape = topOnly
+        ? BorderRadius.vertical(top: Radius.circular(radius))
+        : BorderRadius.circular(radius);
+
+    // 用 Material 而不是 DecoratedBox：ListTile 的点击水波要画在最近的
+    // Material 上，套一层带底色的 DecoratedBox 会触发 Flutter 的断言。
+    Widget inner = Material(
+      color: fill,
+      borderRadius: shape,
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+
+    if (!bg.enabled) {
+      return SizedBox(height: height, child: ClipRRect(
+        borderRadius: shape,
+        child: inner,
+      ));
+    }
+
+    return SizedBox(
+      height: height,
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            // 栏/卡片的磨砂固定 8：它由「不透明度」决定强弱，跟背景模糊无关。
+            sigmaX: 8,
+            sigmaY: 8,
+            tileMode: TileMode.clamp,
+          ),
+          child: inner,
+        ),
+      ),
+    );
+  }
+}
+
+/// 调整背景：拖动挪位置、双指/滑杆缩放、底部调模糊。
+class BackgroundEditorPage extends StatefulWidget {
+  const BackgroundEditorPage({super.key});
+
+  @override
+  State<BackgroundEditorPage> createState() => _BackgroundEditorPageState();
+}
+
+class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
+  late double _scale;
+  late Offset _offset;
+  late double _blur;
+
+  double _startScale = 1;
+  Offset _startOffset = Offset.zero;
+  Offset _startFocal = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    final bg = AppBackground.instance;
+    _scale = bg.scale;
+    _offset = bg.offset;
+    _blur = bg.blur;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = AppBackground.instance;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('调整背景', style: TextStyle(fontSize: 17)),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await bg.setTransform(scale: _scale, offset: _offset);
+              await bg.setBlur(_blur);
+              if (!mounted) return;
+              Navigator.of(context).pop();
+            },
+            child: Text('完成', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = Size(constraints.maxWidth, constraints.maxHeight);
+                return GestureDetector(
+                  onScaleStart: (details) {
+                    _startScale = _scale;
+                    _startOffset = _offset;
+                    _startFocal = details.localFocalPoint;
+                  },
+                  onScaleUpdate: (details) {
+                    setState(() {
+                      _scale = (_startScale * details.scale).clamp(1.0, 4.0);
+                      _offset = _startOffset + (details.localFocalPoint - _startFocal);
+                      _clampOffset(size);
+                    });
+                  },
+                  child: ClipRect(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (bg.enabled)
+                          Transform.scale(
+                            scale: _scale,
+                            child: Transform.translate(
+                              offset: _offset,
+                              child: ImageFiltered(
+                                imageFilter: ui.ImageFilter.blur(
+                                  sigmaX: _blur,
+                                  sigmaY: _blur,
+                                  tileMode: TileMode.decal,
+                                ),
+                                child: Image.file(File(bg.path!),
+                                    fit: BoxFit.cover),
+                              ),
+                            ),
+                          ),
+                        IgnorePointer(
+                          child: ColoredBox(
+                            color: _blur > 0
+                                ? AppColors.isDark
+                                    ? const Color(0x66000000)
+                                    : const Color(0x59000000)
+                                : Colors.transparent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Container(
+            color: Colors.black,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Text('缩放',
+                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    Expanded(
+                      child: Slider(
+                        value: _scale,
+                        min: 1,
+                        max: 4,
+                        activeColor: Colors.white,
+                        onChanged: (value) => setState(() => _scale = value),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const Text('模糊',
+                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    Expanded(
+                      child: Slider(
+                        value: _blur,
+                        min: 0,
+                        max: 24,
+                        activeColor: Colors.white,
+                        onChanged: (value) => setState(() => _blur = value),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '拖动移动，双指缩放；模糊越大，卡片越像毛玻璃',
+                  style: TextStyle(color: Colors.white38, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 别让图片被拖出屏幕外：留出一点边，永远铺得满。
+  void _clampOffset(Size size) {
+    final maxX = size.width * (_scale - 1) / 2;
+    final maxY = size.height * (_scale - 1) / 2;
+    _offset = Offset(
+      _offset.dx.clamp(-maxX, maxX),
+      _offset.dy.clamp(-maxY, maxY),
+    );
+  }
+}
+
+/// 把图片读成字节（给桌面端预览用，避免 File 路径在 web 上失效）。
+Future<Uint8List?> readBackgroundBytes() async {
+  final path = AppBackground.instance.path;
+  if (path == null || path.isEmpty) return null;
+  final file = File(path);
+  if (!file.existsSync()) return null;
+  return file.readAsBytes();
+}

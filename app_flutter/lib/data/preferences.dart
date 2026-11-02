@@ -1,0 +1,305 @@
+import 'dart:ui';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../ui/theme.dart';
+
+/// 应用里那些「改了立刻生效」的偏好。
+///
+/// 放在一个全局对象里，而不是层层往下传：这些设置在各个页面都要用（卡片、
+/// 日历、粒子），传起来既啰嗦又容易漏掉一处。
+class AppPrefs {
+  AppPrefs._();
+
+  /// 动画效果。关掉之后粒子、弹跳这些花活都不做，界面变成纯静态。
+  static bool motionEnabled = true;
+
+  /// 每周从周一开始还是周日开始。
+  static bool weekStartsOnMonday = true;
+
+  /// 紧凑模式：卡片上下留白更小，一屏能多看几条。
+  static bool compact = false;
+
+  /// 圆角基准值（dp）。默认 8，用户可以在设置里调。
+  static double radius = 8;
+
+  /// 允许横屏。默认关（竖屏阅读更顺），开了之后应用会跟随手机方向转动。
+  static bool allowLandscape = false;
+
+  /// 底部栏样式：true = 悬浮（胶囊 + 独立圆形加号），false = 通栏（默认）。
+  static bool floatingTabBar = false;
+
+  /// 悬浮底部栏的圆角：8–28dp，用户在设置里调，本地保存。
+  static double floatingBarRadius = 24;
+
+  /// 震动反馈：按钮、下拉、滑动等操作是否触发触觉反馈。
+  static bool hapticsEnabled = true;
+
+  /// 无障碍识别的三个来源，各自独立开关。
+  static bool clipSourceInput = true;   // 输入框里打的字
+  static bool clipSourceCopy = true;    // 选中的文字（刚复制的那段）
+  static bool clipSourceScreen = false; // 屏幕上的文字（容易误报，默认关）
+
+  static Future<void> setClipSource(String key, bool value) async {
+    switch (key) {
+      case 'input':
+        clipSourceInput = value;
+      case 'copy':
+        clipSourceCopy = value;
+      case 'screen':
+        clipSourceScreen = value;
+    }
+    await _save('clip_src_$key', value);
+  }
+
+  /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
+  static bool clipboardQuickAdd = true;
+
+  /// 保存剪贴板快捷添加开关。
+  static Future<void> setClipboardQuickAdd(bool value) async {
+    clipboardQuickAdd = value;
+    await _save('clipboard_quick_add', value);
+  }
+
+  /// 上一次已经问过「要不要创建任务」的那段剪贴板文字。
+  ///
+  /// 存下来是为了同一段文字只问一次：用户忽略过的东西，下次进应用不该再弹。
+  static String dismissedClipboard = '';
+
+  /// 从本地读一遍偏好。
+  ///
+  /// 读不到就用默认值：偏好只是锦上添花，不该因为存储坏了就开不了应用。
+  static Future<void> load() async {
+    // 一律走 PrefsBackend（数据库）。以前这里有几步直接问
+    // SharedPreferences——那台机器上它的原生插件会抛 NoSuchMethodError，
+    // 整个 try 直接跳到 catch，于是**所有**偏好都回到默认值：
+    // 底部栏圆角「调完就丢」就是这个原因。
+    Future<bool?> readBool(String key) async {
+      final raw = await PrefsBackend.read(key);
+      if (raw == null) return null;
+      return raw == '1';
+    }
+
+    try {
+      motionEnabled = await readBool('motion_enabled') ?? motionEnabled;
+      weekStartsOnMonday =
+          await readBool('week_starts_monday') ?? weekStartsOnMonday;
+      compact = await readBool('compact') ?? compact;
+      allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
+      floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
+      hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
+
+      final radiusRaw = await PrefsBackend.read('radius');
+      final radiusValue = double.tryParse(radiusRaw ?? '');
+      if (radiusValue != null) radius = radiusValue;
+
+      final barRadiusRaw = await PrefsBackend.read('floating_bar_radius');
+      final barRadiusValue = double.tryParse(barRadiusRaw ?? '');
+      if (barRadiusValue != null) {
+        floatingBarRadius = barRadiusValue.clamp(8.0, 28.0);
+      }
+
+      dismissedClipboard =
+          await PrefsBackend.read('dismissed_clipboard') ?? dismissedClipboard;
+    } catch (_) {
+      // 读不到就用默认值：偏好只是锦上添花。
+    }
+  }
+
+  /// 保存震动反馈开关。
+  static Future<void> setHapticsEnabled(bool value) async {
+    hapticsEnabled = value;
+    await _save('haptics_enabled', value);
+  }
+
+  /// 保存动画开关。
+  static Future<void> setMotionEnabled(bool value) async {
+    motionEnabled = value;
+    await _save('motion_enabled', value);
+  }
+
+  /// 保存每周起始日。
+  static Future<void> setWeekStartsOnMonday(bool value) async {
+    weekStartsOnMonday = value;
+    await _save('week_starts_monday', value);
+  }
+
+  /// 保存紧凑模式。
+  static Future<void> setCompact(bool value) async {
+    compact = value;
+    await _save('compact', value);
+  }
+
+  /// 保存底部栏样式。
+  /// 保存悬浮栏圆角（夹在 8–28 之间，避免出现尖角或半圆）。
+  static Future<void> setFloatingBarRadius(double value) async {
+    floatingBarRadius = value.clamp(8.0, 28.0);
+    await PrefsBackend.write(
+      'floating_bar_radius',
+      floatingBarRadius.toStringAsFixed(0),
+    );
+  }
+
+  static Future<void> setFloatingTabBar(bool value) async {
+    floatingTabBar = value;
+    await PrefsBackend.write('floating_tab_bar', value ? '1' : '0');
+  }
+
+  /// 保存横屏开关。
+  static Future<void> setAllowLandscape(bool value) async {
+    allowLandscape = value;
+    await PrefsBackend.write('allow_landscape', value ? '1' : '0');
+  }
+
+  /// 保存圆角。改完立刻作用到 [AppRadius.base]，界面下一次重建就生效。
+  static Future<void> setRadius(double value) async {
+    radius = value;
+    await PrefsBackend.write('radius', value.toString());
+  }
+
+  /// 读圆角（数据库优先）。
+  static Future<double> loadRadius() async {
+    final raw = await PrefsBackend.read('radius');
+    final parsed = double.tryParse(raw ?? '');
+    if (parsed != null) radius = parsed;
+    return radius;
+  }
+
+  /// 记住「这段剪贴板已经问过了」，下次不再弹。
+  static Future<void> setDismissedClipboard(String text) async {
+    dismissedClipboard = text;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('dismissed_clipboard', text);
+    } catch (_) {
+      // 存不上也不该打断用户：这一次会话里照样生效。
+    }
+  }
+
+  static Future<void> _save(String key, bool value) async {
+    // 走 PrefsBackend（数据库优先）：这台 ROM 上 shared_preferences 的原生
+    // 插件会抛异常，以前写在这里的开关重启就丢。
+    await PrefsBackend.write(key, value ? '1' : '0');
+  }
+}
+
+/// 偏好的实际存储位置。
+///
+/// 默认走 shared_preferences；但某些 ROM 上它的原生插件会抛
+/// `NoSuchMethodError`（「关于 → 本地偏好」那行能看到）。启动时如果能拿到
+/// 数据库，就把这里换成数据库实现——数据库一直是好的。
+class PrefsBackend {
+  PrefsBackend._();
+
+  static Future<String?> Function(String key)? _read;
+  static Future<void> Function(String key, String value)? _write;
+
+  static void useDatabase({
+    required Future<String?> Function(String key) read,
+    required Future<void> Function(String key, String value) write,
+  }) {
+    _read = read;
+    _write = write;
+  }
+
+  static Future<String?> read(String key) async {
+    final reader = _read;
+    if (reader != null) {
+      try {
+        return await reader(key);
+      } catch (_) {
+        // 落到 shared_preferences。
+      }
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> write(String key, String value) async {
+    final writer = _write;
+    if (writer != null) {
+      try {
+        await writer(key, value);
+        return;
+      } catch (_) {
+        // 落到 shared_preferences。
+      }
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, value);
+    } catch (_) {
+      // 两条路都不通：这一次会话里照样生效。
+    }
+  }
+}
+
+/// 优先级颜色。
+///
+/// 默认四档是设计稿定的（红 / 深灰 / 绿 / 浅灰）；用户可以在外观里换。
+/// 存成 8 位十六进制字符串，读不到就用默认。
+class PriorityColors {
+  PriorityColors._();
+
+  static const List<Color> palette = [
+    Color(0xFFE5484D), // 红
+    Color(0xFFF0A020), // 橙
+    Color(0xFF6B9BE5), // 蓝
+    Color(0xFF5FB865), // 绿
+    Color(0xFF8E6BE5), // 紫
+    Color(0xFF6B6B6B), // 深灰
+    Color(0xFFC9C9C9), // 浅灰
+    Color(0xFFE56BA8), // 粉
+  ];
+
+  static Map<String, String> defaults = const {
+    'high': 'E5484D',
+    'medium': '6B6B6B',
+    'low': '5FB865',
+    'none': 'C9C9C9',
+  };
+
+  /// 当前值（十六进制，不带 #）。
+  static final Map<String, String> values = Map.of(defaults);
+
+  static Color colorOf(String key) =>
+      Color(int.parse('FF${values[key] ?? defaults[key]!}', radix: 16));
+
+  /// 读到本地设置后应用到 AppColors。
+  static void apply() {
+    AppColors.priorityHighOverride = colorOf('high');
+    AppColors.priorityMediumOverride = colorOf('medium');
+    AppColors.priorityLowOverride = colorOf('low');
+    AppColors.priorityNoneOverride = colorOf('none');
+  }
+
+  static Future<void> load() async {
+    for (final key in defaults.keys) {
+      final raw = await PrefsBackend.read('priority_$key');
+      if (raw != null && raw.length >= 6) values[key] = raw;
+    }
+    apply();
+  }
+
+  static Future<void> set(String key, Color color) async {
+    final hex = color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase();
+    values[key] = hex;
+    apply();
+    await PrefsBackend.write('priority_$key', hex);
+  }
+
+  static Future<void> resetDefaults() async {
+    for (final entry in defaults.entries) {
+      values[entry.key] = entry.value;
+      await PrefsBackend.write('priority_${entry.key}', entry.value);
+    }
+    AppColors.priorityHighOverride = null;
+    AppColors.priorityMediumOverride = null;
+    AppColors.priorityLowOverride = null;
+    AppColors.priorityNoneOverride = null;
+  }
+}

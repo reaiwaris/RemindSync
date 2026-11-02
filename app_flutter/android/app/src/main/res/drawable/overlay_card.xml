@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 卡片底：无阴影，圆角 16dp，颜色走 qa_card_*（有深色版本）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/qa_card_bg" />
+    <corners android:radius="16dp" />
+    <stroke android:width="1dp" android:color="@color/qa_card_stroke" />
+</shape>

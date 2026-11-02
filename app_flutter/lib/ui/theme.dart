@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+
+/// The palette and type scale.
+///
+/// Everything is black on white with grey dividers — no accent colour except the
+/// priority bars, because a reminder app should not ask to be looked at. Dark mode
+/// is the same design with the ink and the paper swapped.
+///
+/// ## Why these are getters rather than `const`
+///
+/// They used to be `const` colours. The theme switch then only flipped Material's
+/// `scaffoldBackgroundColor` while every card, bar and label kept its hard-coded
+/// light value — the switch appeared to do nothing. Making the *values* depend on
+/// the current brightness fixes that without renaming a single call site
+/// (`AppColors.ink` still reads the same), at the cost of losing `const` at the
+/// places that used them.
+///
+/// The brightness is pushed in from [buildTheme]'s caller before the tree is built,
+/// and a theme change rebuilds the whole app, so no widget is left holding a stale
+/// colour.
+class AppColors {
+  static bool _dark = false;
+
+  /// Set by the app root whenever the effective brightness changes.
+  static void applyBrightness(Brightness brightness) {
+    _dark = brightness == Brightness.dark;
+  }
+
+  static bool get isDark => _dark;
+
+  static Color _pick(Color light, Color dark) => _dark ? dark : light;
+
+  /// Near-black rather than pure black: pure black on white is harsh, and it makes
+  /// the grey secondary text look broken.
+  static Color get ink => _pick(const Color(0xFF0A0A0A), const Color(0xFFF2F2F2));
+  // 有壁纸时灰阶要压深一档：淡灰叠在照片上会被洗掉，用户看不清。
+  static Color get inkSecondary => glassEnabled
+      ? _pick(const Color(0xFF5E5E5E), const Color(0xFFC9C9C9))
+      : _pick(const Color(0xFF8A8A8A), const Color(0xFFA6A6A6));
+  static Color get inkTertiary => glassEnabled
+      ? _pick(const Color(0xFF7A7A7A), const Color(0xFFAFAFAF))
+      : _pick(const Color(0xFFB0B0B0), const Color(0xFF6E6E6E));
+
+  /// The card fill is a very slightly warm grey, not a neutral one; at this size a
+  /// pure grey reads as a disabled area.
+  /// 自定义背景开启时为 true：卡片和页面底色变成半透明，露出背景。
+  ///
+  /// 由 `AppBackground` 驱动；关掉背景立刻回到不透明，不影响可读性。
+  static bool glassEnabled = false;
+
+  /// 卡片/弹窗的不透明度（0.10–0.80），由 `AppBackground` 写入。
+  /// 越小越透 —— 这就是「毛玻璃强弱」的那个旋钮。
+  static double glassCardAlpha = 0.80;
+
+  /// 大卡片（弹窗、底部栏、快速添加）的不透明度 0.50–0.90。
+  static double glassLargeAlpha = 0.80;
+
+  /// 玻璃模式下卡片的最小不透明度：两种主题统一 0.30，
+  /// 可读性交给压层和卡片底色去保证，而不是偷偷抬高透明度。
+  static double get glassMinAlpha => 0.20;
+
+  static Color get surface => glassEnabled
+      ? _pick(
+          const Color(0xFFF7F7F5)
+              .withValues(alpha: glassCardAlpha.clamp(glassMinAlpha, 1.0)),
+          const Color(0xFF17171A)
+              .withValues(alpha: glassCardAlpha.clamp(glassMinAlpha, 1.0)),
+        )
+      : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+  static Color get surfaceBorder => _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E));
+  static Color get inkMeta => glassEnabled
+      ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))
+      : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93));
+  /// 底部栏/侧栏的底色：比卡片再透一档，磨砂才看得出来。
+  static Color get barGlass => glassEnabled
+      ? _pick(
+          const Color(0xFFFFFFFF)
+              .withValues(alpha: glassLargeAlpha.clamp(glassMinAlpha, 1.0)),
+          const Color(0xFF1E1E22)
+              .withValues(alpha: glassLargeAlpha.clamp(glassMinAlpha, 1.0)),
+        )
+      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+
+  static Color get surfaceRaised => glassEnabled
+      ? _pick(
+          const Color(0xFFFFFFFF).withValues(alpha: glassLargeAlpha),
+          const Color(0xFF1E1E22).withValues(alpha: glassLargeAlpha),
+        )
+      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+  static Color get divider => _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30));
+  /// 页面底色。**始终不透明**：对话框、全屏页这些压在内容上的面必须能挡住
+  /// 底下的东西，用透明色会出现「字叠在一起」。
+  static Color get page => _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A));
+
+  /// 主界面的画布：开了自定义背景就透明，让背景图透上来。
+  static Color get canvas => glassEnabled ? Colors.transparent : page;
+
+  /// 压在 [ink] 色块上的文字颜色（选中态胶囊）。
+  static Color get onInk =>
+      _pick(const Color(0xFFF7F7F5), const Color(0xFF0A0A0A));
+
+  /// The grey a bottom sheet sits on, slightly darker than the page in light mode.
+  static Color get sheet => _pick(const Color(0xFFEDEDED), const Color(0xFF141417));
+
+  /// 弹窗内部的小块（输入框、下拉）底色：比弹窗本身深（深色）/浅（浅色）一档，
+  /// 这样标题、备注、时间看起来是同一套控件。
+  static Color get fieldFill => glassEnabled
+      ? _pick(
+          const Color(0xFFDEDEDE).withValues(alpha: glassLargeAlpha),
+          const Color(0xFF141417).withValues(alpha: glassLargeAlpha),
+        )
+      : _pick(const Color(0xFFDEDEDE), const Color(0xFF141417));
+
+  /// 弹窗内部「板块」的底色：比弹窗本身明显一档，
+  /// 用来区分「基本信息 / 最近的问题 / 设备列表」这些区块。
+  static Color get insetCard => glassEnabled
+      ? _pick(
+          const Color(0xFFE4E4E4).withValues(alpha: glassLargeAlpha),
+          const Color(0xFF2A2A30).withValues(alpha: glassLargeAlpha),
+        )
+      : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
+
+  /// 弹窗/大卡片的统一底色。
+  ///
+  /// 之前弹窗里同时出现近黑和深灰两种底（页面色 + 面板色），看起来像拼起来的。
+  /// 现在所有弹窗都用这一种：浅色 = 白，深色 = 深灰。
+  static Color get sheetCard => glassEnabled
+      ? _pick(
+          const Color(0xFFFFFFFF).withValues(alpha: glassLargeAlpha),
+          const Color(0xFF1E1E22).withValues(alpha: glassLargeAlpha),
+        )
+      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+
+  /// Priority bars. The one place colour appears.
+  /// 用户自定义的优先级颜色。为空时用默认色。
+  ///
+  /// 存在本地偏好里，改完立刻作用到所有卡片；「恢复默认」把它们清空。
+  static Color? priorityHighOverride;
+  static Color? priorityMediumOverride;
+  static Color? priorityLowOverride;
+  static Color? priorityNoneOverride;
+
+  static Color get priorityHigh =>
+      priorityHighOverride ?? _pick(const Color(0xFFE5484D), const Color(0xFFE5484D));
+  static Color get priorityMedium =>
+      priorityMediumOverride ?? _pick(const Color(0xFF6B6B6B), const Color(0xFF9A9A9A));
+  static Color get priorityLow =>
+      priorityLowOverride ?? _pick(const Color(0xFF5FB865), const Color(0xFF5FB865));
+  static Color get priorityNone =>
+      priorityNoneOverride ?? _pick(const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
+
+  static Color get overdueMark => _pick(const Color(0xFFF0A020), const Color(0xFFF0A020));
+}
+
+/// Named text styles so screens do not sprinkle magic numbers.
+///
+/// Getters for the same reason as the colours: each style ends up holding a
+/// palette-dependent colour, so it cannot be a `const` value.
+class AppText {
+  /// 20dp, heavy. The header is two short lines ("清单" over the date), not a
+  /// billboard: 30dp overflowed the design and the date line had to be shrunk to match.
+  static TextStyle get pageTitle => TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        height: 1.2,
+        letterSpacing: -0.2,
+        color: AppColors.ink,
+      );
+
+  /// The date line under the title: 14dp and as heavy as the title, per the design.
+  static TextStyle get pageSubtitle => TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        height: 1.35,
+        color: AppColors.ink,
+      );
+
+  static TextStyle get groupHeader => TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        color: AppColors.inkMeta,
+      );
+
+  /// A card is 345×66, so the title has to fit in a ~20dp line: 17/w600, with a
+  /// 13dp meta line underneath.
+  static TextStyle get cardTitle => TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.2,
+        color: AppColors.ink,
+      );
+
+  static TextStyle get cardMeta => TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w400,
+        height: 1.3,
+        color: AppColors.inkMeta,
+      );
+
+  /// Body copy in sheets and settings: 14, with 16 for section leads.
+  static TextStyle get body => TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+        color: AppColors.ink,
+      );
+
+  static TextStyle get bodyStrong => TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: AppColors.ink,
+      );
+
+  /// Field text inside white (raised) inputs.
+  static TextStyle get field => TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w400,
+        color: AppColors.ink,
+      );
+}
+
+ThemeData buildTheme([Brightness brightness = Brightness.light]) {
+  // Pure: no side effects. Both themes are constructed on every build (MaterialApp
+  // takes `theme` and `darkTheme`), so setting the global flag in here would mean the
+  // second call always wins and the app would be stuck in one mode.
+  final dark = brightness == Brightness.dark;
+  final base = dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
+  return base.copyWith(
+    // 底交给背景层：主题自己不再画实底，切页面时不会先闪一下黑/白。
+    scaffoldBackgroundColor: AppColors.canvas,
+    colorScheme: base.colorScheme.copyWith(
+      primary: AppColors.ink,
+      surface: AppColors.canvas,
+      brightness: brightness,
+    ),
+    // 页面切换的过渡层必须是**透明**的。
+    //
+    // Flutter 3.47 的安卓默认转场（`PredictiveBackPageTransitionsBuilder` 回退到
+    // `FadeForwardsPageTransitionsBuilder`）会在两张页面之间铺一层
+    // `colorScheme.surface`：默认值是「新页面淡入时，底下别露出黑色」。
+    // 我们的 surface 就是页面底色（浅色白、深色近黑），于是每次推进 / 退出一个
+    // 页面（设置、近期完成、最近删除…），屏幕上会先铺满一整屏纯白/纯黑，
+    // 把垫在最外层的壁纸整个盖住——转场结束时那层才消失，壁纸「又出现了」。
+    // 这就是「切换页面闪一下再出现背景」。
+    //
+    // 壁纸画在 `MaterialApp.builder` 的 `BackgroundLayer` 里（Navigator 之下、
+    // 整个应用之上），它不参与任何页面的重建。所以过渡层用透明色最正确：
+    // 转场全程露出的是同一张壁纸，不会有一帧是未着色的白/黑底。
+    // 没有壁纸时 BackgroundLayer 自己就是一块不透明的页面色，观感不变。
+    pageTransitionsTheme: PageTransitionsTheme(
+      // 在平台默认转场表上只改「底色」这一项：iOS 的 Cupertino 转场保持原样，
+      // 安卓保留预测式返回手势（只把它的回退底色换成透明）。
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        ...const PageTransitionsTheme().builders,
+        TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(
+          fallbackColor: Colors.transparent,
+        ),
+        TargetPlatform.fuchsia:
+            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
+        TargetPlatform.linux:
+            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
+        TargetPlatform.windows:
+            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
+      },
+    ),
+    // The app draws its own controls; Material's ripples and dividers would fight
+    // the flat, hairline look of the design.
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    dividerColor: AppColors.divider,
+    textTheme: base.textTheme.apply(
+      bodyColor: AppColors.ink,
+      displayColor: AppColors.ink,
+    ),
+  );
+}
+
+/// Bar heights that respect the notch without the layout jumping when the keyboard
+/// is open.
+double topInset(BuildContext context) => MediaQuery.of(context).padding.top;
+
+double bottomInset(BuildContext context) => MediaQuery.of(context).padding.bottom;
+
+/// Height of the docked bottom bar: 72dp of content plus whatever the system reserves
+/// for its gesture pill or navigation buttons. Screens pad their lists by this so the
+/// last card is never hidden behind the bar.
+double bottomBarHeight(BuildContext context) => 72 + bottomInset(context);
+
+/// 列表底部要留多少空白。
+///
+/// 手机上是「底部栏高度 + 20」——最后一张卡要能滚出栏外；平板上导航在右侧，
+/// 底部没有东西遮挡，再留 72dp 就是白扔一截屏幕。
+double contentBottomPadding(BuildContext context) {
+  final size = MediaQuery.of(context).size;
+  final rail = size.shortestSide >= 600 &&
+      MediaQuery.of(context).orientation == Orientation.landscape;
+  // 正好让最后一行停在导航栏上沿：多留 20dp 会让「已经全部显示」的列表
+  // 还能再往下拖一截，看起来像没加载完。
+  return rail ? 16 : bottomBarHeight(context) + 6;
+}
+
+
+/// 圆角。
+///
+/// 全应用的盒子（清单卡片、搜索框、快捷添加、选中日程、按钮、弹窗）都从这里取，
+/// 保证同一个屏幕上不会出现 8、12、18 三种弧度。用户可以在设置里调 [base]，
+/// 默认 8——比 18 更"卡片"，也更贴近系统控件的观感。
+class AppRadius {
+  AppRadius._();
+
+  /// 基准弧度，用户可调（设置 → 圆角）。
+  static double base = 8;
+
+  /// 大块：卡片、面板、弹窗。
+  static BorderRadius get card => BorderRadius.circular(base);
+
+  /// 控件：输入框、按钮、标签页。
+  static BorderRadius get control => BorderRadius.circular(base);
+
+  /// 小到不需要跟着变的东西：圆形头像、徽标。
+  static BorderRadius get pill => BorderRadius.circular(999);
+
+  /// 弹窗底部面板：比卡片圆一点，视觉上"浮"起来。
+  static BorderRadius get sheet => BorderRadius.circular(base + 8);
+}
+
+/// 主题与圆角的"当前值"。
+///
+/// 用 ValueNotifier 而不是层层传回调：设置页改了之后，不管它在树里的哪一层，
+/// 应用都能立刻重建。之前用回调链（设置页 → HomeShell → App）时，只要中间
+/// 有一环没接上，界面就毫无反应——这正是"切了浅色没变"的来源。
+final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.system);
+
+/// 圆角变了要重建整棵树，颜色/边框才会跟着换。
+final ValueNotifier<double> appRadius = ValueNotifier(8);
+
+/// 本地存的字符串 → 主题模式。读不到就当跟随系统。
+ThemeMode themeModeFromPrefs(String? value) => switch (value) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+
+/// 主题模式 → 本地存的字符串。
+String prefsValueForMode(ThemeMode mode) => switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+
+/// 设置页上的中文标签 → 主题模式。
+ThemeMode themeModeFromLabel(String label) => switch (label) {
+      '深色' => ThemeMode.dark,
+      '跟随系统' => ThemeMode.system,
+      _ => ThemeMode.light,
+    };
