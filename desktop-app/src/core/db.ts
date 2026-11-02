@@ -63,6 +63,8 @@ export const MetaKey = {
    */
   deviceSecret: 'deviceSecret',
   webdav: 'webdav',
+  /** 局域网优先开关 + 已配对设备（LanSettings）。 */
+  lan: 'lan',
   manifest: 'manifest',
   lastSyncedAt: 'lastSyncedAt',
   presence: 'presence',

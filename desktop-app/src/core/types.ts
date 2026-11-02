@@ -178,6 +178,25 @@ export interface SyncState {
   nextRetryAt: number | null;
   bytesLastRun: number;
   opsLastRun: number;
+  /** 本轮实际用的通道：局域网 / 网盘；还没跑过是 null。 */
+  transport?: 'lan' | 'remote' | null;
+  /** transport === 'lan' 时的设备名。 */
+  transportName?: string | null;
+  /** 最近的非致命问题（例如局域网失败后回退网盘的原因），最新在前。 */
+  problems?: SyncProblem[];
+}
+
+/**
+ * 一条「最近问题」。
+ *
+ * 用 i18n key + args 而不是拼好的句子：界面切语言时旧记录也跟着变。
+ * [detail] 放原始错误（HTTP 状态、系统错误），只用于排查。
+ */
+export interface SyncProblem {
+  at: number;
+  messageKey: string;
+  args?: Record<string, string | number>;
+  detail?: string;
 }
 
 export interface SelfTestStep {
@@ -213,6 +232,13 @@ export interface WebdavConfig {
   relayBase?: string;
   /** Optional shared secret when the relay is exposed beyond localhost. */
   relayToken?: string;
+  /**
+   * Extra headers attached to every request made with this configuration.
+   *
+   * 局域网同步用它带 `x-remindsync-key: <同步密钥指纹>`；对端每个请求都要
+   * 核对这个指纹，缺了就是 403。
+   */
+  headers?: Record<string, string>;
 }
 
 export interface DeviceRecord {

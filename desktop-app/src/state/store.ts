@@ -20,6 +20,7 @@ import {
   estimateStrength,
   fromB64,
   isRecoveryWellFormed,
+  keyFingerprint,
   regenerateRecovery,
   toB64,
   unlockVault,
@@ -52,10 +53,15 @@ import {
   desktopAvailable,
   desktopBridge,
   desktopInfo,
+  desktopLanStart,
+  desktopLanStatus,
+  desktopLanStop,
   setCloseToTray,
   setNativeTheme,
   setOpenAtLogin,
 } from '../desktop';
+import { emptyLanServerStatus, emptyLanState, lanCheck, lanPair, normalizeLanSettings } from '../core/lan';
+import type { LanCheck, LanPairResult, LanSettings, LanState } from '../core/lan';
 import { clearNativeSecret, loadNativeSecret, nativeSecretStore, saveNativeSecret } from '../device-key';
 import type { SpeechSession } from '../core/ai';
 import { ReminderScheduler, forceReloadLatest, notificationPermission, notificationSupported } from '../core/reminders';
@@ -122,6 +128,8 @@ export interface AppState {
   sync: SyncState;
   devices: Array<{ deviceId: DeviceId; name: string; lastSeenAt: number; platform?: string; thisDevice?: boolean }>;
   webdav: WebdavConfig | null;
+  /** 局域网优先开关、已配对设备、本机共享端状态。 */
+  lan: LanState;
   manifest: Manifest | null;
   view: ViewName;
   activeListId: string | null;
@@ -206,6 +214,7 @@ export class AppStore {
     },
     devices: [],
     webdav: null,
+    lan: { ...emptyLanState, server: { ...emptyLanServerStatus } },
     manifest: null,
     view: 'today',
     activeListId: null,
@@ -291,6 +300,8 @@ export class AppStore {
     const density = (await store.getMeta<AppState['density']>(MetaKey.density)) ?? 'standard';
     const weekStart = (await store.getMeta<'monday' | 'sunday'>(MetaKey.weekStart)) ?? 'monday';
     const webdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
+    // 局域网设置坏掉时回到「默认关」，绝不让一行 JSON 挡住启动。
+    const lanSettings = normalizeLanSettings(await store.getMeta<LanSettings>(MetaKey.lan));
     const manifest = (await store.getMeta<Manifest>(MetaKey.manifest)) ?? null;
     const storedDevices = (await store.getMeta<AppState['devices']>(MetaKey.presence)) ?? [];    // Re-mark the current device on load: the persisted list predates this run,
     // and the flag is what the settings page uses to say "this device".
@@ -330,6 +341,7 @@ export class AppStore {
       density,
       weekStartMonday: weekStart !== 'sunday',
       webdav,
+      lan: { ...lanSettings, server: { ...emptyLanServerStatus } },
       manifest,
       devices,
       storageKind: store.kind,
@@ -350,6 +362,10 @@ export class AppStore {
      * 放在 ready 之后、同步引擎启动之前，权益判断在整条链路上就已经是最终值。
      */
     await this.loadLicense();
+
+    // 已解锁时才能拿到指纹；锁着启动时也先把服务端拉起来（配对会返回
+    // 409，界面会显示「先在电脑上成功同步一次」），解锁后再补指纹。
+    if (lanSettings.enabled) void this.ensureLanServer();
   }
 
   private watchSystemTheme(): void {
@@ -693,6 +709,8 @@ export class AppStore {
     this.engine = null;
     this.scheduler?.stop();
     this.scheduler = null;
+    // 锁上就没有指纹了：共享端继续开着只会接受旧的 secret，不如关掉。
+    void this.stopLanServer();
     this.emit({ locked: true, tasks: [], lists: [] });
   }
 
@@ -713,6 +731,7 @@ export class AppStore {
       // 看到的是「需要激活」，而不是一条神秘的离线。
       this.engine?.stop();
       this.engine = null;
+      await this.stopLanServer();
       this.emit({
         sync: {
           ...this.state.sync,
@@ -724,6 +743,8 @@ export class AppStore {
       });
       return;
     }
+    // 共享端要在引擎启动前就绪：对端推进来的改动要靠 selfPeer 拉回本地库。
+    await this.ensureLanServer();
     if (this.engine) this.engine.stop();
     this.engine = new SyncEngine({
       store: this.store,
@@ -732,6 +753,11 @@ export class AppStore {
       getVault: () => this.vault,
       deviceId: this.state.deviceId,
       deviceName: this.state.deviceName,
+      getLan: () => ({ enabled: this.state.lan.enabled, peers: this.state.lan.peers }),
+      getFingerprint: () => this.lanFingerprint(),
+      getSelfPeer: () => this.state.lan.server.selfPeer,
+      // 桌面/浏览器走同源中继；原生壳没有中继，只能直连。
+      lanMode: isNativeApp() ? 'direct' : 'relay',
       callbacks: {
         onState: (sync, changed) => {
           this.emit({ sync });
@@ -1177,6 +1203,8 @@ export class AppStore {
   async setDeviceName(name: string): Promise<void> {
     await this.store.setMeta(MetaKey.deviceName, name);
     this.emit({ deviceName: name });
+    // 共享端在对端看到的设备名来自主进程，改名后顺带更新一次。
+    if (this.state.lan.enabled) void this.ensureLanServer();
   }
 
   /**
@@ -1223,6 +1251,109 @@ export class AppStore {
     await this.store.setMeta(MetaKey.webdav, config);
     this.emit({ webdav: config });
     if (opts.sync !== false) await this.engine?.syncNow('config');
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* LAN-first sync                                                    */
+  /* ---------------------------------------------------------------- */
+
+  /** 本机同步密钥指纹；未解锁时为 null（配对会提示先成功同步一次）。 */
+  private async lanFingerprint(): Promise<string | null> {
+    if (!this.masterKey) return null;
+    try {
+      return await keyFingerprint(this.masterKey);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 让主进程启动/更新共享端。浏览器里没有 `node:http`，只显示「仅桌面端」，
+   * 客户端这一半（配对、检查、同步）仍然可用。
+   */
+  private async ensureLanServer(): Promise<void> {
+    if (!this.state.lan.enabled) {
+      await this.stopLanServer();
+      return;
+    }
+    if (!desktopAvailable()) {
+      this.emit({ lan: { ...this.state.lan, server: { ...emptyLanServerStatus } } });
+      return;
+    }
+    const fingerprint = (await this.lanFingerprint()) ?? '';
+    const status = await desktopLanStart({
+      deviceId: this.state.deviceId,
+      deviceName: this.state.deviceName || 'RemindSync',
+      fingerprint,
+    });
+    this.emit({
+      lan: {
+        ...this.state.lan,
+        server: status ?? { ...emptyLanServerStatus, error: 'desktop bridge unavailable' },
+      },
+    });
+  }
+
+  private async stopLanServer(): Promise<void> {
+    if (!desktopAvailable()) {
+      if (this.state.lan.server.running) {
+        this.emit({ lan: { ...this.state.lan, server: { ...emptyLanServerStatus } } });
+      }
+      return;
+    }
+    const status = await desktopLanStop();
+    this.emit({ lan: { ...this.state.lan, server: status ?? { ...emptyLanServerStatus } } });
+  }
+
+  /** 设置 → 同步 →「优先局域网」。默认关。 */
+  async setLanEnabled(enabled: boolean): Promise<void> {
+    const next: LanState = { ...this.state.lan, enabled };
+    this.emit({ lan: next });
+    await this.store.setMeta<LanSettings>(MetaKey.lan, { enabled, peers: next.peers });
+    if (enabled) await this.ensureLanServer();
+    else await this.stopLanServer();
+  }
+
+  /** 手动填对方 IP + 6 位码；成功后记住对方发来的长期 secret。 */
+  async pairLanDevice(address: string, code: string): Promise<LanPairResult> {
+    const fingerprint = (await this.lanFingerprint()) ?? '';
+    const result = await lanPair({
+      address,
+      code,
+      localDeviceId: this.state.deviceId,
+      localName: this.state.deviceName || 'RemindSync',
+      localFingerprint: fingerprint,
+      // 渲染进程受 connect-src 'self' 限制，配对也走同源中继；原生壳直连。
+      options: { mode: isNativeApp() ? 'direct' : 'relay' },
+    });
+    if (!result.peer) return result;
+    const peer = result.peer;
+    const peers = [...this.state.lan.peers.filter((existing) => existing.deviceId !== peer.deviceId), peer];
+    const next: LanState = { ...this.state.lan, peers };
+    this.emit({ lan: next });
+    await this.store.setMeta<LanSettings>(MetaKey.lan, { enabled: next.enabled, peers });
+    return result;
+  }
+
+  async removeLanPeer(deviceId: string): Promise<void> {
+    const peers = this.state.lan.peers.filter((peer) => peer.deviceId !== deviceId);
+    const next: LanState = { ...this.state.lan, peers };
+    this.emit({ lan: next });
+    await this.store.setMeta<LanSettings>(MetaKey.lan, { enabled: next.enabled, peers });
+  }
+
+  /** 「检测」按钮：能连上、认证通过、指纹一致才算可用。 */
+  async checkLanPeer(deviceId: string): Promise<LanCheck> {
+    const peer = this.state.lan.peers.find((entry) => entry.deviceId === deviceId);
+    if (!peer) return { ok: false, messageKey: 'lan.error.no_peer' };
+    return lanCheck(peer, { mode: isNativeApp() ? 'direct' : 'relay' });
+  }
+
+  /** 重新读主进程的共享端状态（配对码/地址/错误）。 */
+  async refreshLanStatus(): Promise<void> {
+    const status = await desktopLanStatus();
+    if (!status) return;
+    this.emit({ lan: { ...this.state.lan, server: status } });
   }
 
   async testConnection(config?: WebdavConfig): Promise<{ ok: boolean; messageKey: string; detail?: string }> {
@@ -1347,6 +1478,7 @@ export class AppStore {
       tasks: [],
       lists: [],
       webdav: null,
+      lan: { ...emptyLanState, server: { ...emptyLanServerStatus } },
       manifest: null,
       devices: [],
     });

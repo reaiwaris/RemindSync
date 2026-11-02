@@ -25,9 +25,11 @@ import { mergeOps } from './db';
 import type { DataStore } from './db';
 import { MetaKey } from './db';
 import { mergeDoc, emptyDoc, materializeTask } from './crdt';
-import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncState, Vault, WebdavConfig } from './types';
+import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncProblem, SyncState, Vault, WebdavConfig } from './types';
 import { compareHlc } from './hlc';
 import { WebdavClient, WebdavError } from './webdav';
+import { lanCheck, lanConfigFor, selectLanPeer } from './lan';
+import type { LanPeer, LanSettings } from './lan';
 
 export const SNAPSHOT_OP_THRESHOLD = 500;
 export const SNAPSHOT_AGE_MS = 30 * 24 * 3600 * 1000;
@@ -56,12 +58,21 @@ export function detectPlatform(): string {
   if (/Linux/i.test(ua)) return 'linux';
   return 'web';
 }
-/** Idle poll cadence: 30s while active, easing to 4 minutes when nothing changes. */
-const POLL_MIN_MS = 60_000;
-const POLL_MAX_MS = 240_000;
-// 退到后台也要跟得上：以前是十分钟一次，等于「应用开着却没同步」。
-// 一分钟一次对网盘来说不算负担，换来的是手机上刚建的东西一分钟内就到了电脑。
-const POLL_HIDDEN_MS = 5 * 60_000;
+/**
+ * Idle poll cadence: 15 minutes, matching the phone.
+ *
+ * The desktop used to poll every 60s (easing to 4 min). Two devices doing that
+ * are what trips Jianguoyun's per-request limit; the phone now waits 15 minutes
+ * between automatic passes, and the desktop has to be no more eager — a local
+ * edit or a remote change still syncs immediately through `schedule()`.
+ */
+export const POLL_MIN_MS = 15 * 60_000;
+export const POLL_MAX_MS = 15 * 60_000;
+// 切到托盘/后台也保持 15 分钟这一档；桌面端没有手机那种「后台不发请求」的
+// 生命周期，固定同一档比另设一个数更容易解释。
+const POLL_HIDDEN_MS = 15 * 60_000;
+/** 503 / 429 的冷却：这段时间里连轮询都按 30 分钟排，别越撞越久。 */
+export const RATE_LIMIT_COOLDOWN_MS = 30 * 60_000;
 
 export const PATHS = {
   vault: 'vault.bin',
@@ -148,6 +159,21 @@ export interface SyncEngineOptions {
   fetchImpl?: typeof fetch;
   /** BroadcastChannel name for multi-tab coordination; '' disables it. */
   channelName?: string;
+  /**
+   * 局域网优先：每次同步先看有没有已配对、指纹一致的设备。
+   *
+   * 返回 null/未开启时行为和以前完全一样——只走 WebDAV。
+   */
+  getLan?: () => LanSettings | null;
+  /** 本机同步密钥指纹；拿不到（未解锁）就不走局域网。 */
+  getFingerprint?: () => Promise<string | null>;
+  /**
+   * 本机共享目录的对端信息。对端推进 lan-share 的改动，要先由本机把它当
+   * 网盘拉回本地库，否则「手机 → 电脑」只会停在磁盘上。
+   */
+  getSelfPeer?: () => LanPeer | null;
+  /** 局域网请求走同源中继（桌面/浏览器）还是直连（测试/原生）。 */
+  lanMode?: 'relay' | 'direct';
 }
 
 export class SyncEngine {
@@ -354,25 +380,70 @@ export class SyncEngine {
     }
     this.running = true;
     const startedAt = Date.now();
-    this.client = new WebdavClient(config, { fetchImpl: this.opts.fetchImpl });
-    this.setState({ status: 'syncing', phase: 'checking', lastError: null });
+    this.client = null;
+    this.setState({
+      status: 'syncing',
+      phase: 'checking',
+      lastError: null,
+      lastErrorDetail: null,
+      transport: null,
+      transportName: null,
+    });
     let bytes = 0;
     let ops = 0;
 
     try {
-      await this.client.ensureCollection('');
-      const pulled = await this.pull();
-      bytes += pulled.bytes;
-      ops += pulled.ops;
-      const pushed = await this.push(pulled.manifest, keys);
-      bytes += pushed.bytes;
-      ops += pushed.ops;
+      /**
+       * 优先局域网：配对过、指纹一致、能连上，才走它；任何一步不成立就回退
+       * 到原来的 WebDAV。两条路不会同时跑：`running` 是互斥的，而且这里
+       * 每一段都是 `await` 结束之后才开始下一段。
+       */
+      const lanSettings = this.opts.getLan?.() ?? null;
+      const fingerprint = (await this.opts.getFingerprint?.()) ?? null;
+      const peer = selectLanPeer(lanSettings, fingerprint);
+      let lanDone = false;
 
-      await this.opts.store.setMeta(MetaKey.lastSyncedAt, Date.now());
-      await this.maybeMaintain(pulled.manifest, keys);
-      await this.maybePresence();
-      await this.pullPresence();
-      await this.checkVault();
+      /**
+       * 先把自己的共享目录当网盘读一遍。
+       *
+       * 手机配对到电脑时，电脑这边可能没有「已配对设备」；但手机已经把它
+       * 的改动推进了 lan-share。只靠与 peer 的同步会让这些改动停在磁盘上，
+       * 所以只要局域网开着、共享端在跑，就先跟自己的共享目录同步一轮。
+       */
+      const self = this.opts.getSelfPeer?.() ?? null;
+      if (lanSettings?.enabled && self && self.secret && self.keyFingerprint) {
+        try {
+          const counts = await this.runPass(lanConfigFor(self, { mode: this.lanMode }), keys);
+          bytes += counts.bytes;
+          ops += counts.ops;
+        } catch (error) {
+          this.recordProblem('sync.log.lan_self_failed', { reason: describeError(error).slice(0, 200) });
+        }
+      }
+
+      if (peer) {
+        this.setState({ transport: 'lan', transportName: peer.name });
+        const check = await lanCheck(peer, { mode: this.lanMode, fetchImpl: this.opts.fetchImpl });
+        if (check.ok) {
+          try {
+            const counts = await this.runPass(lanConfigFor(peer, { mode: this.lanMode }), keys);
+            bytes += counts.bytes;
+            ops += counts.ops;
+            lanDone = true;
+          } catch (error) {
+            this.noteLanFallback(peer.name, 'lan.error.sync_failed', {}, describeError(error));
+          }
+        } else {
+          this.noteLanFallback(peer.name, check.messageKey, check.args ?? {}, check.detail);
+        }
+      }
+
+      if (!lanDone) {
+        this.setState({ transport: 'remote', transportName: null });
+        const counts = await this.runPass(config, keys);
+        bytes += counts.bytes;
+        ops += counts.ops;
+      }
 
       this.setState({
         status: 'synced',
@@ -404,17 +475,21 @@ export class SyncEngine {
         opsLastRun: ops,
       });
       this.log(key, { reason: detail }, 'error');
-      // 限流（503 / 429）要按「五分钟」退避，不能按普通网络错误那样 64 秒就来一次：
+      // 限流（503 / 429）要按「半小时」退避，不能按普通网络错误那样 64 秒就来：
       // 坚果云一被撞就会连着拒，越试越久。同时把轮询拉长到最慢档，别让后台
       // 定时器在冷却期里继续敲门。
       const throttled =
         /\b(429|503)\b/.test(detail) || /too many requests|blockedtemporarily/i.test(detail);
-      // 坚果云回 503 之后会持续拦一段时间，5 分钟往往不够，退到 10 分钟。
-    const rateLimitDelay = throttled ? 10 * 60_000 : error instanceof WebdavError ? error.retryAfterMs : undefined;
+      const rateLimitDelay = throttled
+        ? RATE_LIMIT_COOLDOWN_MS
+        : error instanceof WebdavError
+          ? error.retryAfterMs
+          : undefined;
       if (rateLimitDelay) {
         const delay = rateLimitDelay;
         if (throttled) {
-          this.pollIntervalMs = POLL_MAX_MS;
+          // 冷却期内轮询也按同一个 30 分钟排；下一次自动请求正好在冷却结束时。
+          this.pollIntervalMs = RATE_LIMIT_COOLDOWN_MS;
           this.startPolling();
         }
         this.setState({ nextRetryAt: Date.now() + delay });
@@ -438,6 +513,51 @@ export class SyncEngine {
       }
     }
     return this.state;
+  }
+
+  private get lanMode(): 'relay' | 'direct' {
+    return this.opts.lanMode ?? 'relay';
+  }
+
+  /**
+   * 跑一整轮：把当前 `this.client` 指向的那个「网盘」和本地库同步一次。
+   *
+   * 局域网对端、本机共享目录、真正的 WebDAV 网盘用的都是同一段代码——只是
+   * base URL 不同。哪一段失败就在哪一段抛，调用方负责回退。
+   */
+  private async runPass(config: WebdavConfig, keys: Subkeys): Promise<{ bytes: number; ops: number }> {
+    this.client = new WebdavClient(config, { fetchImpl: this.opts.fetchImpl });
+    await this.client.ensureCollection('');
+    const pulled = await this.pull();
+    const pushed = await this.push(pulled.manifest, keys);
+    await this.opts.store.setMeta(MetaKey.lastSyncedAt, Date.now());
+    await this.maybeMaintain(pulled.manifest, keys);
+    await this.maybePresence();
+    await this.pullPresence();
+    await this.checkVault();
+    return { bytes: pulled.bytes + pushed.bytes, ops: pulled.ops + pushed.ops };
+  }
+
+  /** 局域网这一轮没走成：把回退本身和具体原因都写进「最近问题」。 */
+  private noteLanFallback(
+    name: string,
+    messageKey: string,
+    args: Record<string, string | number>,
+    detail?: string,
+  ): void {
+    this.recordProblem('sync.log.lan_fallback', { name });
+    this.recordProblem(messageKey, args, detail);
+  }
+
+  private recordProblem(
+    messageKey: string,
+    args?: Record<string, string | number>,
+    detail?: string,
+  ): void {
+    const entry: SyncProblem = { at: Date.now(), messageKey, args, detail };
+    const problems = [entry, ...(this.state.problems ?? [])].slice(0, 5);
+    this.setState({ problems });
+    this.log(messageKey, args, 'warn');
   }
 
   /* ---------------------------------------------------------------- */

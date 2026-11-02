@@ -53,6 +53,15 @@ contextBridge.exposeInMainWorld('remindsyncDesktop', {
   /** Open an OS settings page, e.g. ms-settings:notifications. */
   openSystemSettings: (page) => ipcRenderer.invoke('desktop:open-system-settings', page),
 
+  /**
+   * 局域网共享端（端口 48620，共享目录 userData/lan-share）。
+   *
+   * 服务端必须在主进程：渲染进程既不能监听端口，也不该知道共享目录在哪。
+   */
+  lanStart: (payload) => ipcRenderer.invoke('desktop:lan-start', payload),
+  lanStop: () => ipcRenderer.invoke('desktop:lan-stop'),
+  lanStatus: () => ipcRenderer.invoke('desktop:lan-status'),
+
   quit: () => ipcRenderer.invoke('desktop:quit'),
 
   /** Tray / global-shortcut commands pushed from the main process. */

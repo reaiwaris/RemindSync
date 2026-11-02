@@ -162,7 +162,7 @@ export class WebdavClient {
   }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
-    const out: Record<string, string> = { ...extra };
+    const out: Record<string, string> = { ...(this.cfg.headers ?? {}), ...extra };
     if (this.cfg.username || this.cfg.password) {
       out.authorization = `Basic ${btoa(`${this.cfg.username}:${this.cfg.password}`)}`;
     }
@@ -186,10 +186,17 @@ export class WebdavClient {
   async request(
     method: string,
     path: string,
-    opts: { body?: BodyInit | null; headers?: Record<string, string>; depth?: string } = {},
+    opts: {
+      body?: BodyInit | null;
+      headers?: Record<string, string>;
+      depth?: string;
+      /** Override the per-request timeout (LAN checks use a shorter one). */
+      timeoutMs?: number;
+    } = {},
   ): Promise<WebdavResponse> {
     const headers = this.headers(opts.headers);
     if (opts.depth) headers.depth = opts.depth;
+    const timeoutMs = opts.timeoutMs ?? WebdavClient.REQUEST_TIMEOUT_MS;
     let response: Response;
     /**
      * A timeout race rather than `AbortSignal`.
@@ -203,7 +210,7 @@ export class WebdavClient {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = Symbol('timeout');
     const timeout = new Promise<typeof timedOut>((resolve) => {
-      timer = setTimeout(() => resolve(timedOut), WebdavClient.REQUEST_TIMEOUT_MS);
+      timer = setTimeout(() => resolve(timedOut), timeoutMs);
     });
     try {
       const result = await Promise.race([
@@ -222,7 +229,7 @@ export class WebdavClient {
           0,
           true,
           null,
-          `no response within ${WebdavClient.REQUEST_TIMEOUT_MS / 1000}s`,
+          `no response within ${timeoutMs / 1000}s`,
         );
       }
       response = result;

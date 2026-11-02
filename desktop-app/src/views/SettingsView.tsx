@@ -34,6 +34,7 @@ import {
   Sun,
   Upload,
   Trash2,
+  Wifi,
 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
@@ -687,6 +688,8 @@ function SyncSection() {
 
         <DeviceList />
 
+        <LanSection />
+
         {showConnection ? (
           <>
         <Field label={t('onboarding.dav.url')} htmlFor="dav-url">
@@ -839,6 +842,18 @@ function SyncSection() {
           </div>
         ) : null}
 
+        {(sync.problems?.length ?? 0) > 0 ? (
+          <div className="stack" style={{ gap: 4, fontSize: 'var(--fs-caption)' }}>
+            <span className="dim">{t('sync.problems')}</span>
+            {(sync.problems ?? []).slice(0, 3).map((problem, index) => (
+              <div key={`${problem.at}-${index}`}>
+                <span>{t(problem.messageKey, problem.args)}</span>
+                {problem.detail ? <span className="logline__reason">{problem.detail.slice(0, 200)}</span> : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         <div className="row" style={{ gap: 'var(--space-4)', flexWrap: 'wrap', fontSize: 'var(--fs-caption)' }}>
           <span className="muted">
             {t('sync.phase')}: <span className="mono">{sync.phase}</span>
@@ -888,6 +903,245 @@ function SyncSection() {
         ) : null}
       </div>
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* LAN-first sync                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 「优先局域网」卡片：一个开关、已配对设备、本机配对码/地址。
+ *
+ * 默认关。打开后每次同步先试局域网，失败自动回退网盘；开关状态和配对
+ * 信息都存在本地 meta 里，重启后还在。
+ */
+function LanSection() {
+  const t = useT();
+  const lan = useApp((s) => s.lan);
+  const sync = useApp((s) => s.sync);
+  const desktop = useApp((s) => s.desktop);
+  const [pairOpen, setPairOpen] = useState(false);
+  const [address, setAddress] = useState('192.168.1.23:48620');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pairError, setPairError] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [checking, setChecking] = useState<string | null>(null);
+
+  const server = lan.server;
+  // 127.0.0.1 只给本机 self-peer 用；给手机看的是局域网地址。
+  const lanAddresses = server.addresses.filter(
+    (address) => !address.startsWith('127.') && !address.startsWith('[::1]'),
+  );
+  const displayAddresses = lanAddresses.length > 0 ? lanAddresses : server.addresses;
+  const transport =
+    sync.transport === 'lan'
+      ? t('sync.transport.lan', { name: sync.transportName ?? '' })
+      : sync.transport === 'remote'
+        ? t('sync.transport.remote')
+        : t('sync.transport.none');
+
+  async function pair(): Promise<void> {
+    setBusy(true);
+    setPairError(null);
+    try {
+      const result = await appStore.pairLanDevice(address, code);
+      if (!result.peer) {
+        const reason = result.messageKey ? t(result.messageKey, result.args) : t('error.unknown');
+        setPairError(result.detail ? `${reason} · ${result.detail}` : reason);
+        return;
+      }
+      setPairOpen(false);
+      setCode('');
+      setPairError(null);
+      appStore.toast({
+        messageKey: 'settings.sync.lan_paired',
+        args: { name: result.peer.name },
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check(deviceId: string, name: string): Promise<void> {
+    setChecking(deviceId);
+    try {
+      const result = await appStore.checkLanPeer(deviceId);
+      if (result.ok) {
+        setChecks((current) => ({ ...current, [deviceId]: { ok: true, text: t('settings.sync.lan_check_ok', { name }) } }));
+        return;
+      }
+      const reason = t(result.messageKey, result.args);
+      setChecks((current) => ({
+        ...current,
+        [deviceId]: {
+          ok: false,
+          text: t('settings.sync.lan_check_failed', {
+            name,
+            reason: result.detail ? `${reason} · ${result.detail}` : reason,
+          }),
+        },
+      }));
+    } finally {
+      setChecking(null);
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 'var(--space-2)' }}>
+      <div className="settingrow">
+        <span className="settingrow__label">
+          <Wifi size={16} />
+          {t('settings.sync.lan_title')}
+        </span>
+        <span className="settingrow__control">
+          <Switch
+            checked={lan.enabled}
+            onChange={(next) => void appStore.setLanEnabled(next)}
+            label={t('settings.sync.lan_title')}
+          />
+        </span>
+      </div>
+      <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sync.lan_hint')}</div>
+
+      {lan.enabled ? (
+        <>
+          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+            <Button
+              small
+              onClick={() => {
+                setPairError(null);
+                setPairOpen(true);
+              }}
+            >
+              <Wifi size={14} />
+              {t('settings.sync.lan_pair')}
+            </Button>
+            <span className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{transport}</span>
+          </div>
+
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+            {lan.peers.length === 0
+              ? t('settings.sync.lan_no_peers')
+              : t('settings.sync.lan_peers', { names: lan.peers.map((peer) => peer.name).join('、') })}
+          </div>
+
+          {server.running ? (
+            <>
+              <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                {server.pairingCode ? `${t('settings.sync.lan_pairing_code', { code: server.pairingCode })}` : ''}
+                {displayAddresses.length > 0
+                  ? `${server.pairingCode ? ' · ' : ''}${t('settings.sync.lan_addresses', { addresses: displayAddresses.join('、') })}`
+                  : ''}
+              </div>
+              <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sync.lan_firewall_hint')}</div>
+            </>
+          ) : desktop.available ? (
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sync.lan_starting')}</div>
+          ) : (
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sync.lan_server_unavailable')}</div>
+          )}
+          {server.error ? (
+            <div className="notice">
+              <AlertTriangle size={14} aria-hidden />
+              <span>{server.error}</span>
+            </div>
+          ) : null}
+
+          {lan.peers.map((peer) => {
+            const checkResult = checks[peer.deviceId];
+            return (
+              <div className="stack" key={peer.deviceId} style={{ gap: 2 }}>
+                <div className="settingrow">
+                  <span className="settingrow__label">
+                    {peer.name}
+                    <span className="dim" style={{ fontSize: 'var(--fs-micro)', marginLeft: 'var(--space-2)' }}>
+                      {t('settings.sync.lan_peer_meta', { host: peer.host, port: peer.port })}
+                    </span>
+                  </span>
+                  <span className="settingrow__control">
+                    <Button
+                      small
+                      variant="text"
+                      loading={checking === peer.deviceId}
+                      onClick={() => void check(peer.deviceId, peer.name)}
+                    >
+                      {checking === peer.deviceId ? t('settings.sync.lan_checking') : t('settings.sync.lan_check')}
+                    </Button>
+                    <Button small variant="text" onClick={() => void appStore.removeLanPeer(peer.deviceId)}>
+                      {t('settings.sync.lan_remove')}
+                    </Button>
+                  </span>
+                </div>
+                {checkResult ? (
+                  <div className="dim" style={{ fontSize: 'var(--fs-micro)', color: checkResult.ok ? undefined : 'var(--ink-secondary)' }}>
+                    {checkResult.text}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </>
+      ) : null}
+
+      {pairOpen ? (
+        <Modal
+          title={t('lan.pair.title')}
+          onClose={() => {
+            if (!busy) setPairOpen(false);
+          }}
+          footer={
+            <>
+              <Button small variant="text" disabled={busy} onClick={() => setPairOpen(false)}>
+                {t('lan.pair.cancel')}
+              </Button>
+              <Button
+                small
+                variant="primary"
+                loading={busy}
+                disabled={!address.trim() || code.trim().length !== 6}
+                onClick={() => void pair()}
+              >
+                {busy ? t('lan.pair.busy') : t('lan.pair.confirm')}
+              </Button>
+            </>
+          }
+        >
+          <div className="stack" style={{ gap: 'var(--space-3)' }}>
+            <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('lan.pair.hint')}</div>
+            <Field label={t('lan.pair.address')} htmlFor="lan-pair-address">
+              <input
+                id="lan-pair-address"
+                className="input"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="192.168.1.23:48620"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label={t('lan.pair.code')} htmlFor="lan-pair-code">
+              <input
+                id="lan-pair-code"
+                className="input"
+                value={code}
+                inputMode="numeric"
+                maxLength={6}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                autoComplete="off"
+              />
+            </Field>
+            {pairError ? (
+              <div className="notice">
+                <AlertTriangle size={14} aria-hidden />
+                <span>{pairError}</span>
+              </div>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
+    </div>
   );
 }
 

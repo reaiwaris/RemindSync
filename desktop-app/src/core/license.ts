@@ -13,6 +13,9 @@
  */
 export const TRIAL_DAYS = 3;
 
+/** 交付期总开关：为 true 时所有人都是全功能（不拦同步与外观）。 */
+export const FREE_FOR_DELIVERY = true;
+
 /**
  * 同步是否需要激活。**开卖前改成 true**（唯一需要改的地方）。
  *
@@ -63,8 +66,8 @@ export function entitlementOf(args: {
 }): EntitlementStatus {
   const now = args.now ?? Date.now();
   const trialDaysLeft = args.licensed ? 0 : trialDaysRemaining(args.trialStartedAt, now);
-  /// 暂时放开：交付验证期间所有人都是全功能（改回原表达式即恢复收费门槛）。
-  const fullAccess = true || args.licensed || trialDaysLeft > 0;
+  // 交付期：暂时全功能，不拦同步与外观。
+  const fullAccess = FREE_FOR_DELIVERY || args.licensed || trialDaysLeft > 0;
   return {
     kind: args.licensed ? 'licensed' : trialDaysLeft > 0 ? 'trial' : 'free',
     fullAccess,

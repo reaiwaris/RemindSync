@@ -32,7 +32,7 @@ export function SyncView() {
         <div className="syncpage__card">
           <div className="row" style={{ gap: 10, alignItems: 'center' }}>
             <Cloud size={20} />
-            <strong style={{ fontSize: 17 }}>{t(`sync.phase.${sync.phase}`)}</strong>
+            <strong style={{ fontSize: 17 }}>{t(`sync.status.${sync.status}`, { count: sync.pendingCount })}</strong>
             <div className="topbar__spacer" />
             <span className="muted" style={{ fontSize: 13 }}>
               {when(sync.lastSyncedAt)}
@@ -46,6 +46,13 @@ export function SyncView() {
             <span className="muted" style={{ fontSize: 13 }}>
               {sync.opsLastRun} ops · {(sync.bytesLastRun / 1024).toFixed(0)} KB
             </span>
+          </div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+            {sync.transport === 'lan'
+              ? t('sync.transport.lan', { name: sync.transportName ?? '' })
+              : sync.transport === 'remote'
+                ? t('sync.transport.remote')
+                : t('sync.transport.none')}
           </div>
         </div>
       </section>
@@ -64,13 +71,33 @@ export function SyncView() {
         </div>
       </section>
 
-      {sync.lastError ? (
+      {sync.lastError || (sync.problems?.length ?? 0) > 0 ? (
         <section className="section">
           <div className="section__head">
             <span>{t('sync.problems')}</span>
           </div>
-          <div className="syncpage__card">
-            <span className="muted">{sync.lastErrorDetail || sync.lastError}</span>
+          <div className="syncpage__card syncpage__list">
+            {sync.lastError ? (
+              <div className="syncpage__row">
+                <span className="muted">{sync.lastErrorDetail || sync.lastError}</span>
+              </div>
+            ) : null}
+            {(sync.problems ?? []).map((problem, index) => (
+              <div className="syncpage__row" key={`${problem.at}-${index}`}>
+                <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+                  <span>{t(problem.messageKey, problem.args)}</span>
+                  {problem.detail ? (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {problem.detail.slice(0, 300)}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="topbar__spacer" />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {formatTime(problem.at, locale)}
+                </span>
+              </div>
+            ))}
           </div>
         </section>
       ) : null}

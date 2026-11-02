@@ -23,6 +23,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startRelay } from '../server/relay.mjs';
+import { LAN_PORT, LAN_SHARE_DIR, LanServer } from './lan-server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(HERE, '..');
@@ -50,6 +51,8 @@ let window = null;
 let tray = null;
 /** @type {Awaited<ReturnType<typeof startRelay>> | null} */
 let relay = null;
+/** @type {LanServer | null} */
+let lanServer = null;
 let quitting = false;
 let closeToTray = true;
 /** Mirrors whether a device key file exists, for the settings toggle. */
@@ -298,6 +301,77 @@ function windowsToastEnabled() {
 }
 
 /* ------------------------------------------------------------------ */
+/* LAN share server (port 48620)                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 共享目录放在 `userData/lan-share`，和数据库目录同级。
+ *
+ * 已配对设备发出去的 secret 存在 `userData/lan-server.json`（0600）：配对
+ * 是「长期」的，重启后不该要求手机再配一次。
+ */
+function lanPaths() {
+  const userData = app.getPath('userData');
+  return {
+    directory: path.join(userData, LAN_SHARE_DIR),
+    stateFile: path.join(userData, 'lan-server.json'),
+  };
+}
+
+function emptyLanStatus(error = null, overrides = {}) {
+  return {
+    running: false,
+    port: LAN_PORT,
+    addresses: [],
+    pairingCode: null,
+    fingerprint: '',
+    error,
+    selfPeer: null,
+    ...overrides,
+  };
+}
+
+function currentLanStatus() {
+  if (!lanServer) return emptyLanStatus();
+  return { ...lanServer.status(), selfPeer: lanServer.selfPeer };
+}
+
+async function startLanShare(payload) {
+  const deviceId = typeof payload?.deviceId === 'string' ? payload.deviceId.slice(0, 128) : '';
+  const deviceName = typeof payload?.deviceName === 'string' && payload.deviceName ? payload.deviceName.slice(0, 128) : 'RemindSync';
+  const fingerprint = typeof payload?.fingerprint === 'string' ? payload.fingerprint.slice(0, 128) : '';
+
+  try {
+    if (lanServer) {
+      lanServer.deviceId = deviceId;
+      lanServer.deviceName = deviceName;
+      lanServer.setFingerprint(fingerprint);
+      if (!lanServer.running) await lanServer.start();
+      return currentLanStatus();
+    }
+    const { directory, stateFile } = lanPaths();
+    lanServer = new LanServer({ directory, stateFile, deviceId, deviceName, fingerprint });
+    await lanServer.start();
+    process.stdout.write(
+      `RemindSync desktop: LAN share on ${lanServer.addresses.join(', ') || `port ${LAN_PORT}`}` +
+        ` (pairing code ${lanServer.pairingCode})\n`,
+    );
+    return currentLanStatus();
+  } catch (error) {
+    process.stdout.write(`RemindSync desktop: LAN share failed (${String(error)})\n`);
+    lanServer = null;
+    return emptyLanStatus(String(error?.message || error));
+  }
+}
+
+async function stopLanShare() {
+  const server = lanServer;
+  lanServer = null;
+  if (server) await server.stop().catch(() => undefined);
+  return emptyLanStatus();
+}
+
+/* ------------------------------------------------------------------ */
 /* Renderer bridge                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -446,6 +520,16 @@ function registerIpc() {
     return true;
   });
 
+  /**
+   * 局域网共享端：渲染进程只负责开关和展示，端口、目录、secret 都在主进程。
+   *
+   * `fingerprint` 每次都会重新下发：解锁/换同步密钥之后它才会出现，服务端
+   * 拿不到指纹时配对返回 409，普通读写一律 403。
+   */
+  ipcMain.handle('desktop:lan-start', (_event, payload) => startLanShare(payload));
+  ipcMain.handle('desktop:lan-stop', () => stopLanShare());
+  ipcMain.handle('desktop:lan-status', () => currentLanStatus());
+
   ipcMain.handle('desktop:quit', () => {
     quitting = true;
     app.quit();
@@ -580,6 +664,8 @@ if (!gotLock) {
     clearReminderTimers();
     tray?.destroy();
     tray = null;
+    void lanServer?.stop();
+    lanServer = null;
     void relay?.close();
     relay = null;
   });

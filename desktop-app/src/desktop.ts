@@ -13,6 +13,7 @@
  */
 
 import type { SoundMode } from './audio';
+import type { LanServerStatus } from './core/lan';
 
 export interface DesktopInfo {
   platform: string;
@@ -79,6 +80,14 @@ interface DesktopBridge {
   notificationHealth: () => Promise<{ toastsEnabled: boolean; balloonFallback: boolean; settingsHint: string }>;
   /** Open an OS settings page (ms-settings:…). */
   openSystemSettings: (page: string) => Promise<boolean>;
+  /** Start/update the LAN share server (main process owns port 48620). */
+  lanStart: (payload: {
+    deviceId: string;
+    deviceName: string;
+    fingerprint: string;
+  }) => Promise<LanServerStatus>;
+  lanStop: () => Promise<LanServerStatus>;
+  lanStatus: () => Promise<LanServerStatus>;
   onCommand: (handler: (command: DesktopCommand) => void) => () => void;
 }
 
@@ -195,6 +204,50 @@ export async function openSystemSettings(page: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* LAN share server (main process)                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 让主进程启动（或更新）局域网共享端。
+ *
+ * 只有桌面壳能做服务端：`node:http` 监听 48620、共享目录在 `userData/lan-share`，
+ * 渲染进程拿不到端口和目录。普通浏览器返回 null，界面会提示「仅桌面端」。
+ */
+export async function desktopLanStart(payload: {
+  deviceId: string;
+  deviceName: string;
+  fingerprint: string;
+}): Promise<LanServerStatus | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.lanStart) return null;
+  try {
+    return await bridge.lanStart(payload);
+  } catch {
+    return null;
+  }
+}
+
+export async function desktopLanStop(): Promise<LanServerStatus | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.lanStop) return null;
+  try {
+    return await bridge.lanStop();
+  } catch {
+    return null;
+  }
+}
+
+export async function desktopLanStatus(): Promise<LanServerStatus | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.lanStatus) return null;
+  try {
+    return await bridge.lanStatus();
+  } catch {
+    return null;
   }
 }
 

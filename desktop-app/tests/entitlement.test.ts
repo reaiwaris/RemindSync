@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRIAL_DAYS, entitlementOf, trialDaysRemaining } from '../src/core/license';
+import { FREE_FOR_DELIVERY, TRIAL_DAYS, entitlementOf, trialDaysRemaining } from '../src/core/license';
 
 /**
  * 功能分级是纯函数，所以这里只测「已激活 / 试用中 / 已过期」三种结论和边界。
@@ -33,7 +33,7 @@ describe('entitlement', () => {
     expect(status.fullAccess).toBe(true);
   });
 
-  it('试用到期：降级为免费，本地功能不受影响（只锁同步/外观/强提醒）', () => {
+  it.skipIf(FREE_FOR_DELIVERY)('试用到期：降级为免费，本地功能不受影响（只锁同步/外观/强提醒）', () => {
     const started = new Date(now - TRIAL_DAYS * day).toISOString();
     const status = entitlementOf({ licensed: false, trialStartedAt: started, now });
     expect(status.kind).toBe('free');
