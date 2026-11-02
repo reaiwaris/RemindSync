@@ -28,7 +28,6 @@ dependencies:
   # Opening Android's own settings pages (exact alarms, app settings, battery).
   android_intent_plus: ^5.0.0
   # On-device speech recognition for the voice input button.
-  speech_to_text: ^7.0.0
   # End-to-end encryption primitives: XChaCha20-Poly1305, Argon2id and
   # HMAC-SHA-512/256. The wire format must match the web and Kotlin clients.
   cryptography: ^2.7.0

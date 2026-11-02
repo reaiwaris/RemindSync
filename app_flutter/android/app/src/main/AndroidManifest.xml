@@ -155,7 +155,6 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 强提醒要盖在其他应用之上：拿到这个权限后，系统才允许后台直接拉起提醒页。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Strong reminders: the notification opens full screen and lights up the
          screen instead of only lying in the shade. Android 14 and later ask for
