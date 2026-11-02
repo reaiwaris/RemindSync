@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -163,6 +164,7 @@ class LanSyncServer {
   final Map<String, String> _secrets = <String, String>{};
   final Random _random = Random.secure();
   String _pairingCode = '';
+  String _selfSecret = '';
   int _pairAttempts = 0;
   int _writes = 0;
 
@@ -187,8 +189,25 @@ class LanSyncServer {
     } on SocketException catch (error) {
       throw LanSyncError('局域网端口 $port 被占用，或系统不允许监听：$error');
     }
+    // 本机也要当自己共享目录的客户端：对端推进来的数据要拉回本地库。
+    _selfSecret = _newSecret();
+    _secrets[_selfSecret] = _selfSecret;
     _server!.listen(_handle, onError: (Object error) {});
   }
+
+  String _newSecret() => base64Url
+      .encode(List<int>.generate(32, (_) => _random.nextInt(256)))
+      .replaceAll('=', '');
+
+  /// 本机作为客户端访问自己的共享目录时用的 peer。
+  LanPeer get selfPeer => LanPeer(
+        deviceId: deviceId,
+        name: deviceName,
+        host: InternetAddress.loopbackIPv4.address,
+        port: boundPort,
+        secret: _selfSecret,
+        keyFingerprint: fingerprint ?? '',
+      );
 
   Future<void> stop() async {
     await _server?.close(force: true);
@@ -217,28 +236,28 @@ class LanSyncServer {
   Future<void> _handle(HttpRequest request) async {
     try {
       final path = request.uri.path;
-      if (path == _pairPath) return _handlePair(request);
-      if (path == _infoPath) return _handleInfo(request);
+      if (path == _pairPath) return await _handlePair(request);
+      if (path == _infoPath) return await _handleInfo(request);
       if (!_authorized(request)) {
-        return _plain(request, HttpStatus.unauthorized, 'unauthorized');
+        return await _plain(request, HttpStatus.unauthorized, 'unauthorized');
       }
       switch (request.method) {
         case 'PROPFIND':
-          return _handlePropfind(request);
+          return await _handlePropfind(request);
         case 'GET':
-          return _handleGet(request);
+          return await _handleGet(request);
         case 'PUT':
-          return _handlePut(request);
+          return await _handlePut(request);
         case 'MKCOL':
-          return _handleMkcol(request);
+          return await _handleMkcol(request);
         case 'DELETE':
-          return _handleDelete(request);
+          return await _handleDelete(request);
         case 'OPTIONS':
           request.response.headers.set('allow',
               'OPTIONS, PROPFIND, GET, PUT, MKCOL, DELETE');
-          return _plain(request, HttpStatus.ok, '');
+          return await _plain(request, HttpStatus.ok, '');
         default:
-          return _plain(request, HttpStatus.methodNotAllowed, 'method');
+          return await _plain(request, HttpStatus.methodNotAllowed, 'method');
       }
     } on Object catch (error) {
       try {
@@ -286,6 +305,9 @@ class LanSyncServer {
     if (_pairingCode.isEmpty) {
       return _plain(request, HttpStatus.forbidden, 'pairing is closed');
     }
+    if (fingerprint == null || fingerprint!.isEmpty) {
+      return _json(request, HttpStatus.conflict, {'error': 'host-not-ready'});
+    }
     if (_pairAttempts >= 30) {
       return _plain(request, HttpStatus.forbidden, 'too many attempts');
     }
@@ -301,9 +323,7 @@ class LanSyncServer {
     if (code != _pairingCode) {
       return _plain(request, HttpStatus.forbidden, 'wrong code');
     }
-    final secret = base64Url
-        .encode(List<int>.generate(32, (_) => _random.nextInt(256)))
-        .replaceAll('=', '');
+    final secret = _newSecret();
     _secrets[secret] = secret;
     await _json(request, HttpStatus.ok, {
       'secret': secret,
@@ -393,8 +413,14 @@ class LanSyncServer {
     // 原子写：临时文件 + rename，读的一方永远看不到半个文件。
     final temp = File('$target.tmp-${_random.nextInt(1 << 32)}');
     await temp.writeAsBytes(bytes, flush: true);
-    if (await file.exists()) await file.delete();
-    await temp.rename(target);
+    try {
+      // POSIX 上 rename 直接原子替换；Windows 不允许覆盖已存在的文件，
+      // 退化成「先删后改名」（只在这一个文件上，且有进程内串行写）。
+      await temp.rename(target);
+    } on FileSystemException {
+      if (await file.exists()) await file.delete();
+      await temp.rename(target);
+    }
     _writes += 1;
     request.response.statusCode = exists ? HttpStatus.noContent : HttpStatus.created;
     request.response.headers.set('etag', await _etag(bytes));
@@ -436,10 +462,14 @@ class LanSyncServer {
   /// 解码后的每一段都单独检查：`..`、`.`、反斜杠和斜杠都不允许；拼好之后
   /// 还必须用 `path.isWithin` 再确认一次。只靠 `normalize` 是不够的——
   /// 大小写、盘符和符号链接都可能在 Windows 上绕过字符串判断。
-  String? _resolve(Uri uri) {
-    final root = p.normalize(directory.absolute.path);
+  String? _resolve(Uri uri) =>
+      resolveWithin(directory.absolute.path, uri.pathSegments);
+
+  /// 纯函数版本，给测试直接喂 `..` 这类路径。
+  static String? resolveWithin(String rootPath, Iterable<String> pathSegments) {
+    final root = p.normalize(p.absolute(rootPath));
     final segments = <String>[];
-    for (final raw in uri.pathSegments) {
+    for (final raw in pathSegments) {
       if (raw.isEmpty) continue;
       if (raw == '.' || raw == '..') return null;
       if (raw.contains('/') || raw.contains('\\')) return null;
@@ -635,5 +665,128 @@ class LanDiscovery {
       final seen = peer.lastSeen;
       return seen != null && clock.difference(seen) > staleAfter;
     });
+  }
+}
+
+/// 本机作为局域网服务端时，共享目录放在数据库旁边。
+Future<Directory> lanShareDirectory() async {
+  final base = await getDatabasesPath();
+  return Directory(p.join(base, 'lan-share'));
+}
+
+/// 配对和连通性检查。
+///
+/// 配对码只在对方屏幕上显示一次，用来换一个长期共享密钥；同时双方交换
+/// 同步密钥指纹，以后每个请求都带着它，对端再核一次——冒充成同一台设备
+/// 但拿不出同一把钥匙的会被 401 挡下。
+class LanPairing {
+  /// 把用户输入的地址（`192.168.1.5`、`192.168.1.5:48620`、
+  /// `http://192.168.1.5:48620`）规整成 host + port。
+  static ({String host, int port})? parseAddress(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty) return null;
+    if (!text.contains('://')) text = 'http://$text';
+    final uri = Uri.tryParse(text);
+    if (uri == null || uri.host.isEmpty) return null;
+    return (host: uri.host, port: uri.hasPort ? uri.port : LanSyncServer.defaultPort);
+  }
+
+  /// 用 6 位配对码换回一个长期共享密钥。
+  ///
+  /// 返回 `(peer: null, error: ...)` 时，[error] 是能直接给用户看的一句话。
+  static Future<({LanPeer? peer, String? error})> pair({
+    required String address,
+    required String code,
+    required String localDeviceId,
+    required String localName,
+    required String localFingerprint,
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final parsed = parseAddress(address);
+    if (parsed == null) {
+      return (peer: null, error: '地址格式不对，填对方屏幕上显示的 IP（可带端口）');
+    }
+    if (localFingerprint.isEmpty) {
+      return (peer: null, error: '先让本机成功同步一次，拿到同步密钥后再配对');
+    }
+    final base = 'http://${parsed.host}:${parsed.port}';
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$base/.remindsync/pair'),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({
+              'code': code.trim(),
+              'deviceId': localDeviceId,
+              'name': localName,
+            }),
+          )
+          .timeout(timeout);
+      if (response.statusCode == 403) {
+        return (peer: null, error: '配对码不对，或者对方已经关闭了配对');
+      }
+      if (response.statusCode == 409) {
+        return (peer: null, error: '对方还没准备好同步密钥：先在对方设备上成功同步一次');
+      }
+      if (response.statusCode != 200) {
+        return (peer: null, error: '对方没有答应配对（HTTP ${response.statusCode}）');
+      }
+      final json = jsonDecode(response.body);
+      if (json is! Map) {
+        return (peer: null, error: '对方返回的内容看不懂');
+      }
+      final remoteFingerprint = json['fingerprint'] as String? ?? '';
+      if (remoteFingerprint.isEmpty ||
+          remoteFingerprint != localFingerprint) {
+        return (peer: null, error: '对方的同步密钥和你不一致，换设备前先对一下 12 个词');
+      }
+      final secret = json['secret'] as String? ?? '';
+      if (secret.isEmpty) {
+        return (peer: null, error: '对方没有发共享密钥');
+      }
+      return (
+        peer: LanPeer(
+          deviceId: json['deviceId'] as String? ?? '',
+          name: json['name'] as String? ?? '局域网设备',
+          host: parsed.host,
+          port: parsed.port,
+          secret: secret,
+          keyFingerprint: remoteFingerprint,
+        ),
+        error: null,
+      );
+    } on Object catch (error) {
+      return (peer: null, error: '连不上对方：$error');
+    }
+  }
+
+  /// 同步前先敲一下门：能连上、认证通过、指纹一致才走局域网。
+  ///
+  /// 返回 null 表示可以用；否则是回退到网盘时要写进「最近问题」的原因。
+  static Future<String?> check(LanPeer peer,
+      {Duration timeout = const Duration(seconds: 4)}) async {
+    try {
+      final token =
+          base64Encode(utf8.encode('remindsync:${peer.secret}'));
+      final response = await http.get(
+        Uri.parse('${peer.baseUrl}/.remindsync/info'),
+        headers: {
+          'authorization': 'Basic $token',
+          'x-remindsync-key': peer.keyFingerprint,
+        },
+      ).timeout(timeout);
+      if (response.statusCode == 401) return '对方拒绝了这把钥匙（同步密钥可能已更换）';
+      if (response.statusCode != 200) {
+        return '局域网设备没有响应（HTTP ${response.statusCode}）';
+      }
+      final json = jsonDecode(response.body);
+      if (json is! Map ||
+          (json['fingerprint'] as String? ?? '') != peer.keyFingerprint) {
+        return '对方的同步密钥和你不一致';
+      }
+      return null;
+    } on Object catch (error) {
+      return '局域网连不上：$error';
+    }
   }
 }

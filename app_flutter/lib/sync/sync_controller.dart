@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import '../crypto/key_derivation.dart';
+import 'lan_sync.dart';
 import 'sync_engine.dart';
 import 'sync_settings.dart';
 import 'sync_store.dart';
@@ -55,16 +56,35 @@ class SyncController {
   String? get fingerprint => _fingerprint;
   bool get isUnlocked => _contentKey != null;
 
-  SyncConfig _configFor(SyncSettings settings) => SyncConfig(
-        url: settings.url.trim(),
-        username: settings.username.trim(),
-        password: settings.password,
-        // Empty means "work it out": see [_resolveRoot]. The desktop puts its files
-        // in a folder called `remindsync` under the address it was given, so that
-        // is the first place to look — otherwise the two clients sit in two
-        // different folders on the same drive and never see each other.
-        root: _resolvedRoot ?? settings.root.trim(),
+  /// 这一轮走的局域网对端；为空就是原来的 WebDAV。
+  ///
+  /// 只是换 base URL：加密信封、文件名 HMAC、manifest/oplog 的结构都不变，
+  /// 合并逻辑还是同一份 [SyncEngine]。
+  LanPeer? _activePeer;
+
+  SyncConfig _configFor(SyncSettings settings) {
+    final peer = _activePeer;
+    if (peer != null) {
+      return SyncConfig(
+        url: peer.baseUrl,
+        // Basic 认证的用户名固定；密码是配对时对端发的共享密钥。
+        username: 'remindsync',
+        password: peer.secret,
+        // 对端的共享目录就是它的同步根，目录名不再拼在 URL 后面。
+        root: '',
       );
+    }
+    return SyncConfig(
+      url: settings.url.trim(),
+      username: settings.username.trim(),
+      password: settings.password,
+      // Empty means "work it out": see [_resolveRoot]. The desktop puts its files
+      // in a folder called `remindsync` under the address it was given, so that
+      // is the first place to look — otherwise the two clients sit in two
+      // different folders on the same drive and never see each other.
+      root: _resolvedRoot ?? settings.root.trim(),
+    );
+  }
 
   /// The folder the two clients share, once it has been worked out.
   String? _resolvedRoot;
@@ -177,7 +197,12 @@ class SyncController {
 
   Map<String, String> _authFor(SyncConfig config) {
     final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
-    return {'authorization': 'Basic $token'};
+    return {
+      'authorization': 'Basic $token',
+      // 局域网的每个请求都要带上配对时核对过的密钥指纹；对端会再核一次。
+      if (_activePeer != null)
+        'x-remindsync-key': _activePeer!.keyFingerprint,
+    };
   }
 
   /// 这一轮在跟哪个地址说话，写成 `地址/目录` 的样子，报错时用得上。
@@ -226,13 +251,25 @@ class SyncController {
     }
     final code = settings.credential.trim();
     if (code.isEmpty) throw StateError(tr('请填写同步密钥'));
-    if (_contentKey != null && _unlockedFor == code) return;
 
-    // 先确定是网盘上的哪个目录，再进去找钥匙。
-    await _resolveRoot(settings);
-    // 目录换了（例如手机终于找到电脑端那个 /dav/... 目录），本机「已经同步过」
-    // 的记录就作废了：那些操作推到了别的目录，新目录里一条都没有。
-    await _ensureRootMatchesStore();
+    // 先确定这一轮走哪个目录，再决定能不能跳过解锁。
+    //
+    // 以前「同一把钥匙已经解锁过」就直接返回；改成局域网优先之后，同一把
+    // 钥匙可能在两个不同的根上（网盘 `remindsync/` 和局域网共享目录）来回
+    // 切，跳过这一段会让下一轮用错根。`_resolveRoot` 自己带缓存，网上只多
+    // 问一次。
+    if (_activePeer == null) {
+      await _resolveRoot(settings);
+      // 目录换了（例如手机终于找到电脑端那个 /dav/... 目录），本机「已经同步过」
+      // 的记录就作废了：那些操作推到了别的目录，新目录里一条都没有。
+      await _ensureRootMatchesStore();
+    } else {
+      // 局域网对端的共享目录就是根；不参与「换目录清状态」的逻辑，否则
+      // 每在网盘和局域网之间切一次都会把同步状态清空、全量重推一遍。
+      _resolvedRoot = '';
+      _resolvedFor = 'lan:${_activePeer!.deviceId}';
+    }
+    if (_contentKey != null && _unlockedFor == code) return;
 
     // The vault is re-read on every unlock on purpose: the desktop may have re-wrapped
     // the key (new salt, new recovery code) since this device last synced.
@@ -405,6 +442,10 @@ class SyncController {
       nameKey: _nameKey!,
       deviceId: deviceId,
       deviceName: deviceNameFor(settings),
+      extraHeaders: {
+        if (_activePeer != null)
+          'x-remindsync-key': _activePeer!.keyFingerprint,
+      },
     );
     _lastEngine = built;
     return built;
@@ -456,6 +497,31 @@ class SyncController {
     return engine.testConnection();
   }
 
+  /// 下载网盘上的 vault.bin，给局域网共享目录做种。
+  ///
+  /// 对端要先能打开这份文件才能算出同步密钥；它是用 12 词恢复码包起来的
+  /// 密文，放在共享目录里不泄露主密钥。
+  Future<Uint8List?> fetchVaultBytes(SyncSettings settings) async {
+    try {
+      // 目录可能是空的（还没解析过），先按网盘设置找一次，别把种子文件
+      // 写到 `https://host/vault.bin` 这种不存在的地址上。
+      if (_activePeer == null) await _resolveRoot(settings);
+      final config = SyncConfig(
+        url: settings.url.trim(),
+        username: settings.username.trim(),
+        password: settings.password,
+        root: _resolvedRoot ?? settings.root.trim(),
+      );
+      final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+      final response = await http
+          .get(uri, headers: _authFor(config))
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      return response.bodyBytes;
+    } on Object {
+      return null;
+    }
+  }
   /// The full self-check, in the order a real sync runs.
   ///
   /// The engine answers the three questions the drive can answer (reachable,
@@ -537,7 +603,16 @@ class SyncController {
         text.contains('请求太频繁');
   }
 
-  Future<SyncOutcome> sync(SyncSettings settings) async {
+  Future<SyncOutcome> sync(SyncSettings settings, {LanPeer? peer}) async {
+    _activePeer = peer;
+    try {
+      return await _syncInternal(settings);
+    } finally {
+      _activePeer = null;
+    }
+  }
+
+  Future<SyncOutcome> _syncInternal(SyncSettings settings) async {
     if (coolingDown) {
       return SyncOutcome(
         pulled: 0,
@@ -560,6 +635,14 @@ class SyncController {
     }
     try {
       await unlock(settings);
+      // 防冒充：配对时记下的指纹必须和这次真正解出来的主密钥一致。对端换了
+      // 同步密钥（或有人伪造成同一台设备）就立刻停，绝不把数据写过去。
+      final peer = _activePeer;
+      if (peer != null &&
+          peer.keyFingerprint.isNotEmpty &&
+          _fingerprint != peer.keyFingerprint) {
+        throw StateError(tr('对方的同步密钥和你不一致，已停止局域网同步'));
+      }
       final outcome = await engine(settings).syncOnce();
       // 让别的设备看见这台设备：谁在同步、同步叫什么。
       try {

@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../crdt/hlc.dart';
 import '../model/task.dart';
 import '../sync/sync_store.dart';
+import 'first_run.dart';
 
 /// 任务的本地持久化（SQLite）。
 ///
@@ -30,7 +32,7 @@ import '../sync/sync_store.dart';
 ///
 /// 单例风格：整个应用只开一个数据库连接，[open] 可以安全地并发调用。
 /// 第一次建库时会写入 [demoTasks]，之后即使用户把任务删空也不会再次灌入。
-class TaskStore implements SyncStore {
+class TaskStore implements SyncStore, FirstRunSeedStore {
   TaskStore._(this._db);
 
   /// 数据库文件名。
@@ -259,7 +261,6 @@ CREATE TABLE $appMetaTable (
         await db.execute(_createSyncDocsSql);
         await db.execute(_createSyncStateSql);
         await db.execute(_createAppMetaSql);
-        await _seedLists(db);
       },
     );
     _ephemeral = true;
@@ -279,6 +280,19 @@ CREATE TABLE $appMetaTable (
         {'name': defaultLists[index], 'position': index},
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
+    }
+  }
+
+  /// 首次安装的引导：一个「上手」清单 + 一条两小时后到期的任务。
+  ///
+  /// 具体规则（只建一次、删了不重建、跨天 +2 小时）在
+  /// `lib/data/first_run.dart` 里；这里只负责把它落到库里。
+  Future<void> ensureFirstRunGuide({DateTime? now}) async {
+    try {
+      await seedFirstRunGuide(this, now: now);
+    } catch (error) {
+      // 引导建不出来不该挡住启动：本地待办本身仍然可用。
+      debugPrint('first-run guide failed: $error');
     }
   }
 
@@ -483,6 +497,7 @@ CREATE TABLE $appMetaTable (
   /// 里一条都没有，可两边都显示「已同步」。清掉之后下一轮会把本地任务整份
   /// 重新发一遍，远端按字段时间戳合并——是合并，不是覆盖。
   /// 读一条本地偏好（主题、圆角这类）。
+  @override
   Future<String?> getMetaString(String key) async {
     final rows = await _db.query(
       appMetaTable,
@@ -495,6 +510,7 @@ CREATE TABLE $appMetaTable (
   }
 
   /// 写一条本地偏好。
+  @override
   Future<void> setMetaString(String key, String value) async {
     await _db.insert(
       appMetaTable,

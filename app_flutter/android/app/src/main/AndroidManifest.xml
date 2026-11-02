@@ -2,7 +2,8 @@
     <application
         android:label="RemindSync"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -140,6 +141,10 @@
          address rather than a missing permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 局域网优先同步：本机监听 TCP 48620 当 WebDAV 服务端，并在 48620 上
+         收发 UDP 广播。明文 HTTP 只走同一 Wi-Fi，数据本身是加密信封。 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     
     <!-- Notifications, exact alarms and voice input. Without these the scheduling
          calls succeed in Dart and do nothing on the device. -->

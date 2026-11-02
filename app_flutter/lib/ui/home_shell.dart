@@ -17,6 +17,7 @@ import '../data/widget_bridge.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
 import '../sync/sync_settings.dart';
+import '../sync/lan_sync.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
@@ -86,7 +87,10 @@ class _HomeShellState extends State<HomeShell>
   static bool _coldLaunchHandled = false;
 
   /// 清单从数据库读，用户可以在设置里增删改；「全部」是界面上固定的一档。
-  List<String> _lists = [tr('全部'), tr('收件箱'), tr('工作'), tr('个人'), tr('订阅')];
+  ///
+  /// 第一次启动库里只有「上手」一个清单，所以这里不能预先塞「收件箱/工作/
+  /// 个人/订阅」——那会让用户看到四个从没建过的清单。
+  List<String> _lists = [tr('全部')];
 
   late List<TaskItem> _tasks = List.of(widget.initialTasks);
   int _tab = 0;
@@ -102,6 +106,17 @@ class _HomeShellState extends State<HomeShell>
   /// 同步闸门关着（未激活）：同步不启动，界面给一个去激活的入口。
   bool _syncLocked = false;
   String _lastSyncLabel = tr('未同步');
+
+  /// 局域网同步：总开关、已配对设备、本机共享服务。
+  LanSettings _lan = const LanSettings();
+  LanSettingsStore? _lanStore;
+  LanSyncServer? _lanServer;
+  LanDiscovery? _lanDiscovery;
+  String? _lanError;
+  bool _lanVaultSeeded = false;
+
+  /// 最近一轮走的是哪条路：`lan:<名字>` 或 `remote`。
+  String _lastTransport = 'remote';
 
   /// When the last sync pass finished, and whether it worked.
   ///
@@ -260,6 +275,7 @@ class _HomeShellState extends State<HomeShell>
     _startup();
     _refreshPermissions();
     _loadSettings();
+    unawaited(_loadLanSettings());
     // 通知权限要等界面出来再问。
     //
     // 申请通知权限会弹系统的对话框，那个对话框要用户点一下才会消失。以前这个
@@ -294,6 +310,8 @@ class _HomeShellState extends State<HomeShell>
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _pushDebounce?.cancel();
     _pollTimer?.cancel();
+    unawaited(_lanServer?.stop());
+    unawaited(_lanDiscovery?.stop());
     _calendarLink.dispose();
     super.dispose();
   }
@@ -463,6 +481,9 @@ class _HomeShellState extends State<HomeShell>
         _syncNow(reason: 'startup');
         _startPolling();
       }
+      // 局域网设置可能比网盘设置先读完；这里再补一次，确保服务端拿到
+      // 真正的 deviceId / deviceName。
+      if (_lan.enabled) unawaited(_startLanShare());
     } catch (error) {
       debugPrint('sync settings unavailable: $error');
       if (!mounted) return;
@@ -470,15 +491,206 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
-  /// Persist and reflect an edited settings form.
+  /// 读局域网设置；开了就把本机共享服务拉起来。
+  Future<void> _loadLanSettings() async {
+    try {
+      final store = await LanSettingsStore.open();
+      final lan = await store.load();
+      if (!mounted) return;
+      setState(() {
+        _lanStore = store;
+        _lan = lan;
+      });
+      if (lan.enabled) await _startLanShare();
+    } catch (error) {
+      debugPrint('lan settings unavailable: $error');
+    }
+  }
+
+  Future<void> _startLanShare() async {
+    if (_lanServer != null) return;
+    // 设备名/设备 id 还没读出来：等 [_loadSettings] 回调里再启动。
+    if (_settings.deviceId.isEmpty) return;
+    try {
+      final directory = await lanShareDirectory();
+      final name = _settings.deviceName.trim().isEmpty
+          ? tr('未命名')
+          : _settings.deviceName.trim();
+      final server = LanSyncServer(
+        directory: directory,
+        deviceId: _settings.deviceId,
+        deviceName: name,
+      );
+      server.fingerprint = _sync?.fingerprint;
+      await server.start();
+      _lanServer = server;
+      _lanVaultSeeded = false;
+      await _seedLanVault();
+      if (!_lanVaultSeeded) {
+        _lanError = tr('共享目录还没有同步密钥：先成功同步一次网盘');
+      }
+      final discovery = LanDiscovery();
+      await discovery.start(
+        deviceId: _settings.deviceId,
+        name: name,
+        port: server.boundPort,
+      );
+      _lanDiscovery = discovery;
+      if (mounted) setState(() => _lanError = null);
+    } on Object catch (error) {
+      _lanError = tr('共享服务没起来：{msg}', args: {'msg': '$error'});
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// 把网盘上的 vault.bin 放进共享目录。
   ///
-  /// The recovery code is kept in this app's private directory, next to the task
-  /// database it protects. That is the same bargain the WebDAV app password
-  /// already gets: both live in a sandboxed directory that only this app can
-  /// read. It also has to be there — the app is supposed to load the drive's
-  /// data by itself when it opens, and it cannot derive the vault's key without
-  /// it. The vault holds the very tasks the database already holds in plain
-  /// text, so keeping the code next to them opens no new door.
+  /// 对端要先打开这份文件才能拿到同步密钥；它本身是用 12 词恢复码包起来
+  /// 的密文，不泄露主密钥。
+  Future<void> _seedLanVault() async {
+    final server = _lanServer;
+    final sync = _sync;
+    if (server == null || sync == null || !_settings.isComplete) return;
+    server.fingerprint = sync.fingerprint;
+    if (server.fingerprint == null || server.fingerprint!.isEmpty) return;
+    if (_lanVaultSeeded) return;
+    final bytes = await sync.fetchVaultBytes(_settings);
+    if (bytes != null) {
+      await server.writeVault(bytes);
+      _lanVaultSeeded = true;
+      _lanError = null;
+    }
+  }
+
+  Future<void> _stopLanShare() async {
+    await _lanDiscovery?.stop();
+    _lanDiscovery = null;
+    await _lanServer?.stop();
+    _lanServer = null;
+  }
+
+  Future<void> _setLanEnabled(bool enabled) async {
+    setState(() => _lan = _lan.copyWith(enabled: enabled));
+    await _lanStore?.save(_lan);
+    if (enabled) {
+      await _startLanShare();
+    } else {
+      await _stopLanShare();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 手动填对方 IP + 6 位配对码。
+  Future<void> _pairLanDevice() async {
+    final localFingerprint = _sync?.fingerprint ?? '';
+    if (localFingerprint.isEmpty) {
+      showToast(context, tr('先让本机成功同步一次，拿到同步密钥后再配对'));
+      return;
+    }
+    final address = TextEditingController();
+    final code = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: Text(tr('配对局域网设备')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr('在对方设备的「同步」设置里看它的 IP 和 6 位配对码，填在下面。'),
+              style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.inkSecondary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: address,
+              keyboardType: TextInputType.url,
+              decoration: InputDecoration(
+                labelText: tr('对方 IP（可带端口）'),
+                hintText: '192.168.1.23:48620',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: code,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: tr('6 位配对码')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('配对')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final result = await LanPairing.pair(
+      address: address.text,
+      code: code.text,
+      localDeviceId: _settings.deviceId,
+      localName: _settings.deviceName,
+      localFingerprint: localFingerprint,
+    );
+    if (!mounted) return;
+    final peer = result.peer;
+    if (peer == null) {
+      showToast(context, result.error ?? tr('配对失败'));
+      return;
+    }
+    final peers = [
+      for (final existing in _lan.peers)
+        if (existing.deviceId != peer.deviceId) existing,
+      peer,
+    ];
+    setState(() => _lan = _lan.copyWith(peers: peers));
+    await _lanStore?.save(_lan);
+    if (!mounted) return;
+    showToast(context, tr('已配对「{name}」', args: {'name': peer.name}));
+  }
+
+  /// 这一轮该走哪台局域网设备；没有可用设备就返回 null（走网盘）。
+  LanPeer? _lanPeer() {
+    if (!_lan.enabled) return null;
+    final fingerprint = _sync?.fingerprint;
+    if (fingerprint == null || fingerprint.isEmpty) return null;
+    for (final peer in _lan.peers) {
+      if (peer.keyFingerprint != fingerprint) continue;
+      final discovered = _lanDiscovery?.peer(peer.deviceId);
+      if (discovered != null) {
+        return peer.copyWith(host: discovered.host, port: discovered.port);
+      }
+      return peer;
+    }
+    return null;
+  }
+
+  String get _lanStatus {
+    if (!_lan.enabled) return tr('未开启');
+    final peers = _lan.peers.isEmpty
+        ? tr('还没有配对设备')
+        : tr('已配对：{names}',
+            args: {'names': _lan.peers.map((peer) => peer.name).join('、')});
+    final code = _lanServer?.pairingCode;
+    if (_lanError != null) return _lanError!;
+    if (code == null) return peers;
+    return tr('配对码 {code} · {peers}', args: {'code': code, 'peers': peers});
+  }
+
+  /// 「本次同步：局域网（客厅电脑）」/「本次同步：网盘」。
+  String get _transportLabel {
+    if (_lastTransport.startsWith('lan:')) {
+      return tr('本次同步：局域网（{name}）',
+          args: {'name': _lastTransport.substring(4)});
+    }
+    return tr('本次同步：网盘');
+  }
   Future<void> _saveSettings(SyncSettings settings) async {
     try {
       final store = await SyncSettingsStore.open();
@@ -509,7 +721,7 @@ class _HomeShellState extends State<HomeShell>
 
   /// Run one sync pass, guarding against a double tap while Argon2 and the network
   /// round trips are still in flight.
-  Future<SyncOutcome?> _runSync() async {
+  Future<SyncOutcome?> _runSync({LanPeer? lanPeer, bool announce = true}) async {
     if (!syncAllowed) {
       if (mounted) {
         setState(() => _syncLocked = true);
@@ -520,9 +732,14 @@ class _HomeShellState extends State<HomeShell>
     final controller = _sync;
     if (controller == null) return null;
     if (_syncing) return null;
-    setState(() => _syncing = true);
+    setState(() {
+      _syncing = true;
+      if (announce) {
+        _lastTransport = lanPeer == null ? 'remote' : 'lan:${lanPeer.name}';
+      }
+    });
     try {
-      final outcome = await controller.sync(_settings);
+      final outcome = await controller.sync(_settings, peer: lanPeer);
       if (mounted) {
         setState(() {
           _lastSyncAt = DateTime.now();
@@ -531,6 +748,11 @@ class _HomeShellState extends State<HomeShell>
           _lastPushed = outcome.pushed;
           if (!outcome.ok) _recordProblem(outcome.message);
         });
+        if (outcome.ok) {
+          // 解锁之后才知道指纹；局域网共享服务和配对校验都靠它。
+          _lanServer?.fingerprint = _sync?.fingerprint;
+          unawaited(_seedLanVault());
+        }
       }
       return outcome;
     } on Object catch (error) {
@@ -593,6 +815,36 @@ class _HomeShellState extends State<HomeShell>
     // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次。
     if (_rateLimited && reason != 'manual') return null;
     _pendingPush = false;
+    // 优先局域网：配对过、指纹一致、能连上，才走它；任何一步不成立就回退
+    // 到原来的网盘。两条路不会同时跑（[_syncing] 做互斥，且这里是先后调用）。
+    final lanPeer = _lanPeer();
+    if (lanPeer != null) {
+      // 对端会把它的改动推到本机的共享目录；先跑一轮「本机 → 本机共享目录」
+      // 把它们拉回本地库，再跑「本机 ↔ 对端」。两轮各自只用一个通道，
+      // 不会和网盘同时写同一个文件。
+      final server = _lanServer;
+      final self = server?.selfPeer;
+      if (self != null &&
+          self.secret.isNotEmpty &&
+          self.keyFingerprint.isNotEmpty) {
+        await _runSync(lanPeer: self, announce: false);
+      }
+      final blocked = await LanPairing.check(lanPeer);
+      if (blocked == null) {
+        final lanOutcome = await _runSync(lanPeer: lanPeer);
+        if (lanOutcome != null && lanOutcome.ok) return lanOutcome;
+        if (lanOutcome != null) {
+          _recordProblem(tr('局域网同步失败，已改用网盘：{msg}',
+              args: {'msg': lanOutcome.message}));
+        }
+      } else {
+        _recordProblem(
+            tr('局域网同步失败，已改用网盘：{msg}', args: {'msg': blocked}));
+      }
+      if (!mounted) return null;
+      // 局域网这一下把网盘限流撞出来了就别再补一刀。
+      if (_rateLimited) return null;
+    }
     final outcome = await _runSync();
     if (outcome == null) return null;
     if (outcome.ok) {
@@ -729,6 +981,7 @@ class _HomeShellState extends State<HomeShell>
         listDocs: _listDocsLabel,
         cooldownMinutes: _sync?.cooldownMinutes,
         nextSyncAt: _foreground ? _nextPollAt : null,
+        transport: _transportLabel,
       );
 
   /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
@@ -843,7 +1096,9 @@ class _HomeShellState extends State<HomeShell>
       if (!mounted) return;
       setState(() {
         if (authoritative || stored.isNotEmpty) _tasks = stored;
-        if (lists.isNotEmpty) _lists = [tr('全部'), ...lists];
+        // 库里有几个清单就显示几个（外面加固定的一档「全部」）。空库时
+        // 不能退回四个预置清单——交付版本首次安装只有「上手」这一条。
+        _lists = [tr('全部'), ...lists];
         _loading = false;
       });
     } catch (error) {
@@ -1523,6 +1778,12 @@ class _HomeShellState extends State<HomeShell>
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
             // 「立即同步」的，报 503 原文没有用。
             syncCooldownLabel: _rateLimited ? _cooldownLabel : null,
+            lanEnabled: _lan.enabled,
+            lanStatus: _lanStatus,
+            onLanEnabledChanged: (enabled) {
+              void_apply(_setLanEnabled(enabled));
+            },
+            onPairLan: _pairLanDevice,
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),
             initialLanguage: _language,
             initialSettings: _settings,

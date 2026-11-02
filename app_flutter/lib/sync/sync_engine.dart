@@ -214,6 +214,7 @@ class SyncEngine {
     required this.deviceId,
     this.deviceName = 'Flutter',
     this.client,
+    this.extraHeaders = const {},
   });
 
   final SyncConfig config;
@@ -223,6 +224,9 @@ class SyncEngine {
   final String deviceId;
   final String deviceName;
   final http.Client? client;
+
+  /// 局域网传输时额外带的头（同步密钥指纹）。WebDAV 上为空。
+  final Map<String, String> extraHeaders;
 
   static const manifestPath = 'manifest.bin';
   static const oplogDir = 'oplog';
@@ -272,7 +276,7 @@ class SyncEngine {
 
   Map<String, String> get _auth {
     final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
-    return {'authorization': 'Basic $token'};
+    return {'authorization': 'Basic $token', ...extraHeaders};
   }
 
   Uri _uri(String logicalPath) => Uri.parse('${config.scopedUrl()}/$logicalPath');

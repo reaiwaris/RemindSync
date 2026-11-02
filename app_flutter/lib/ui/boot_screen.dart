@@ -81,6 +81,12 @@ class _BootScreenState extends State<BootScreen> {
       }
     });
 
+    // 首次安装的引导：一个「上手」清单 + 一条两小时后到期的任务。
+    // 只在第一次创建，标记写在数据库的 app_meta 里，删掉也不会重建。
+    if (store != null) {
+      await _guard(tr('正在准备第一份清单…'), () => store.ensureFirstRunGuide());
+    }
+
     // 通知插件：它起不来也不该挡住界面，放到后台去。
     unawaited(
       ReminderService.initialize().timeout(

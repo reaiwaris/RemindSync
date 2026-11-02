@@ -52,6 +52,10 @@ class SettingsScreen extends StatefulWidget {
     this.onClearTasks,
     this.lastSyncLabel,
     this.syncCooldownLabel,
+    this.lanEnabled = false,
+    this.lanStatus,
+    this.onLanEnabledChanged,
+    this.onPairLan,
     this.initialThemeLabel,
     this.initialLanguage,
     this.initialSettings = const SyncSettings(),
@@ -141,6 +145,17 @@ class SettingsScreen extends StatefulWidget {
   /// 不在冷却中为 null。放在「上次同步」下面一行：用户是来问「为什么同步
   /// 不动」的，这里要回答「还要等多久」，而不是把 503 原文糊在脸上。
   final String? syncCooldownLabel;
+
+  /// 局域网优先的总开关（默认关）。
+  final bool lanEnabled;
+
+  /// 开关下面那行状态：配对码、已配对设备、共享服务是否起来。
+  final String? lanStatus;
+
+  final ValueChanged<bool>? onLanEnabledChanged;
+
+  /// 打开「配对局域网设备」对话框（填对方 IP + 6 位码）。
+  final VoidCallback? onPairLan;
 
   /// 打开页面时主题/语言卡片应该显示的当前值。
   ///
@@ -893,6 +908,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: AppColors.priorityHigh),
           ),
         ],
+        const SizedBox(height: 10),
+        Divider(height: 1, thickness: 1, color: AppColors.divider),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          value: widget.lanEnabled,
+          onChanged: widget.onLanEnabledChanged,
+          title: Text(
+            tr('优先局域网'),
+            style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink),
+          ),
+          subtitle: Text(
+            tr('同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。'),
+            style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
+          ),
+        ),
+        if (widget.lanEnabled && widget.lanStatus != null)
+          Text(
+            widget.lanStatus!,
+            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
+          ),
+        if (widget.lanEnabled && widget.onPairLan != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: widget.onPairLan,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                foregroundColor: AppColors.ink,
+              ),
+              child: Text(tr('配对局域网设备…'),
+                  style: const TextStyle(fontSize: 13)),
+            ),
+          ),
       ],
     );
   }

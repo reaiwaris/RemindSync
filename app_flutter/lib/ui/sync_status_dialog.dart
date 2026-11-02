@@ -35,6 +35,7 @@ class SyncStatus {
     this.listDocs = '',
     this.cooldownMinutes,
     this.nextSyncAt,
+    this.transport = '',
   });
 
   /// One line saying where the sync stands.
@@ -78,6 +79,9 @@ class SyncStatus {
 
   /// 下一轮自动同步大约在什么时候（窗口在后台时为 null）。
   final DateTime? nextSyncAt;
+
+  /// 这一轮走的是哪条路：「本次同步：局域网（客厅电脑）」或「本次同步：网盘」。
+  final String transport;
 }
 
 /// Reads the sync's state.
@@ -204,7 +208,8 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           next.remoteOps == _status.remoteOps &&
           next.listDocs == _status.listDocs &&
           next.cooldownMinutes == _status.cooldownMinutes &&
-          next.nextSyncAt == _status.nextSyncAt) {
+          next.nextSyncAt == _status.nextSyncAt &&
+          next.transport == _status.transport) {
         return;
       }
       setState(() => _status = next);
@@ -348,6 +353,10 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           if (status.detail != null && status.detail!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(status.detail!, style: AppText.cardMeta),
+          ],
+          if (status.transport.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(status.transport, style: AppText.cardMeta),
           ],
           const SizedBox(height: 6),
           Text(
