@@ -28,8 +28,15 @@ class PanelDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 屏幕矮的时候（横屏只有 600 高）按实际可用高度收，别硬撑 640。
-    final available = MediaQuery.sizeOf(context).height - 64;
+    final media = MediaQuery.of(context);
+    // 可用高度先扣掉上下安全区，再扣掉 32dp 的上下留白：卡片的上边界
+    // 永远不会进到状态栏/刘海底下。屏幕矮的时候（横屏只有 600 高）按实际
+    // 可用高度收，别硬撑 640。
+    final safeHeight =
+        media.size.height - media.padding.top - media.padding.bottom;
+    final available = safeHeight - 64;
+    final limit = (available < maxHeight ? available : maxHeight)
+        .clamp(0.0, double.infinity);
     return SafeArea(
       child: Center(
         child: Padding(
@@ -37,7 +44,7 @@ class PanelDialog extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: maxWidth,
-              maxHeight: available < maxHeight ? available : maxHeight,
+              maxHeight: limit,
             ),
             child: child,
           ),

@@ -122,15 +122,29 @@ class _HomeShellState extends State<HomeShell>
 
   /// 自动同步的节奏。
   ///
-  /// 网盘上没有变化时，间隔慢慢拉长到四分钟；一有动静就缩回三十秒——安静的时候
-  /// 不去打扰网盘，有变化的时候立刻跟上。跟电脑端是同一套做法。
-  // 网盘（尤其坚果云）有请求频率限制：两台设备各自每 30 秒轮询一次，一轮里还要
-  // PROPFIND + GET manifest + 若干 GET/PUT，很快就撞上 503「请求太频繁」。
-  // 一分钟一次是够用的实时性，也是这类 WebDAV 主机的安全区间。
-  static const Duration _pollMin = Duration(seconds: 60);
-  static const Duration _pollMax = Duration(minutes: 4);
-  Duration _pollEvery = _pollMin;
+  /// 网盘（尤其坚果云）按请求数限流：两台设备各自每分钟轮询一轮，一轮里还要
+  /// PROPFIND + GET manifest + PUT manifest + PUT presence，几天就能把免费额度
+  /// 刷爆。自动同步只在**窗口可见**时跑，空闲时 **15 分钟**一轮；切到后台就
+  /// 完全停下，回到前台也不无条件补——距上次成功同步超过 [_resumeCatchUpAfter]
+  /// 才补一次。本机改动另有 [_changeDebounce] 的防抖，不会每个字段一次请求。
+  static const Duration _pollInterval = Duration(minutes: 15);
+
+  /// 回到前台时，距上次成功同步超过这么久才补一轮。
+  static const Duration _resumeCatchUpAfter = Duration(minutes: 10);
+
+  /// 本机改动的合并窗口：30 秒内的多次改动只同步一轮。
+  static const Duration _changeDebounce = Duration(seconds: 30);
+
   Timer? _pollTimer;
+
+  /// 下一轮自动同步大约在什么时候（给弹窗显示节奏用）。
+  DateTime? _nextPollAt;
+
+  /// 窗口现在是不是可见。不可见时一轮同步都不发。
+  bool _foreground = true;
+
+  /// 后台期间攒下的本机改动：回到前台后要补推一次。
+  bool _pendingPush = false;
 
   /// Whether the OS actually allows notifications and exact alarms.
   ///
@@ -289,27 +303,39 @@ class _HomeShellState extends State<HomeShell>
     if (mounted) setState(() {});
   }
 
-  /// 回到前台先同步一次。
+  /// 回到前台时按需补一轮，切到后台就完全停下。
   ///
-  /// 用户在另一个设备上改的东西，手机回到前台就该看见——不能等他去戳那朵云。
+  /// 后台还在每十分钟轮询一次，是这次被坚果云限流的主因之一：用户把应用切走
+  /// 之后，它仍然整夜地发请求。现在窗口不可见就一个同步请求都不发。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _foreground = true;
       ReminderService.takeStrongTaskId().then((id) {
         if (id != null && mounted) _openStrongReminder(id);
       });
-    }
-    if (state == AppLifecycleState.resumed) {
-      // 回到前台：立刻同步一次，节奏也缩回三十秒。
-      _pollEvery = _pollMin;
-      _syncNow(reason: 'resume');
+      // 距上次成功同步不到 10 分钟就不补——刚切出去又切回来不该多打一轮。
+      final last = _lastSyncAt;
+      final stale = last == null ||
+          DateTime.now().difference(last) > _resumeCatchUpAfter;
+      if (_pendingPush || stale) {
+        _pendingPush = false;
+        _syncNow(reason: 'resume');
+      }
       _startPolling();
       // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
       unawaited(_checkClipboard());
-    } else if (state == AppLifecycleState.paused) {
-      // 退到后台就不用盯着网盘了：十分钟一次足够，省电。
-      _pollEvery = const Duration(minutes: 10);
-      _startPolling();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _nextPollAt = null;
+      // 已经攒着等防抖的那次改动留到回前台再推。
+      if (_pushDebounce?.isActive == true) _pendingPush = true;
+      _pushDebounce?.cancel();
+      _pushDebounce = null;
     }
   }
 
@@ -512,16 +538,17 @@ class _HomeShellState extends State<HomeShell>
       final throttled = text.contains('503') ||
           text.contains('429') ||
           text.contains('BlockedTemporarily') ||
-          text.contains('Too many requests');
+          text.contains('Too many requests') ||
+          text.contains('请求太频繁');
       if (throttled) {
-        // 坚果云这类主机直接回一段 XML，原文对用户没有任何意义。
-        _rateLimitedUntil = DateTime.now().add(const Duration(minutes: 5));
+        // 让 controller 进入同一段 30 分钟冷却；界面和定时器都读它。
+        controller.noteRateLimited();
         if (mounted) setState(() {});
       }
       // 坚果云在请求过多时回一段 XML（BlockedTemporarily），原文对用户没有
       // 任何意义；统一翻译成一句能照做的提示。
       final message = throttled
-          ? tr('网盘临时限制访问（请求太频繁），已暂停 5 分钟，之后会自动重试')
+          ? _cooldownLabel
           : tr('同步失败：{msg}', args: {'msg': text});
       if (mounted) {
         setState(() {
@@ -560,9 +587,12 @@ class _HomeShellState extends State<HomeShell>
   /// 不弹提示打断用户——那句话写进「最近的问题」，弹窗里能看到。
   Future<SyncOutcome?> _syncNow({String reason = 'manual'}) async {
     if (!_settings.isComplete) return null;
+    // 窗口不可见时自动同步一律不发；用户手动点的仍然放行（那时窗口必然可见）。
+    if (!_foreground && reason != 'manual') return null;
     // 被限流期间别再去撞：自动触发的（轮询/回前台/本地改动）直接跳过，
     // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次。
     if (_rateLimited && reason != 'manual') return null;
+    _pendingPush = false;
     final outcome = await _runSync();
     if (outcome == null) return null;
     if (outcome.ok) {
@@ -578,7 +608,6 @@ class _HomeShellState extends State<HomeShell>
       // 照样不响。
       await _rearmReminders();
     }
-    _tunePolling(hadActivity: outcome.pulled > 0 || outcome.pushed > 0);
     return outcome;
   }
 
@@ -598,33 +627,24 @@ class _HomeShellState extends State<HomeShell>
     setState(() => _settings = next);
   }
 
-  /// 开始定期看网盘。
+  /// 开始定期看网盘：窗口可见时每 15 分钟一次。
+  ///
+  /// 后台不排定时器（见 [didChangeAppLifecycleState]）：应用切走之后一个请求
+  /// 都不该再发，这是把免费额度留给真正需要的时候。
   void _startPolling() {
-    // 没有恢复码就同步不了，这时候轮询只会一遍遍重复同一条错误。
-    if (!_settings.canSync) return;
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(_pollEvery, (_) {
+    _pollTimer = null;
+    _nextPollAt = null;
+    // 没有恢复码就同步不了，这时候轮询只会一遍遍重复同一条错误。
+    if (!_settings.canSync || !_foreground) return;
+    _nextPollAt = DateTime.now().add(_pollInterval);
+    _pollTimer = Timer.periodic(_pollInterval, (_) {
+      if (!_foreground) return;
+      _nextPollAt = DateTime.now().add(_pollInterval);
       // 被限流时这一拍什么都不做，省下一次必然失败的请求。
       if (_rateLimited) return;
       _syncNow(reason: 'poll');
     });
-  }
-
-  /// 拉长或缩短轮询的间隔。
-  ///
-  /// 网盘上没变化就慢慢退到四分钟一次，一有动静立刻缩回三十秒：安静的时候不
-  /// 打扰网盘，有变化的时候不让人等。
-  void _tunePolling({required bool hadActivity}) {
-    final next = hadActivity
-        ? _pollMin
-        : Duration(
-            milliseconds: (_pollEvery.inMilliseconds * 1.6)
-                .round()
-                .clamp(_pollMin.inMilliseconds, _pollMax.inMilliseconds),
-          );
-    if (next == _pollEvery) return;
-    _pollEvery = next;
-    _startPolling();
   }
 
   /// The cloud in the header says how the sync is doing.
@@ -639,6 +659,8 @@ class _HomeShellState extends State<HomeShell>
   String get _syncStatusLabel {
     if (!_settings.isComplete) return tr('还没设置网盘，先去设置里填上');
     if (_syncing) return tr('正在同步…');
+    // 冷却期间直接说「还要等多久」，而不是让用户对着 503 原文猜。
+    if (_rateLimited) return _cooldownLabel;
     if (_lastSyncFailed) return tr('上次同步没成功');
     if (_lastSyncAt == null) return tr('还没有同步过');
     return tr('已同步 · {clock}', args: {'clock': _clockTime(_lastSyncAt!)});
@@ -656,10 +678,15 @@ class _HomeShellState extends State<HomeShell>
   ///
   /// 撞到 503「Too many requests」之后继续按原节奏轮询，只会一直被拒；停一段
   /// 时间再试才是对的，也顺便把注意力从「怎么又报错」上移开。
-  DateTime? _rateLimitedUntil;
+  ///
+  /// 冷却的那一份状态只有 [SyncController] 持有（30 分钟）。这里以前另有一份
+  /// 5 分钟的时间戳，和 controller 各算各的：503 被包成 StateError 时，这一份
+  /// 根本不知道要冷静，下一轮轮询立刻又撞上去。
+  bool get _rateLimited => _sync?.coolingDown ?? false;
 
-  bool get _rateLimited =>
-      _rateLimitedUntil != null && DateTime.now().isBefore(_rateLimitedUntil!);
+  /// 「限流中，约 X 分钟后再试」：设置页和同步面板共用这一句。
+  String get _cooldownLabel => tr('限流中，约 {n} 分钟后再试',
+      args: {'n': '${_sync?.cooldownMinutes ?? 1}'});
 
   String get _syncServer {
     final raw = _settings.url.trim();
@@ -700,6 +727,8 @@ class _HomeShellState extends State<HomeShell>
         keyState: _syncKeyState,
         remoteOps: _remoteOpsLabel,
         listDocs: _listDocsLabel,
+        cooldownMinutes: _sync?.cooldownMinutes,
+        nextSyncAt: _foreground ? _nextPollAt : null,
       );
 
   /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
@@ -826,16 +855,21 @@ class _HomeShellState extends State<HomeShell>
   /// 这一轮里有没有已经提醒过「精确闹钟没开」。只提示一次，别每次保存都弹。
   bool _warnedAboutExactAlarms = false;
 
-  /// 本机刚改过东西：等 1.5 秒没有新改动就推一次网盘。
+  /// 本机刚改过东西：等 30 秒没有新改动就合成一轮推上去。
   ///
-  /// 以前保存只写本地，要等下一轮轮询（30 秒）才会传上去——用户在这 30 秒里
-  /// 看电脑，看到的就是「手机上明明建了清单，电脑没有」。
+  /// 以前是 1.5 秒——改标题、改时间、改标签各算一次，一次编辑能打出四五轮
+  /// （每轮 6 个 HTTP 请求）。30 秒把一次编辑里的所有字段合并成一轮；后台
+  /// 期间攒下的改动留到回前台再推（[_pendingPush]）。
   Timer? _pushDebounce;
 
   void _schedulePush() {
     if (!_settings.canSync) return;
+    if (!_foreground) {
+      _pendingPush = true;
+      return;
+    }
     _pushDebounce?.cancel();
-    _pushDebounce = Timer(const Duration(milliseconds: 1500), () {
+    _pushDebounce = Timer(_changeDebounce, () {
       _pushDebounce = null;
       _syncNow(reason: 'local-change');
     });
@@ -1486,6 +1520,9 @@ class _HomeShellState extends State<HomeShell>
               await _reload();
             },
             lastSyncLabel: _lastSyncLabel,
+            // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
+            // 「立即同步」的，报 503 原文没有用。
+            syncCooldownLabel: _rateLimited ? _cooldownLabel : null,
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),
             initialLanguage: _language,
             initialSettings: _settings,

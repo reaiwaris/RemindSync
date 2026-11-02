@@ -33,6 +33,8 @@ class SyncStatus {
     this.keyState = '',
     this.remoteOps = '',
     this.listDocs = '',
+    this.cooldownMinutes,
+    this.nextSyncAt,
   });
 
   /// One line saying where the sync stands.
@@ -70,6 +72,12 @@ class SyncStatus {
 
   /// 清单文档：本机几个、网盘几个。
   final String listDocs;
+
+  /// 撞上限流时还要冷却几分钟；不在冷却中为 null。
+  final int? cooldownMinutes;
+
+  /// 下一轮自动同步大约在什么时候（窗口在后台时为 null）。
+  final DateTime? nextSyncAt;
 }
 
 /// Reads the sync's state.
@@ -112,10 +120,17 @@ Future<void> showSyncStatusDialog(
       ),
     );
   }
+  // 手机：底部面板。`useSafeArea` 让面板的上边界停在状态栏/刘海下面——
+  // 以前它可以从屏幕最顶端长出来，把状态栏整个盖住。面板最高只能到
+  // 「屏幕高 - 顶部安全区」，再高就在面板内部滚动。
+  final topInset = MediaQuery.paddingOf(context).top;
+  final screenHeight = MediaQuery.sizeOf(context).height;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    useSafeArea: true,
+    constraints: BoxConstraints(maxHeight: screenHeight - topInset),
     builder: (context) => _SyncStatusSheet(
       deviceName: deviceName,
       readStatus: readStatus,
@@ -185,7 +200,11 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           next.problems.length == _status.problems.length &&
           next.server == _status.server &&
           next.folder == _status.folder &&
-          next.keyState == _status.keyState) {
+          next.keyState == _status.keyState &&
+          next.remoteOps == _status.remoteOps &&
+          next.listDocs == _status.listDocs &&
+          next.cooldownMinutes == _status.cooldownMinutes &&
+          next.nextSyncAt == _status.nextSyncAt) {
         return;
       }
       setState(() => _status = next);
@@ -207,8 +226,13 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    final media = MediaQuery.of(context);
+    // 底部面板的硬上限：屏幕高 - 顶部安全区。`showModalBottomSheet` 的
+    // `useSafeArea` 已经让出状态栏，这里再兜一层：面板自身（不只是内容）
+    // 不会长到状态栏里去。内容超出时由中间的 SingleChildScrollView 滚动。
+    final maxHeight = media.size.height - media.padding.top;
     // 和底部栏/编辑弹窗同一套：大卡片底色 + 磨砂，跟着「大卡片不透明度」走。
-    return GlassSurface(
+    final sheet = GlassSurface(
       radius: 26,
       color: AppColors.sheetCard,
       // 弹窗是浮在页面中间的一张卡：四角都要圆。底部面板才只圆上面两角
@@ -257,6 +281,11 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           ],
         ),
       ),
+    );
+    if (widget.asDialog) return sheet;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: sheet,
     );
   }
 
@@ -322,20 +351,44 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           ],
           const SizedBox(height: 6),
           Text(
-            status.lastSyncAt == null
-                ? tr('还没同步过')
-                : tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +
-                    (status.pulled > 0
-                        ? tr(' · 拉取 {n}', args: {'n': '${status.pulled}'})
-                        : '') +
-                    (status.pushed > 0
-                        ? tr(' · 推送 {n}', args: {'n': '${status.pushed}'})
-                        : ''),
+            _lastSyncLine(status),
             style: AppText.cardMeta,
           ),
+          if (status.cooldownMinutes != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              tr('限流中，约 {n} 分钟后再试',
+                  args: {'n': '${status.cooldownMinutes}'}),
+              style: AppText.cardMeta.copyWith(
+                color: AppColors.priorityHigh,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// 「上次同步 3 分钟前 · 拉取 1 · 下次约 12 分钟后」。
+  ///
+  /// 把节奏写出来，用户就知道「现在不同步是正常的」，不会以为应用卡死了。
+  String _lastSyncLine(SyncStatus status) {
+    final last = status.lastSyncAt == null
+        ? tr('还没同步过')
+        : tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +
+            (status.pulled > 0
+                ? tr(' · 拉取 {n}', args: {'n': '${status.pulled}'})
+                : '') +
+            (status.pushed > 0
+                ? tr(' · 推送 {n}', args: {'n': '${status.pushed}'})
+                : '');
+    final next = status.nextSyncAt;
+    if (next == null) return last;
+    final minutes = next.difference(DateTime.now()).inMinutes;
+    if (minutes < 0) return last;
+    return last +
+        tr(' · 下次约 {n} 分钟后', args: {'n': '${minutes < 1 ? 1 : minutes}'});
   }
 
   /// 基本信息：这一轮同步到底在和谁说话、用哪把钥匙。
@@ -392,10 +445,15 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
   }
 
   /// The problems the sync ran into, newest first.
+  ///
+  /// 只展开最新的一条：这一条就是「现在为什么不工作」的答案。更早的重复报错
+  /// （同一个 503 每轮记一次）堆在下面只会把面板撑高、把最新那条挤到看不见。
   Widget _problems(List<String> problems) {
     if (problems.isEmpty) {
       return _Note(text: tr('没有遇到问题。'));
     }
+    final latest = problems.first;
+    final older = problems.length - 1;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -405,32 +463,36 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final problem in problems) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 5, right: 8),
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: AppColors.ink,
-                      shape: BoxShape.circle,
-                    ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 5, right: 8),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: AppColors.ink,
+                    shape: BoxShape.circle,
                   ),
                 ),
-                Expanded(
-                  child: Text(problem,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.45,
-                        color: AppColors.ink,
-                      )),
-                ),
-              ],
+              ),
+              Expanded(
+                child: Text(latest,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.45,
+                      color: AppColors.ink,
+                    )),
+              ),
+            ],
+          ),
+          if (older > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              tr('另有 {n} 条历史问题', args: {'n': '$older'}),
+              style: AppText.cardMeta,
             ),
-            if (problem != problems.last) const SizedBox(height: 8),
           ],
         ],
       ),

@@ -59,7 +59,7 @@ void main() {
       completedDays: [stampKey(now)],
     );
 
-    final groups = groupTasks([t], onlySoon: true);
+    final groups = groupTasks([t], onlySoon: true, now: noon);
     final all = groups.expand((g) => g.tasks).toList();
     expect(all, hasLength(1), reason: '仍然要有一张卡');
     final due = all.single.dueAt!;
@@ -79,7 +79,14 @@ void main() {
       completedDays: [stampKey(friday.add(const Duration(hours: 9)))],
     );
 
-    final all = groupTasks([t], onlySoon: true).expand((g) => g.tasks).toList();
+    // 钉住「现在」就在那个周五中午：周五这一天的 9 点已经过去，下一次才是
+    // 周一。跟着真实时钟跑的话，这条断言在周一下午会算成「周二」（今天这次
+    // 还没做、9 点已过），和规则本身无关。
+    final all = groupTasks(
+      [t],
+      onlySoon: true,
+      now: friday.add(const Duration(hours: 12)),
+    ).expand((g) => g.tasks).toList();
     expect(all, hasLength(1));
     expect(all.single.dueAt!.weekday, DateTime.monday);
   });
@@ -93,7 +100,9 @@ void main() {
       skippedDays: [dayKey(tomorrow)],
     );
 
-    final all = groupTasks([t], onlySoon: true).expand((g) => g.tasks).toList();
+    final all = groupTasks([t], onlySoon: true, now: noon)
+        .expand((g) => g.tasks)
+        .toList();
     expect(all, hasLength(1));
     expect(all.single.dueAt!.difference(today).inDays, 2);
   });

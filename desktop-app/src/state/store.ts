@@ -173,20 +173,6 @@ export interface AppState {
   trialStartedAt: string | null;
 }
 
-const DEFAULT_LISTS: Array<{ nameKey: string; icon: string }> = [
-  { nameKey: 'list.inbox', icon: 'inbox' },
-  { nameKey: 'list.work', icon: 'briefcase' },
-  { nameKey: 'list.personal', icon: 'user' },
-];
-
-/**
- * 首次启动是否写入示例清单。
- *
- * **公开下载版为 false**：新用户第一次打开时应该是一张空清单，而不是别人的
- * 「收件箱 / 工作 / 个人」。以前这段逻辑还留着一个「交付版本不预置任何清单」
- * 的注释却仍然建三条，属于历史遗留；现在由这个开关一句话说清楚。
- */
-const SEED_DEFAULT_LISTS = false;
 
 export class AppStore {
   private state: AppState = {
@@ -821,28 +807,39 @@ export class AppStore {
 
   async ensureDefaultLists(): Promise<void> {
     if (!this.clock) return;
-    if (!SEED_DEFAULT_LISTS) return;
-    // 交付版本不预置任何清单：用户第一次打开时是干净的，
-    // 想建什么清单由他自己决定（旧版本留下的 listsSeeded 标记也不再管）。
-    if ((await this.store.getMeta<boolean>('cleanInstall')) === true) return;
-    const existing = this.state.lists.length > 0 ? this.state.lists : (await this.store.allDocs()).filter((d) => d.id.startsWith('l:'));
-    if (existing.length === 0) {
-      let previous: string | null = null;
-      for (const preset of DEFAULT_LISTS) {
-        const id = uuid();
-        const order: string = keyBetween(previous, null) ?? firstKey();
-        previous = order;
-        const op = buildOp(this.builder(), listDocId(id), 'create', [
-          { key: 'name', value: preset.nameKey },
-          { key: 'icon', value: preset.icon },
-          { key: 'createdAt', value: Date.now() },
-          { key: 'order', value: order },
-          { key: 'deleted', value: false },
-        ]);
-        await this.applyLocal(op);
-      }
-    }
-    await this.store.setMeta('cleanInstall', true);
+    // 首次启动只放一条引导：一个「上手」清单 + 一条 2 小时后到期的任务。
+    // 除此之外不预置任何数据；用户删掉之后也不再重建。
+    if ((await this.store.getMeta<boolean>('onboardingSeeded')) === true) return;
+
+    const order = firstKey();
+    const listId = listDocId(uuid());
+    const now = Date.now();
+
+    await this.applyLocal(
+      buildOp(this.builder(), listId, 'create', [
+        { key: 'name', value: '上手' },
+        { key: 'icon', value: 'list' },
+        { key: 'createdAt', value: now },
+        { key: 'order', value: order },
+        { key: 'deleted', value: false },
+      ]),
+    );
+
+    const taskId = taskDocId(uuid());
+    const dueAt = now + 2 * 60 * 60 * 1000;
+    await this.applyLocal(
+      buildOp(this.builder(), taskId, 'create', [
+        { key: 'title', value: '试试这条任务：左滑编辑，右滑完成' },
+        { key: 'listId', value: listId },
+        { key: 'dueAt', value: dueAt },
+        { key: 'createdAt', value: now },
+        { key: 'priority', value: 'none' },
+        { key: 'completed', value: false },
+        { key: 'deleted', value: false },
+      ]),
+    );
+
+    await this.store.setMeta('onboardingSeeded', true);
   }
 
   private builder(): { deviceId: string; clock: HlcClock } {

@@ -509,13 +509,40 @@ class SyncController {
   bool get coolingDown =>
       _cooldownUntil != null && DateTime.now().isBefore(_cooldownUntil!);
 
+  /// 还在冷却的话，大约还要等多少分钟（向上取整，至少 1）。
+  int? get cooldownMinutes {
+    final until = _cooldownUntil;
+    if (until == null) return null;
+    final left = until.difference(DateTime.now());
+    if (left <= Duration.zero) return null;
+    return (left.inSeconds / 60).ceil();
+  }
+
+  /// 冷却期间统一给用户看的一句话。
+  String get cooldownMessage =>
+      tr('限流中，约 {n} 分钟后再试', args: {'n': '${cooldownMinutes ?? 1}'});
+
+  /// 从别处（例如抛成 StateError 的 503）发现限流时，也进入同一段冷却。
+  void noteRateLimited({Duration cooldown = const Duration(minutes: 30)}) {
+    _cooldownUntil = DateTime.now().add(cooldown);
+  }
+
+  /// 这段文字是不是网盘在说「请求太频繁」。
+  static bool _isThrottled(String text) {
+    final lower = text.toLowerCase();
+    return lower.contains('503') ||
+        lower.contains('429') ||
+        lower.contains('too many requests') ||
+        lower.contains('blockedtemporarily') ||
+        text.contains('请求太频繁');
+  }
+
   Future<SyncOutcome> sync(SyncSettings settings) async {
     if (coolingDown) {
-      final left = _cooldownUntil!.difference(DateTime.now()).inMinutes + 1;
       return SyncOutcome(
         pulled: 0,
         pushed: 0,
-        message: '网盘暂时限流了，约 $left 分钟后再试',
+        message: cooldownMessage,
         ok: false,
       );
     }
@@ -544,17 +571,23 @@ class SyncController {
       // 消息里已经写明了，这里不再拼一次。
       return outcome;
     } on StateError catch (error) {
+      // `_fetchVault` 会把 503 翻成一句 StateError；那个分支以前绕过了冷却，
+      // 于是下一轮轮询立刻又去撞一次，越撞封得越久。
+      if (_isThrottled(error.message)) {
+        noteRateLimited();
+        return SyncOutcome(
+            pulled: 0, pushed: 0, message: cooldownMessage, ok: false);
+      }
       return SyncOutcome(pulled: 0, pushed: 0, message: error.message, ok: false);
     } on FormatException catch (error) {
       return SyncOutcome(
           pulled: 0, pushed: 0, message: error.message.toString(), ok: false);
     } on Object catch (error) {
       final text = _explain(error);
-      final throttled = text.contains('503') ||
-          text.toLowerCase().contains('too many requests') ||
-          text.toLowerCase().contains('blockedtemporarily');
-      if (throttled) {
-        _cooldownUntil = DateTime.now().add(const Duration(minutes: 30));
+      if (_isThrottled(text)) {
+        noteRateLimited();
+        return SyncOutcome(
+            pulled: 0, pushed: 0, message: cooldownMessage, ok: false);
       }
       return SyncOutcome(pulled: 0, pushed: 0, message: text, ok: false);
     }

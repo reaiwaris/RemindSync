@@ -51,6 +51,7 @@ class SettingsScreen extends StatefulWidget {
     this.onImport,
     this.onClearTasks,
     this.lastSyncLabel,
+    this.syncCooldownLabel,
     this.initialThemeLabel,
     this.initialLanguage,
     this.initialSettings = const SyncSettings(),
@@ -134,6 +135,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// 上一轮同步的结果，直接显示在同步卡片底部。
   final String? lastSyncLabel;
+
+  /// 撞上限流时的冷却提示（「限流中，约 X 分钟后再试」）。
+  ///
+  /// 不在冷却中为 null。放在「上次同步」下面一行：用户是来问「为什么同步
+  /// 不动」的，这里要回答「还要等多久」，而不是把 503 原文糊在脸上。
+  final String? syncCooldownLabel;
 
   /// 打开页面时主题/语言卡片应该显示的当前值。
   ///
@@ -875,6 +882,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
               fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
         ),
+        if (widget.syncCooldownLabel != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.syncCooldownLabel!,
+            style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppColors.priorityHigh),
+          ),
+        ],
       ],
     );
   }
