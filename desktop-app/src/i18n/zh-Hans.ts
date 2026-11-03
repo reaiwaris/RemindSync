@@ -263,7 +263,8 @@ export const zhHans = {
   'lan.error.wrong_code': '配对码不对，或者对方已经关闭了配对',
   'lan.error.not_ready': '对方还没准备好同步密钥：先在对方设备上成功同步一次',
   'lan.error.http': '对方没有答应配对（HTTP {status}）',
-  'lan.error.unreachable': '连不上对方',
+  'lan.error.unreachable':
+    '连不上对方。请确认：① 两台设备在同一个 Wi-Fi、同一网段（IP 前三段相同）② 对方应用正在运行且已打开「优先局域网」③ 填的是对方界面上显示的本机地址（通常形如 192.168.x.x:48620）④ Windows 防火墙已允许「专用网络」⑤ 两端都先成功同步过一次网盘（否则没有配对所需的密钥指纹）',
   'lan.error.rejected': '对方拒绝了这把钥匙（同步密钥可能已更换）',
   'lan.error.no_response': '局域网设备没有响应（HTTP {status}）',
   'lan.error.key_mismatch': '对方的同步密钥和你不一致，换设备前先对一下 12 个词',
@@ -551,7 +552,7 @@ export const zhHans = {
   'error.ratelimit': '请求过于频繁，稍后重试',
   'error.server': '服务器忙或触发限流，稍后再试',
   'error.unknown': '未知错误',
-  'error.rate_limited': '网盘临时限制访问（请求太频繁），已暂停 10 分钟，之后会自动重试',
+  'error.rate_limited': '网盘临时限制访问（请求太频繁）。已进入 30 分钟冷却，冷却期间不会发出任何请求；到点前请勿反复手动重试，否则会延长封禁',
   'error.crypto': '解密失败，数据可能被篡改',
   'error.wrong_pass': '口令或恢复码不正确',
   'error.corrupt': '数据已损坏',

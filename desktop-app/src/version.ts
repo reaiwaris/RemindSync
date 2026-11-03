@@ -10,8 +10,8 @@
  *   1.3.0  the vault gets a home in Settings: the state of the vault, and a way
  *          to join the one that already lives on the drive — so a phone that
  *          made the vault can be answered on the computer
- *   1.3.68 visual refresh (one neutral grey ramp, one 8pt rhythm, aligned page
+ *   1.3.69 visual refresh (one neutral grey ramp, one 8pt rhythm, aligned page
  *          column), offline licence gating for sync and appearance, and a clean
  *          first run (no pre-filled WebDAV address, no example lists)
  */
-export const APP_VERSION = '1.3.68';
+export const APP_VERSION = '1.3.69';

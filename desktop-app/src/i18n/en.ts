@@ -265,7 +265,8 @@ export const en: Record<LocaleKey, string> = {
   'lan.error.wrong_code': 'Wrong pairing code, or the other device closed pairing',
   'lan.error.not_ready': 'The other device has no sync key yet — sync it once first',
   'lan.error.http': 'The other device refused to pair (HTTP {status})',
-  'lan.error.unreachable': 'Cannot reach the other device',
+  'lan.error.unreachable':
+    'Cannot reach the other device. Check: same Wi-Fi and subnet, the other app is running with LAN-first enabled, the address matches what it displays, the firewall allows Private networks, and both devices have synced the drive once',
   'lan.error.rejected': 'The other device rejected this key (the sync key may have changed)',
   'lan.error.no_response': 'The LAN device did not answer (HTTP {status})',
   'lan.error.key_mismatch': 'The other device uses a different sync key — compare the 12 words first',
