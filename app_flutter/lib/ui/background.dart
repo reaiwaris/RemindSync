@@ -335,9 +335,16 @@ class GlassSurface extends StatelessWidget {
 
     // 用 Material 而不是 DecoratedBox：ListTile 的点击水波要画在最近的
     // Material 上，套一层带底色的 DecoratedBox 会触发 Flutter 的断言。
+    // 描边：浅色模式下底栏/卡片和页面底色太接近，只靠填充色分不出边界，
+    // 会看起来「和背景同色」。这里统一加一条细边（调用方传入 border 时用它的颜色）。
+    final side = BorderSide(
+      color: border?.top.color ?? AppColors.surfaceBorder,
+      width: 1,
+    );
+
     Widget inner = Material(
       color: fill,
-      borderRadius: shape,
+      shape: RoundedRectangleBorder(borderRadius: shape, side: side),
       clipBehavior: Clip.antiAlias,
       child: child,
     );
