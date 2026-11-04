@@ -49,6 +49,15 @@ import { fetchRemoteVault } from '../core/sync';
 import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
 import { APP_VERSION } from '../version';
 
+/**
+ * 交付期隐藏开关。
+ *
+ * 用常量隐藏而不是删代码：用户界面上看不到，代码与测试都不受影响；
+ * 将来要恢复，把这里改回 true 即可。
+ */
+const SHOW_AI = false;
+const SHOW_SECURITY = false;
+
 function isRateLimited(detail: string | null | undefined): boolean {
   if (!detail) return false;
   return /\b(429|503)\b/.test(detail) || /blockedtemporarily|too many requests/i.test(detail);
@@ -397,10 +406,10 @@ export function SettingsView() {
       </section>
 
       <SyncSection />
-      <VaultSection />
+      {SHOW_SECURITY && <VaultSection />}
       <SelfTestSection />
       <DesktopSection />
-      <AiSection />
+      {SHOW_AI && <AiSection />}
       <BackupSection />
 
       <section className="section">
