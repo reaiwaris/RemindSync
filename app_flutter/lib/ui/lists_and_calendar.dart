@@ -103,6 +103,14 @@ class _ListsScreenState extends State<ListsScreen> {
   final TextEditingController _query = TextEditingController();
 
   @override
+  void didUpdateWidget(covariant ListsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 删除最后一条带某标签的任务之后，标签筛选会少一项。停在被删掉的那一格
+    // 就会越界（`widget.lists[_selected]` 抛 RangeError），回到「全部」。
+    if (_selected >= widget.lists.length) _selected = 0;
+  }
+
+  @override
   void dispose() {
     _query.dispose();
     super.dispose();
@@ -298,8 +306,14 @@ class _ListsScreenState extends State<ListsScreen> {
             ),
           for (final task in group.tasks)
             Padding(
+              // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
+              // 而不是按位置继承被删那张卡片的退场状态。
+              key: ValueKey('task_row_${task.id}'),
               padding: const EdgeInsets.only(bottom: 10),
               child: TaskCard(
+                // 稳定的 key：删除后列表重建，Flutter 按任务 id 匹配 State，
+                // 不会把上一张卡「已删除 / 零高度」的状态套到下面那条上。
+                key: ValueKey(task.id),
                 task: task,
                 onComplete: (done) => widget.onComplete?.call(task, done),
                 onDelete: () => widget.onDelete?.call(task),
@@ -1241,9 +1255,13 @@ class CalendarScreenState extends State<CalendarScreen>
           itemBuilder: (context, index) {
             final task = tasks[index];
             return Padding(
+              // 日历这一页是 ListView.builder：行按位置复用。没有 key 时删掉
+              // 一条，下面那条会继承被删卡片的零高度退场状态（看起来一起没了）。
+              key: ValueKey('calendar_task_row_${task.id}'),
               // The cards sit 10dp apart, the same gap the other lists use.
               padding: EdgeInsets.fromLTRB(16, index == 0 ? 14 : 0, 16, 10),
               child: TaskCard(
+                key: ValueKey(task.id),
                 // 这张卡就是「这一天」的实例：完成与否只看这一天。
                 day: day,
                 // 重复任务：这一天完成过就按「已完成」渲染，但卡片仍然留在这天。

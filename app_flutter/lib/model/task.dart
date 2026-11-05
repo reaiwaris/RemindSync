@@ -395,28 +395,36 @@ List<TaskGroup> groupTasks(
     final due = task.dueAt;
 
     // ── 重复任务 ─────────────────────────────────────────────────────────
-    // 重复任务在列表里永远只占**一张卡**：今天这一次（没做就是今天的），
-    // 或者做完之后的下一次。它不进「逾期」——一条「每天」的任务不该因为
-    // 起点在五天前就天天顶在逾期里。
+    // 重复任务在列表里永远只占**一张卡**：当前这一次（今天该做但还没做的），
+    // 或者处理完之后的下一次。
+    //
+    // 「逾期」按**当次实例**判断：今天是重复日、今天这一次的时间已经过了、
+    // 还没勾 → 它就在「逾期」里（卡片标「逾期 · 07:00」）。不能因为"还有
+    // 下一次"就跳过今天直接翻到明天——那正是用户报的「10 点了，逾期里没有
+    // 起床，今日列表却显示明天」。
+    //
+    // 跨天之后昨天那一次不再构造出来（这里只看 today），所以它不会永远挂在
+    // 逾期里；日历页仍按 [occursOn] 展开每一天，昨天那条作为历史留得住。
     if (task.repeat != RepeatRule.none && due != null) {
-      // 今天这一次还没做、而且还没到点：就是今天的。
-      // 过点之后不留在逾期里——重复任务是「持续提醒」，
-      // 该滚到下一次（排程那边会自动给明天/下周排闹钟）。
       final todayOccurs = occursOn(task, today) &&
           !isCompletedOn(task, today) &&
           !task.skippedDays.contains(dayKey(today));
       if (todayOccurs) {
-        final at = DateTime(today.year, today.month, today.day, due.hour, due.minute);
-        if (!at.isBefore(clock)) {
-          dueToday.add(
-            task.copyWith(dueAt: at, done: false, clearCompletedAt: true),
-          );
-          continue;
+        final at =
+            DateTime(today.year, today.month, today.day, due.hour, due.minute);
+        final shown =
+            task.copyWith(dueAt: at, done: false, clearCompletedAt: true);
+        if (at.isBefore(clock)) {
+          // 今天这一次的时间已经过了、还没勾：就是逾期的这一次。
+          overdue.add(shown);
+        } else {
+          dueToday.add(shown);
         }
-        // 过点了：落到下面的「下一次」逻辑。
+        continue;
       }
 
-      // 今天这一次已经处理过（做完 / 跳过 / 过点）：显示**未来的下一次**。
+      // 今天这一次已经处理过（做完 / 跳过），或者今天根本不是重复日：
+      // 显示**未来的下一次**。
       // 这里必须用 nextFutureOccurrence：_nextListDay 会把「今天还没做」
       // 又算回来，过点的任务就会一直卡在今天。
       final next = nextFutureOccurrence(task, after: clock);

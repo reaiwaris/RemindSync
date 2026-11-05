@@ -141,6 +141,9 @@ class _RecentScreenState extends State<RecentScreen> {
       itemBuilder: (context, index) {
         final task = _tasks[index];
         return TaskCard(
+          // 列表会随完成时间变化；key 让卡片按任务 id 匹配，删除 / 重排时
+          // 不会把上一张卡的内部状态（位移、退场动画）带到下一条。
+          key: ValueKey(task.id),
           task: task,
           // 左滑：改回未完成。图标是那支往回拐的箭头。
           leftActionIcon: AppIcons.undo,

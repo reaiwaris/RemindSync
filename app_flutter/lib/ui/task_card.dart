@@ -206,6 +206,27 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant TaskCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.id == widget.task.id) return;
+    // 没有 key 的列表在删除 / 重排后会按位置复用 State。被复用的这个 State
+    // 可能正停在上一条任务的退场动画终点（0 高度、全透明）：直接拿来渲染
+    // 新任务，界面看起来就是「删一条，下面一条也没了」。
+    //
+    // 现在列表都带了 ValueKey(task.id)，正常不会走到这里；这里只是兜底：
+    // 一旦真的换了任务，把上一张卡留下的位移和退场进度全部复位。
+    _pos.stop();
+    _exit.value = 0;
+    _pop.value = 0;
+    _pos.value = 0;
+    _busy = false;
+    if (TaskCardFx._cards[oldWidget.task.id] == this) {
+      TaskCardFx._cards.remove(oldWidget.task.id);
+    }
+    TaskCardFx._cards[widget.task.id] = this;
+  }
+
   /// Another card claimed the swipe: close this one without a buzz.
   void _onActiveChanged() {
     if (!mounted || _busy) return;
@@ -357,6 +378,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
 
     // 完成和删除共用同一套粒子，只是方向不同：完成是往上喷，删除是往外炸。
     // 把做完的任务捡回来时不用绿色——那件事没有「完成」那么高兴。
+    final completingId = widget.task.id;
     final box = context.findRenderObject() as RenderBox?;
     if (box != null && box.hasSize) {
       final rect = box.localToGlobal(Offset.zero) & box.size;
@@ -376,7 +398,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     unawaited(_pop.forward(from: 0));
 
     await _exit.forward(from: 0).orCancel.catchError((_) {});
-    if (!mounted) return;
+    // 动画期间卡片可能被重建到另一条任务上（列表重排）：那一下不能把
+    // 完成状态写到新任务头上。
+    if (!mounted || widget.task.id != completingId) return;
 
     widget.onComplete(!widget.effective.done);
 
@@ -397,6 +421,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   Future<void> _deleteWithParticles() async {
     if (_busy) return;
     _busy = true;
+    final deletingId = widget.task.id;
     // No buzz here: the confirmation dialog in the sheet already gave one.
     SwipeCoordinator.release(widget.task.id);
 
@@ -415,7 +440,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     }
 
     await _exit.forward(from: 0).orCancel.catchError((_) {});
-    if (!mounted) return;
+    if (!mounted || widget.task.id != deletingId) return;
     widget.onDelete();
   }
 

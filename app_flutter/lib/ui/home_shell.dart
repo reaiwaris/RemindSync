@@ -13,7 +13,6 @@ import '../l10n/app_locale.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
-import '../data/task_deletion.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
 import '../sync/sync_controller.dart';
@@ -1369,27 +1368,31 @@ class _HomeShellState extends State<HomeShell>
   /// 以前「删除所有重复」会拿 `listName` 去扫同清单的全部任务，连清单一起删，
   /// 结果删一条重复任务会带走一整张清单——用户看到的「删了别的清单」。
   void _softDeleteTask(TaskItem task) {
-    // 记住它原来在第几位：撤回时任务要回到原位，而不是排到最后面。
-    final index = _tasks.indexWhere((item) => item.id == task.id);
-    // 只按 id 拿掉这一条：同名任务、同清单的其它任务都留在原地。
-    final plan = planSoftDelete(_tasks, task);
-    setState(() => _tasks = plan.remaining);
-    // 软删除：按主键打时间戳进「最近删除」，一天内都能捞回来。
-    void_apply(widget.store.moveToTrash(plan.trashedId).then((_) async {
+    // 删除走**和切页回来同一条**路径：先软删除落库，再从库里重新读一遍
+    // （`_reload` 会重新去重、重新分组）。
+    //
+    // 以前这里只 `setState(() => _tasks = plan.remaining)` 做局部 remove：
+    // 分组用的还是同一批旧对象，列表里各卡片的 State 也还是按位置匹配的
+    // 旧树。被删那张卡的 SizeTransition 停在 0 高度，下一帧下面那条卡
+    // 按位置复用了这个 State —— 用户看到的就是「删一条，下面一条也跟着没了」；
+    // 切页再回来整棵树重建，它又回来了。局部 remove 是这个问题的一部分。
+    void_apply(widget.store.moveToTrash(task.id).then((_) async {
       await ReminderService.cancel(task.id);
+      // 删除也要同步出去：以前靠 15 分钟轮询兜底，现在没有定时器了，
+      // 漏掉这一句就会「手机上删了，电脑上还在」。
+      _schedulePush();
+      if (!mounted) return;
+      await _reload(authoritative: true);
     }));
-    // 删除也要同步出去：以前靠 15 分钟轮询兜底，现在没有定时器了，
-    // 漏掉这一句就会「手机上删了，电脑上还在」。
-    _schedulePush();
     _announce(
       tr('{title} 已删除', args: {'title': task.title}),
       undo: () {
-        // 撤回：任务回到清单里，粒子在它原来的位置重新聚拢。
-        setState(() => _tasks = planRestore(_tasks, task, index));
-        // 按 id 恢复，再从库里读回最新的一份（同步可能在这期间改过它）。
+        // 撤回：先按 id 恢复那一行，再走同一条重新加载的路径。
+        // 粒子在它原来的位置重新聚拢。
         void_apply(widget.store.restoreTask(task.id).then((_) async {
-          await _reload();
           _schedulePush();
+          if (!mounted) return;
+          await _reload(authoritative: true);
         }));
         _reformAt(task.id);
       },
@@ -2454,8 +2457,14 @@ class TodayList extends StatelessWidget {
           ),
           for (final task in group.tasks)
             Padding(
+              // 同一位置换了任务时，让 Element 按 id 重新配对：
+              // 没有 key 的话，删掉中间一条后下面那条会继承退场动画的零高度。
+              key: ValueKey('task_row_${task.id}'),
               padding: const EdgeInsets.only(bottom: 10),
               child: TaskCard(
+                // 稳定 key：删除后重建列表时按任务 id 复用 State，
+                // 而不是按位置（「假消失」的根因）。
+                key: ValueKey(task.id),
                 // 卡片显示的是哪一天，就按那一天判断完成状态：
                 // 重复任务明天那一次显然还没做，不该显示「已完成的返回箭头」。
                 day: task.dueAt ?? DateTime.now(),
@@ -2936,17 +2945,28 @@ String _themeLabelFromMode(ThemeMode mode) {
 }
 
 /// 最该处理的那一条：先看逾期（最早的最该处理），没有再取最近的未到点。
+///
+/// 重复任务要先投影到**当前这一次**：起点在五天前的「每天 07:00」，今天
+/// 10 点该显示的是今天 07:00（逾期），今天做完之后是明天 07:00——不能拿
+/// 原始的启动日去比，否则「刚做完」的任务还会被顶成最该处理。
 TaskItem? mostUrgent(List<TaskItem> tasks) {
   final now = DateTime.now();
-  final pending = tasks
-      // 重复任务勾掉当天之后，done 仍是 false：这里要按「哪天」排除，
-      // 否则刚做完的事还会被推成「最该处理 / 逾期」。
-      .where((task) =>
-          !task.done &&
-          task.dueAt != null &&
-          !(task.repeat != RepeatRule.none && isCompletedOn(task, task.dueAt!)))
-      .toList()
-    ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+  final pending = <TaskItem>[];
+  for (final task in tasks) {
+    if (task.done || task.dueAt == null) continue;
+    if (task.repeat == RepeatRule.none) {
+      pending.add(task);
+      continue;
+    }
+    final occurrence = nextPendingOccurrence(task, after: now);
+    if (occurrence == null) continue;
+    pending.add(task.copyWith(
+      dueAt: occurrence,
+      done: false,
+      clearCompletedAt: true,
+    ));
+  }
+  pending.sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
   if (pending.isEmpty) return null;
   final overdue = pending.where((task) => task.dueAt!.isBefore(now)).toList();
   if (overdue.isNotEmpty) return overdue.first;
