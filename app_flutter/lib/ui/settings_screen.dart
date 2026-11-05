@@ -714,7 +714,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _AboutFold(
                     title: tr('支持作者'),
                     icon: AppIcons.support,
-                    iconSize: 32,
+                    iconSize: 20,
                     expanded: _aboutSection == 'support',
                     onTap: () => setState(
                       () => _aboutSection =
