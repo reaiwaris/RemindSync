@@ -3,7 +3,7 @@
  * opacity / colour so nothing here can trigger a layout recalculation mid-frame.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Loader2, MoreHorizontal, X } from 'lucide-react';
 import type { SyncState } from '../core/types';
 import { useApp, appStore } from '../state/store';
@@ -351,7 +351,19 @@ export function SyncIndicator({ compact }: { compact?: boolean }) {
   const status = useApp((s) => s.sync.status);
   const pending = useApp((s) => s.sync.pendingCount);
   const lastSyncedAt = useApp((s) => s.sync.lastSyncedAt);
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const now = useApp((s) => s.now);
   const [flash, setFlash] = useState(false);
+
+  /**
+   * 未授权时整个同步入口不渲染（不是灰掉）：侧栏/顶栏本来就不该出现一个
+   * 点不动的状态点。后台引擎由 store 负责停掉。
+   */
+  const canSync = useMemo(
+    () => appStore.entitlementStatus.canSync,
+    [license, trialStartedAt, now],
+  );
 
   useEffect(() => {
     if (status !== 'synced') return undefined;
@@ -359,6 +371,8 @@ export function SyncIndicator({ compact }: { compact?: boolean }) {
     const timer = setTimeout(() => setFlash(false), 450);
     return () => clearTimeout(timer);
   }, [status]);
+
+  if (!canSync) return null;
 
   const label =
     status === 'pending'

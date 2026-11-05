@@ -31,6 +31,15 @@ import { HlcClock } from '../core/hlc';
 import { REQUIRE_LICENSE_FOR_SYNC, entitlementOf, verifyLicense } from '../core/license';
 import type { Entitlement, EntitlementStatus } from '../core/license';
 import {
+  APPEARANCE_META_KEY,
+  applyAppearance,
+  defaultAppearance,
+  normalizeAppearance,
+  readAppearance,
+  resolveAppearanceSettings,
+} from '../core/appearance';
+import type { Appearance } from '../core/appearance';
+import {
   buildOp,
   createTaskEntries,
   diffTask,
@@ -74,6 +83,7 @@ import type {
   AiConfig,
   AiTaskDraft,
   DashRange,
+  Density,
   DeviceId,
   DocRecord,
   Locale,
@@ -119,9 +129,18 @@ export interface AppState {
   tasks: Task[];
   lists: TaskList[];
   locale: Locale;
+  /** 生效主题：未授权时固定为 system，授权后回到用户选择。 */
   theme: ThemeMode;
   resolvedTheme: 'light' | 'dark';
-  density: 'compact' | 'standard' | 'relaxed';
+  /** 生效密度：未授权时固定为 standard。 */
+  density: Density;
+  /** 用户选择并持久化的主题/密度，授权与否都原样保留。 */
+  storedTheme: ThemeMode;
+  storedDensity: Density;
+  /** 生效的背景/毛玻璃/圆角/主题色（未授权时是应用默认值）。 */
+  appearance: Appearance;
+  /** 用户选择并持久化的外观，永远保留。 */
+  storedAppearance: Appearance;
   weekStartMonday: boolean;
   /** Reminder sound: OS notification sound, the app's own chime, or silent. */
   notificationSound: SoundMode;
@@ -197,6 +216,10 @@ export class AppStore {
     theme: 'system',
     resolvedTheme: 'light',
     density: 'standard',
+    storedTheme: 'system',
+    storedDensity: 'standard',
+    appearance: { ...defaultAppearance },
+    storedAppearance: { ...defaultAppearance },
     weekStartMonday: true,
     notificationSound: 'system',
     sync: {
@@ -295,9 +318,15 @@ export class AppStore {
 
     const vault = await store.getMeta<Vault>(MetaKey.vault);
     this.vault = vault ?? null;
-    const theme = (await store.getMeta<ThemeMode>(MetaKey.theme)) ?? 'system';
+    const storedTheme = (await store.getMeta<ThemeMode>(MetaKey.theme)) ?? 'system';
     const locale = (await store.getMeta<Locale>(MetaKey.locale)) ?? detectLocale();
-    const density = (await store.getMeta<AppState['density']>(MetaKey.density)) ?? 'standard';
+    const storedDensity = (await store.getMeta<Density>(MetaKey.density)) ?? 'standard';
+    // 外观的存储值只读出来；真正生效的那一份要等许可状态出来再算。
+    const storedAppearance = await readAppearance(store);
+    const effectiveAppearance = resolveAppearanceSettings(
+      { theme: storedTheme, density: storedDensity, visual: storedAppearance },
+      this.fullAccess,
+    );
     const weekStart = (await store.getMeta<'monday' | 'sunday'>(MetaKey.weekStart)) ?? 'monday';
     const webdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
     // 局域网设置坏掉时回到「默认关」，绝不让一行 JSON 挡住启动。
@@ -336,23 +365,28 @@ export class AppStore {
       onboarded,
       deviceId,
       deviceName,
-      theme,
+      theme: effectiveAppearance.theme,
       locale,
-      density,
+      density: effectiveAppearance.density,
+      storedTheme,
+      storedDensity,
+      appearance: effectiveAppearance.visual,
+      storedAppearance,
       weekStartMonday: weekStart !== 'sunday',
       webdav,
       lan: { ...lanSettings, server: { ...emptyLanServerStatus } },
       manifest,
       devices,
       storageKind: store.kind,
-      resolvedTheme: resolveTheme(theme),
+      resolvedTheme: resolveTheme(effectiveAppearance.theme),
       ai,
       notificationSound,
     });
 
     this.watchSystemTheme();
     this.applyDocumentTheme();
-    this.tickTimer = setInterval(() => this.emit({ now: Date.now() }), 30_000);
+    applyAppearance(effectiveAppearance.visual);
+    this.tickTimer = setInterval(() => this.onTick(), 30_000);
 
     /**
      * 许可状态在启动时读一次并**重新验签**。
@@ -366,6 +400,66 @@ export class AppStore {
     // 已解锁时才能拿到指纹；锁着启动时也先把服务端拉起来（配对会返回
     // 409，界面会显示「先在电脑上成功同步一次」），解锁后再补指纹。
     if (lanSettings.enabled) void this.ensureLanServer();
+  }
+
+  /**
+   * 每 30 秒检查一次权益是否变化（主要是试用在运行中到期）。
+   *
+   * `entitlementOf` 是按当前时间现算的，所以不主动检查的话，界面会一直停在
+   * 「试用中」的外观和强提醒上，直到下次重启才降级。
+   */
+  private lastFullAccess: boolean | null = null;
+
+  private onTick(): void {
+    const status = this.entitlementStatus;
+    const changed = this.lastFullAccess !== null && this.lastFullAccess !== status.fullAccess;
+    this.lastFullAccess = status.fullAccess;
+    if (changed) {
+      this.refreshAppearanceForEntitlement();
+      // 已排程的强提醒要按新权益重新下发给系统，而不只是影响新建的。
+      void this.scheduler?.reschedule().then(() => this.emit({ watched: this.scheduler?.getWatched() ?? [] }));
+      if (!this.syncAllowed) {
+        // 试用在运行中到期：后台同步必须马上停，不能界面说「需要激活」，
+        // 后台还在往网盘写。
+        this.engine?.stop();
+        this.engine = null;
+        void this.stopLanServer();
+        this.emit({
+          sync: {
+            ...this.state.sync,
+            status: 'offline',
+            phase: 'idle',
+            lastError: 'license.sync_off',
+            lastErrorDetail: 'settings://license',
+          },
+        });
+      }
+    }
+    this.emit({ now: Date.now() });
+  }
+
+  /**
+   * 按当前权益重算生效外观。授权 → 恢复用户存储值；未授权 → 应用默认值。
+   *
+   * 唯一的入口：启动、激活、取消激活、运行中到期都走这里，界面只读生效值。
+   */
+  private refreshAppearanceForEntitlement(): void {
+    const next = resolveAppearanceSettings(
+      {
+        theme: this.state.storedTheme,
+        density: this.state.storedDensity,
+        visual: this.state.storedAppearance,
+      },
+      this.fullAccess,
+    );
+    this.emit({
+      theme: next.theme,
+      density: next.density,
+      appearance: next.visual,
+      resolvedTheme: resolveTheme(next.theme),
+    });
+    this.applyDocumentTheme();
+    applyAppearance(next.visual);
   }
 
   private watchSystemTheme(): void {
@@ -425,6 +519,11 @@ export class AppStore {
     } catch {
       // 验签失败 / 文件损坏：当作未激活，不阻塞启动。
       this.emit({ license: null });
+    } finally {
+      // 许可结论落定后再算一次生效外观：试用到期的用户一启动看到的就是
+      // 默认外观，而他的存储值原封不动地留着。
+      this.lastFullAccess = this.entitlementStatus.fullAccess;
+      this.refreshAppearanceForEntitlement();
     }
   }
 
@@ -437,6 +536,10 @@ export class AppStore {
     const payload = JSON.stringify({ code: code.trim(), activated_at: new Date().toISOString() });
     await this.store.setMeta(MetaKey.license, payload);
     this.emit({ license: { info, activatedAt: new Date().toISOString() } });
+    // 激活后立刻恢复用户原来的外观和强提醒设置——不需要用户重设一遍。
+    this.lastFullAccess = this.entitlementStatus.fullAccess;
+    this.refreshAppearanceForEntitlement();
+    this.rescheduleReminders();
     // 激活之后把同步引擎放开，下次同步就不必再等。
     if (this.state.webdav) await this.startEngines();
     return info;
@@ -446,6 +549,9 @@ export class AppStore {
   async deactivateLicense(): Promise<void> {
     await this.store.setMeta(MetaKey.license, null);
     this.emit({ license: null });
+    this.lastFullAccess = this.entitlementStatus.fullAccess;
+    this.refreshAppearanceForEntitlement();
+    this.rescheduleReminders();
     // 取消激活后同步必须立刻停：否则引擎会带着「已授权」的旧假设继续跑，
     // 用户在界面上看到「需要激活」，后台却还在往网盘写。
     if (!this.syncAllowed) {
@@ -514,6 +620,9 @@ export class AppStore {
     this.masterKey = created.masterKey;
     this.keys = await deriveSubkeys(created.masterKey);
     await this.store.setMeta(MetaKey.vault, created.vault);
+    // 同时留下 12 个词：设置 → 关于里的「查看恢复码」要能显示**当前**这一组，
+    // 而不是每次查看都重新生成、把用户抄在纸上的旧码作废。
+    await this.store.setMeta('recoveryWords', created.recoveryWords.join(' '));
     this.emit({ hasVault: true, locked: false });
     await this.ensureDefaultLists();
     await this.startEngines();
@@ -799,6 +908,7 @@ export class AppStore {
       getTasks: () => this.state.tasks,
       getLocale: () => resolveLocale(this.state.locale),
       getSound: () => this.state.notificationSound,
+      canStrongReminder: () => this.entitlementStatus.canStrongReminder,
       onMissed: (items) => this.toast({ messageKey: 'task.toast.missed', args: { count: items.length }, ttl: 6000 }),
     });
     await this.scheduler.start();
@@ -931,6 +1041,7 @@ export class AppStore {
     subtasks?: string[];
     recurrence?: string | null;
     source?: Task['source'];
+    strongReminder?: boolean;
   }): Promise<string> {
     const listId = input.listId ?? this.state.activeListId ?? this.state.lists[0]?.id ?? null;
     if (!listId) {
@@ -964,6 +1075,7 @@ export class AppStore {
         order,
         createdAt: Date.now(),
         recurrence: input.recurrence ?? null,
+        strongReminder: input.strongReminder === true,
       }),
     );
     await this.applyLocal(op);
@@ -1164,10 +1276,19 @@ export class AppStore {
   /* ---------------------------------------------------------------- */
 
   async setTheme(theme: ThemeMode): Promise<void> {
+    // 存储值永远写；生效值按当前权益算。未授权时界面保持默认外观，
+    // 但用户这次选择不会丢，激活后自动用回来。
+    const next = resolveAppearanceSettings(
+      { theme, density: this.state.storedDensity, visual: this.state.storedAppearance },
+      this.fullAccess,
+    );
     // Update first, persist after: the switch must feel instant, and a rapid
     // second tap must see the value the first tap already applied.
-    const resolved = resolveTheme(theme);
-    this.emit({ theme, resolvedTheme: resolved });
+    this.emit({
+      storedTheme: theme,
+      theme: next.theme,
+      resolvedTheme: resolveTheme(next.theme),
+    });
     this.applyDocumentTheme();
     await this.store.setMeta(MetaKey.theme, theme);
   }
@@ -1189,10 +1310,31 @@ export class AppStore {
     await this.store.setMeta(MetaKey.locale, locale);
   }
 
-  async setDensity(density: AppState['density']): Promise<void> {
-    this.emit({ density });
+  async setDensity(density: Density): Promise<void> {
+    const next = resolveAppearanceSettings(
+      { theme: this.state.storedTheme, density, visual: this.state.storedAppearance },
+      this.fullAccess,
+    );
+    this.emit({ storedDensity: density, density: next.density, appearance: next.visual });
     this.applyDocumentTheme();
     await this.store.setMeta(MetaKey.density, density);
+  }
+
+  /**
+   * 保存完整外观（背景 / 毛玻璃 / 圆角 / 主题色）。
+   *
+   * 和主题、密度同一套规则：存储值照写，生效值看 fullAccess。目前设置页
+   * 没有暴露这几项，但同步进来的 `s:prefs` 和将来的外观面板都走这里。
+   */
+  async setAppearance(next: Appearance): Promise<void> {
+    const stored = normalizeAppearance(next);
+    const effective = resolveAppearanceSettings(
+      { theme: this.state.storedTheme, density: this.state.storedDensity, visual: stored },
+      this.fullAccess,
+    );
+    this.emit({ storedAppearance: stored, appearance: effective.visual });
+    applyAppearance(effective.visual);
+    await this.store.setMeta(APPEARANCE_META_KEY, stored);
   }
 
   async setWeekStart(mondayFirst: boolean): Promise<void> {
@@ -1420,9 +1562,11 @@ export class AppStore {
 
   async exportBackup(passphrase: string): Promise<{ fileName: string; tasks: number }> {
     const { text, stats } = await createBackup(this.store, passphrase, this.state.deviceId, {
-      theme: this.state.theme,
+      // 备份保存的是用户的选择（存储值），不是降级后的生效值：换机恢复时
+      // 这些偏好应当原样带过去，等激活后再生效。
+      theme: this.state.storedTheme,
       locale: this.state.locale,
-      density: this.state.density,
+      density: this.state.storedDensity,
       weekStart: this.state.weekStartMonday ? 'monday' : 'sunday',
     });
     const fileName = backupFileName();

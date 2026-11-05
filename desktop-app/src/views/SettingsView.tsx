@@ -134,8 +134,23 @@ export function SettingsView() {
    */
   const license = useApp((s) => s.license);
   const trialStartedAt = useApp((s) => s.trialStartedAt);
-  const entitlement = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt]);
+  const now = useApp((s) => s.now);
+  const entitlement = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt, now]);
   const appearanceLocked = !entitlement.canCustomizeAppearance;
+
+  /**
+   * 「查看恢复码」优先显示本机保存的那一组；只有旧版本没留下词时才生成新的，
+   * 并且先确认——否则用户抄在纸上的旧码会被悄悄作废。
+   */
+  async function openRecoveryCode(): Promise<void> {
+    const stored = await appStore.syncKeyWords();
+    if (stored) {
+      setRecoveryWords(stored.split(' '));
+      return;
+    }
+    if (!window.confirm(t('settings.recovery_regenerate_confirm'))) return;
+    setRecoveryWords(await appStore.regenerateRecoveryCode());
+  }
 
   return (
     <div className="content__inner">
@@ -166,31 +181,39 @@ export function SettingsView() {
       <section className="section" data-appearance-locked={appearanceLocked ? 'true' : 'false'}>
         <div className="section__head">{t('settings.appearance')}</div>
         {appearanceLocked ? (
-          <LockedNotice
-            title={t('license.appearance_locked')}
-            hint={t('license.appearance_hint')}
-            onActivate={scrollToLicense}
-          />
+          <>
+            <LockedNotice
+              title={t('license.appearance_locked')}
+              hint={t('license.appearance_hint')}
+              onActivate={scrollToLicense}
+            />
+            <div className="dim" id="appearance-reset-note" style={{ fontSize: 'var(--fs-caption)' }}>
+              {t('license.appearance_reset')}
+            </div>
+          </>
         ) : null}
         <div className="panel stack" style={{ gap: 'var(--space-3)' }} aria-disabled={appearanceLocked}>
-          <div className="settingrow">
-            <span className="settingrow__label">
-              {theme === 'dark' ? <Moon size={16} /> : theme === 'light' ? <Sun size={16} /> : <Monitor size={16} />}
-              {t('settings.theme')}
-            </span>
-            <span className="settingrow__control">
-              <Segmented
-                label={t('settings.theme')}
-                value={theme}
-                onChange={(next: ThemeMode) => void appStore.setTheme(next)}
-                options={[
-                  { value: 'light', label: t('settings.theme.light') },
-                  { value: 'dark', label: t('settings.theme.dark') },
-                  { value: 'system', label: t('settings.theme.system') },
-                ]}
-              />
-            </span>
-          </div>
+          {/* 降级时主题与密度控件直接不渲染：不能出现「能点但没效果」。 */}
+          {!appearanceLocked ? (
+            <div className="settingrow">
+              <span className="settingrow__label">
+                {theme === 'dark' ? <Moon size={16} /> : theme === 'light' ? <Sun size={16} /> : <Monitor size={16} />}
+                {t('settings.theme')}
+              </span>
+              <span className="settingrow__control">
+                <Segmented
+                  label={t('settings.theme')}
+                  value={theme}
+                  onChange={(next: ThemeMode) => void appStore.setTheme(next)}
+                  options={[
+                    { value: 'light', label: t('settings.theme.light') },
+                    { value: 'dark', label: t('settings.theme.dark') },
+                    { value: 'system', label: t('settings.theme.system') },
+                  ]}
+                />
+              </span>
+            </div>
+          ) : null}
           <div className="settingrow">
             <span className="settingrow__label">
               <Languages size={16} />
@@ -214,22 +237,24 @@ export function SettingsView() {
               />
             </span>
           </div>
-          <div className="settingrow">
-            <span className="settingrow__label">{t('settings.density')}</span>
-            <span className="settingrow__control">
-              <Segmented
-                label={t('settings.density')}
-                value={density}
-                disabled={appearanceLocked}
-                onChange={(next) => void appStore.setDensity(next)}
-                options={[
-                  { value: 'compact', label: t('settings.density.compact') },
-                  { value: 'standard', label: t('settings.density.standard') },
-                  { value: 'relaxed', label: t('settings.density.relaxed') },
-                ]}
-              />
-            </span>
-          </div>
+          {!appearanceLocked ? (
+            <div className="settingrow">
+              <span className="settingrow__label">{t('settings.density')}</span>
+              <span className="settingrow__control">
+                <Segmented
+                  label={t('settings.density')}
+                  value={density}
+                  disabled={appearanceLocked}
+                  onChange={(next) => void appStore.setDensity(next)}
+                  options={[
+                    { value: 'compact', label: t('settings.density.compact') },
+                    { value: 'standard', label: t('settings.density.standard') },
+                    { value: 'relaxed', label: t('settings.density.relaxed') },
+                  ]}
+                />
+              </span>
+            </div>
+          ) : null}
           <div className="settingrow">
             <span className="settingrow__label">{t('settings.week_start')}</span>
             <span className="settingrow__control">
@@ -412,44 +437,46 @@ export function SettingsView() {
       {SHOW_AI && <AiSection />}
       <BackupSection />
 
-      <section className="section">
-        <div className="section__head">{t('settings.security')}</div>
-        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
-          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-            <Button small onClick={() => appStore.lock()}>
-              <Lock size={14} />
-              {t('settings.lock_now')}
-            </Button>
-            <Button small onClick={() => void appStore.regenerateRecoveryCode().then(setRecoveryWords)}>
-              <Key size={14} />
-              {t('onboarding.recovery.title')}
-            </Button>
-          </div>
-          <div className="notice">
-            <Shield size={14} aria-hidden />
-            <span>{t('sync.encryption_on')}</span>
-          </div>
+      {/**
+       * 安全模块整体由 SHOW_SECURITY 控制；恢复码入口因此单独放进「关于」，
+       * 否则隐藏安全模块就会连「唯一的离线救命绳」一起藏掉。
+       */}
+      {SHOW_SECURITY ? (
+        <section className="section">
+          <div className="section__head">{t('settings.security')}</div>
+          <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+            <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <Button small onClick={() => appStore.lock()}>
+                <Lock size={14} />
+                {t('settings.lock_now')}
+              </Button>
+            </div>
+            <div className="notice">
+              <Shield size={14} aria-hidden />
+              <span>{t('sync.encryption_on')}</span>
+            </div>
 
-          <div className="settingrow">
-            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-              <span>{t('auth.keep_unlocked')}</span>
-              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
-                {desktop.secureStorage ? t('auth.keep_unlocked_hint') : t('auth.keep_unlocked_unavailable')}
+            <div className="settingrow">
+              <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                <span>{t('auth.keep_unlocked')}</span>
+                <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                  {desktop.secureStorage ? t('auth.keep_unlocked_hint') : t('auth.keep_unlocked_unavailable')}
+                </span>
               </span>
-            </span>
-            <span className="settingrow__control">
-              <Switch
-                checked={desktop.stayUnlocked}
-                label={t('auth.keep_unlocked')}
-                disabled={!desktop.secureStorage}
-                onChange={(next) => void appStore.setStayUnlocked(next)}
-              />
-            </span>
-          </div>
+              <span className="settingrow__control">
+                <Switch
+                  checked={desktop.stayUnlocked}
+                  label={t('auth.keep_unlocked')}
+                  disabled={!desktop.secureStorage}
+                  onChange={(next) => void appStore.setStayUnlocked(next)}
+                />
+              </span>
+            </div>
 
-          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('auth.auto_lock_hint')}</div>
-        </div>
-      </section>
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('auth.auto_lock_hint')}</div>
+          </div>
+        </section>
+      ) : null}
 
       <DeviceNameSection />
 
@@ -510,6 +537,22 @@ export function SettingsView() {
           <div className="settingrow">
             <span className="muted">{t('settings.storage')}</span>
             <span className="mono">{storageKind}</span>
+          </div>
+          {/**
+           * 恢复码入口：安全模块被隐藏时，用户仍然需要在这里拿到那 12 个词。
+           * 走的是同一个 SyncKeyModal；本机存着就展示原码，没有才生成新的。
+           */}
+          <div className="settingrow" id="about-recovery">
+            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span>{t('settings.view_recovery')}</span>
+              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.view_recovery_hint')}</span>
+            </span>
+            <span className="settingrow__control">
+              <Button small onClick={() => void openRecoveryCode()}>
+                <Key size={14} />
+                {t('settings.view_recovery')}
+              </Button>
+            </span>
           </div>
           <div className="settingrow">
             <span className="muted">{t('app.tagline')}</span>
@@ -575,6 +618,11 @@ function SyncSection() {
   const listCount = useApp((s) => s.lists.length);
   const devices = useApp((s) => s.devices);
   const locale = useApp((s) => s.locale);
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const now = useApp((s) => s.now);
+  const canSync = useMemo(() => appStore.entitlementStatus.canSync, [license, trialStartedAt, now]);
+  const lan = useApp((s) => s.lan);
   const [form, setForm] = useState<WebdavConfig>(
     webdav ?? {
       // 空地址：不替用户选服务商。
@@ -645,30 +693,22 @@ function SyncSection() {
   }, [savedConfigKey]);
 
   /**
-   * 未激活：同步面板不能凭空消失（看得见才找得到），但也不能再配。
+   * 未授权：整个同步卡片（含「立即同步」按钮）不渲染。
    *
-   * 这里保留标题 + 一句说明 + 一个禁用状态的「立即同步」，再给一个直接跳到
-   * 「许可证」的按钮。这样试用到期的人看到的是「需要激活」而不是「同步坏了」。
+   * 唯一保留的是「你以前配置过同步」的一句说明——不是入口，只是告诉用户
+   * 本机数据还在、激活后会自动恢复。从未配置过的人则什么都看不到。
    */
-  if (!appStore.syncAllowed) {
+  if (!canSync) {
+    const hadSync = Boolean(webdav) || lan.enabled || lan.peers.length > 0;
+    if (!hadSync) return null;
     return (
-      <section className="section">
-        <div className="section__head">{t('settings.sync')}</div>
-        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
-          <LockedNotice
-            title={t('license.sync_locked')}
-            hint={t('license.sync_locked_hint')}
-            onActivate={scrollToLicense}
-          />
-          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-            <Button small disabled title={t('license.sync_locked')}>
-              <RefreshCw size={14} />
-              {t('sync.sync_now')}
-            </Button>
-            <span className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
-              {t('license.sync_off')}
-            </span>
-          </div>
+      <section className="section" data-sync-locked="true">
+        <div className="notice notice--locked">
+          <Lock size={14} aria-hidden />
+          <span className="notice__body">
+            <span className="notice__title">{t('license.sync_locked')}</span>
+            <span className="dim notice__hint">{t('license.sync_saved_note')}</span>
+          </span>
         </div>
       </section>
     );
@@ -1266,7 +1306,8 @@ function LicenseSection() {
   const t = useT();
   const license = useApp((s) => s.license);
   const trialStartedAt = useApp((s) => s.trialStartedAt);
-  const status = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt]);
+  const now = useApp((s) => s.now);
+  const status = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt, now]);
   const [code, setCode] = useState('');
   const [orderTail, setOrderTail] = useState('');
   const [showOrder, setShowOrder] = useState(false);
@@ -1327,6 +1368,10 @@ function LicenseSection() {
               <span className="mono">{license.info.issuedAt.slice(0, 10)}</span>
             </div>
             <div className="settingrow">
+              <span className="muted">{t('license.activated_at')}</span>
+              <span className="mono">{license.activatedAt.slice(0, 16).replace('T', ' ')}</span>
+            </div>
+            <div className="settingrow">
               <span className="muted">{t('license.devices')}</span>
               <span className="mono">{license.info.maxDevices}</span>
             </div>
@@ -1348,6 +1393,23 @@ function LicenseSection() {
               {t('license.none')}
             </div>
             <LicenseCompare />
+            {status.kind === 'free' ? (
+              /**
+               * 试用结束不是「软件坏了」：把停用了什么、还能用什么、怎么恢复、
+               * 数据有没有丢，四件事一次说清，用户才不会被吓到。
+               */
+              <div className="stack" data-license-free="true" style={{ gap: 'var(--space-2)', fontSize: 'var(--fs-caption)' }}>
+                <div className="notice notice--locked">
+                  <Lock size={14} aria-hidden />
+                  <span className="notice__body">
+                    <span className="notice__title">{t('license.free_disabled')}</span>
+                  </span>
+                </div>
+                <span>{t('license.free_available')}</span>
+                <span>{t('license.free_restore')}</span>
+                <span className="dim">{t('license.free_data_safe')}</span>
+              </div>
+            ) : null}
             <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>
               {status.kind === 'trial'
                 ? t('license.trial_left', { n: String(status.trialDaysLeft) })
@@ -1446,7 +1508,7 @@ function SyncKeyModal({ words, onClose }: { words: string[]; onClose: () => void
 
   return (
     <Modal
-      title={t('vault.regen')}
+      title={t('settings.view_recovery')}
       onClose={onClose}
       footer={
         <>

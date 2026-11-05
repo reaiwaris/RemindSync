@@ -74,6 +74,8 @@ export interface Task {
   createdAt: number;
   completedAt: number | null;
   source: TaskSource;
+  /** 强提醒（通知持续显示、不可忽略）。存储值；未授权时按普通通知发送。 */
+  strongReminder?: boolean;
   /** Fractional index inside a list. */
   order: string;
   /** 重复任务里已经完成过的那些天（YYYY-MM-DD）。一次性任务用 status/completedAt。 */
@@ -340,6 +342,8 @@ export interface Toast {
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+/** 列表密度：纯观感选项，未授权时回落到 standard。 */
+export type Density = 'compact' | 'standard' | 'relaxed';
 export type Locale =
   | 'zh-Hans'
   | 'zh-Hant'
@@ -390,6 +394,8 @@ export interface NotificationPlanItem {
   taskTitle: string;
   reminderId: Uuid;
   fireAt: number;
+  /** 用户是否给这条任务开了强提醒（存储值；是否真的强提醒还要看权益）。 */
+  strong?: boolean;
 }
 
 export interface BackupPayload {

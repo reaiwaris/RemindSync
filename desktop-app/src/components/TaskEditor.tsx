@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { Button, Field, Modal, Panel, Picker } from './primitives';
+import { Button, Field, Modal, Panel, Picker, Switch } from './primitives';
 import type { Due, Locale, Priority, Reminder, Task } from '../core/types';
 import { currentTimezone, formatDurationShort, formatRelative, fromDateValue, fromDateTimeLocalValue, toDateValue, toDateTimeLocalValue } from '../core/time';
 import { recurrenceKey } from './TaskCard';
@@ -74,6 +74,18 @@ function EditorSheet({
   const removeTag = (name: string) =>
     setTags(tagList.filter((tag) => tag !== name).join(', '));
   const [reminders, setReminders] = useState<Reminder[]>(task.reminders);
+  const [strongReminder, setStrongReminder] = useState(task.strongReminder === true);
+  /**
+   * 强提醒是付费功能。降级时不是把开关灰掉（那会让人以为坏了），而是
+   * 直接显示「需要激活」，同时保留任务上的存储值，激活后自动恢复。
+   */
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const now = useApp((s) => s.now);
+  const canStrongReminder = useMemo(
+    () => appStore.entitlementStatus.canStrongReminder,
+    [license, trialStartedAt, now],
+  );
   const [reminderChoice, setReminderChoice] = useState<string>('due');
   const listId = task.listId;
   const [customReminder, setCustomReminder] = useState('');
@@ -112,6 +124,7 @@ function EditorSheet({
           .map((tag) => tag.trim())
           .filter(Boolean),
         reminders,
+        strongReminder,
         listId,
       });
       // 子任务编辑已从面板移除（保留读到的既有子任务不动）。
@@ -281,6 +294,28 @@ function EditorSheet({
             ))}
           </div>
         ) : null}
+      </Field>
+
+      <Field label={t('task.strong.title')}>
+        <div className="settingrow" data-strong-reminder={canStrongReminder ? 'on' : 'locked'}>
+          <span className="settingrow__label">{t('task.strong.title')}</span>
+          <span className="settingrow__control">
+            {canStrongReminder ? (
+              <Switch
+                checked={strongReminder}
+                label={t('task.strong.title')}
+                onChange={setStrongReminder}
+              />
+            ) : (
+              <span className="muted" style={{ fontSize: 'var(--fs-caption)' }}>
+                {t('license.need_activation')}
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+          {canStrongReminder ? t('task.strong.hint') : t('task.strong.locked')}
+        </div>
       </Field>
 
       <Field label={t('task.field.tags')}>

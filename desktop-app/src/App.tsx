@@ -3,7 +3,7 @@
  * keyboard shortcuts and the global quick-add.
  */
 
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -52,6 +52,18 @@ export function App() {
   const editingTaskId = useApp((s) => s.editingTaskId);
   const theme = useApp((s) => s.theme);
   const locale = useApp((s) => s.locale);
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  // 订阅 30 秒一次的 now：试用可能在运行中到期，界面要跟着降级。
+  const now = useApp((s) => s.now);
+  /**
+   * 顶栏那枚主题按钮也是外观控件：未授权时点了只会改存储值、界面不动，
+   * 看起来就是坏的，所以整枚收起（设置页里同样隐藏主题与密度）。
+   */
+  const appearanceAllowed = useMemo(
+    () => appStore.entitlementStatus.canCustomizeAppearance,
+    [license, trialStartedAt, now],
+  );
   const quickAddOpen = useApp((s) => s.quickAddOpen);
   const updateReady = useApp((s) => s.updateReady);
   const [collapsed, setCollapsed] = useState(false);
@@ -286,9 +298,11 @@ export function App() {
               {/* Theme and language live in Settings on a phone — two more icons in
                   the bar only add noise there. */}
               <span className="desktop-only">
-                <IconButton label={t('a11y.toggle_theme')} onClick={cycleTheme}>
-                  {theme === 'light' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Monitor size={18} />}
-                </IconButton>
+                {appearanceAllowed ? (
+                  <IconButton label={t('a11y.toggle_theme')} onClick={cycleTheme}>
+                    {theme === 'light' ? <Sun size={18} /> : theme === 'dark' ? <Moon size={18} /> : <Monitor size={18} />}
+                  </IconButton>
+                ) : null}
               </span>
               {/* 已完成是所有屏幕都该有的入口，不跟主题那一组一起收起来。 */}
               <IconButton label={t('nav.completed')} onClick={() => appStore.setView('completed')}>

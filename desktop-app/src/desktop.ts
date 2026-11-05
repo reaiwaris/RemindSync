@@ -60,6 +60,8 @@ interface DesktopBridge {
     taskId?: string;
     silent?: boolean;
     sound?: ReminderSound;
+    /** 强提醒：关键通知，用户处理前不自动消失。 */
+    strong?: boolean;
   }) => Promise<boolean>;
   setOpenAtLogin: (enabled: boolean) => Promise<boolean>;
   setCloseToTray: (enabled: boolean) => Promise<boolean>;
@@ -73,7 +75,15 @@ interface DesktopBridge {
   getTheme: () => Promise<{ source: string; dark: boolean }>;
   /** Arm reminders in the main process (renderer timers get throttled). */
   scheduleReminders: (
-    items: Array<{ key: string; fireAt: number; title: string; body?: string; taskId?: string; sound?: ReminderSound }>,
+    items: Array<{
+      key: string;
+      fireAt: number;
+      title: string;
+      body?: string;
+      taskId?: string;
+      sound?: ReminderSound;
+      strong?: boolean;
+    }>,
   ) => Promise<{ armed: number; received: number }>;
   clearReminders: () => Promise<{ cleared: number }>;
   /** True when the OS will really show notifications (Windows can switch them off). */
@@ -123,6 +133,7 @@ export async function desktopNotify(payload: {
   taskId?: string;
   silent?: boolean;
   sound?: ReminderSound;
+  strong?: boolean;
 }): Promise<boolean> {
   const bridge = desktopBridge();
   if (!bridge) return false;
@@ -259,7 +270,15 @@ export async function desktopLanStatus(): Promise<LanServerStatus | null> {
  * schedule wholesale, so a cancelled or edited reminder cannot linger.
  */
 export async function scheduleDesktopReminders(
-  items: Array<{ key: string; fireAt: number; title: string; body?: string; taskId?: string; sound?: ReminderSound }>,
+  items: Array<{
+    key: string;
+    fireAt: number;
+    title: string;
+    body?: string;
+    taskId?: string;
+    sound?: ReminderSound;
+    strong?: boolean;
+  }>,
 ): Promise<number | null> {
   const bridge = desktopBridge();
   if (!bridge?.scheduleReminders) return null;

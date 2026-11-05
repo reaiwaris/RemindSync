@@ -36,6 +36,19 @@ export interface PlanOptions {
   cap?: number;
 }
 
+/**
+ * 一条提醒实际该以什么强度发出。
+ *
+ * 存储值（用户是否勾了强提醒）和权益（是否已激活/试用中）是两件事：
+ * 关闭权益时强提醒必须**降级为普通系统通知**，而不是不响。纯函数，方便
+ * 直接测「到期降级 / 激活恢复」。
+ */
+export type ReminderStrength = 'normal' | 'strong';
+
+export function reminderStrength(storedStrong: boolean, canStrongReminder: boolean): ReminderStrength {
+  return storedStrong && canStrongReminder ? 'strong' : 'normal';
+}
+
 export function buildNotificationPlan(tasks: Task[], now: number, opts: PlanOptions = {}): NotificationPlanItem[] {
   const horizon = now + (opts.horizonDays ?? HORIZON_DAYS) * 24 * 3600 * 1000;
   const cap = opts.cap ?? PLATFORM_LIMIT;
@@ -48,6 +61,7 @@ export function buildNotificationPlan(tasks: Task[], now: number, opts: PlanOpti
         taskTitle: task.title,
         reminderId: fire.reminderId,
         fireAt: fire.fireAt,
+        strong: task.strongReminder === true,
       });
       if (items.length >= cap * 4) break;
     }
@@ -89,6 +103,11 @@ export interface ReminderSchedulerOptions {
   getTheme?: () => 'light' | 'dark';
   /** Which sound a reminder should make; defaults to the system notification sound. */
   getSound?: () => SoundMode;
+  /**
+   * 强提醒权益。返回 false 时，所有强提醒都按普通系统通知发出——已排程的
+   * 也一样，因为每次 reschedule 都会重新算一遍。
+   */
+  canStrongReminder?: () => boolean;
   onFired?: (item: NotificationPlanItem) => void;
   onMissed?: (items: NotificationPlanItem[]) => void;
   now?: () => number;
@@ -118,6 +137,12 @@ export class ReminderScheduler {
 
   private key(item: NotificationPlanItem): string {
     return `${item.taskId}:${item.reminderId}:${item.fireAt}`;
+  }
+
+  /** 这条提醒当前该不该以强提醒发出（存储值 + 权益）。 */
+  private isStrong(item: NotificationPlanItem): boolean {
+    const canStrong = this.opts.canStrongReminder ? this.opts.canStrongReminder() : true;
+    return reminderStrength(item.strong === true, canStrong) === 'strong';
   }
 
   async start(): Promise<void> {
@@ -188,6 +213,7 @@ export class ReminderScheduler {
             }),
             at: item.fireAt,
             taskId: item.taskId,
+            strong: this.isStrong(item),
           })),
         );
       }
@@ -213,6 +239,7 @@ export class ReminderScheduler {
           body: new Date(item.fireAt).toLocaleTimeString(zh ? 'zh-Hans-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
           taskId: item.taskId,
           sound: this.opts.getSound?.() ?? 'system',
+          strong: this.isStrong(item),
         })),
       );
       this.lastArmedCount = armed;
@@ -297,7 +324,7 @@ export class ReminderScheduler {
 
     // Desktop shell first: an OS notification fires even with the window closed,
     // which is the whole point of running the app in the tray.
-    const delivered = await desktopNotify({ title, body, taskId: item.taskId, sound });
+    const delivered = await desktopNotify({ title, body, taskId: item.taskId, sound, strong: this.isStrong(item) });
     if (!delivered && isNativeApp()) {
       // Mobile: the notification was scheduled with the OS ahead of time, so the
       // only thing left to do here is play the app tone if the user asked for it.
@@ -313,6 +340,8 @@ export class ReminderScheduler {
           body,
           tag: key,
           silent: sound !== 'system',
+          // 强提醒：浏览器在用户处理前不自动收起；降级时就是普通通知。
+          requireInteraction: this.isStrong(item),
           data: { taskId: item.taskId, url: `./#task=${item.taskId}` },
           icon: './icons/icon-192.png',
           badge: './icons/badge.png',
@@ -334,6 +363,7 @@ export class ReminderScheduler {
         void registration.showNotification(title, {
           tag: this.key(item),
           data: { taskId: item.taskId },
+          requireInteraction: this.isStrong(item),
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           showTrigger: trigger,
         } as NotificationOptions);

@@ -103,8 +103,10 @@ function notifications(): Promise<LocalNotificationsModule> {
   return modulePromise;
 }
 
-/** Android notification channel id used for reminders. */
-export const REMINDER_CHANNEL = 'reminders';
+/** Android notification channel id used for ordinary reminders. */
+export const REMINDER_CHANNEL = 'reminders-normal';
+/** 强提醒使用单独的高优先级通道；未授权时不会走到这里。 */
+export const STRONG_REMINDER_CHANNEL = 'reminders-strong';
 
 /** Android requires a 32-bit int id; derive a stable one from our string key. */
 export function nativeNotificationId(key: string): number {
@@ -123,6 +125,8 @@ export interface NativeReminder {
   body: string;
   at: number;
   taskId: string;
+  /** 是否以强提醒通道发出；由调度层按权益算好。 */
+  strong?: boolean;
 }
 
 export async function nativeNotificationPermission(): Promise<'granted' | 'denied' | 'prompt' | 'unsupported'> {
@@ -170,6 +174,15 @@ export async function scheduleNativeReminders(items: NativeReminder[]): Promise<
       id: REMINDER_CHANNEL,
       name: '任务提醒',
       description: '任务的到点提醒',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+    });
+
+    await LocalNotifications.createChannel({
+      id: STRONG_REMINDER_CHANNEL,
+      name: '强提醒',
+      description: '需要激活的强提醒：更高优先级，直到你处理为止',
       importance: 5,
       visibility: 1,
       vibration: true,
@@ -180,7 +193,7 @@ export async function scheduleNativeReminders(items: NativeReminder[]): Promise<
         id: nativeNotificationId(item.key),
         title: item.title,
         body: item.body,
-        channelId: REMINDER_CHANNEL,
+        channelId: item.strong === true ? STRONG_REMINDER_CHANNEL : REMINDER_CHANNEL,
         schedule: { at: new Date(item.at), allowWhileIdle: true },
         extra: { taskId: item.taskId, key: item.key },
         smallIcon: undefined,
@@ -272,6 +285,15 @@ export async function ensureNativeNotificationSetup(): Promise<NativeNotificatio
       id: REMINDER_CHANNEL,
       name: '任务提醒',
       description: '任务的到点提醒（声音与震动由系统通知设置决定）',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+    });
+
+    await LocalNotifications.createChannel({
+      id: STRONG_REMINDER_CHANNEL,
+      name: '强提醒',
+      description: '需要激活的强提醒：更高优先级，直到你处理为止',
       importance: 5,
       visibility: 1,
       vibration: true,

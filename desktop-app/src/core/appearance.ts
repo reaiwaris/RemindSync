@@ -11,6 +11,7 @@
  * 于是「一套变量改完，整站同时变」。
  */
 import type { DataStore } from './db';
+import type { Density, ThemeMode } from './types';
 
 export interface Appearance {
   /** 背景图（data URL）。空串表示没有背景。 */
@@ -45,12 +46,67 @@ export const defaultAppearance: Appearance = {
   priorityNone: 'C9C9C9',
 };
 
-const META_KEY = 'appearance';
+export const APPEARANCE_META_KEY = 'appearance';
+
+/**
+ * 外观的两层模型：**存储值**与**生效值**。
+ *
+ * - 存储值：用户亲手选的，写进本地库，永远保留——试用到期或换码都不动它。
+ * - 生效值：界面真正使用的。未授权时强制等于应用默认外观；授权后原样恢复。
+ *
+ * 只在渲染层读生效值，就不会出现「控件能点、界面却没变」或「到期后设置
+ * 被清空、激活还得重选一遍」这两种都让人恼火的结果。
+ */
+export interface AppearanceSettings {
+  theme: ThemeMode;
+  density: Density;
+  /** 背景、毛玻璃、圆角、主题色等（见 Appearance）。 */
+  visual: Appearance;
+}
+
+export const defaultAppearanceSettings: AppearanceSettings = {
+  theme: 'system',
+  density: 'standard',
+  visual: defaultAppearance,
+};
+
+/** 读出来的局部数据补全成完整外观；坏字段回落到默认值。 */
+export function normalizeAppearance(saved: Partial<Appearance> | null | undefined): Appearance {
+  return { ...defaultAppearance, ...(saved ?? {}) };
+}
+
+/**
+ * 由存储值算出当前生效值。
+ *
+ * `fullAccess === false` 时返回应用默认外观；否则原样返回存储值。纯函数，
+ * 方便直接测「到期降级 / 激活恢复」，不依赖 FREE_FOR_DELIVERY。
+ */
+export function resolveAppearanceSettings(
+  stored: Partial<AppearanceSettings> | null | undefined,
+  fullAccess: boolean,
+): AppearanceSettings {
+  if (!fullAccess) {
+    return {
+      theme: defaultAppearanceSettings.theme,
+      density: defaultAppearanceSettings.density,
+      visual: { ...defaultAppearance },
+    };
+  }
+  return {
+    theme: stored?.theme ?? defaultAppearanceSettings.theme,
+    density: stored?.density ?? defaultAppearanceSettings.density,
+    visual: normalizeAppearance(stored?.visual),
+  };
+}
+
+/** 从库里读一次存储值（不应用）。 */
+export async function readAppearance(store: DataStore): Promise<Appearance> {
+  return normalizeAppearance(await store.getMeta<Partial<Appearance>>(APPEARANCE_META_KEY));
+}
 
 /** 从库里读一次，并把结果写进 CSS 变量。 */
 export async function loadAppearance(store: DataStore): Promise<Appearance> {
-  const saved = (await store.getMeta<Partial<Appearance>>(META_KEY)) ?? {};
-  const merged: Appearance = { ...defaultAppearance, ...saved };
+  const merged = await readAppearance(store);
   applyAppearance(merged);
   return merged;
 }
@@ -59,7 +115,7 @@ export async function saveAppearance(
   store: DataStore,
   next: Appearance,
 ): Promise<void> {
-  await store.setMeta(META_KEY, next);
+  await store.setMeta(APPEARANCE_META_KEY, next);
   applyAppearance(next);
 }
 
@@ -104,7 +160,7 @@ export async function applySyncedPrefs(
   } catch {
     return null;
   }
-  const current = (await store.getMeta<Partial<Appearance>>(META_KEY)) ?? {};
+  const current = (await store.getMeta<Partial<Appearance>>(APPEARANCE_META_KEY)) ?? {};
   const next: Appearance = { ...defaultAppearance, ...current };
 
   const asString = (value: unknown): string | null =>

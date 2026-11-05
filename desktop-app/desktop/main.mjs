@@ -237,6 +237,9 @@ function showReminderNotification(item) {
   const sound = item.sound ?? 'system';
   const title = String(item.title || 'RemindSync');
   const body = String(item.body ?? '');
+  // 强提醒由渲染层按权益算好再下发：未激活时这里收到的就是 false，
+  // 于是同一条已排程的提醒会以普通系统通知出现（仍然会响）。
+  const strong = item.strong === true;
 
   // A chime/bell/pulse is synthesised by the web layer, so the OS notification
   // must stay silent or the user hears two sounds. The renderer is asked to play
@@ -267,15 +270,15 @@ function showReminderNotification(item) {
     body,
     silent: sound !== 'system',
     icon: nativeImage.createFromPath(ICON_PNG),
-    urgency: 'critical',
-    timeoutType: 'never',
+    urgency: strong ? 'critical' : 'normal',
+    timeoutType: strong ? 'never' : 'default',
   });
   notification.on('click', () => {
     showWindow();
     if (item.taskId) window?.webContents.send('desktop-command', { channel: 'open-task', payload: item.taskId });
   });
   notification.show();
-  process.stdout.write(`RemindSync desktop: reminder shown — ${title} (sound: ${sound})\n`);
+  process.stdout.write(`RemindSync desktop: reminder shown — ${title} (sound: ${sound}, strong: ${strong})\n`);
   return true;
 }
 
@@ -430,12 +433,15 @@ function registerIpc() {
      * avoid doubling up), 'none' is silent.
      */
     const sound = payload?.sound ?? 'system';
+    // 强提醒（按当前权益由渲染层决定）：关键通知 + 不自动超时。
+    const strong = payload?.strong === true;
     const notification = new Notification({
       title: String(payload?.title ?? 'RemindSync'),
       body: String(payload?.body ?? ''),
       silent: sound !== 'system' || payload?.silent === true,
       icon: nativeImage.createFromPath(ICON_PNG),
-      urgency: 'normal',
+      urgency: strong ? 'critical' : 'normal',
+      timeoutType: strong ? 'never' : 'default',
     });
     notification.on('click', () => {
       showWindow();

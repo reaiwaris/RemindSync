@@ -49,6 +49,8 @@ export const F = {
   /** 清单的可读名字：光有 id，另一端只能显示一串 UUID。 */
   listName: 'listName',
   source: 'source',
+  /** 强提醒开关（按任务存；未授权时调度层降级为普通通知）。 */
+  strongReminder: 'strongReminder',
   order: 'order',
   deleted: 'deleted',
   deletedAt: 'deletedAt',
@@ -246,6 +248,7 @@ export function materializeTask(doc: DocRecord): Task {
     createdAt: asNumber(v[F.createdAt]),
     completedAt: typeof v[F.completedAt] === 'number' ? (v[F.completedAt] as number) : null,
     source: asString(v[F.source], 'manual') as TaskSource,
+    strongReminder: asBool(v[F.strongReminder]),
     order: asString(v[F.order], firstKey()),
     deleted: asBool(v[F.deleted]),
     deletedAt: typeof v[F.deletedAt] === 'number' ? (v[F.deletedAt] as number) : null,
@@ -334,6 +337,7 @@ export function createTaskEntries(input: {
   reminders?: Reminder[];
   subtasks?: Array<{ id: Uuid; title: string; order: string; done?: boolean }>;
   source?: TaskSource;
+  strongReminder?: boolean;
   order: string;
   createdAt: number;
   recurrence?: string | null;
@@ -349,6 +353,7 @@ export function createTaskEntries(input: {
     { key: F.status, value: 'todo' },
     { key: F.createdAt, value: input.createdAt },
     { key: F.source, value: input.source ?? 'manual' },
+    { key: F.strongReminder, value: input.strongReminder === true },
     { key: F.order, value: input.order },
     { key: F.deleted, value: false },
     { key: F.reminders, value: input.reminders ?? [] },
@@ -380,6 +385,7 @@ export function diffTask(
     reminders: Reminder[];
     tags: string[];
     completedDays: string[];
+    strongReminder: boolean;
   }>,
 ): Array<{ key: string; value: unknown }> {
   const current = materializeTask(doc);
@@ -400,6 +406,7 @@ export function diffTask(
   if (next.deleted !== undefined) put(F.deleted, next.deleted, current.deleted);
   if (next.deletedAt !== undefined) put(F.deletedAt, next.deletedAt, current.deletedAt);
   if (next.reminders !== undefined) put(F.reminders, next.reminders, current.reminders);
+  if (next.strongReminder !== undefined) put(F.strongReminder, next.strongReminder, current.strongReminder === true);
   if (next.completedDays !== undefined) {
     const beforeDone = new Set<string>(current.completedDays ?? []);
     const afterDone = new Set<string>(next.completedDays);

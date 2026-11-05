@@ -4,7 +4,7 @@
  * 用的是 store 里现成的同步状态（phase / lastSyncedAt / lastError / devices），
  * 不弹独立窗口，也不跳走。
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Cloud, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
@@ -18,10 +18,18 @@ export function SyncView() {
   const webdav = useApp((s) => s.webdav);
   const devices = useApp((s) => s.devices);
   const deviceId = useApp((s) => s.deviceId);
+  const license = useApp((s) => s.license);
+  const trialStartedAt = useApp((s) => s.trialStartedAt);
+  const now = useApp((s) => s.now);
+  // 未授权时这一页整个不渲染，后台也不会这次进入就同步。
+  const canSync = useMemo(() => appStore.entitlementStatus.canSync, [license, trialStartedAt, now]);
 
   useEffect(() => {
+    if (!canSync) return;
     void appStore.syncNow?.().catch?.(() => undefined);
-  }, []);
+  }, [canSync]);
+
+  if (!canSync) return null;
 
   const when = (at: number | null | undefined) =>
     at ? `${formatDate(at, locale, 'medium')} ${formatTime(at, locale)}` : '—';
