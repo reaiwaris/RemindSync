@@ -752,7 +752,17 @@ export class SyncEngine {
     if (!client) return false;
     const stale = await this.shouldSnapshot(manifest);
     if (!stale) return false;
-    return this.snapshot(manifest, keys);
+    try {
+      return await this.snapshot(manifest, keys);
+    } catch (error) {
+      // 快照失败（限流、网络、权限）之后**必须**把时间戳写掉再抛：
+      // 否则 lastSnapshotAt 永远停在上次成功那一刻，shouldSnapshot 每轮都返回
+      // true，于是每一轮同步都要重新传一遍快照——几次就能把网盘刷到限流，
+      // 而限流又让快照继续失败，形成自己喂自己的死循环。
+      await this.opts.store.setMeta('lastSnapshotAt', Date.now());
+      this.log('sync.log.snapshot', { count: -1 });
+      throw error;
+    }
   }
 
   private async shouldSnapshot(manifest: Manifest): Promise<boolean> {
