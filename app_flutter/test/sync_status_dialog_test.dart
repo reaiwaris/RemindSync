@@ -186,6 +186,74 @@ void main() {
     expect(find.textContaining('网盘账号或应用密码不正确'), findsOneWidget);
   });
 
+  testWidgets('the sheet has a manual sync button now that polling is gone',
+      (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: ElevatedButton(
+              onPressed: () => showSyncStatusDialog(
+                context,
+                deviceName: '我的手机',
+                readStatus: () => const SyncStatus(label: '已同步 · 22:50'),
+                loadDevices: () async => const [],
+                onSyncNow: () => tapped += 1,
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+
+    // 没有定时轮询之后，这是首页上唯一「现在就去拿一次」的入口。
+    expect(find.text('立即同步'), findsOneWidget);
+    await tester.tap(find.text('立即同步'));
+    await tester.pumpAndSettle();
+    expect(tapped, 1);
+  });
+
+  testWidgets('the sync pass in flight disables the manual button',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: ElevatedButton(
+              onPressed: () => showSyncStatusDialog(
+                context,
+                deviceName: '我的手机',
+                readStatus: () =>
+                    const SyncStatus(label: '正在同步…', syncing: true),
+                loadDevices: () async => const [],
+                onSyncNow: () {},
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('打开'));
+    // 转圈不会停，手动 pump。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final button = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.text('立即同步'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(button.onPressed, isNull, reason: '同步进行中不该再点一次');
+  });
+
   testWidgets('a problem that shows up while the dialog is open appears',
       (tester) async {
     // The app keeps a status the dialog reads over and over: a sync that fails

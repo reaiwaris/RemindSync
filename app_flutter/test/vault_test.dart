@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -199,5 +200,54 @@ void main() {
 
     // 密码那一份原样保留：换恢复码不该把另一条路也断了。
     expect(next.passphraseWrap, isNotNull);
+  });
+
+  test('凭空创建的 vault：12 词和口令打开同一把随机主密钥', () async {
+    final master =
+        Uint8List.fromList(List<int>.generate(32, (i) => (i * 37 + 11) & 0xff));
+    final made = await VaultFile.create(
+      passphrase: 'correct horse battery',
+      masterKey: master,
+      label: '手机',
+      random: Random(7),
+      opsLimit: 1,
+      memLimit: 8 * 1024 * 1024,
+    );
+
+    // 12 个词自洽（校验位对得上），文件是桌面端认得的那一版格式。
+    expect(made.words, hasLength(12));
+    expect(RecoveryWords.isWellFormed(made.words), isTrue);
+    final vault = VaultFile.parse(made.vaultJson);
+    expect(vault.version, 1);
+    expect(vault.wrapAlg, 'AES-KW');
+    expect(vault.passphraseWrap, isNotNull);
+    expect(vault.recoveryWrap, isNotNull);
+
+    // 两条路都通到同一把主密钥——这就是「任何一台设备都能当第一台」的前提。
+    expect(
+      await VaultFile.unlockWithRecovery(
+          vault: vault, recoveryCode: made.words.join(' ')),
+      master,
+    );
+    expect(
+      await VaultFile.unlockWithPassphrase(
+          vault: vault, passphrase: 'correct horse battery'),
+      master,
+    );
+
+    // 明文主密钥不能出现在文件里。
+    expect(made.vaultJson.contains(toHex(master)), isFalse);
+  });
+
+  test('创建时口令太短：拒绝，不生成文件', () async {
+    await expectLater(
+      VaultFile.create(
+        passphrase: '1234567',
+        masterKey: Uint8List(32),
+        opsLimit: 1,
+        memLimit: 8 * 1024 * 1024,
+      ),
+      throwsA(isA<FormatException>()),
+    );
   });
 }

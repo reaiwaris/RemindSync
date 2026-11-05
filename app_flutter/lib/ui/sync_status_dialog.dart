@@ -34,7 +34,6 @@ class SyncStatus {
     this.remoteOps = '',
     this.listDocs = '',
     this.cooldownMinutes,
-    this.nextSyncAt,
     this.transport = '',
   });
 
@@ -76,9 +75,6 @@ class SyncStatus {
 
   /// 撞上限流时还要冷却几分钟；不在冷却中为 null。
   final int? cooldownMinutes;
-
-  /// 下一轮自动同步大约在什么时候（窗口在后台时为 null）。
-  final DateTime? nextSyncAt;
 
   /// 这一轮走的是哪条路：「本次同步：局域网（客厅电脑）」或「本次同步：网盘」。
   final String transport;
@@ -208,7 +204,6 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           next.remoteOps == _status.remoteOps &&
           next.listDocs == _status.listDocs &&
           next.cooldownMinutes == _status.cooldownMinutes &&
-          next.nextSyncAt == _status.nextSyncAt &&
           next.transport == _status.transport) {
         return;
       }
@@ -348,6 +343,20 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
                   ),
                 ),
               ),
+              // 没有定时轮询之后，「现在就去拿一次」得有个能点的地方：
+              // 这是用户唯一能立刻把另一台设备的改动拉下来的入口。
+              if (widget.onSyncNow != null)
+                TextButton(
+                  onPressed: status.syncing ? null : widget.onSyncNow,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: AppColors.ink,
+                  ),
+                  child: Text(tr('立即同步'),
+                      style: const TextStyle(fontSize: 13)),
+                ),
             ],
           ),
           if (status.detail != null && status.detail!.isNotEmpty) ...[
@@ -379,25 +388,20 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
     );
   }
 
-  /// 「上次同步 3 分钟前 · 拉取 1 · 下次约 12 分钟后」。
+  /// 「上次同步 3 分钟前 · 拉取 1 · 推送 2」。
   ///
-  /// 把节奏写出来，用户就知道「现在不同步是正常的」，不会以为应用卡死了。
+  /// 只写已经发生的事。以前这里还有一句「下次约 12 分钟后」——那是定时轮询
+  /// 时代的产物，现在只在「本机改过数据」「下拉刷新」「回前台且确实过期时」
+  /// 才同步，没有下一轮的时间可报。
   String _lastSyncLine(SyncStatus status) {
-    final last = status.lastSyncAt == null
-        ? tr('还没同步过')
-        : tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +
-            (status.pulled > 0
-                ? tr(' · 拉取 {n}', args: {'n': '${status.pulled}'})
-                : '') +
-            (status.pushed > 0
-                ? tr(' · 推送 {n}', args: {'n': '${status.pushed}'})
-                : '');
-    final next = status.nextSyncAt;
-    if (next == null) return last;
-    final minutes = next.difference(DateTime.now()).inMinutes;
-    if (minutes < 0) return last;
-    return last +
-        tr(' · 下次约 {n} 分钟后', args: {'n': '${minutes < 1 ? 1 : minutes}'});
+    if (status.lastSyncAt == null) return tr('还没同步过');
+    return tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +
+        (status.pulled > 0
+            ? tr(' · 拉取 {n}', args: {'n': '${status.pulled}'})
+            : '') +
+        (status.pushed > 0
+            ? tr(' · 推送 {n}', args: {'n': '${status.pushed}'})
+            : '');
   }
 
   /// 基本信息：这一轮同步到底在和谁说话、用哪把钥匙。

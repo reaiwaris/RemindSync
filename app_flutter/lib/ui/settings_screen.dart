@@ -2,7 +2,7 @@ import 'app_icons.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'strong_reminder_screen.dart';
-import 'device_preview.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +15,7 @@ import '../l10n/docs_en.dart';
 import '../data/license.dart';
 import '../data/reminder_service.dart';
 import '../model/task.dart';
+import '../sync/sync_controller.dart';
 import '../sync/sync_settings.dart';
 import 'text_page.dart';
 import 'theme.dart';
@@ -69,7 +70,25 @@ class SettingsScreen extends StatefulWidget {
     this.upcomingTasks = const [],
     this.onRegenerateSyncKey,
     this.onSetPassphrase,
+    this.onCreateVault,
+    this.onProbeVault,
   });
+
+  /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
+  ///
+  /// 参数是**表单里现在这一份**设置，不是已保存的那一份：用户很可能刚打完
+  /// 地址和密码就点了创建，还没点「保存」。
+  ///
+  /// 以前手机只能「加入」别人建好的 vault：网盘空着时，填什么都失败。现在
+  /// 任何一台设备都能当第一台，由用户自己选。
+  final Future<List<String>> Function(
+      SyncSettings settings, String passphrase)? onCreateVault;
+
+  /// 探测网盘上有没有 vault.bin（填完地址/账号/密码后调一次）。
+  ///
+  /// 返回 true 表示已经有数据——界面该显示「填那台的 12 词」；false 表示空网盘，
+  /// 显示「创建第一份」。
+  final Future<bool> Function(SyncSettings settings)? onProbeVault;
 
   /// 生成一份新的 12 词同步密钥，返回那 12 个词。
   ///
@@ -231,6 +250,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _recovery = TextEditingController();
   bool _showRecovery = false;
 
+  /// 网盘上到底有没有 vault.bin。
+  ///
+  /// null = 还没探测过（或必填项没填全）：这时保持原来的样子，不吓人也不误导。
+  /// false = 空网盘，显示「创建第一份 / 已经有别的设备」两块。
+  /// true = 已经有一份，显示「填 12 词连接」。
+  bool? _vaultOnDrive;
+
+  /// 探测进行中（界面上给一句「正在检查网盘…」）。
+  bool _probingVault = false;
+
+  /// 上一次探测过的服务器参数指纹，避免每敲一个字都发一轮请求。
+  String _probedKey = '';
+
+  /// 输入停下来再探测：地址/账号/密码是一个一个字敲进来的。
+  Timer? _probeDebounce;
+
+  /// 「创建同步密钥」正在跑（Argon2id 两轮，不是瞬间的事）。
+  bool _creatingVault = false;
+
+  /// 这一页里刚把第一份 vault 建出来。
+  ///
+  /// [SettingsScreen.syncHasVault] / [SettingsScreen.syncUnlocked] 是打开设置页那
+  /// 一刻的快照；同一个页面里刚建完 vault 时，「关于 → 安全」要说的是「已经有
+  /// 数据、可以重新生成」，而不是「网盘上还没有同步数据」。
+  bool _createdHere = false;
+
+  /// 对话框里的口令输入框。
+  ///
+  /// 做成页面状态而不是 showDialog 里的局部变量：对话框**退出动画**还会重建
+  /// 一次输入框，弹窗一关就 dispose 会撞上「用了已经销毁的 TextEditingController」。
+  final TextEditingController _newPassphrase = TextEditingController();
+  final TextEditingController _newPassphraseAgain = TextEditingController();
+  final TextEditingController _masterPassphrase = TextEditingController();
+  final TextEditingController _masterPassphraseAgain = TextEditingController();
+
   /// 当前展开的卡片，null 表示全部收起。
   String? _expanded;
 
@@ -287,6 +341,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _recovery.text = saved.credential;
     // 设备名从同步设置里来。
     _deviceName.text = saved.deviceName;
+    // 必填项一填完就主动问一次网盘：界面要据此决定是「创建第一份」还是
+    // 「填另一台的 12 词」。只在用户真的动过这几个框之后才问，见下面三个监听。
+    for (final field in [_server, _account, _password, _directory]) {
+      field.addListener(_scheduleProbe);
+    }
+    // 打开时如果设置已经填全，先探一次（不重复发：缓存按参数指纹去重）。
+    _scheduleProbe();
     // 通知分类要问系统要，问自己没用。
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _refreshSystemChannels());
@@ -324,11 +385,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     LicenseStore.instance.removeListener(_onLicenseChanged);
+    _probeDebounce?.cancel();
+    for (final field in [_server, _account, _password, _directory]) {
+      field.removeListener(_scheduleProbe);
+    }
     _server.dispose();
     _account.dispose();
     _password.dispose();
     _directory.dispose();
     _recovery.dispose();
+    _newPassphrase.dispose();
+    _newPassphraseAgain.dispose();
+    _masterPassphrase.dispose();
+    _masterPassphraseAgain.dispose();
     super.dispose();
   }
 
@@ -356,6 +425,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (card == _notificationsCard && _expanded == _notificationsCard) {
       ReminderService.ensureChannels().then((_) => _refreshSystemChannels());
     }
+    // 展开同步卡片时立刻探一次：用户多半就是来问「为什么同步不动」的。
+    if (card == _syncCard && _expanded == _syncCard) {
+      _scheduleProbe(immediate: true);
+    }
   }
 
   void _openData() {
@@ -370,6 +443,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _sync() {
     widget.onSync?.call(_collect());
+  }
+
+  /// 「已经有别的设备在用了」：填了 12 词/主口令就保存并连上去。
+  ///
+  /// 和下面的「立即同步」是同一件事，只是在这个位置叫「连接」更说得通。
+  void _connect() {
+    widget.onSync?.call(_collect());
+  }
+
+  /// 输入停下来 700ms 后再去探测，免得每敲一个字符就发四个 GET。
+  void _scheduleProbe({bool immediate = false}) {
+    if (widget.onProbeVault == null) return;
+    _probeDebounce?.cancel();
+    if (immediate) {
+      unawaited(_probeVault(force: true));
+      return;
+    }
+    _probeDebounce = Timer(const Duration(milliseconds: 700), () {
+      unawaited(_probeVault());
+    });
+  }
+
+  /// 问一次网盘：上面有没有 vault.bin。
+  ///
+  /// 必填项没填全就把判断清掉（回到「不知道」的显示），不发请求。同样的服务器
+  /// 参数只问一次，除非 [force]（手动展开卡片、或刚创建完）。
+  Future<void> _probeVault({bool force = false}) async {
+    final probe = widget.onProbeVault;
+    if (probe == null) return;
+    final settings = _collect();
+    if (!settings.isComplete) {
+      if (mounted) setState(() => _vaultOnDrive = null);
+      return;
+    }
+    final key =
+        '${settings.url}|${settings.root}|${settings.username}|${settings.password}';
+    if (!force && key == _probedKey && _vaultOnDrive != null) return;
+    if (mounted) setState(() => _probingVault = true);
+    try {
+      final exists = await probe(settings);
+      if (!mounted) return;
+      setState(() {
+        _vaultOnDrive = exists;
+        _probedKey = key;
+        _probingVault = false;
+      });
+    } on Object catch (error) {
+      // 探测失败不回滚成「空网盘」：那会让用户看到「创建第一份」，然后在创建
+      // 那一步再吃一次同样的错误。留在未知状态，让他先点同步看真实原因。
+      debugPrint('vault probe failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _vaultOnDrive = null;
+        _probingVault = false;
+      });
+    }
   }
 
   /// 复制同步密钥的**完整明文**（不是屏幕上那串圆点）。
@@ -899,34 +1028,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.next,
         ),
-        const SizedBox(height: 10),
-        _WhiteField(
-          controller: _recovery,
-          hint: tr('同步密钥（另一台设备上的 12 个词，或你当初设置的主口令）'),
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          // 默认打码：旁边有人时不该把整串密钥晾在屏幕上。
-          obscureText: !_showRecovery,
-          trailing: [
-            IconButton(
-              tooltip: _showRecovery ? tr('隐藏') : tr('显示'),
-              onPressed: () => setState(() => _showRecovery = !_showRecovery),
-              icon: Icon(
-                _showRecovery
-                    ? Icons.visibility_off_rounded
-                    : Icons.visibility_rounded,
-                size: 20,
-                color: AppColors.inkSecondary,
-              ),
-            ),
-            IconButton(
-              tooltip: tr('复制'),
-              onPressed: _copyRecovery,
-              icon: Icon(Icons.copy_rounded,
-                  size: 20, color: AppColors.inkSecondary),
-            ),
-          ],
-        ),
+        if (_vaultOnDrive == false && !_probingVault) ...[
+          const SizedBox(height: 10),
+          _buildFirstDevicePanel(),
+        ] else ...[
+          const SizedBox(height: 10),
+          _buildRecoveryField(),
+        ],
+        if (_probingVault) ...[
+          const SizedBox(height: 6),
+          Text(
+            tr('正在检查网盘上有没有同步数据…'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
+          ),
+        ],
         const SizedBox(height: 14),
         // 同步这一块只留两个动作：保存 / 立即同步。
         //
@@ -952,7 +1068,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         const SizedBox(height: 12),
         Text(
-          tr('填另一台设备上的 12 个词或主口令；两台设备填一样的，任务就能互相同步。'),
+          _vaultOnDrive == false
+              ? tr('这台设备现在就能当第一台：点「创建同步密钥」；或者填另一台设备的 12 个词再点「连接」。')
+              : tr('填另一台设备上的 12 个词或主口令；两台设备填一样的，任务就能互相同步。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
         ),
@@ -1012,6 +1130,230 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
       ],
     );
+  }
+
+  /// 同步密钥输入框：默认打码，右侧显示/复制。
+  ///
+  /// 抽出来是因为它有两个位置：有 vault 时独占一行；空网盘时在「已经有别的
+  /// 设备」那一块里。两处用的是同一个 controller，内容不会对不上。
+  Widget _buildRecoveryField() {
+    return _WhiteField(
+      controller: _recovery,
+      hint: tr('同步密钥（另一台设备上的 12 个词，或你当初设置的主口令）'),
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.done,
+      // 默认打码：旁边有人时不该把整串密钥晾在屏幕上。
+      obscureText: !_showRecovery,
+      trailing: [
+        IconButton(
+          tooltip: _showRecovery ? tr('隐藏') : tr('显示'),
+          onPressed: () => setState(() => _showRecovery = !_showRecovery),
+          icon: Icon(
+            _showRecovery
+                ? Icons.visibility_off_rounded
+                : Icons.visibility_rounded,
+            size: 20,
+            color: AppColors.inkSecondary,
+          ),
+        ),
+        IconButton(
+          tooltip: tr('复制'),
+          onPressed: _copyRecovery,
+          icon: Icon(Icons.copy_rounded, size: 20, color: AppColors.inkSecondary),
+        ),
+      ],
+    );
+  }
+
+  /// 网盘空着时的两块：这台当第一台 / 已经有别的设备。
+  ///
+  /// 以前这里只有一个「同步密钥」输入框，空网盘上填什么都会失败（解锁要求
+  /// vault 已经存在），用户根本不知道第一步该干什么。
+  Widget _buildFirstDevicePanel() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      decoration: BoxDecoration(
+        color: AppColors.insetCard,
+        borderRadius: AppRadius.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.cloud_upload_outlined,
+                  size: 16, color: AppColors.inkSecondary),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  tr('网盘里还没有同步数据'),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('这台设备可以作为第一台：创建一个同步密钥，之后别的设备用这 12 个词加入。'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: _PrimaryButton(
+              label: _creatingVault ? tr('正在创建…') : tr('创建同步密钥'),
+              onPressed: _createVault,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('输入口令（至少 8 位）→ 创建 → 弹出 12 个词'),
+            style: TextStyle(
+                fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, thickness: 1, color: AppColors.divider),
+          const SizedBox(height: 12),
+          Text(
+            tr('已经有别的设备在用了？'),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('填那台设备的 12 个词或主口令，再点「连接」。'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+          ),
+          const SizedBox(height: 8),
+          _buildRecoveryField(),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: _SecondaryButton(
+              label: tr('连接'),
+              onPressed: widget.onSync == null ? null : _connect,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 创建第一份 vault：输入两次口令 → 建 → 弹出 12 词。
+  ///
+  /// 口令只是「打开 vault 的一把钥匙」：主密钥是随机生成的，所以这个口令
+  /// 忘了还有 12 词，12 词丢了还能用口令，两把钥匙同时有效。
+  Future<void> _createVault() async {
+    final callback = widget.onCreateVault;
+    if (callback == null || _creatingVault) return;
+    Haptics.select();
+    _newPassphrase.clear();
+    _newPassphraseAgain.clear();
+    // 建在哪儿说清楚：留空目录时是 `remindsync`，写出来用户才知道另一台
+    // 设备该去哪个目录找。
+    final form = _collect();
+    final folder = form.root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    final place = folder.isEmpty ? 'remindsync' : folder;
+    final base = form.url.trim().replaceAll(RegExp(r'/+$'), '');
+    final target = base.isEmpty ? place : '$base/$place';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(tr('创建同步密钥')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr('设一个口令（至少 8 个字符）。它和稍后显示的 12 个词都能打开这份数据。'),
+              style: TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr('会在 {path}/vault.bin 里创建第一份。', args: {'path': target}),
+              style: TextStyle(fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _newPassphrase,
+              obscureText: true,
+              autofocus: true,
+              decoration: InputDecoration(hintText: tr('口令')),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _newPassphraseAgain,
+              obscureText: true,
+              decoration: InputDecoration(hintText: tr('再输一次')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('创建')),
+          ),
+        ],
+      ),
+    );
+    final value = _newPassphrase.text.trim();
+    if (confirmed != true || !mounted) return;
+    if (value.length < 8) {
+      showToast(context, tr('主口令至少 8 个字符'));
+      return;
+    }
+    if (value != _newPassphraseAgain.text.trim()) {
+      // 打错一个字符就会建出一把谁都猜不到的口令；12 词还能救，但没必要让
+      // 用户走到那一步。
+      showToast(context, tr('两次输入的口令不一致'));
+      return;
+    }
+    setState(() => _creatingVault = true);
+    try {
+      // 表单里现在这一份：用户可能还没点「保存」。
+      final words = await callback(_collect(), value);
+      if (!mounted) return;
+      // 建完以后这台设备用的就是这 12 个词：输入框里得有，否则用户再点
+      // 「立即同步」时表单还是空的。
+      _recovery.text = words.join(' ');
+      setState(() {
+        _vaultOnDrive = true;
+        _probedKey = '';
+        _createdHere = true;
+      });
+      await _showWords(
+        words,
+        title: tr('同步密钥已创建'),
+        note: tr('已上传，另一台设备用这 12 个词即可加入。'),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      debugPrint('vault creation failed: $error');
+      // 网盘上已经有数据：这不是失败，是「这台不该当第一台」。界面立刻切到
+      // 「填那台的 12 词」，用户不用自己猜为什么。
+      if (error is SyncFailure && error.kind == SyncErrorKind.vaultExists) {
+        setState(() => _vaultOnDrive = true);
+      }
+      showToast(context, _keyErrorText(error));
+    } finally {
+      if (mounted) setState(() => _creatingVault = false);
+    }
   }
 
   Future<void> _requestNotifications() async {
@@ -1693,6 +2035,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 安全：同步密钥的说明。
   Widget _buildSecurityBody() {
     final hasCredential = _recovery.text.trim().isNotEmpty;
+    // 打开设置页时的快照，加上这一页里探测/创建到的最新事实：刚建完 vault
+    // 就该看到「重新生成 12 词」，而不是「网盘上还没有同步数据」。
+    final hasVault = _vaultOnDrive ?? widget.syncHasVault;
+    final unlocked = widget.syncUnlocked || _createdHere;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1720,8 +2066,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           // 「生成 12 词」本质是**轮换**：要有 vault.bin、并且这把钥匙已经
           // 解锁，才能重新包一份。空网盘上它必然失败，所以不显示按钮，改为
-          // 一段说明——第一次使用根本不需要生成。
-          if (widget.syncHasVault && widget.syncUnlocked) ...[
+          // 一段说明——第一份要到「同步」卡片里点「创建同步密钥」。
+          if (hasVault && unlocked) ...[
             SizedBox(
               width: double.infinity,
               child: _SecondaryButton(
@@ -1761,7 +2107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ] else
             Text(
-              tr('第一次使用不需要生成——填好网盘信息、设置一个主口令，第一次同步时会自动创建。创建后这里会出现 12 词恢复码。'),
+              tr('网盘上还没有同步数据：到「同步」卡片里点「创建同步密钥」，这台设备就能当第一台；创建之后这里才会出现「重新生成 12 词」。'),
               style: TextStyle(
                   fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
             ),
@@ -1775,8 +2121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 设置主口令：输入两次，确认后写进网盘的 vault.bin。
   Future<void> _setPassphrase() async {
-    final pass = TextEditingController();
-    final again = TextEditingController();
+    _masterPassphrase.clear();
+    _masterPassphraseAgain.clear();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1790,14 +2136,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 10),
             TextField(
-              controller: pass,
+              controller: _masterPassphrase,
               obscureText: true,
               autofocus: true,
               decoration: InputDecoration(hintText: tr('主口令')),
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: again,
+              controller: _masterPassphraseAgain,
               obscureText: true,
               decoration: InputDecoration(hintText: tr('再输一次')),
             ),
@@ -1815,9 +2161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
-    final value = pass.text.trim();
-    pass.dispose();
-    again.dispose();
+    final value = _masterPassphrase.text.trim();
     if (confirmed != true || !mounted) return;
     if (value.length < 8) {
       showToast(context, tr('主口令至少 8 个字符'));
@@ -1880,7 +2224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 把「生成同步密钥」失败的真实原因翻成一句人话。
+  /// 把「生成 / 创建同步密钥」失败的真实原因翻成一句人话。
   ///
   /// 以前这里统一吞成「没能生成，请再试一次」，用户根本不知道是没解锁、
   /// 网盘上还没有 vault，还是账号密码错了。现在按错误文本归类，给出能照做的
@@ -1893,19 +2237,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (raw.contains('401')) {
       return tr('网盘账号或应用密码不正确（401）');
     }
+    if (raw.contains('403') || raw.contains('不允许访问')) {
+      return tr('这个地址不允许访问（403），确认它是 WebDAV 根路径');
+    }
     if (raw.contains('503') ||
         raw.contains('429') ||
         raw.contains('请求太频繁')) {
       return tr('网盘临时限制访问（请求太频繁），请过几分钟再同步');
     }
+    if (raw.contains('已经有数据')) {
+      return tr('网盘里已经有数据了，不能覆盖：请用另一台设备的 12 词来解锁。');
+    }
     if (raw.contains('vault.bin 不存在')) {
-      return tr('网盘上还没有密钥文件：第一次同步会自动创建，不需要手动生成。');
+      return tr('网盘上还没有密钥文件：在「同步」里点「创建同步密钥」建第一份。');
     }
     return raw.isEmpty ? tr('没能生成，请再试一次') : raw;
   }
 
   /// 把 12 个词摊出来：默认打码，右侧复制完整明文，点眼睛才展开。
-  Future<void> _showWords(List<String> words) async {
+  ///
+  /// [title] / [note] 让「刚创建完」和「重新生成」两种场景说不同的话：前者要
+  /// 告诉用户这份已经传上网盘、另一台可以直接加入。
+  Future<void> _showWords(
+    List<String> words, {
+    String? title,
+    String? note,
+  }) async {
     final text = words.join(' ');
     final masked = _maskWords(words);
     var revealed = false;
@@ -1916,13 +2273,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: AppColors.canvas,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(tr('新的同步密钥')),
+          title: Text(title ?? tr('新的同步密钥')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                tr('把这 12 个词填到另一台设备的「同步密钥」里，两边就能互相同步。'),
+                note ?? tr('把这 12 个词填到另一台设备的「同步密钥」里，两边就能互相同步。'),
                 style: TextStyle(fontSize: 13, height: 1.5),
               ),
               const SizedBox(height: 10),
@@ -2149,16 +2506,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? manualEn
                   : _manualText,
             ),
-            ));
-          },
-        ),
-        // 没有平板也能看平板排版：三种形态并排渲染真实组件。
-        _AboutLink(
-          title: tr('设备预览（平板布局）'),
-          onTap: () {
-            Haptics.select();
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const DevicePreviewPage(),
             ));
           },
         ),

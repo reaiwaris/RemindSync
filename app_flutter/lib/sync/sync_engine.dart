@@ -669,7 +669,11 @@ class SyncEngine {
   /// A PUT into a missing collection answers 409 on every server that follows the
   /// protocol, so a brand-new account cannot be written to without this. Servers report
   /// "already exists" as 405 or 409 (some as 201), and all of those mean proceed.
-  Future<void> _ensureFolders() async {
+  ///
+  /// Public because creating the first vault is not a sync pass: the controller has
+  /// to make the folder before it can PUT `vault.bin`, and this is the one place
+  /// that knows the MKCOL status codes.
+  Future<void> ensureFolders() async {
     for (final path in <String>['', oplogDir, presenceDir]) {
       final http.StreamedResponse response;
       try {
@@ -769,7 +773,7 @@ class SyncEngine {
 
     // Before anything else: a fresh account has no folder yet, and a PUT into one
     // would be rejected.
-    await _ensureFolders();
+    await ensureFolders();
 
     // 1. The remote manifest says which operations live on the drive.
     final remote = await _readManifest();

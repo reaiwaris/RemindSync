@@ -202,4 +202,37 @@ final Map<String, String> settingsEn = {
   '清空本机任务': 'Clear tasks on this device',
   '清空本机任务？': 'Clear tasks on this device?',
   '已清空本机任务': 'Cleared tasks on this device',
+  // 第一台设备：空网盘上的「创建」与「连接」
+  '网盘里还没有同步数据': 'No sync data on the drive yet',
+  '这台设备可以作为第一台：创建一个同步密钥，之后别的设备用这 12 个词加入。':
+      'This device can be the first one: create a sync key, then other devices join with those 12 words.',
+  '创建同步密钥': 'Create sync key',
+  '正在创建…': 'Creating…',
+  '输入口令（至少 8 位）→ 创建 → 弹出 12 个词':
+      'Enter a passphrase (8+ characters) → create → the 12 words appear',
+  '已经有别的设备在用了？': 'Already using another device?',
+  '填那台设备的 12 个词或主口令，再点「连接」。':
+      'Enter that device’s 12 words or passphrase, then tap Connect.',
+  '连接': 'Connect',
+  '正在检查网盘上有没有同步数据…': 'Checking the drive for sync data…',
+  '这台设备现在就能当第一台：点「创建同步密钥」；或者填另一台设备的 12 个词再点「连接」。':
+      'This device can be the first one: tap “Create sync key”, or enter the 12 words from another device and tap Connect.',
+  '设一个口令（至少 8 个字符）。它和稍后显示的 12 个词都能打开这份数据。':
+      'Choose a passphrase (at least 8 characters). It and the 12 words shown next both open this data.',
+  '会在 {path}/vault.bin 里创建第一份。':
+      'The first copy will be created at {path}/vault.bin.',
+  '两次输入的口令不一致': 'The two passphrases do not match',
+  '口令': 'Passphrase',
+  '创建': 'Create',
+  '同步密钥已创建': 'Sync key created',
+  '已上传，另一台设备用这 12 个词即可加入。':
+      'Uploaded. Another device can join with these 12 words.',
+  '网盘里已经有数据了，不能覆盖：请用另一台设备的 12 词来解锁。':
+      'The drive already holds data, so nothing was overwritten: unlock it with the other device’s 12 words.',
+  '这个地址不允许访问（403），确认它是 WebDAV 根路径':
+      'This address is not allowed (403); make sure it is the WebDAV root path.',
+  '网盘上还没有同步数据：到「同步」卡片里点「创建同步密钥」，这台设备就能当第一台；创建之后这里才会出现「重新生成 12 词」。':
+      'No sync data on the drive yet: tap “Create sync key” in the sync card to make this device the first one. “Regenerate 12 words” appears here afterwards.',
+  '网盘上还没有密钥文件：在「同步」里点「创建同步密钥」建第一份。':
+      'No key file on the drive yet: tap “Create sync key” in the sync card to make the first one.',
 };

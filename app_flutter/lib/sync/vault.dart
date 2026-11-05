@@ -85,6 +85,13 @@ class VaultFile {
 
   static const path = 'vault.bin';
 
+  /// 桌面端 `KDF_DEFAULT` 的同一组代价：Argon2id13、3 轮、64 MiB。
+  ///
+  /// 手机新建 vault 时也用它，两个客户端造出来的文件才一样昂贵——参数是写在
+  /// 文件里的，读的一方照着算，所以这里只是「新建时的默认值」。
+  static const int defaultOpsLimit = 3;
+  static const int defaultMemLimit = 64 * 1024 * 1024;
+
   factory VaultFile.parse(String source) {
     final Object? decoded;
     try {
@@ -109,6 +116,54 @@ class VaultFile {
     );
   }
 
+
+  /// 造一份 KDF 参数：盐每次随机；代价优先沿用 [template]（已有文件里写着的那份），
+  /// 没有模板就用调用方给的、或者桌面端的默认值。
+  static Map<String, Object?> _kdfParams({
+    required Random rng,
+    Map<String, Object?>? template,
+    int? opsLimit,
+    int? memLimit,
+  }) {
+    final salt = Uint8List.fromList(
+        List<int>.generate(saltLength, (_) => rng.nextInt(256)));
+    return <String, Object?>{
+      'alg': template?['alg'] ?? 'argon2id13',
+      'salt': base64Encode(salt),
+      'opslimit': template?['opslimit'] ?? opsLimit ?? defaultOpsLimit,
+      'memlimit': template?['memlimit'] ?? memLimit ?? defaultMemLimit,
+    };
+  }
+
+  /// 用一道 KEK 把 [masterKey] 包起来，返回 `vault.wraps` 里的一项。
+  ///
+  /// 三个调用方（新建、设主口令、换 12 词）只差「用什么派生 KEK」，包法必须
+  /// 一模一样：AES-KW 是桌面端 WebCrypto 那一条，别的算法这里做不出来。
+  static Future<Map<String, Object?>> _wrapMasterKey({
+    required String type,
+    required String kekInput,
+    required Uint8List masterKey,
+    required Map<String, Object?> kdf,
+    required String wrapAlg,
+    required String unsupported,
+  }) async {
+    if (wrapAlg != 'AES-KW') {
+      throw FormatException(unsupported);
+    }
+    final kek = await KeyDerivation.deriveMasterKey(
+      passphrase: kekInput,
+      salt: decodeSodiumBase64(kdf['salt'] as String),
+      opsLimit: (kdf['opslimit'] as num).toInt(),
+      memLimit: (kdf['memlimit'] as num).toInt(),
+    );
+    final wrapped = AesKeyWrap.wrap(kek: kek, plain: masterKey);
+    return <String, Object?>{
+      'type': type,
+      'kdf': kdf,
+      'nonce': '',
+      'ciphertext': base64Encode(wrapped),
+    };
+  }
 
   /// 用一个新的主口令重新包住主密钥，返回新的 `vault.bin` JSON。
   ///
@@ -135,47 +190,24 @@ class VaultFile {
         break;
       }
     }
-    final salt = Uint8List.fromList(
-        List<int>.generate(saltLength, (_) => rng.nextInt(256)));
-    final kdf = <String, Object?>{
-      'alg': template?['alg'] ?? 'argon2id13',
-      'salt': base64Encode(salt),
-      'opslimit': template?['opslimit'] ?? 3,
-      'memlimit': template?['memlimit'] ?? 64 * 1024 * 1024,
-    };
 
-    final kek = await KeyDerivation.deriveMasterKey(
-      passphrase: passphrase.trim(),
-      salt: salt,
-      opsLimit: (kdf['opslimit'] as num).toInt(),
-      memLimit: (kdf['memlimit'] as num).toInt(),
+    final nextWrap = await _wrapMasterKey(
+      type: 'passphrase',
+      kekInput: passphrase.trim(),
+      masterKey: masterKey,
+      kdf: _kdfParams(rng: rng, template: template),
+      wrapAlg: raw['wrapAlg'] as String? ?? 'AES-KW',
+      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上设置主口令'),
     );
 
-    final alg = raw['wrapAlg'] as String? ?? 'AES-KW';
-    final Uint8List wrapped;
-    if (alg == 'AES-KW') {
-      wrapped = AesKeyWrap.wrap(kek: kek, plain: masterKey);
-    } else {
-      throw FormatException(
-          tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上设置主口令'));
-    }
-
-    final nextWraps = <Object?>[
-      for (final wrap in wraps)
-        if (!(wrap is Map && wrap['type'] == 'passphrase')) wrap,
-      <String, Object?>{
-        'type': 'passphrase',
-        'kdf': kdf,
-        'nonce': '',
-        'ciphertext': base64Encode(wrapped),
-      },
-    ];
-
-    final next = <String, Object?>{
+    return jsonEncode(<String, Object?>{
       ...raw,
-      'wraps': nextWraps,
-    };
-    return jsonEncode(next);
+      'wraps': <Object?>[
+        for (final wrap in wraps)
+          if (!(wrap is Map && wrap['type'] == 'passphrase')) wrap,
+        nextWrap,
+      ],
+    });
   }
 
   /// The wrap unlocked by the recovery code, if the vault has one.
@@ -210,44 +242,86 @@ class VaultFile {
         break;
       }
     }
-    final salt = Uint8List.fromList(
-        List<int>.generate(saltLength, (_) => rng.nextInt(256)));
-    final kdf = <String, Object?>{
-      'alg': template?['alg'] ?? 'argon2id13',
-      'salt': base64Encode(salt),
-      'opslimit': template?['opslimit'] ?? 3,
-      'memlimit': template?['memlimit'] ?? 64 * 1024 * 1024,
-    };
 
-    final kek = await KeyDerivation.deriveMasterKey(
-      passphrase: RecoveryWords.kekInput(words),
-      salt: salt,
-      opsLimit: (kdf['opslimit'] as num).toInt(),
-      memLimit: (kdf['memlimit'] as num).toInt(),
+    final nextWrap = await _wrapMasterKey(
+      type: 'recovery',
+      kekInput: RecoveryWords.kekInput(words),
+      masterKey: masterKey,
+      kdf: _kdfParams(rng: rng, template: template),
+      wrapAlg: raw['wrapAlg'] as String? ?? 'AES-KW',
+      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上生成'),
     );
-
-    final alg = raw['wrapAlg'] as String? ?? 'AES-KW';
-    final Uint8List wrapped;
-    if (alg == 'AES-KW') {
-      wrapped = AesKeyWrap.wrap(kek: kek, plain: masterKey);
-    } else {
-      throw FormatException(tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上生成'));
-    }
-
-    final nextWraps = <Object?>[
-      for (final wrap in wraps)
-        if (!(wrap is Map && wrap['type'] == 'recovery')) wrap,
-      <String, Object?>{
-        'type': 'recovery',
-        'kdf': kdf,
-        'nonce': '',
-        'ciphertext': base64Encode(wrapped),
-      },
-    ];
 
     return (
       words: words,
-      vaultJson: jsonEncode(<String, Object?>{...raw, 'wraps': nextWraps}),
+      vaultJson: jsonEncode(<String, Object?>{
+        ...raw,
+        'wraps': <Object?>[
+          for (final wrap in wraps)
+            if (!(wrap is Map && wrap['type'] == 'recovery')) wrap,
+          nextWrap,
+        ],
+      }),
+    );
+  }
+
+  /// 凭空创建第一份 `vault.bin`：同一把主密钥用口令和 12 词各包一份。
+  ///
+  /// 桌面端的 `createVault(passphrase)` 就是这个做法：**随机**生成 32 字节主密钥，
+  /// 而不是从口令推导。口令和 12 词只是两把「开锁的钥匙」，所以以后换口令、
+  /// 重新生成 12 词，网盘上已经同步的数据一个字节都不用动。
+  ///
+  /// 网盘还空着的时候由手机来做这一步，手机就能当第一台设备。写出来的文件格式
+  /// 和桌面端那份一模一样（`version` / `createdAt` / `wrapAlg` / `wraps`），
+  /// 两份 wrap 都是 AES-KW，WebCrypto 和 PointyCastle 都认得。
+  ///
+  /// [opsLimit] / [memLimit] 只在新建时决定，存进文件；别人读的是文件里的值。
+  static Future<({List<String> words, String vaultJson})> create({
+    required String passphrase,
+    required Uint8List masterKey,
+    String label = '',
+    Random? random,
+    int opsLimit = defaultOpsLimit,
+    int memLimit = defaultMemLimit,
+  }) async {
+    if (passphrase.trim().length < 8) {
+      throw FormatException(tr('主口令至少 8 个字符'));
+    }
+    if (masterKey.length != KeyDerivation.masterKeyLength) {
+      throw ArgumentError.value(
+          masterKey.length, 'masterKey', 'must be 32 bytes');
+    }
+    final rng = random ?? Random.secure();
+    final words = RecoveryWords.generate(rng);
+    const wrapAlg = 'AES-KW';
+
+    // 新文件没有模板可抄：代价用调用方给的（默认就是桌面端那组）。
+    final passphraseWrap = await _wrapMasterKey(
+      type: 'passphrase',
+      kekInput: passphrase.trim(),
+      masterKey: masterKey,
+      kdf: _kdfParams(rng: rng, opsLimit: opsLimit, memLimit: memLimit),
+      wrapAlg: wrapAlg,
+      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上创建'),
+    );
+    final recoveryWrap = await _wrapMasterKey(
+      type: 'recovery',
+      kekInput: RecoveryWords.kekInput(words),
+      masterKey: masterKey,
+      kdf: _kdfParams(rng: rng, opsLimit: opsLimit, memLimit: memLimit),
+      wrapAlg: wrapAlg,
+      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上创建'),
+    );
+
+    return (
+      words: words,
+      vaultJson: jsonEncode(<String, Object?>{
+        'version': 1,
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+        'wrapAlg': wrapAlg,
+        'label': label,
+        'wraps': <Object?>[passphraseWrap, recoveryWrap],
+      }),
     );
   }
 

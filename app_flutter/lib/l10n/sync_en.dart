@@ -376,4 +376,16 @@ const Map<String, String> syncEn = {
   '今天有产出': 'Something done today',
   '今天还没完成': 'Nothing done yet today',
   '别断了': 'keep it going',
+  // 创建第一份 vault 时的错误与回执
+  '网盘里已经有数据，不能覆盖；请用另一台设备的 12 词来解锁':
+      'The drive already holds data; it will not be overwritten. Unlock it with the other device’s 12 words.',
+  '上传 vault.bin 失败：HTTP {code}': 'Could not upload vault.bin: HTTP {code}',
+  '网盘上没有这个同步目录，也没能建出来：检查「同步目录」填的名字':
+      'That sync folder does not exist and could not be created: check the folder name.',
+  '这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上创建':
+      'This device cannot wrap with XChaCha20-Poly1305; create the vault on another device',
+  '先在同步里填好网盘地址、账号和应用密码':
+      'Fill in the drive URL, account and app password in Sync first',
+  '已创建 · {clock}': 'Created · {clock}',
+  '已创建，但任务还没上传：{msg}': 'Created, but tasks were not uploaded yet: {msg}',
 };

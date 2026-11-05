@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../l10n/app_locale.dart';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -17,7 +18,17 @@ import 'vault.dart';
 /// 以前上层靠 `text.contains('请求太频繁')` / `contains('先解锁')` 认错误：文案一旦
 /// 翻译成别的语言就认不出来，限流冷却、解锁提示这些分支会悄悄失效。分类跟着
 /// 异常走，不跟文案走。
-enum SyncErrorKind { throttled, locked, missingVault }
+enum SyncErrorKind {
+  throttled,
+  locked,
+  missingVault,
+
+  /// 网盘上已经有一份 `vault.bin`，创建被拒绝了。
+  ///
+  /// 界面靠它把「创建第一份」切回「填另一台的 12 词」：这不是配置错误，是
+  /// 这台设备不该再当第一台。
+  vaultExists,
+}
 
 /// 带分类的同步失败。[message] 已经翻译好，可以直接显示给用户。
 class SyncFailure implements Exception {
@@ -48,6 +59,10 @@ class SyncFailure implements Exception {
 /// desktop printed**, not a passphrase of its own. An earlier version invented a
 /// "同步口令" field; it derived a perfectly valid key that no other client could ever
 /// reproduce, which is worse than useless because it looks like it worked.
+///
+/// The other half of that handshake is [createVaultOnDrive]: when the drive is
+/// empty there is nothing to unlock, so any device may become the first one by
+/// minting a random master key and publishing a vault that wraps it both ways.
 class SyncController {
   SyncController({
     required this.store,
@@ -335,6 +350,227 @@ class SyncController {
   }
 
 
+  /// 探测网盘上有没有 `vault.bin`，顺便把同步目录定下来。
+  ///
+  /// 设置页在用户填完地址/账号/密码后主动调一次：结果决定界面显示「创建第一份」
+  /// 还是「填另一台的 12 词」。返回 true = 网盘上已经有。
+  ///
+  /// 不复用上一次的目录缓存：用户可能刚在网盘上删掉或换过文件，缓存会让界面
+  /// 一直停在过期的判断上。
+  Future<bool> probeVault(SyncSettings settings) async {
+    if (!settings.isComplete) {
+      _hasVault = false;
+      return false;
+    }
+    _resolvedFor = null;
+    await _resolveRoot(settings);
+    return _hasVault;
+  }
+
+  /// 创建 vault 成功、但「第一轮把本机任务推上去」没成功时的原因。
+  ///
+  /// 这句话不能当异常抛：vault 已经建好，12 词只在这一次返回，丢了就再也看不到。
+  /// 界面把它写进同步回执，下一轮自动同步会再试。
+  String? _lastCreateWarning;
+  String? get lastCreateWarning => _lastCreateWarning;
+
+  /// 网盘上还没有 vault.bin 时，用这台设备创建第一份。返回 12 词恢复码。
+  ///
+  /// 和桌面端的 `createVault(passphrase)` 同一个做法：**随机**生成 32 字节主密钥，
+  /// 再用两种方式各包一份写进 `vault.bin`（口令 + 12 词）。主密钥不是从口令推
+  /// 出来的，所以以后换口令、重新生成 12 词都不动数据。
+  ///
+  /// 绝不覆盖：网盘上任何候选目录里已经有 `vault.bin` 就失败。那里面可能是另一
+  /// 台设备的数据，和一把还没抄下来的钥匙。
+  ///
+  /// [opsLimit] / [memLimit] 是 Argon2id 的代价，默认与桌面端一致；测试传小值
+  /// 可以让「创建 + 解锁」跑得快一些。它们会写进文件，读的一方照着算。
+  Future<List<String>> createVaultOnDrive(
+    SyncSettings settings,
+    String passphrase, {
+    Random? random,
+    int opsLimit = VaultFile.defaultOpsLimit,
+    int memLimit = VaultFile.defaultMemLimit,
+  }) async {
+    if (!settings.isComplete) {
+      throw StateError(tr('请先填写服务器地址、账号和应用密码'));
+    }
+    final pass = passphrase.trim();
+    if (pass.length < 8) {
+      throw StateError(tr('主口令至少 8 个字符'));
+    }
+
+    // 1. 网盘上已经有一份了吗？有就停在这里——创建是「第一台设备」才做的事。
+    await probeVault(settings);
+    if (_hasVault) {
+      throw SyncFailure(SyncErrorKind.vaultExists, _vaultExistsMessage);
+    }
+
+    // 2. 目录：用户填了就照他填的，留空用桌面端的默认目录 remindsync。
+    //
+    // 不能沿用 [_resolveRoot] 的兜底值（留空 = 地址本身）：电脑端默认把文件放在
+    // `remindsync/` 里，手机要是在地址根上建 vault，电脑永远找不到它。
+    final root = _rootForCreation(settings);
+    _resolvedRoot = root;
+    _resolvedFor = '${settings.url.trim()}|${settings.root.trim()}';
+    final config = _configFor(settings);
+
+    // 3. 随机主密钥 + 双包装的 vault 文件。
+    final rng = random ?? Random.secure();
+    final master = Uint8List.fromList(
+        List<int>.generate(KeyDerivation.masterKeyLength, (_) => rng.nextInt(256)));
+    final created = await VaultFile.create(
+      passphrase: pass,
+      masterKey: master,
+      label: deviceNameFor(settings),
+      random: rng,
+      opsLimit: opsLimit,
+      memLimit: memLimit,
+    );
+
+    // 4. 上传。先 GET 探一次（200 = 已经有），再带 `If-None-Match: *` 写。
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    try {
+      final probe = await http
+          .get(uri, headers: _authFor(config))
+          .timeout(const Duration(seconds: 20));
+      if (probe.statusCode == 200) {
+        _hasVault = true;
+        throw SyncFailure(SyncErrorKind.vaultExists, _vaultExistsMessage);
+      }
+      if (probe.statusCode != 404) _throwVaultWriteStatus(probe.statusCode);
+
+      var response = await _putVault(config, uri, created.vaultJson);
+      if (response.statusCode == 404 || response.statusCode == 409) {
+        // 目录还不存在。新账号的第一台设备就走到这里：先建目录，再写一次。
+        await _ensureFoldersForCreate(config, settings);
+        response = await _putVault(config, uri, created.vaultJson);
+      }
+      if (response.statusCode >= 300) {
+        _throwVaultWriteStatus(response.statusCode);
+      }
+    } on SyncFailure {
+      rethrow;
+    } on StateError {
+      // 401 / 403 之类已经是给人看的一句话了。
+      rethrow;
+    } on Object catch (error) {
+      final text = describeNetworkError(error);
+      if (text.contains('503') || text.contains('429')) {
+        noteRateLimited();
+        throw SyncFailure(
+            SyncErrorKind.throttled, tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
+      }
+      throw StateError(tr('无法访问网盘：{msg}', args: {'msg': text}));
+    }
+
+    // 5. 本地生效：走的还是 [unlock] 的那套派生，没有第二条路径。
+    _hasVault = true;
+    _masterKey = master;
+    final keys = await KeyDerivation.subkeys(master);
+    _contentKey = keys.content;
+    _nameKey = keys.name;
+    _fingerprint = KeyDerivation.fingerprint(master);
+    final credential = created.words.join(' ');
+    _unlockedFor = credential;
+
+    // 6. 本机现有任务整份推一次。
+    //
+    // 先清掉「已经同步过」的记录：这是一份新 vault，网盘上的文件全是新的，不清
+    // 的话引擎会以为本地没有变化，一条也推不上去（以前换目录踩过同一个坑）。
+    _lastCreateWarning = null;
+    try {
+      await store.resetSyncState();
+      await store.writeState('syncRoot', _resolvedRoot ?? '');
+      final outcome = await engine(settings).syncOnce();
+      if (!outcome.ok) _lastCreateWarning = outcome.message;
+    } on Object catch (error) {
+      // vault 已经建好、12 词已经在手上：这里失败只是「第一轮上传没成功」，
+      // 绝不能把 12 词吞掉。
+      _lastCreateWarning = _explain(error);
+    }
+    try {
+      // 让另一台设备在列表里马上看见这台。
+      await engine(settings).publishPresence();
+    } on Object catch (error) {
+      debugPrint('presence after create failed: $error');
+    }
+    return created.words;
+  }
+
+  /// 「网盘里已经有数据」那句话，两处（探测到 200 / 写入回 412）共用。
+  String get _vaultExistsMessage =>
+      tr('网盘里已经有数据，不能覆盖；请用另一台设备的 12 词来解锁');
+
+  /// 创建时用哪个目录：用户填了就照他填的，留空就是桌面端的默认 `remindsync`。
+  static String _rootForCreation(SyncSettings settings) {
+    final typed = settings.root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    return typed.isEmpty ? 'remindsync' : typed;
+  }
+
+  /// 带 `If-None-Match: *` 写 vault.bin。
+  ///
+  /// 这个头是「只在文件不存在时才写」：网盘里已经有一份的时候服务器要回 412，
+  /// 于是连竞态窗口里都不会覆盖别人的 vault。
+  Future<http.Response> _putVault(
+      SyncConfig config, Uri uri, String vaultJson) {
+    return http
+        .put(
+          uri,
+          headers: {
+            ..._authFor(config),
+            'content-type': 'application/json; charset=utf-8',
+            'if-none-match': '*',
+          },
+          body: utf8.encode(vaultJson),
+        )
+        .timeout(const Duration(seconds: 30));
+  }
+
+  /// 上传 vault.bin 时服务器回的状态码 → 一句能照做的错误。
+  ///
+  /// 和 [_fetchVault] 一样只认协议信号（状态码），不认文案：文案会随语言变。
+  Never _throwVaultWriteStatus(int code) {
+    if (code == 401) {
+      throw StateError(tr('网盘账号或应用密码不正确（401）'));
+    }
+    if (code == 403) {
+      throw StateError(tr('这个地址不允许访问（403），确认它是 WebDAV 根路径'));
+    }
+    if (code == 412) {
+      throw SyncFailure(SyncErrorKind.vaultExists, _vaultExistsMessage);
+    }
+    if (code == 503 || code == 429) {
+      noteRateLimited();
+      throw SyncFailure(
+          SyncErrorKind.throttled, tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
+    }
+    if (code == 404 || code == 409) {
+      throw StateError(tr('网盘上没有这个同步目录，也没能建出来：检查「同步目录」填的名字'));
+    }
+    throw StateError(tr('上传 vault.bin 失败：HTTP {code}', args: {'code': '$code'}));
+  }
+
+  /// 建同步目录（根、oplog、presence）。
+  ///
+  /// 走 [SyncEngine.ensureFolders]：MKCOL 的状态码语义（405 表示已存在、301 是
+  /// 缺斜杠）那边已经踩过一遍，这里不重写。引擎要密钥，但这个操作只用配置，
+  /// 和 [testConnection] 一样拿占位密钥构造。
+  Future<void> _ensureFoldersForCreate(
+      SyncConfig config, SyncSettings settings) async {
+    final placeholder = Uint8List(32);
+    final engine = SyncEngine(
+      config: config,
+      store: store,
+      contentKey: placeholder,
+      nameKey: placeholder,
+      deviceId: deviceId,
+      deviceName: deviceNameFor(settings),
+    );
+    await engine.ensureFolders();
+  }
+
+  ///
   /// 给这份数据设一个主口令（已经有就替换）。
   ///
   /// 主密钥不变，所以网盘上的任务文件不用重传；12 词那一份也保留，

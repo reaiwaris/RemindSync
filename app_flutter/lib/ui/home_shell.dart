@@ -18,6 +18,7 @@ import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
+import '../sync/sync_scheduler.dart';
 import '../sync/sync_settings.dart';
 import '../sync/lan_sync.dart';
 import '../model/task.dart';
@@ -140,29 +141,19 @@ class _HomeShellState extends State<HomeShell>
 
   /// 自动同步的节奏。
   ///
-  /// 网盘（尤其坚果云）按请求数限流：两台设备各自每分钟轮询一轮，一轮里还要
-  /// PROPFIND + GET manifest + PUT manifest + PUT presence，几天就能把免费额度
-  /// 刷爆。自动同步只在**窗口可见**时跑，空闲时 **15 分钟**一轮；切到后台就
-  /// 完全停下，回到前台也不无条件补——距上次成功同步超过 [_resumeCatchUpAfter]
-  /// 才补一次。本机改动另有 [_changeDebounce] 的防抖，不会每个字段一次请求。
-  static const Duration _pollInterval = Duration(minutes: 15);
-
-  /// 回到前台时，距上次成功同步超过这么久才补一轮。
-  static const Duration _resumeCatchUpAfter = Duration(minutes: 10);
-
-  /// 本机改动的合并窗口：30 秒内的多次改动只同步一轮。
-  static const Duration _changeDebounce = Duration(seconds: 30);
-
-  Timer? _pollTimer;
-
-  /// 下一轮自动同步大约在什么时候（给弹窗显示节奏用）。
-  DateTime? _nextPollAt;
+  /// 网盘（尤其坚果云）按请求数限流：以前每 15 分钟定时轮询，两台设备一天就
+  /// 几百个请求，免费额度几天就刷爆。现在**没有定时器**：只有本机改过数据
+  /// （30 秒防抖合并）、用户下拉刷新 / 点「立即同步」、以及回到前台且确实有
+  /// 未推送的改动或距上次成功同步超过 30 分钟时，才发请求。
+  /// 规则都在 [SyncScheduler] 里，这里只接线。
+  late final SyncScheduler _cadence = SyncScheduler(
+    onSync: _syncFromCadence,
+    canSync: () => syncAllowed && _settings.canSync,
+    coolingDown: () => _rateLimited,
+  );
 
   /// 窗口现在是不是可见。不可见时一轮同步都不发。
   bool _foreground = true;
-
-  /// 后台期间攒下的本机改动：回到前台后要补推一次。
-  bool _pendingPush = false;
 
   /// Whether the OS actually allows notifications and exact alarms.
   ///
@@ -311,8 +302,7 @@ class _HomeShellState extends State<HomeShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     LicenseStore.instance.removeListener(_onLicenseChanged);
-    _pushDebounce?.cancel();
-    _pollTimer?.cancel();
+    _cadence.stop();
     unawaited(_lanServer?.stop());
     unawaited(_lanDiscovery?.stop());
     _calendarLink.dispose();
@@ -332,10 +322,10 @@ class _HomeShellState extends State<HomeShell>
       _lanServer = null;
       _lanDiscovery = null;
     } else if (_settings.canSync && _syncLocked) {
-      // 刚激活：把同步接回来，不用用户重开应用或重新保存设置。
+      // 刚激活：把同步接回来，不用用户重开应用或重新保存设置。用户刚付过钱，
+      // 这一轮立刻发出去（不看「30 分钟内同步过」的门槛）。
       _syncLocked = false;
       unawaited(_syncNow(reason: 'license'));
-      _startPolling();
       if (_lan.enabled) unawaited(_startLanShare());
     }
     setState(() {});
@@ -344,23 +334,20 @@ class _HomeShellState extends State<HomeShell>
     unawaited(_rearmReminders());
   }
 
-  /// 停掉所有自动同步：定时器、防抖推送、攒着的推送。
+  /// 停掉所有自动同步：防抖窗口、攒着的推送。
   ///
   /// 只停「应用自己发起的」；正在跑的那一轮不强行打断（没有取消接口，且它
   /// 多半已经发出请求了）。下一轮开始前 [syncAllowed] 会把它挡住。
   void _stopBackgroundSync() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _nextPollAt = null;
-    _pushDebounce?.cancel();
-    _pushDebounce = null;
-    _pendingPush = false;
+    _cadence.stop();
   }
 
   /// 回到前台时按需补一轮，切到后台就完全停下。
   ///
-  /// 后台还在每十分钟轮询一次，是这次被坚果云限流的主因之一：用户把应用切走
-  /// 之后，它仍然整夜地发请求。现在窗口不可见就一个同步请求都不发。
+  /// 以前后台还在每十分钟轮询一次，是这次被坚果云限流的主因之一：用户把应用
+  /// 切走之后，它仍然整夜地发请求。现在窗口不可见就一个同步请求都不发；回到
+  /// 前台也**不无条件**补——没有攒下的改动、距上次成功又不到 30 分钟，就什么
+  /// 都不做（见 [SyncScheduler.enterForeground]）。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -368,28 +355,14 @@ class _HomeShellState extends State<HomeShell>
       ReminderService.takeStrongTaskId().then((id) {
         if (id != null && mounted) _openStrongReminder(id);
       });
-      // 距上次成功同步不到 10 分钟就不补——刚切出去又切回来不该多打一轮。
-      final last = _lastSyncAt;
-      final stale = last == null ||
-          DateTime.now().difference(last) > _resumeCatchUpAfter;
-      if (_pendingPush || stale) {
-        _pendingPush = false;
-        _syncNow(reason: 'resume');
-      }
-      _startPolling();
+      unawaited(_cadence.enterForeground(reason: 'resume'));
       // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
       unawaited(_checkClipboard());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _foreground = false;
-      _pollTimer?.cancel();
-      _pollTimer = null;
-      _nextPollAt = null;
-      // 已经攒着等防抖的那次改动留到回前台再推。
-      if (_pushDebounce?.isActive == true) _pendingPush = true;
-      _pushDebounce?.cancel();
-      _pushDebounce = null;
+      _cadence.enterBackground();
     }
   }
 
@@ -415,6 +388,8 @@ class _HomeShellState extends State<HomeShell>
           );
           await ReminderService.cancel(task.id);
           await _reload();
+          // 从强提醒页勾掉的也要同步出去（没有定时轮询兜底了）。
+          _schedulePush();
         },
         onSnooze: (minutes) async {
           await ReminderService.snooze(task, minutes);
@@ -511,14 +486,14 @@ class _HomeShellState extends State<HomeShell>
         _sync =
             SyncController(store: widget.store, deviceId: settings.deviceId);
       });
-      // 设置读到了就把自动同步开起来：先同步一次（网盘上的东西手机得先看见），
-      // 然后开始定期轮询，盯着网盘上的变化。
+      // 冷启动也算「回到前台」：先把上次成功同步的时间从本地读回来，再按
+      // 同一套门槛决定要不要补一轮——刚同步过就不必再打一遍。
+      await _loadLastSyncAt();
       if (_settings.canSync && !syncAllowed) {
         // 未激活：同步不启动，但本地一切照常。设置里会显示「去激活」。
         _syncLocked = true;
       } else if (_settings.canSync) {
-        _syncNow(reason: 'startup');
-        _startPolling();
+        unawaited(_cadence.enterForeground(reason: 'startup'));
       }
       // 局域网设置可能比网盘设置先读完；这里再补一次，确保服务端拿到
       // 真正的 deviceId / deviceName。
@@ -746,13 +721,13 @@ class _HomeShellState extends State<HomeShell>
         _sync =
             SyncController(store: widget.store, deviceId: _settings.deviceId);
       });
-      // 网盘信息刚填好：现在就能去取一次数据，顺便把自动同步开起来。
+      // 网盘信息刚填好或刚改过：用户就站在同步页上，立刻给他一轮结果，
+      // 不等 30 秒防抖（那是给「改任务」用的）。
       if (_settings.canSync && !syncAllowed) {
         setState(() => _syncLocked = true);
       } else if (_settings.canSync) {
         setState(() => _syncLocked = false);
-        _syncNow(reason: 'settings');
-        _startPolling();
+        unawaited(_syncNow(reason: 'settings'));
       }
     } on SyncSettingsError catch (error) {
       if (!mounted) return;
@@ -790,6 +765,7 @@ class _HomeShellState extends State<HomeShell>
           if (!outcome.ok) _recordProblem(outcome.message);
         });
         if (outcome.ok) {
+          _noteSyncSucceeded(DateTime.now());
           // 解锁之后才知道指纹；局域网共享服务和配对校验都靠它。
           _lanServer?.fingerprint = _sync?.fingerprint;
           unawaited(_seedLanVault());
@@ -844,20 +820,21 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
-  /// 同步一轮，然后按结果调整轮询的快慢。
+  /// 同步一轮，然后按结果把界面刷新到最新。
   ///
-  /// 这一轮是应用自己发起的（启动、回到前台、轮询、下拉刷新），所以失败的时候
-  /// 不弹提示打断用户——那句话写进「最近的问题」，弹窗里能看到。
+  /// 这一轮可能是应用自己发起的（启动、回到前台、本机改动、下拉刷新），也可能是
+  /// 用户点的「立即同步」。只有用户按的那一下才需要弹回执；自动触发失败时那句话
+  /// 写进「最近的问题」，弹窗里能看到。
   Future<SyncOutcome?> _syncNow({String reason = 'manual'}) async {
     if (!_settings.isComplete) return null;
     // 闸门关着（试用到期 / 还没读出授权）：一个请求都不发。
     if (!syncAllowed) return null;
     // 窗口不可见时自动同步一律不发；用户手动点的仍然放行（那时窗口必然可见）。
     if (!_foreground && reason != 'manual') return null;
-    // 被限流期间别再去撞：自动触发的（轮询/回前台/本地改动）直接跳过，
-    // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次。
+    // 被限流期间别再去撞：自动触发的（回前台/本地改动）直接跳过，
+    // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次；
+    // 真的还在冷却时 controller 会在发请求之前就返回「约 X 分钟后再试」。
     if (_rateLimited && reason != 'manual') return null;
-    _pendingPush = false;
     // 优先局域网：配对过、指纹一致、能连上，才走它；任何一步不成立就回退
     // 到原来的网盘。两条路不会同时跑（[_syncing] 做互斥，且这里是先后调用）。
     final lanPeer = _lanPeer();
@@ -922,24 +899,40 @@ class _HomeShellState extends State<HomeShell>
     setState(() => _settings = next);
   }
 
-  /// 开始定期看网盘：窗口可见时每 15 分钟一次。
+  /// [SyncScheduler] 决定「该同步了」之后调到这里。
   ///
-  /// 后台不排定时器（见 [didChangeAppLifecycleState]）：应用切走之后一个请求
-  /// 都不该再发，这是把免费额度留给真正需要的时候。
-  void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    _nextPollAt = null;
-    // 没有恢复码就同步不了，这时候轮询只会一遍遍重复同一条错误。
-    if (!_settings.canSync || !_foreground || !syncAllowed) return;
-    _nextPollAt = DateTime.now().add(_pollInterval);
-    _pollTimer = Timer.periodic(_pollInterval, (_) {
-      if (!_foreground) return;
-      _nextPollAt = DateTime.now().add(_pollInterval);
-      // 被限流时这一拍什么都不做，省下一次必然失败的请求。
-      if (_rateLimited) return;
-      _syncNow(reason: 'poll');
-    });
+  /// 只做一件事：把这次触发交给 [_syncNow]，由它做剩下的闸门（前台、授权、
+  /// 冷却）和界面刷新。reason 只影响日志/排障，不影响行为。
+  Future<void> _syncFromCadence(String reason) async {
+    if (!mounted) return;
+    unawaited(_syncNow(reason: reason));
+  }
+
+  /// 记下「这一轮真的成功了」：界面、回前台的补同步门槛都靠它。
+  ///
+  /// 时间同时写进本地库：进程被杀掉之后重开，仍然知道上次成功同步是什么时候，
+  /// 不会因为冷启动就把「30 分钟内刚同步过」这件事忘掉、立刻再打一轮。
+  void _noteSyncSucceeded(DateTime at) {
+    _cadence.noteSuccess(at);
+    unawaited(
+      widget.store
+          .writeState('lastSyncAt', at.toIso8601String())
+          .catchError((Object error) {
+        debugPrint('could not remember the last sync time: $error');
+      }),
+    );
+  }
+
+  /// 从本地读回上次成功同步的时间。
+  Future<void> _loadLastSyncAt() async {
+    try {
+      final raw = await widget.store.readState('lastSyncAt');
+      final at = raw == null ? null : DateTime.tryParse(raw);
+      _lastSyncAt = at;
+      _cadence.noteLastSuccessAt(at);
+    } catch (error) {
+      debugPrint('could not read the last sync time: $error');
+    }
   }
 
   /// The cloud in the header says how the sync is doing.
@@ -1023,7 +1016,6 @@ class _HomeShellState extends State<HomeShell>
         remoteOps: _remoteOpsLabel,
         listDocs: _listDocsLabel,
         cooldownMinutes: _sync?.cooldownMinutes,
-        nextSyncAt: _foreground ? _nextPollAt : null,
         transport: _transportLabel,
       );
 
@@ -1153,26 +1145,16 @@ class _HomeShellState extends State<HomeShell>
   /// 这一轮里有没有已经提醒过「精确闹钟没开」。只提示一次，别每次保存都弹。
   bool _warnedAboutExactAlarms = false;
 
-  /// 本机刚改过东西：等 30 秒没有新改动就合成一轮推上去。
+  /// 本机刚改过东西：交给 [SyncScheduler] 合并成一到两轮。
   ///
   /// 以前是 1.5 秒——改标题、改时间、改标签各算一次，一次编辑能打出四五轮
-  /// （每轮 6 个 HTTP 请求）。30 秒把一次编辑里的所有字段合并成一轮；后台
-  /// 期间攒下的改动留到回前台再推（[_pendingPush]）。
-  Timer? _pushDebounce;
-
+  /// （每轮 6 个 HTTP 请求）。现在 30 秒把一次编辑里的所有字段合并成一轮；
+  /// 后台期间攒下的改动留到回前台再推。
   void _schedulePush() {
     if (!_settings.canSync) return;
     // 未激活：本地改动只落本地库，不往网盘推。
     if (!syncAllowed) return;
-    if (!_foreground) {
-      _pendingPush = true;
-      return;
-    }
-    _pushDebounce?.cancel();
-    _pushDebounce = Timer(_changeDebounce, () {
-      _pushDebounce = null;
-      _syncNow(reason: 'local-change');
-    });
+    _cadence.noteLocalChange();
   }
 
   /// Persist and re-arm the reminder in one step.
@@ -1396,13 +1378,19 @@ class _HomeShellState extends State<HomeShell>
     void_apply(widget.store.moveToTrash(plan.trashedId).then((_) async {
       await ReminderService.cancel(task.id);
     }));
+    // 删除也要同步出去：以前靠 15 分钟轮询兜底，现在没有定时器了，
+    // 漏掉这一句就会「手机上删了，电脑上还在」。
+    _schedulePush();
     _announce(
       tr('{title} 已删除', args: {'title': task.title}),
       undo: () {
         // 撤回：任务回到清单里，粒子在它原来的位置重新聚拢。
         setState(() => _tasks = planRestore(_tasks, task, index));
         // 按 id 恢复，再从库里读回最新的一份（同步可能在这期间改过它）。
-        void_apply(widget.store.restoreTask(task.id).then((_) => _reload()));
+        void_apply(widget.store.restoreTask(task.id).then((_) async {
+          await _reload();
+          _schedulePush();
+        }));
         _reformAt(task.id);
       },
     );
@@ -1612,6 +1600,76 @@ class _HomeShellState extends State<HomeShell>
     return words;
   }
 
+  /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
+  ///
+  /// [settings] 是设置页表单里**现在**这一份（用户可能还没点保存），创建
+  /// 用它；建完立刻把 12 词存成本机的同步密钥：它只在弹窗里出现一次，不存的话
+  /// 下一轮同步又要用户手抄一遍。controller 不重建——它已经用新主密钥解锁了，
+  /// 重建只会白算一次 Argon2id。
+  Future<List<String>> _createVaultOnDrive(
+      SyncSettings settings, String passphrase) async {
+    final controller = _sync;
+    if (controller == null) {
+      throw StateError(tr('同步还没准备好，稍后再试'));
+    }
+    if (!settings.isComplete) {
+      throw StateError(tr('先在同步里填好网盘地址、账号和应用密码'));
+    }
+    final words = await controller.createVaultOnDrive(settings, passphrase);
+    final credential = words.join(' ');
+    final resolved = controller.resolvedRoot.trim();
+    // 目录也记下来：留空创建在 remindsync，设置页从此显示的是真地址。
+    final next = settings.copyWith(
+      credential: credential,
+      root: resolved.isEmpty ? settings.root : resolved,
+    );
+    await _persistSettings(next);
+    if (!mounted) return words;
+    setState(() {
+      _settings = next.copyWith(deviceId: _settings.deviceId);
+      _lastSyncAt = DateTime.now();
+      _lastSyncFailed = false;
+      _lastPulled = 0;
+      _lastPushed = 0;
+      // 第一轮推送失败时 controller 会带出一句原因：vault 建好了、任务没上去，
+      // 不能让用户以为整份数据已经在网盘上了。
+      final warning = controller.lastCreateWarning;
+      _lastSyncLabel = warning == null
+          ? tr('已创建 · {clock}', args: {'clock': _clockOf(DateTime.now())})
+          : tr('已创建，但任务还没上传：{msg}', args: {'msg': warning});
+    });
+    // 这一轮已经推过本机任务：记成功，好让「回前台要不要补一轮」从此刻算起。
+    // 钥匙已经在 controller 手里，下一次自动同步不必再算一次 Argon2id。
+    _noteSyncSucceeded(DateTime.now());
+    unawaited(_seedLanVault());
+    return words;
+  }
+
+  /// 探测网盘上有没有 vault.bin：设置页据此决定显示「创建」还是「连接」。
+  Future<bool> _probeVault(SyncSettings settings) async {
+    final controller = _sync;
+    if (controller == null) {
+      throw StateError(tr('同步还没准备好，稍后再试'));
+    }
+    // 未激活：一个请求都不发（同步整块都关着）。
+    if (!syncAllowed) return controller.hasVault;
+    return controller.probeVault(settings);
+  }
+
+  /// 把同步设置写回磁盘，**不**重建 controller、也不立刻跑一轮同步。
+  ///
+  /// [_saveSettings] 会重建 controller 并同步一次，那是给「用户改了表单」用的；
+  /// 创建 vault 之后这两件事都已经做过（controller 刚建好并推完一轮），再做
+  /// 一遍既浪费一次 Argon2id，也可能多撞一次限流。
+  Future<void> _persistSettings(SyncSettings settings) async {
+    try {
+      final store = await SyncSettingsStore.open();
+      await store.save(settings.copyWith(deviceId: _settings.deviceId));
+    } on SyncSettingsError catch (error) {
+      if (mounted) showToast(context, error.message);
+    }
+  }
+
   /// 把一台设备从同步列表里去掉（只删它在网盘上的在场记录）。
   Future<void> _forgetDevice(SyncDevice device) async {
     final controller = _sync;
@@ -1683,13 +1741,16 @@ class _HomeShellState extends State<HomeShell>
           entries: entries,
           onRestore: (task) {
             void_apply(widget.store.restoreTask(task.id));
+            _schedulePush();
           },
           onRestoreList: (name) {
             void_apply(widget.store.restoreList(name));
+            _schedulePush();
           },
           onPurgeAll: () async {
             // 立刻清空 = 把「等到过期」这一刻提前到现在。
             await widget.store.purgeTrash(keep: Duration.zero);
+            _schedulePush();
           },
         ),
       ),
@@ -1745,6 +1806,8 @@ class _HomeShellState extends State<HomeShell>
             },
             onRegenerateSyncKey: _regenerateSyncKey,
             onSetPassphrase: _setPassphrase,
+            onCreateVault: _createVaultOnDrive,
+            onProbeVault: _probeVault,
             onOpenExactAlarm: () async {
               await ReminderService.openExactAlarmSettings();
               // Coming back from the system page does not rebuild anything, so ask the
@@ -1806,6 +1869,8 @@ class _HomeShellState extends State<HomeShell>
                 await widget.store.upsert(task);
               }
               await _reload();
+              // 导进来的是本机的新数据，得让网盘也看见。
+              _schedulePush();
               return imported.length;
             },
             onClearTasks: () async {
@@ -1814,6 +1879,8 @@ class _HomeShellState extends State<HomeShell>
                 ReminderService.cancel(task.id);
               }
               await _reload();
+              // 清空也要推：否则另一台设备下次同步又把它们带回来。
+              _schedulePush();
             },
             lastSyncLabel: _lastSyncLabel,
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
@@ -2011,6 +2078,7 @@ class _HomeShellState extends State<HomeShell>
       onComplete: _complete,
       onDelete: _delete,
       onEdit: (task) => _openEditor(task),
+      onRefresh: _refreshFromDrive,
     );
   }
 
@@ -2120,6 +2188,7 @@ class _HomeShellState extends State<HomeShell>
           onComplete: _complete,
           onDelete: _delete,
           onEdit: (task) => _openEditor(task),
+          onRefresh: _refreshFromDrive,
         );
       case 2:
         return CalendarScreen(
@@ -2157,6 +2226,12 @@ class _HomeShellState extends State<HomeShell>
     }
     if (!_settings.canSync) {
       showToast(context, tr('还没填同步密钥，去设置里填上才能读网盘上的数据'));
+      return;
+    }
+    // 冷却期内一个请求都不发（这是把免费额度留给真正需要的时候），但要
+    // 告诉用户为什么拉完什么都没变，而不是让转圈自转一圈就没了。
+    if (_rateLimited) {
+      showToast(context, _cooldownLabel);
       return;
     }
     await _syncNow(reason: 'pull');

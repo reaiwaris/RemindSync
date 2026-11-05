@@ -45,6 +45,8 @@ void main() {
     required bool hasVault,
     required bool unlocked,
     SyncSettings settings = configured,
+    Future<bool> Function(SyncSettings)? onProbeVault,
+    Future<List<String>> Function(SyncSettings, String)? onCreateVault,
   }) =>
       MaterialApp(
         home: SettingsScreen(
@@ -58,6 +60,8 @@ void main() {
           syncHasVault: hasVault,
           syncUnlocked: unlocked,
           onRegenerateSyncKey: () async => generated,
+          onProbeVault: onProbeVault,
+          onCreateVault: onCreateVault,
         ),
       );
 
@@ -83,8 +87,9 @@ void main() {
 
     expect(find.text('重新生成 12 词'), findsNothing,
         reason: '空网盘上「重新生成」必然失败，不该给一个点了就报错的按钮');
-    expect(find.textContaining('第一次使用不需要生成'), findsOneWidget);
-    expect(find.textContaining('第一次同步时会自动创建'), findsOneWidget);
+    expect(find.textContaining('网盘上还没有同步数据'), findsOneWidget);
+    expect(find.textContaining('创建同步密钥'), findsOneWidget,
+        reason: '第一份要到同步卡片里点「创建同步密钥」，这里要说清楚');
   });
 
   testWidgets('有 vault 且已解锁：才出现「重新生成 12 词」', (tester) async {
@@ -95,7 +100,7 @@ void main() {
     await openSecurity(tester);
 
     expect(find.text('重新生成 12 词'), findsOneWidget);
-    expect(find.textContaining('第一次使用不需要生成'), findsNothing);
+    expect(find.textContaining('网盘上还没有同步数据'), findsNothing);
   });
 
   testWidgets('恢复码默认打码，点「显示」才展开，复制的是完整明文',
@@ -180,5 +185,149 @@ void main() {
         tester, find.descendant(of: dialog, matching: find.byTooltip('复制')));
     expect(copied, configured.credential,
         reason: '复制的必须是完整明文，不能是打码串');
+  });
+
+  testWidgets('探测到空网盘：显示「创建第一份」和「已经有别的设备」两块',
+      (tester) async {
+    useTallViewport(tester);
+    await tester.pumpWidget(buildScreen(
+      hasVault: false,
+      unlocked: false,
+      onProbeVault: (settings) async => false,
+    ));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('同步').first);
+    // 探测是异步 + 700ms 防抖；展开卡片会立刻探一次，这里把时间推过去。
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('网盘里还没有同步数据'), findsOneWidget);
+    expect(find.text('创建同步密钥'), findsOneWidget);
+    expect(find.text('已经有别的设备在用了？'), findsOneWidget);
+    expect(find.text('连接'), findsOneWidget);
+    // 连接那一块仍然有填 12 词的输入框。
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is TextField &&
+          (widget.decoration?.hintText ?? '').startsWith('同步密钥（另一台设备')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('探测到已有 vault：保持原来的「填 12 词」样子，不出现创建块',
+      (tester) async {
+    useTallViewport(tester);
+    await tester.pumpWidget(buildScreen(
+      hasVault: true,
+      unlocked: true,
+      onProbeVault: (settings) async => true,
+    ));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('同步').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('网盘里还没有同步数据'), findsNothing);
+    expect(find.text('创建同步密钥'), findsNothing);
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is TextField &&
+          (widget.decoration?.hintText ?? '').startsWith('同步密钥（另一台设备')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('创建成功：弹出 12 词，提示已上传，并把词回填到同步密钥框',
+      (tester) async {
+    useTallViewport(tester);
+    String? createdWith;
+    SyncSettings? createdSettings;
+    await tester.pumpWidget(buildScreen(
+      hasVault: false,
+      unlocked: false,
+      onProbeVault: (settings) async => false,
+      onCreateVault: (settings, passphrase) async {
+        createdWith = passphrase;
+        createdSettings = settings;
+        return generated;
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('同步').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.text('创建同步密钥'));
+
+    // 创建对话框：口令 + 再输一次。
+    final dialog = find.byType(AlertDialog);
+    final inputs =
+        find.descendant(of: dialog, matching: find.byType(TextField));
+    expect(inputs, findsNWidgets(2));
+    await tester.enterText(inputs.at(0), 'passphrase-1');
+    await tester.enterText(inputs.at(1), 'passphrase-1');
+    await tapVisible(
+        tester, find.descendant(of: dialog, matching: find.text('创建')));
+
+    expect(createdWith, 'passphrase-1');
+    // 传出去的是表单里现在这一份设置：用户可能还没点「保存」。
+    expect(createdSettings?.url, configured.url);
+    expect(createdSettings?.username, configured.username);
+    expect(createdSettings?.password, configured.password);
+    expect(find.text('同步密钥已创建'), findsOneWidget);
+    expect(find.textContaining('已上传，另一台设备用这 12 个词即可加入。'),
+        findsOneWidget);
+    expect(find.textContaining('apple ·'), findsOneWidget,
+        reason: '12 词默认打码');
+    // 弹窗里不能有明文；后面那个同步密钥输入框已经回填了这 12 个词（打码显示），
+    // 所以只检查弹窗自己。
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('apple banana cherry'),
+      ),
+      findsNothing,
+    );
+
+    // 关掉弹窗之后，同步密钥输入框里就是这 12 个词（否则下一轮同步用不上）。
+    await tapVisible(tester,
+        find.descendant(of: find.byType(AlertDialog), matching: find.text('完成')));
+    final recoveryField = find.byWidgetPredicate((widget) =>
+        widget is TextField &&
+        (widget.decoration?.hintText ?? '').startsWith('同步密钥（另一台设备'));
+    expect(
+      tester.widget<TextField>(recoveryField).controller?.text,
+      generated.join(' '),
+    );
+  });
+
+  testWidgets('两次口令不一样：不创建', (tester) async {
+    useTallViewport(tester);
+    var created = false;
+    await tester.pumpWidget(buildScreen(
+      hasVault: false,
+      unlocked: false,
+      onProbeVault: (settings) async => false,
+      onCreateVault: (settings, passphrase) async {
+        created = true;
+        return generated;
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('同步').first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.text('创建同步密钥'));
+    final dialog = find.byType(AlertDialog);
+    final inputs =
+        find.descendant(of: dialog, matching: find.byType(TextField));
+    await tester.enterText(inputs.at(0), 'passphrase-1');
+    await tester.enterText(inputs.at(1), 'passphrase-2');
+    await tapVisible(
+        tester, find.descendant(of: dialog, matching: find.text('创建')));
+
+    expect(created, isFalse, reason: '打错一个字符就会建出一把谁都猜不到的口令');
+    expect(find.text('同步密钥已创建'), findsNothing);
   });
 }

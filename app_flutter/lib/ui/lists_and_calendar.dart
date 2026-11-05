@@ -52,6 +52,7 @@ class ListsScreen extends StatefulWidget {
     this.includeToday = false,
     this.columnMajor = false,
     this.showSearch = true,
+    this.onRefresh,
   });
 
   final List<TaskItem> tasks;
@@ -86,6 +87,12 @@ class ListsScreen extends StatefulWidget {
   /// 打进去的字会筛哪一边。所以右栏那份不画搜索，搜索只留在左栏。
   /// 手机 / 竖屏只有一份，默认 true，行为不变。
   final bool showSearch;
+
+  /// 往下拉的时候去网盘上取一次数据。
+  ///
+  /// 定时轮询去掉之后，「另一台设备的改动」只能靠用户自己伸手要：下拉刷新是
+  /// 唯一一个「现在就去拿」的动作。为空时不包下拉手势（平板三栏的副面板）。
+  final Future<void> Function()? onRefresh;
 
   @override
   State<ListsScreen> createState() => _ListsScreenState();
@@ -207,30 +214,54 @@ class _ListsScreenState extends State<ListsScreen> {
           child: GestureDetector(
             onHorizontalDragEnd: _onSwipeList,
             child: SwipeResetOnScroll(
-              child: ListView(
-                physics: const ClampingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                    16, 14, 16, contentBottomPadding(context)),
-                children: [
-                  if (visible.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 40),
-                      child: EmptyState(
-                        // 搜索没命中时说的是「没有这条」，不是「这里还没有任务」。
-                        title: searching
-                            ? tr('还没有该关键词的任务')
-                            : tr('这里还没有任务'),
-                        hint: tr('轻触右下角的加号添加一条。'),
-                        icon: AppIcons.folderCheck,
+              child: _withRefresh(
+                ListView(
+                  // 有下拉刷新时必须保持「可滚动」，否则列表装得下内容时
+                  // 手指拉不动，RefreshIndicator 永远收不到手势。
+                  physics: widget.onRefresh == null
+                      ? const ClampingScrollPhysics()
+                      : const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 14, 16, contentBottomPadding(context)),
+                  children: [
+                    if (visible.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 40),
+                        child: EmptyState(
+                          // 搜索没命中时说的是「没有这条」，不是「这里还没有任务」。
+                          title: searching
+                              ? tr('还没有该关键词的任务')
+                              : tr('这里还没有任务'),
+                          hint: tr('轻触右下角的加号添加一条。'),
+                          icon: AppIcons.folderCheck,
+                        ),
                       ),
-                    ),
-                  _groupBlocks(context, groups),
-                ],
+                    _groupBlocks(context, groups),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+
+  /// 下拉刷新：只有外层给了 [onRefresh] 才包这一层。
+  ///
+  /// 用了和今日页一样的参数（黑指示器、画布底色），两处的手感一致。
+  Widget _withRefresh(Widget list) {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return list;
+    return RefreshIndicator(
+      onRefresh: refresh,
+      color: AppColors.ink,
+      backgroundColor: AppColors.canvas,
+      displacement: 28,
+      child: list,
     );
   }
 
