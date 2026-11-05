@@ -9,6 +9,7 @@ library;
 
 /// 繁體中文：以简体为底，逐条覆盖差异。
 const Map<String, String> zhHant = {
+  '仪表盘': '儀表板', '最近删除': '最近刪除',
   '设置': '設定', '语言': '語言', '主题': '主題',
   '外观': '外觀', '通知': '通知', '同步': '同步',
   '关于': '關於', '备份与恢复': '備份與還原', '同步自检': '同步自檢',
@@ -40,6 +41,7 @@ const Map<String, String> zhHant = {
 
 /// 日本語
 const Map<String, String> ja = {
+  '仪表盘': 'ダッシュボード', '最近删除': '最近削除した項目',
   '设置': '設定', '语言': '言語', '主题': 'テーマ',
   '外观': '外観', '通知': '通知', '同步': '同期',
   '关于': 'このアプリについて', '备份与恢复': 'バックアップと復元', '同步自检': '同期の診断',
@@ -445,6 +447,7 @@ const Map<String, String> ja = {
 
 /// Español
 const Map<String, String> es = {
+  '仪表盘': 'Panel', '最近删除': 'Eliminados recientemente',
   '设置': 'Ajustes', '语言': 'Idioma', '主题': 'Tema',
   '外观': 'Apariencia', '通知': 'Notificaciones', '同步': 'Sincronización',
   '关于': 'Acerca de', '备份与恢复': 'Copia y restauración', '同步自检': 'Comprobación de sincronización',
@@ -848,6 +851,7 @@ const Map<String, String> es = {
 
 /// Français
 const Map<String, String> fr = {
+  '仪表盘': 'Tableau de bord', '最近删除': 'Corbeille',
   '设置': 'Réglages', '语言': 'Langue', '主题': 'Thème',
   '外观': 'Apparence', '通知': 'Notifications', '同步': 'Synchronisation',
   '关于': 'À propos', '备份与恢复': 'Sauvegarde et restauration', '同步自检': 'Diagnostic de synchronisation',
@@ -1260,6 +1264,7 @@ const Map<String, String> fr = {
 
 /// Deutsch
 const Map<String, String> de = {
+  '仪表盘': 'Übersicht', '最近删除': 'Zuletzt gelöscht',
   '设置': 'Einstellungen', '语言': 'Sprache', '主题': 'Design',
   '外观': 'Darstellung', '通知': 'Benachrichtigungen', '同步': 'Synchronisierung',
   '关于': 'Über', '备份与恢复': 'Sichern und Wiederherstellen', '同步自检': 'Synchronisations-Check',

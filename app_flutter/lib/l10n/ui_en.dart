@@ -3,6 +3,8 @@
 /// 和 `settings_en.dart` 分开维护：按页面拆文件，翻译时不用在一个巨表里翻。
 /// key 仍然是中文原文；缺词条时 `tr()` 会回退到中文。
 const Map<String, String> uiEn = {
+  '仪表盘': 'Dashboard',
+  '最近删除': 'Recently deleted',
   'tab.today': 'Today',
   'tab.lists': 'Tasks',
   'tab.calendar': 'Calendar',
