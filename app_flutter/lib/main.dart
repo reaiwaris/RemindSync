@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/appearance_access.dart';
 import 'data/license.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
@@ -72,14 +73,20 @@ class _BootstrapState extends State<_Bootstrap> {
     );
     // 激活码必须**在 useDatabase 之后**读：它存在应用的 meta 表里，
     // 提前读会落到 shared_preferences（那台机器上不可用），于是「激活过，
-    // 杀掉应用又变回未激活」。这里也不必 await——界面自己会重建。
-    unawaited(LicenseStore.instance.load());
-    unawaited(AppBackground.instance.load());
+    // 杀掉应用又变回未激活」。
+    //
+    // 这里 await：授权状态决定首次构建的是「用户的外观」还是「降级后的默认
+    // 外观」，也决定已排程的强提醒按哪种通知发。晚一步读出来，用户会先看到
+    // 一帧自己的外观、再闪回默认，强提醒也会先按强提醒排一遍。
+    await LicenseStore.instance.load();
+    await AppBackground.instance.load();
     await PriorityColors.load();
     await loadLocale();
-    // 底部栏样式：true = 悬浮。
+    // 底部栏样式：true = 悬浮。圆角数字也要一起读回来，否则「悬浮 + 调过
+    // 圆角」重启后圆角又被默认 24 覆盖。
     AppPrefs.floatingTabBar =
         await PrefsBackend.read('floating_tab_bar') == '1';
+    await AppPrefs.loadFloatingBarRadius();
     // 这几项以前只在设置页写、启动时不读，所以「信息密度 / 动画 / 震动」
     // 重启就回到默认值。这里统一读回来。
     AppPrefs.compact = await PrefsBackend.read('compact') == '1';
@@ -111,18 +118,20 @@ class _BootstrapState extends State<_Bootstrap> {
     final radius = await PrefsBackend.read('radius');
     final mode = themeModeFromPrefs(theme);
     final value = double.tryParse(radius ?? '') ?? 8;
+    // 存的是用户选的值；界面用哪个由授权状态决定（降级 → 默认 8）。
+    AppPrefs.radius = value;
     // 关键：同时推给全局 notifier。
     //
     // 只写 _themeMode 是不够的——应用可能已经用默认值构建过了，
     // RemindSyncApp 的 initialThemeMode 不会再读第二次。notifier 是活的，
     // 推过去之后已在运行的界面会立刻跟上。
     appThemeMode.value = mode;
-    appRadius.value = value;
-    AppRadius.base = value;
+    AppearanceAccess.apply();
+    final effectiveRadius = AppearanceAccess.radius;
     if (!mounted) return;
     setState(() {
       _themeMode = mode;
-      _radius = value;
+      _radius = effectiveRadius;
     });
   }
 
@@ -209,6 +218,8 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     appThemeMode.value = widget.initialThemeMode;
     appThemeMode.addListener(_onThemeChanged);
     appRadius.addListener(_onRadiusChanged);
+    // 激活 / 退出激活之后：外观的生效值要跟着换，整棵树重画一次。
+    LicenseStore.instance.addListener(_onLicenseChanged);
     SharedPreferences.getInstance().then((prefs) {
       final lang = prefs.getString('locale_lang') ?? 'zh';
       if (!mounted) return;
@@ -228,6 +239,7 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   void dispose() {
     appThemeMode.removeListener(_onThemeChanged);
     appRadius.removeListener(_onRadiusChanged);
+    LicenseStore.instance.removeListener(_onLicenseChanged);
     super.dispose();
   }
 
@@ -251,6 +263,17 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   void _onRadiusChanged() {
     if (!mounted) return;
     setState(() => AppRadius.base = appRadius.value);
+  }
+
+  /// 授权状态变了（读完了 / 激活了 / 退出了）：外观回到用户那一套，或退回默认。
+  ///
+  /// [AppearanceAccess.apply] 只改「生效值」：用户的圆角、密度、底部栏、
+  /// 背景、优先级颜色在本地一个都没动，所以激活后不需要用户重新设置。
+  void _onLicenseChanged() {
+    AppearanceAccess.apply();
+    AppBackground.instance.refresh();
+    if (!mounted) return;
+    setState(() {});
   }
 
   /// 把主题写进本地：下次启动读回来。

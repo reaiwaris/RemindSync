@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../crdt/hlc.dart';
 import '../model/task.dart';
+import '../model/trash.dart';
 import '../sync/sync_store.dart';
 import 'first_run.dart';
 
@@ -72,7 +73,11 @@ class TaskStore implements SyncStore, FirstRunSeedStore {
   /// 时间）。「近期」那一栏按完成时间筛最近三天的任务。
   ///
   /// 5：新增 `sync_docs` 表：任务在同步层里的原样文档（字段值 + 时间戳）。
-  static const int schemaVersion = 9;
+  ///
+  /// 9：任务删除改成软删除（`deleted_at`），进「最近删除」。
+  ///
+  /// 10：清单也支持软删除（`lists.deleted_at`），进「最近删除」。
+  static const int schemaVersion = 10;
 
   static const String _createTableSql = '''
 CREATE TABLE $tableName (
@@ -101,7 +106,8 @@ CREATE TABLE $tableName (
   static const String _createListsSql = '''
 CREATE TABLE $listsTable (
   name TEXT PRIMARY KEY,
-  position INTEGER NOT NULL DEFAULT 0
+  position INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
 )
 ''';
 
@@ -239,6 +245,11 @@ CREATE TABLE $appMetaTable (
           // 8 -> 9：删除改成软删除（进「最近删除」）。老库补一列。
           await db.execute('ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER');
         }
+        if (from >= 2 && from < 10) {
+          // 9 -> 10：清单也进「最近删除」。更老的库在 <2 那一步已经用新表结构
+          // 建过 lists 表（带 deleted_at），不能重复 ADD COLUMN。
+          await db.execute('ALTER TABLE $listsTable ADD COLUMN deleted_at INTEGER');
+        }
       },
     );
     return TaskStore._(db);
@@ -299,7 +310,11 @@ CREATE TABLE $appMetaTable (
   /// 全部清单，按用户排序返回。
   @override
   Future<List<String>> loadLists() async {
-    final rows = await _db.query(listsTable, orderBy: 'position ASC, name ASC');
+    final rows = await _db.query(
+      listsTable,
+      where: 'deleted_at IS NULL',
+      orderBy: 'position ASC, name ASC',
+    );
     return rows
         .map((row) => row['name'] as String? ?? '')
         .where((name) => name.isNotEmpty)
@@ -344,18 +359,51 @@ CREATE TABLE $appMetaTable (
     });
   }
 
-  /// 删除清单。任务不会被删除，只是离开这个清单。
+  /// 删除清单（软删除，进「最近删除」）。
+  ///
+  /// 只按**名字**标记 `lists` 表里这一行——表的主键就是名字，不会波及别的清单。
+  /// 任务不会被删，也不会被改名：保留 `list_name` 引用，恢复清单之后原来的
+  /// 归属自动回来。一天后由 [purgeTrash] 真正清掉，那时才把任务的引用摘掉。
   @override
   Future<void> deleteList(String name) async {
-    await _db.transaction((txn) async {
-      await txn.delete(listsTable, where: 'name = ?', whereArgs: <Object?>[name]);
-      await txn.update(
-        tableName,
-        {'list_name': null},
-        where: 'list_name = ?',
-        whereArgs: <Object?>[name],
-      );
-    });
+    await _db.update(
+      listsTable,
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'name = ?',
+      whereArgs: <Object?>[name],
+    );
+  }
+
+  /// 「最近删除」里还没过期的清单，最近删的在前。
+  Future<List<TrashList>> loadTrashLists(
+      {Duration keep = const Duration(days: 1)}) async {
+    final cutoff = DateTime.now().subtract(keep).millisecondsSinceEpoch;
+    final rows = await _db.query(
+      listsTable,
+      where: 'deleted_at IS NOT NULL AND deleted_at >= ?',
+      whereArgs: <Object?>[cutoff],
+      orderBy: 'deleted_at DESC',
+    );
+    return [
+      for (final row in rows)
+        if ((row['name'] as String? ?? '').isNotEmpty)
+          TrashList(
+            name: row['name'] as String,
+            deletedAt: DateTime.fromMillisecondsSinceEpoch(
+              (row['deleted_at'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+    ];
+  }
+
+  /// 从「最近删除」恢复一张清单。任务上保留的 `list_name` 会让归属自动回来。
+  Future<void> restoreList(String name) async {
+    await _db.update(
+      listsTable,
+      {'deleted_at': null},
+      where: 'name = ?',
+      whereArgs: <Object?>[name],
+    );
   }
 
   /// 读取全部任务，按「未完成在前、有截止时间的在前」排序。
@@ -394,7 +442,20 @@ CREATE TABLE $appMetaTable (
       syncDocsTable,
       where: 'doc_id IN (SELECT id FROM $tableName WHERE deleted_at IS NOT NULL)',
     );
-    return gone;
+    // 过期的清单：先把任务上的引用摘掉（清单都没了，别再留一个幽灵名字），
+    // 再删清单行。一天之内恢复的清单走 [restoreList]，引用一直保留着。
+    await _db.rawUpdate(
+      'UPDATE $tableName SET list_name = NULL '
+      'WHERE list_name IN (SELECT name FROM $listsTable '
+      'WHERE deleted_at IS NOT NULL AND deleted_at < ?)',
+      <Object?>[cutoff],
+    );
+    final goneLists = await _db.delete(
+      listsTable,
+      where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+      whereArgs: <Object?>[cutoff],
+    );
+    return gone + goneLists;
   }
 
   /// 插入或整行更新一条任务（按主键 `id` 覆盖）。
@@ -412,6 +473,30 @@ CREATE TABLE $appMetaTable (
   Future<void> delete(String id) async {
     await _db.delete(
       tableName,
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+  }
+
+  /// 把一条任务移进「最近删除」：**只按主键 id** 更新这一行。
+  ///
+  /// 不用 `upsert(task)`：那样会把整行覆盖回去，如果任务恰好在这期间被同步
+  /// 改过，旧值会把新值盖掉；而且调用方只要传错一条副本，就可能写到别的行。
+  /// 删除必须只认 id，这是数据安全的底线。
+  Future<void> moveToTrash(String id, {DateTime? at}) async {
+    await _db.update(
+      tableName,
+      {'deleted_at': (at ?? DateTime.now()).millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: <Object?>[id],
+    );
+  }
+
+  /// 从「最近删除」恢复一条任务（按 id 清掉删除时间）。
+  Future<void> restoreTask(String id) async {
+    await _db.update(
+      tableName,
+      {'deleted_at': null},
       where: 'id = ?',
       whereArgs: <Object?>[id],
     );

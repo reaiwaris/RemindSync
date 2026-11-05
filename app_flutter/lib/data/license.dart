@@ -29,24 +29,65 @@ enum Entitlement {
 ///   · true ：未激活 → 不同步网盘；本地待办、提醒、日历照常可用
 ///
 /// 改完两端各发一版，未激活的用户会在同步状态里看到「未激活 · 去激活」。
-/// 暂时放开：交付验证期间不拦同步与外观（改回 true 即恢复收费门槛）。
-const bool kRequireLicenseForSync = false;
+/// 当前为 true：试用到期且未激活 → 外观回默认、强提醒降级为普通通知、
+/// 同步入口不出现；本地待办、提醒、日历、搜索、备份照常可用。
+const bool kRequireLicenseForSync = true;
+
+/// 一次授权判定：把「当前是什么状态」和「这道闸门开不开」分开。
+///
+/// [enforced] 对应 [kRequireLicenseForSync]：现在是 true（收费门槛生效）。
+/// 判定本身是纯的——测试可以直接构造一个 [Entitlement.free] 的策略来验证
+/// 行为，不必去改那个编译期常量。
+class LicensePolicy {
+  const LicensePolicy({
+    required this.entitlement,
+    this.loaded = true,
+    this.enforced = kRequireLicenseForSync,
+  });
+
+  final Entitlement entitlement;
+
+  /// 授权状态是否已经从本地读出来了。
+  final bool loaded;
+
+  /// 收费闸门开不开。
+  final bool enforced;
+
+  /// 全功能（同步、外观自定义、强提醒）能不能用：试用期或已激活。
+  bool get fullAccess => entitlement != Entitlement.free;
+
+  /// 同步能不能真的跑。
+  bool get syncAllowed => !enforced || fullAccess;
+
+  /// 同步相关的**界面**是否该出现（顶栏云图标、设置里的「同步」卡片）。
+  ///
+  ///   · 试用到期且没激活时，同步相关的东西**根本不出现**——不是灰掉，也不是
+  ///     点了再弹一句「去激活」；
+  ///   · 授权还没从本地读出来时也先不出现：否则过期用户会先看到一眼、再消失。
+  bool get syncUiVisible => !enforced || (loaded && fullAccess);
+
+  /// 顶栏那朵云（同步入口）要不要出现：同步 UI 可见，并且保存过一份填全的
+  /// 网盘设置。
+  bool syncEntryVisible(SyncSettings settings) =>
+      syncUiVisible && settings.isComplete;
+
+  /// 强提醒（到点全屏）能不能用。
+  bool get strongReminderAllowed => !enforced || fullAccess;
+
+  /// 外观自定义（主题颜色、底部栏样式、圆角、密度、字号、背景）能不能用。
+  bool get appearanceAllowed => !enforced || fullAccess;
+}
+
+/// 当前授权策略。
+///
+/// 所有「按授权决定能不能用 / 出不出现」的地方都读这里，别各写一套条件。
+LicensePolicy get licensePolicy => LicenseStore.instance.policy;
 
 /// 同步能不能用：没开闸门，或者已经激活。
-bool get syncAllowed =>
-    !kRequireLicenseForSync || LicenseStore.instance.fullAccess;
+bool get syncAllowed => licensePolicy.syncAllowed;
 
 /// 同步相关的**界面**是否该出现（顶栏云图标、设置里的「同步」卡片）。
-///
-/// 和 [syncAllowed] 的差别，就是用户要的那条：
-///   · 试用到期且没激活时，同步相关的东西**根本不出现**——不是灰掉，也不是
-///     点了再弹一句「去激活」；
-///   · 授权还没从本地读出来时也先不出现：否则过期用户会先看到一眼、再消失。
-///
-/// 所有画同步 UI 的地方都读这一个判断，别到处各写一套条件。
-bool get syncUiVisible =>
-    !kRequireLicenseForSync ||
-    (LicenseStore.instance.loaded && LicenseStore.instance.fullAccess);
+bool get syncUiVisible => licensePolicy.syncUiVisible;
 
 /// 顶栏那朵云（同步入口）要不要出现。
 ///
@@ -59,15 +100,13 @@ bool get syncUiVisible =>
 /// 设置里的「同步」卡片不受这一条限制：那是用户第一次填网盘信息的地方，
 /// 藏起来就再也没地方配了。
 bool syncEntryVisible(SyncSettings settings) =>
-    syncUiVisible && settings.isComplete;
+    licensePolicy.syncEntryVisible(settings);
 
 /// 强提醒（到点全屏）是不是会员功能。
-bool get strongReminderAllowed =>
-    !kRequireLicenseForSync || LicenseStore.instance.fullAccess;
+bool get strongReminderAllowed => licensePolicy.strongReminderAllowed;
 
-/// 外观自定义（主题颜色、底部栏样式、圆角、密度、字号）是不是会员功能。
-bool get appearanceAllowed =>
-    !kRequireLicenseForSync || LicenseStore.instance.fullAccess;
+/// 外观自定义（主题颜色、底部栏样式、圆角、密度、字号、背景）是不是会员功能。
+bool get appearanceAllowed => licensePolicy.appearanceAllowed;
 
 /// 内置公钥（raw 32 字节，Base64）。由 `tools/gen-license-keys.mjs` 生成。
 ///
@@ -153,6 +192,14 @@ class LicenseStore extends ChangeNotifier {
   bool _loaded = false;
   DateTime? _trialStartedAt;
 
+  /// 测试用：直接锚定的授权状态与闸门，不读本地、不看真实日期。
+  ///
+  /// 生产代码永远不写这两个字段（见 [debugSetAccess]）。测试需要构造
+  /// 「过期 / 已激活」时用它，把「授权状态」和 [kRequireLicenseForSync]
+  /// 这个交付期常量解耦。
+  Entitlement? _debugEntitlement;
+  bool? _debugEnforced;
+
   LicenseInfo? get info => _info;
   bool get activated => _info != null;
   bool get loaded => _loaded;
@@ -171,13 +218,48 @@ class LicenseStore extends ChangeNotifier {
   }
 
   /// 当前能用到什么。
-  Entitlement get entitlement {
+  Entitlement get entitlement => _debugEntitlement ?? _computedEntitlement;
+
+  Entitlement get _computedEntitlement {
     if (activated) return Entitlement.licensed;
     return trialDaysLeft > 0 ? Entitlement.trial : Entitlement.free;
   }
 
+  /// 收费闸门现在开不开。
+  bool get enforcementEnabled => _debugEnforced ?? kRequireLicenseForSync;
+
+  /// 当前授权策略：同步 / 强提醒 / 外观都读它。
+  LicensePolicy get policy => LicensePolicy(
+        entitlement: entitlement,
+        loaded: _loaded,
+        enforced: enforcementEnabled,
+      );
+
   /// 全功能（同步、外观自定义）能不能用：试用期或已激活。
-  bool get fullAccess => entitlement != Entitlement.free;
+  bool get fullAccess => policy.fullAccess;
+
+  /// 测试用：直接指定授权状态与闸门。
+  ///
+  /// 只给测试调用；生产代码不要用（真实状态来自 [load] / [activate]）。
+  @visibleForTesting
+  void debugSetAccess({
+    required Entitlement entitlement,
+    bool loaded = true,
+    bool? enforced,
+  }) {
+    _debugEntitlement = entitlement;
+    _debugEnforced = enforced;
+    _loaded = loaded;
+    notifyListeners();
+  }
+
+  /// 测试用：清掉 [debugSetAccess] 锚定的状态。
+  @visibleForTesting
+  void debugClearAccess() {
+    _debugEntitlement = null;
+    _debugEnforced = null;
+    notifyListeners();
+  }
 
   /// 启动时读一次：只存原文，每次重新验签，手改文件伪造不出已激活。
   Future<void> load() async {

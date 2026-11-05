@@ -53,6 +53,14 @@ class SyncController {
   String? _fingerprint;
   String? _unlockedFor;
 
+  /// 网盘上确认存在 `vault.bin` 吗。
+  ///
+  /// 只有 [_resolveRoot] 找到它、或者 [_fetchVault] 成功读到它之后才是 true。
+  /// 设置页靠它决定「重新生成 12 词」这个按钮该不该出现：空网盘上这个操作
+  /// 必然失败，它本质是**轮换**已有的钥匙，不是创建第一把。
+  bool _hasVault = false;
+  bool get hasVault => _hasVault;
+
   String? get fingerprint => _fingerprint;
   bool get isUnlocked => _contentKey != null;
 
@@ -142,6 +150,7 @@ class SyncController {
       if (await _vaultExistsAt(settings, root)) {
         _resolvedRoot = root;
         _resolvedFor = key;
+        _hasVault = true;
         return;
       }
     }
@@ -149,6 +158,7 @@ class SyncController {
     // 说「这里没有密钥文件」，而不是把地址悄悄换成猜出来的那个。
     _resolvedRoot = settings.root.trim();
     _resolvedFor = key;
+    _hasVault = false;
   }
 
   /// 候选目录，最可能是电脑端那个的排在前面。
@@ -234,11 +244,13 @@ class SyncController {
       throw StateError(tr('网盘账号或应用密码不正确（401）'));
     }
     if (response.statusCode == 404) {
-      throw StateError(tr('${_where(settings.url)}/vault.bin 不存在 —— 请先在电脑端同步一次，或者在「同步目录」里填上电脑端用的那个文件夹'));
+      _hasVault = false;
+      throw StateError(tr('${_where(settings.url)}/vault.bin 不存在 —— 请先在另一台设备上同步一次，或者在「同步目录」里填上那台设备用的文件夹'));
     }
     if (response.statusCode != 200) {
       throw StateError(tr('读取同步密钥文件失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
     }
+    _hasVault = true;
     return utf8.decode(response.bodyBytes);
   }
 
@@ -274,6 +286,7 @@ class SyncController {
     // The vault is re-read on every unlock on purpose: the desktop may have re-wrapped
     // the key (new salt, new recovery code) since this device last synced.
     final vaultJson = await _fetchVault(settings);
+    _hasVault = true;
     final vault = VaultFile.parse(vaultJson);
     final Uint8List master;
     try {
@@ -285,8 +298,8 @@ class SyncController {
       // 以前只在「远端变了」时才重发自己的 vault，一旦远端被一份陈旧文件占住，
       // 就永远修不好，手机端每次都读到一个谁也打不开的文件。
       throw FormatException(
-        tr('{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在电脑端「同步」一次，'
-            '再回手机试试。', args: {'msg': '${error.message}'}),
+        tr('{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在另一台设备上「同步」一次，'
+            '再回来试试。', args: {'msg': '${error.message}'}),
       );
     }
     final keys = await KeyDerivation.subkeys(master);
@@ -314,6 +327,7 @@ class SyncController {
     await _resolveRoot(settings);
     final config = _configFor(settings);
     final vaultJson = await _fetchVault(settings);
+    _hasVault = true;
     final raw = jsonDecode(vaultJson);
     if (raw is! Map) {
       throw FormatException(tr('vault.bin 顶层不是对象'));
@@ -324,7 +338,6 @@ class SyncController {
       masterKey: master,
       passphrase: passphrase,
     );
-
     final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
     final response = await http.put(
       uri,
@@ -364,6 +377,7 @@ class SyncController {
     await _resolveRoot(settings);
     final config = _configFor(settings);
     final vaultJson = await _fetchVault(settings);
+    _hasVault = true;
     final raw = jsonDecode(vaultJson);
     if (raw is! Map) {
       throw FormatException(tr('vault.bin 顶层不是对象'));
@@ -549,7 +563,7 @@ class SyncController {
 
     final code = settings.credential.trim();
     if (code.isEmpty) {
-      steps.add((label: tr('同步密钥'), ok: false, detail: tr('没填同步密钥（电脑上的 12 个单词）')));
+      steps.add((label: tr('同步密钥'), ok: false, detail: tr('没填同步密钥（另一台设备上的 12 个词）')));
       return steps;
     }
     try {
@@ -629,7 +643,7 @@ class SyncController {
       return SyncOutcome(
         pulled: 0,
         pushed: 0,
-        message: tr('请填写同步密钥：电脑上那 12 个单词，或当初设的密码'),
+        message: tr('请填写同步密钥：另一台设备上的 12 个词，或你当初设置的主口令'),
         ok: false,
       );
     }

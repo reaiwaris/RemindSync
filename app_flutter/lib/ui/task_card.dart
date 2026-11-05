@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 
-import '../data/preferences.dart';
+import '../data/appearance_access.dart';
+import '../data/license.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'app_icons.dart';
@@ -550,9 +551,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                             10,
-                            AppPrefs.compact ? 7 : 10,
+                            AppearanceAccess.compact ? 7 : 10,
                             14,
-                            AppPrefs.compact ? 7 : 10),
+                            AppearanceAccess.compact ? 7 : 10),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -750,11 +751,13 @@ class _MetaRow extends StatelessWidget {
     // 强提醒不再额外画一个闪电：直接把这颗铃铛画成红色就够了。
     // 一颗红铃比「铃铛 + 闪电」两个图标更干净，也和桌面小组件保持一致。
     if (task.reminderCount > 0) {
+      // 试用到期后强提醒按普通通知发：铃铛就不再标红，免得看起来会亮屏。
+      final strong = task.strongReminder && strongReminderAllowed;
       pieces.add(
         AppIcon(
           AppIcons.bell,
           size: 14,
-          color: task.strongReminder ? AppColors.priorityHigh : AppColors.inkMeta,
+          color: strong ? AppColors.priorityHigh : AppColors.inkMeta,
         ),
       );
     }

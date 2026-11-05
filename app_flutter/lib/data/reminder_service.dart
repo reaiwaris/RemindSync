@@ -285,6 +285,21 @@ class ReminderService {
     ),
   );
 
+  /// 这条强提醒实际要不要按「强提醒」发。
+  ///
+  /// 试用到期且未激活时返回 false：提醒**照常响**，只是退回普通系统通知
+  /// （不亮屏、不弹全屏），不能静默不响。参数是任务上存的值；任务本身不会
+  /// 被改，激活之后同一条任务又恢复成强提醒。
+  static bool strongEnabledFor(bool strongRequested) =>
+      strongRequested && strongReminderAllowed;
+
+  /// 某条提醒实际该用的通知细节。
+  ///
+  /// 界面和排程都从这里取，别直接拿 `_strongNotificationDetails`——
+  /// 否则「界面上写着强提醒、实际按普通通知发」这种不一致会再次出现。
+  static fln.NotificationDetails detailsFor({required bool strong}) =>
+      strongEnabledFor(strong) ? _strongNotificationDetails : _notificationDetails;
+
   /// 系统给没给「全屏通知」的许可。
   ///
   /// 不知道的时候一律当作「没给」：宁可强提醒只响铃震动，也不要到点把应用弄崩。
@@ -677,14 +692,15 @@ class ReminderService {
 
     final title = task.title.trim().isEmpty ? tr('任务提醒') : task.title;
     // 强提醒走全屏渠道，普通提醒走普通渠道。
-    final details =
-        task.strongReminder ? _strongNotificationDetails : _notificationDetails;
+    // 未激活时这里已经降级：details 是普通通知，下面的原生闹钟也不再排。
+    final strong = strongEnabledFor(task.strongReminder);
+    final details = detailsFor(strong: task.strongReminder);
     var index = 0;
     final now = DateTime.now();
     // 强提醒：每个提前量各排一个系统闹钟，锁屏 / 别的应用上也能亮屏。
     // 以前只有「稍后」才排系统闹钟，正点那条靠通知插件，应用被系统回收后
     // 就不一定弹得出来。
-    if (task.strongReminder) {
+    if (strong) {
       var alarmIndex = 0;
       for (final entry in fireTimesFor(task, now)) {
         // 每条提前量一个独立的 key；taskId 保持原样，否则全屏页找不到任务。
@@ -803,7 +819,9 @@ class ReminderService {
           continue;
         }
         // 强提醒再排一个「直接拉起页面」的闹钟（需要悬浮窗权限）。
-        if (task.strongReminder && strongReminderAllowed) {
+        // 未激活时这里不排，并且上面的 cancel() 已经把旧的强提醒闹钟撤掉，
+        // 后面的 schedule() 会按普通通知重新排——已排程的也一起降级。
+        if (strongEnabledFor(task.strongReminder)) {
           final first = fireTimesFor(task, now);
           if (first.isNotEmpty) {
             await scheduleStrongAlarm(task.id, first.first.at);
@@ -929,6 +947,8 @@ class ReminderService {
     String? key,
   }) async {
     if (!_isAndroid) return;
+    // 最后一道闸：未激活时任何调用方都不该把「到点拉起页面」的原生闹钟排进去。
+    if (!strongReminderAllowed) return;
     try {
       await _native.invokeMethod<void>('scheduleStrong', {
         'taskId': taskId,
@@ -990,7 +1010,9 @@ class ReminderService {
     final when = DateTime.now().add(Duration(minutes: minutes));
     // 强提醒「稍后」也要是强提醒：以前一律按普通通知排，于是点了 5 分钟后
     // 只在通知栏出现，不会亮屏全屏——和用户点的那颗按钮不符。
-    if (task.strongReminder) {
+    // 未激活时和正点提醒一样降级：照常响，但不亮屏。
+    final strong = strongEnabledFor(task.strongReminder);
+    if (strong) {
       await scheduleStrongAlarm(task.id, when);
     }
     await _scheduleAt(
@@ -999,7 +1021,7 @@ class ReminderService {
       body: tr('{n} 分钟后再提醒你', args: {'n': '$minutes'}),
       when: when,
       payload: task.id,
-      details: task.strongReminder ? _strongNotificationDetails : null,
+      details: detailsFor(strong: task.strongReminder),
     );
   }
 
@@ -1046,7 +1068,7 @@ class ReminderService {
         id,
         title,
         body,
-        strong ? _strongNotificationDetails : _notificationDetails,
+        detailsFor(strong: strong),
       );
       return null;
     } on Object catch (error) {

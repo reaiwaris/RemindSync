@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 
 import '../ui/theme.dart';
+import 'appearance_access.dart';
 import 'preferences.dart';
 
 class AppearanceSync {
@@ -91,6 +92,9 @@ class AppearanceSync {
       AppPrefs.radius = radius;
       changed = true;
     }
+    // 存进来的永远是「存储值」。要不要按它渲染，由授权状态决定：试用到期时
+    // 这一步只会更新存储值，界面仍旧是默认外观。
+    if (changed) AppearanceAccess.apply();
     return changed;
   }
 }

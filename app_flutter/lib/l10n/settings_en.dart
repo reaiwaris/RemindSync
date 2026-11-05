@@ -63,8 +63,8 @@ final Map<String, String> settingsEn = {
   '我的数据': 'My data',
   '版本': 'Version',
   '加密提醒 · 同步到自己的网盘': 'Encrypted reminders · synced to your own drive',
-  '任务保存在手机本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。':
-      'Tasks live on this phone. Syncing uploads one encrypted file to your own drive — no server holds anything for you.',
+  '任务保存在这台设备本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。':
+      'Tasks live on this device. Syncing uploads one encrypted file to your own drive — no server holds anything for you.',
   '同步': 'Sync',
   '同步密钥': 'Sync key',
   '同步目录': 'Sync folder',
@@ -95,19 +95,30 @@ final Map<String, String> settingsEn = {
       'A sync key is set, so synced files can be decrypted.',
   '没填同步密钥时同步只能同步普通任务':
       'Without a sync key only plain tasks can sync',
-  '没填同步密钥时，只有普通任务会同步；要和电脑端互相同步，得填电脑上那 12 个单词。':
-      'Without a sync key only plain tasks sync; to share with the desktop, enter its 12 words.',
-  '填电脑端显示的同步密钥（12 个单词，或当初设的密码）；两台设备填一样的，任务就能互相同步。':
-      'Enter the sync key shown on the desktop (12 words, or your passphrase). Same key on both sides means tasks sync.',
-  '生成 12 词同步密钥': 'Generate a 12-word sync key',
+  '没填同步密钥时，只有普通任务会同步；要和另一台设备互相同步，得填它的 12 个词或主口令。':
+      'Without a sync key only plain tasks sync; to share with another device, enter its 12 words or passphrase.',
+  '填另一台设备上的 12 个词或主口令；两台设备填一样的，任务就能互相同步。':
+      'Enter the 12 words or passphrase from another device. The same key on both sides means tasks sync.',
+  '同步密钥（另一台设备上的 12 个词，或你当初设置的主口令）':
+      'Sync key (the 12 words from another device, or the passphrase you chose)',
+  '重新生成 12 词': 'Regenerate 12 words',
+  '第一次使用不需要生成——填好网盘信息、设置一个主口令，第一次同步时会自动创建。创建后这里会出现 12 词恢复码。':
+      'No need to generate on first use — fill in the drive details and set a passphrase; the first sync creates it. The 12-word recovery code appears here afterwards.',
+  '先解锁再操作：先在同步页成功同步一次':
+      'Unlock first: complete one successful sync on the sync page',
+  '网盘上还没有密钥文件：第一次同步会自动创建，不需要手动生成。':
+      'There is no key file on the drive yet: the first sync creates it, so no manual generation is needed.',
+  '显示': 'Show',
+  '隐藏': 'Hide',
+  '已复制': 'Copied',
   '生成新的同步密钥？': 'Generate a new sync key?',
   '新的同步密钥': 'New sync key',
   '旧的 12 个单词会立刻作废，另一台设备要换成新词才能继续同步。\n任务本身不会动。':
       'The old 12 words stop working immediately; the other device must switch to the new ones. Tasks are untouched.',
-  '生成一把新的：旧的 12 个词立刻作废，电脑端要换成新的。主密钥不变，已经同步过的任务不用重传。':
-      'Creates a new one; the old 12 words stop working and the desktop must switch. The master key is unchanged, so nothing is re-uploaded.',
-  '把这 12 个词填到电脑端的「同步密钥」里，两边就能互相同步。':
-      'Enter these 12 words in the desktop’s “sync key” field to link both sides.',
+  '生成一把新的：旧的 12 个词立刻作废，另一台设备要换成新的。主密钥不变，已经同步过的任务不用重传。':
+      'Creates a new one; the old 12 words stop working and the other device must switch. The master key is unchanged, so nothing is re-uploaded.',
+  '把这 12 个词填到另一台设备的「同步密钥」里，两边就能互相同步。':
+      'Enter these 12 words in the other device’s “sync key” field to link both sides.',
   '抄下来或者复制走；关掉这个窗口之后，这台设备也不会再显示它。':
       'Write them down or copy them. This device will not show them again after you close this.',
   '正在生成…': 'Generating…',
@@ -176,7 +187,7 @@ final Map<String, String> settingsEn = {
   '导入备份': 'Import backup',
   '粘贴备份内容': 'Paste backup',
   '把导出的 JSON 粘贴到这里': 'Paste the exported JSON here',
-  '导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在手机本地，同步到网盘的是另一份加密文件。':
+  '导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在这台设备本地，同步到网盘的是另一份加密文件。':
       'The export is JSON you can paste anywhere; import it back the same way. Tasks stay on this phone; syncing uploads a separate encrypted file.',
   '已导入 {count} 条任务': 'Imported {count} tasks',
   '导入失败：{errormessage}': 'Import failed: {errormessage}',

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/license.dart';
 import '../data/preferences.dart';
@@ -12,6 +13,7 @@ import '../l10n/app_locale.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
+import '../data/task_deletion.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
 import '../sync/sync_controller.dart';
@@ -19,6 +21,7 @@ import '../sync/sync_engine.dart';
 import '../sync/sync_settings.dart';
 import '../sync/lan_sync.dart';
 import '../model/task.dart';
+import '../model/trash.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
 import 'background.dart';
@@ -316,9 +319,42 @@ class _HomeShellState extends State<HomeShell>
     super.dispose();
   }
 
-  /// 授权变了（读完了 / 激活了）：重画一次，同步入口跟着出现或消失。
+  /// 授权变了（读完了 / 激活了 / 退出激活）：重画一次，同步入口跟着出现或消失。
   void _onLicenseChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (!syncAllowed) {
+      // 后台停止同步：不再轮询、不再攒推送；已经发出去的那一轮让它自己结束。
+      _stopBackgroundSync();
+      if (_settings.canSync) _syncLocked = true;
+      // 局域网共享也一起停掉（它同样是「把数据发出去」）。
+      unawaited(_lanServer?.stop());
+      unawaited(_lanDiscovery?.stop());
+      _lanServer = null;
+      _lanDiscovery = null;
+    } else if (_settings.canSync && _syncLocked) {
+      // 刚激活：把同步接回来，不用用户重开应用或重新保存设置。
+      _syncLocked = false;
+      unawaited(_syncNow(reason: 'license'));
+      _startPolling();
+      if (_lan.enabled) unawaited(_startLanShare());
+    }
+    setState(() {});
+    // 已经排进系统里的强提醒也要跟着降级 / 恢复：重排一遍，[schedule] 会先撤掉
+    // 旧的，再按当前授权决定是「全屏 + 原生闹钟」还是「普通通知」。
+    unawaited(_rearmReminders());
+  }
+
+  /// 停掉所有自动同步：定时器、防抖推送、攒着的推送。
+  ///
+  /// 只停「应用自己发起的」；正在跑的那一轮不强行打断（没有取消接口，且它
+  /// 多半已经发出请求了）。下一轮开始前 [syncAllowed] 会把它挡住。
+  void _stopBackgroundSync() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _nextPollAt = null;
+    _pushDebounce?.cancel();
+    _pushDebounce = null;
+    _pendingPush = false;
   }
 
   /// 回到前台时按需补一轮，切到后台就完全停下。
@@ -361,6 +397,9 @@ class _HomeShellState extends State<HomeShell>
   ///
   /// 两条触发路径：应用在前台时点通知；以及被通知冷启动（launchPayload）。
   Future<void> _openStrongReminder(String taskId) async {
+    // 冷启动时原生侧可能还留着一条「试用期内排的」强提醒闹钟。授权已经过期
+    // 就不该再全屏盖住用户——这条提醒会由 _rearmReminders 重新按普通通知排。
+    if (!strongReminderAllowed) return;
     final task = _tasks.firstWhere(
       (item) => item.id == taskId,
       orElse: () => TaskItem(id: '', title: ''),
@@ -508,6 +547,8 @@ class _HomeShellState extends State<HomeShell>
   }
 
   Future<void> _startLanShare() async {
+    // 未激活：局域网共享也是同步，不启动。
+    if (!syncAllowed) return;
     if (_lanServer != null) return;
     // 设备名/设备 id 还没读出来：等 [_loadSettings] 回调里再启动。
     if (_settings.deviceId.isEmpty) return;
@@ -809,6 +850,8 @@ class _HomeShellState extends State<HomeShell>
   /// 不弹提示打断用户——那句话写进「最近的问题」，弹窗里能看到。
   Future<SyncOutcome?> _syncNow({String reason = 'manual'}) async {
     if (!_settings.isComplete) return null;
+    // 闸门关着（试用到期 / 还没读出授权）：一个请求都不发。
+    if (!syncAllowed) return null;
     // 窗口不可见时自动同步一律不发；用户手动点的仍然放行（那时窗口必然可见）。
     if (!_foreground && reason != 'manual') return null;
     // 被限流期间别再去撞：自动触发的（轮询/回前台/本地改动）直接跳过，
@@ -888,7 +931,7 @@ class _HomeShellState extends State<HomeShell>
     _pollTimer = null;
     _nextPollAt = null;
     // 没有恢复码就同步不了，这时候轮询只会一遍遍重复同一条错误。
-    if (!_settings.canSync || !_foreground) return;
+    if (!_settings.canSync || !_foreground || !syncAllowed) return;
     _nextPollAt = DateTime.now().add(_pollInterval);
     _pollTimer = Timer.periodic(_pollInterval, (_) {
       if (!_foreground) return;
@@ -1119,6 +1162,8 @@ class _HomeShellState extends State<HomeShell>
 
   void _schedulePush() {
     if (!_settings.canSync) return;
+    // 未激活：本地改动只落本地库，不往网盘推。
+    if (!syncAllowed) return;
     if (!_foreground) {
       _pendingPush = true;
       return;
@@ -1160,7 +1205,7 @@ class _HomeShellState extends State<HomeShell>
       }
 
       if (!scheduled.done && scheduled.dueAt != null) {
-        if (scheduled.strongReminder) {
+        if (ReminderService.strongEnabledFor(scheduled.strongReminder)) {
           // 强提醒要亮屏，系统得给全屏通知的许可。已经给过就不会再弹窗；没给过
           // 就现在问一句——问的结果决定这条提醒到底弹不弹全屏，所以要排在
           // 排程之前。
@@ -1326,34 +1371,38 @@ class _HomeShellState extends State<HomeShell>
     );
   }
 
-  void _delete(TaskItem task) {
+  void _delete(TaskItem task, {bool wholeSeries = false}) {
     // 重复任务在列表里是「某一天的那一次」：从列表删掉时只跳过那一天，
-    // 不要整串删光。整串删除走详情页的「删除所有」。
-    if (task.repeat != RepeatRule.none && task.dueAt != null) {
+    // 不要整串删光。整串删除走详情页的「删除所有」（wholeSeries = true）。
+    if (!wholeSeries && task.repeat != RepeatRule.none && task.dueAt != null) {
       _deleteScoped(task, DeleteScope.thisOne, day: task.dueAt);
       return;
     }
+    _softDeleteTask(task);
+  }
+
+  /// 把**这一条**任务移进「最近删除」。
+  ///
+  /// 只按 [TaskItem.id] 操作：绝不按标题、清单名或列表下标去找别的任务。
+  /// 以前「删除所有重复」会拿 `listName` 去扫同清单的全部任务，连清单一起删，
+  /// 结果删一条重复任务会带走一整张清单——用户看到的「删了别的清单」。
+  void _softDeleteTask(TaskItem task) {
     // 记住它原来在第几位：撤回时任务要回到原位，而不是排到最后面。
     final index = _tasks.indexWhere((item) => item.id == task.id);
-    // 软删除：打时间戳进「最近删除」，一天内都能捞回来。
-    // 以前这里直接 DELETE，点错一下就真没了。
-    final deleted = task.copyWith(deletedAt: DateTime.now());
-    setState(() => _tasks = _tasks
-        .where((item) => item.id != task.id)
-        .toList(growable: false));
-    void_apply(widget.store.upsert(deleted).then((_) async {
+    // 只按 id 拿掉这一条：同名任务、同清单的其它任务都留在原地。
+    final plan = planSoftDelete(_tasks, task);
+    setState(() => _tasks = plan.remaining);
+    // 软删除：按主键打时间戳进「最近删除」，一天内都能捞回来。
+    void_apply(widget.store.moveToTrash(plan.trashedId).then((_) async {
       await ReminderService.cancel(task.id);
     }));
     _announce(
       tr('{title} 已删除', args: {'title': task.title}),
       undo: () {
         // 撤回：任务回到清单里，粒子在它原来的位置重新聚拢。
-        setState(() {
-          final restored = [..._tasks];
-          restored.insert(index < 0 ? restored.length : index, task);
-          _tasks = restored;
-        });
-        void_apply(widget.store.upsert(task.copyWith(clearDeletedAt: true)));
+        setState(() => _tasks = planRestore(_tasks, task, index));
+        // 按 id 恢复，再从库里读回最新的一份（同步可能在这期间改过它）。
+        void_apply(widget.store.restoreTask(task.id).then((_) => _reload()));
         _reformAt(task.id);
       },
     );
@@ -1378,32 +1427,17 @@ class _HomeShellState extends State<HomeShell>
     showParticleReform(context, rect, color: AppColors.inkMeta);
   }
 
-  /// 删除一条重复任务时，用户可以只删这一条，也可以把这个重复的整组都删掉。
-  ///
-  /// 重复的任务住在同名清单里（"每天"、"每周"……），所以「删除所有」= 把这个
-  /// 清单里的任务连同清单本身一起清掉。
   /// 详情页当前对应的日期（从日历打开时才有值）。
   DateTime? _detailDay;
 
+  /// 删除一条重复任务时，用户可以只删这一条，也可以把这个重复的整组都删掉。
+  ///
+  /// 「整组」在库里就是**这一行**：重复规则（[TaskItem.repeat]）描述整串，
+  /// 不是每发生一次存一行。所以只软删除这一条的 id，绝不按清单名 / 标题 /
+  /// 下标去扫其它任务，更不会删清单。
   void _deleteScoped(TaskItem task, DeleteScope scope, {DateTime? day}) {
     if (scope == DeleteScope.series) {
-      final list = task.listName;
-      final doomed = list == null
-          ? <TaskItem>[task]
-          : _tasks.where((item) => item.listName == list).toList();
-      setState(() {
-        _tasks = _tasks.where((item) => !doomed.contains(item)).toList();
-      });
-      for (final item in doomed) {
-        void_apply(widget.store
-            .delete(item.id)
-            .then((_) => ReminderService.cancel(item.id)));
-      }
-      // 清单本身也一起收拾掉，别留一个空壳。
-      if (list != null) {
-        void_apply(widget.store.deleteList(list));
-        setState(() => _lists = _lists.where((name) => name != list).toList());
-      }
+      _softDeleteTask(task);
       return;
     }
     // 「只删这次」：删掉的是**用户点的那个日子**，不是永远今天。
@@ -1629,26 +1663,33 @@ class _HomeShellState extends State<HomeShell>
     void_apply(_persist(back));
   }
 
-  /// 「最近删除」：删掉的任务留一天，都能要回来。
+  /// 「最近删除」：删掉的任务和清单留一天，都能要回来。
   Future<void> _openTrash() async {
     Haptics.select();
-    final trash = await widget.store.loadTrash();
+    final tasks = await widget.store.loadTrash();
+    final lists = await widget.store.loadTrashLists();
     if (!mounted) return;
-    if (trash.isEmpty) {
+    final entries = <TrashEntry>[
+      for (final task in tasks) TrashEntry.task(task),
+      for (final list in lists) TrashEntry.list(list.name, list.deletedAt),
+    ]..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    if (entries.isEmpty) {
       showToast(context, tr('最近删除是空的'));
       return;
     }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => TrashScreen(
-          tasks: trash,
+          entries: entries,
           onRestore: (task) {
-            void_apply(widget.store.upsert(task.copyWith(clearDeletedAt: true)));
+            void_apply(widget.store.restoreTask(task.id));
+          },
+          onRestoreList: (name) {
+            void_apply(widget.store.restoreList(name));
           },
           onPurgeAll: () async {
-            for (final task in trash) {
-              await widget.store.delete(task.id);
-            }
+            // 立刻清空 = 把「等到过期」这一刻提前到现在。
+            await widget.store.purgeTrash(keep: Duration.zero);
           },
         ),
       ),
@@ -1787,6 +1828,8 @@ class _HomeShellState extends State<HomeShell>
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),
             initialLanguage: _language,
             initialSettings: _settings,
+            syncHasVault: _sync?.hasVault ?? false,
+            syncUnlocked: _sync?.isUnlocked ?? false,
             upcomingTasks: _tasks,
           ),
         ),
@@ -2480,7 +2523,7 @@ class TabBarRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassSurface(
-      radius: AppPrefs.floatingBarRadius,
+      radius: AppearanceAccess.floatingBarRadius,
       border: Border.all(color: AppColors.surfaceBorder),
       child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
@@ -2561,9 +2604,10 @@ class _RailIcon extends StatelessWidget {
         message: label,
         child: Material(
           color: active ? AppColors.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
+          // 选中态的底色圆角也跟卡片/底栏走，不写死 24。
+          borderRadius: AppRadius.control,
           child: InkWell(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: AppRadius.control,
             onTap: onTap,
             child: SizedBox(
               width: 56,
@@ -2616,10 +2660,11 @@ class TabBarFloating extends StatelessWidget {
           onTap: () => onSelect(2)),
     ];
 
-    if (AppPrefs.floatingTabBar) {
+    if (AppearanceAccess.floatingTabBar) {
       // 悬浮样式：三个图标装在一个胶囊里，加号是旁边独立的圆钮，
       // 中间留 12dp 的空隙，底下的内容能透出来。
-      final radius = AppPrefs.floatingBarRadius;
+      // 读生效值：试用到期后回到默认的通栏，激活后自动恢复悬浮。
+      final radius = AppearanceAccess.floatingBarRadius;
       // 悬浮胶囊里的图标小一号。
       final compactTabs = [
         _TabIcon(

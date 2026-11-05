@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../data/preferences.dart';
+import '../data/appearance_access.dart';
 
 /// 粒子动画的三种形态。
 enum ParticleStyle {
@@ -35,7 +35,8 @@ void showParticleBurst(
   ParticleStyle style = ParticleStyle.burst,
 }) {
   // 关掉动画效果之后就不放粒子了：任务照样完成、照样删除，只是安静一点。
-  if (!AppPrefs.motionEnabled) return;
+  // 读的是生效值：试用到期回到默认（动画开），用户原来关掉的选择仍然存着。
+  if (!AppearanceAccess.motionEnabled) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 

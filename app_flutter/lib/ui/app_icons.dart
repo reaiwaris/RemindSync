@@ -124,6 +124,11 @@ class AppIcons {
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Material Design Icons by Pictogrammers - https://github.com/Templarian/MaterialDesign/blob/master/LICENSE --><path fill="currentColor" d="M21.86 12.5A4.3 4.3 0 0 0 19 11c0-1.95-.68-3.6-2.04-4.96S13.95 4 12 4c-1.58 0-3 .47-4.25 1.43s-2.08 2.19-2.5 3.72c-1.25.28-2.29.93-3.08 1.95S1 13.28 1 14.58c0 1.51.54 2.8 1.61 3.85C3.69 19.5 5 20 6.5 20h12c1.25 0 2.31-.44 3.19-1.31c.87-.88 1.31-1.94 1.31-3.19q0-1.725-1.14-3M13 17h-2v-2h2zm0-4h-2V7h2z"/></svg>
 ''';
 
+  /// 「支持作者」：一杯热饮，用细线描出来，和设置页其它图标同一套笔触。
+  static const String support = '''
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 11h1c.932 0 1.398 0 1.765.152a2 2 0 0 1 1.083 1.083C21 12.602 21 13.068 21 14s0 1.398-.152 1.765a2 2 0 0 1-1.083 1.083C19.398 17 18.932 17 18 17h-1m-2-8H5c-.943 0-1.414 0-1.707.293S3 10.057 3 11v3c0 2.809 0 4.213.674 5.222a4 4 0 0 0 1.104 1.104C5.787 21 7.19 21 10 21s4.213 0 5.222-.674a4 4 0 0 0 1.104-1.104C17 18.213 17 16.81 17 14v-3c0-.943 0-1.414-.293-1.707S15.943 9 15 9m-5-6v2m4-2v2M6 3v2"/></svg>
+''';
+
   /// The archive glyph: a box with a lid and a tick, used for "recently done".
   static const String archive = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><path fill="currentColor" d="M19.62 2.725H4.39A2.37 2.37 0 0 0 2 5.065v2.12a2.38 2.38 0 0 0 1.64 2.29v7.86a3.9 3.9 0 0 0 1.18 2.79a4 4 0 0 0 2.83 1.15h8.71a4 4 0 0 0 2.83-1.15a3.9 3.9 0 0 0 1.18-2.79v-7.86A2.38 2.38 0 0 0 22 7.235v-2.12a2.36 2.36 0 0 0-2.38-2.39m-4.08 10.64l-3.4 3.4a1.42 1.42 0 0 1-.985.41a1.4 1.4 0 0 1-.535-.11a1.25 1.25 0 0 1-.45-.31l-1.69-1.68a.75.75 0 1 1 1.06-1.06l1.62 1.62l3.32-3.33a.75.75 0 0 1 1.079-.019a.75.75 0 0 1-.019 1.079m5-6.18a.86.86 0 0 1-.88.85H4.39a.87.87 0 0 1-.89-.85v-2.12a.86.86 0 0 1 .89-.84h15.23a.85.85 0 0 1 .88.84z"/></svg>

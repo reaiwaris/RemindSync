@@ -68,7 +68,7 @@ const Map<String, String> syncEn = {
   '请先在设置里填写网盘信息': 'Fill in the drive details in Settings first',
   '连接成功': 'Connected',
   '同步密钥文件': 'Sync key file',
-  '域名解析失败。手机可能没联网，或系统没给这个应用联网权限。':
+  '域名解析失败。这台设备可能没联网，或系统没给这个应用联网权限。':
       'DNS lookup failed: the phone may be offline, or the system blocks this app’s network access.',
   '系统拒绝了网络访问（缺少联网权限）。':
       'The system refused network access (missing internet permission).',
@@ -88,7 +88,7 @@ const Map<String, String> syncEn = {
   '同步目录还不存在，已经替你建好了': 'The folder did not exist yet — created it',
   '写入权限': 'Write access',
   '可以写入网盘': 'The drive accepts writes',
-  '网盘上还没有同步密钥：请先在电脑端同步一次':
+  '网盘上还没有同步密钥：请先在另一台设备上完成一次同步':
       'No sync key on the drive yet: sync once on the desktop first',
   '另一个设备刚改过 manifest': 'Another device just changed the manifest',
   '写入 manifest 失败：网盘上的清单一直在变':
@@ -283,8 +283,10 @@ const Map<String, String> syncEn = {
       'With a passphrase you can unlock on other devices without the 12 words. The master key is unchanged, so nothing is re-uploaded.',
   '先解锁，才能设置主口令': 'Unlock first, then set a passphrase',
   '主口令没传上网盘：HTTP {code}': 'Passphrase was not saved to the drive: HTTP {code}',
-  '这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在电脑端设置主口令':
-      'This device cannot wrap with XChaCha20-Poly1305; set the passphrase on the desktop app',
+  '这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上设置主口令':
+      'This device cannot wrap with XChaCha20-Poly1305; set the passphrase on another device',
+  '这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上生成':
+      'This device cannot wrap with XChaCha20-Poly1305; generate it on another device',
   '设备预览（平板布局）': 'Device preview (tablet layouts)',
   '设备预览': 'Device preview',
   '每种形态都用真实的卡片和导航渲染，断点与真机一致。':
@@ -294,9 +296,9 @@ const Map<String, String> syncEn = {
   '请先填写服务器地址、账号和应用密码':
       'Fill in the server URL, account and app password first',
   '请填写同步密钥': 'Enter the sync key',
-  '请填写同步密钥：电脑上那 12 个单词，或当初设的密码':
-      'Enter the sync key: the 12 words from the desktop, or the passphrase you chose',
-  '没填同步密钥（电脑上的 12 个单词）': 'No sync key (the 12 words from the desktop)',
+  '请填写同步密钥：另一台设备上的 12 个词，或你当初设置的主口令':
+      'Enter the sync key: the 12 words from another device, or the passphrase you chose',
+  '没填同步密钥（另一台设备上的 12 个词）': 'No sync key (the 12 words from another device)',
   '还没读取': 'Not read yet',
   '未命名': 'Untitled',
   '网盘没有响应，稍后再试': 'The drive did not respond — try again later',
@@ -311,8 +313,8 @@ const Map<String, String> syncEn = {
   '同步密钥打不开网盘上的数据：那份数据是用另一个同步密钥写的，或者文件坏了':
       'This key cannot open the data on the drive: it was written with another key, or the file is damaged',
   '同步密钥能打开网盘上的数据': 'This key opens the data on the drive',
-  '{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在电脑端「同步」一次，':
-      '{msg} · If the key is right, the key file is probably stale: sync once on the desktop,',
+  '{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在另一台设备上「同步」一次，':
+      '{msg} · If the key is right, the key file is probably stale: sync once on another device,',
   // 同步弹窗
   '同步中': 'Syncing',
   '还没同步过': 'Never synced',

@@ -59,6 +59,8 @@ class SettingsScreen extends StatefulWidget {
     this.initialThemeLabel,
     this.initialLanguage,
     this.initialSettings = const SyncSettings(),
+    this.syncHasVault = false,
+    this.syncUnlocked = false,
     this.lists = const [],
     this.onAddList,
     this.onRenameList,
@@ -167,6 +169,12 @@ class SettingsScreen extends StatefulWidget {
   /// 已保存的网盘设置，用于回填表单。
   final SyncSettings initialSettings;
 
+  /// 网盘上确认存在 vault.bin 吗（[SyncController.hasVault]）。
+  final bool syncHasVault;
+
+  /// 当前这把钥匙已经解锁了吗（[SyncController.isUnlocked]）。
+  final bool syncUnlocked;
+
   /// 当前清单（不含界面上的「全部」）。
   final List<String> lists;
 
@@ -218,9 +226,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 远端目录。留空表示「URL 本身就是同步根目录」，与桌面端的约定一致。
   final TextEditingController _directory = TextEditingController();
 
-  /// 同步密钥：电脑端显示的 12 个单词，或当初设的密码。
-  /// 两边填的是同一个，任务才能互相同步；只在本机使用，不会上传。
+  /// 同步密钥：另一台设备上的 12 个单词，或当初设的主口令。
+  /// 默认打码显示，右侧的眼睛才展开；复制按钮复制完整明文。
   final TextEditingController _recovery = TextEditingController();
+  bool _showRecovery = false;
 
   /// 当前展开的卡片，null 表示全部收起。
   String? _expanded;
@@ -282,6 +291,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _refreshSystemChannels());
     _refreshQuickAddGrants();
+    // 在设置页里激活成功之后，「同步」和「外观」两张卡片要立刻出现 /
+    // 恢复可编辑；退出激活则立刻收起。不监听就只能关掉页面再进。
+    LicenseStore.instance.addListener(_onLicenseChanged);
+  }
+
+  void _onLicenseChanged() {
+    if (mounted) setState(() {});
   }
 
   /// 重新问系统：现在排着几条待触发的提醒。
@@ -307,6 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    LicenseStore.instance.removeListener(_onLicenseChanged);
     _server.dispose();
     _account.dispose();
     _password.dispose();
@@ -353,6 +370,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _sync() {
     widget.onSync?.call(_collect());
+  }
+
+  /// 复制同步密钥的**完整明文**（不是屏幕上那串圆点）。
+  Future<void> _copyRecovery() async {
+    final text = _recovery.text.trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    showToast(context, tr('已复制'));
   }
 
   Future<void> _save() async {
@@ -506,6 +532,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildHeader(),
             const SizedBox(height: 22),
             _buildDataCard(),
+            // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
+            // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
+            if (!syncUiVisible && widget.initialSettings.isComplete)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.insetCard,
+                  borderRadius: AppRadius.card,
+                ),
+                child: Text(
+                  tr('本机数据仍在，激活后自动恢复同步。'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: AppColors.inkSecondary,
+                  ),
+                ),
+              ),
             // 试用到期且没激活：整张同步卡片都不出现（不是灰掉、不是点了提示），
             // 本地待办照常。判断只走 syncUiVisible 一处。
             if (syncUiVisible)
@@ -623,10 +669,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _SettingsCard(
               title: tr('许可证'),
               icon: AppIcons.shieldCheck,
-              summary: LicenseStore.instance.activated
-                  ? tr('已激活 · {n} 台设备',
-                      args: {'n': '${LicenseStore.instance.info?.maxDevices ?? 10}'})
-                  : tr('未激活'),
+              summary: _licenseSummary(),
               expanded: _expanded == _licenseCard,
               onTap: () => _toggleCard(_licenseCard),
               child: _buildLicenseBody(),
@@ -670,7 +713,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // 支持作者：和「危险操作」同级，默认收起。
                   _AboutFold(
                     title: tr('支持作者'),
-                    icon: AppIcons.warning,
+                    icon: AppIcons.support,
+                    iconSize: 32,
                     expanded: _aboutSection == 'support',
                     onTap: () => setState(
                       () => _aboutSection =
@@ -858,9 +902,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 10),
         _WhiteField(
           controller: _recovery,
-          hint: tr('同步密钥（电脑上的 12 个单词，或当初设的密码）'),
+          hint: tr('同步密钥（另一台设备上的 12 个词，或你当初设置的主口令）'),
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.done,
+          // 默认打码：旁边有人时不该把整串密钥晾在屏幕上。
+          obscureText: !_showRecovery,
+          trailing: [
+            IconButton(
+              tooltip: _showRecovery ? tr('隐藏') : tr('显示'),
+              onPressed: () => setState(() => _showRecovery = !_showRecovery),
+              icon: Icon(
+                _showRecovery
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
+                size: 20,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+            IconButton(
+              tooltip: tr('复制'),
+              onPressed: _copyRecovery,
+              icon: Icon(Icons.copy_rounded,
+                  size: 20, color: AppColors.inkSecondary),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
         // 同步这一块只留两个动作：保存 / 立即同步。
@@ -887,7 +952,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         const SizedBox(height: 12),
         Text(
-          tr('填电脑端显示的同步密钥（12 个单词，或当初设的密码）；两台设备填一样的，任务就能互相同步。'),
+          tr('填另一台设备上的 12 个词或主口令；两台设备填一样的，任务就能互相同步。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
         ),
@@ -1052,11 +1117,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await _refreshQuickAddGrants();
           },
         ),
-        _ActionRow(
-          label: tr('允许全屏提醒'),
-          value: _fullScreenOn ? tr('已允许') : tr('未允许'),
-          onTap: _requestFullScreenIntent,
-        ),
+        // 强提醒是激活版功能：试用到期后这两行不出现（权限申请和测试都只对
+        // 强提醒有意义），换成一行说明，而不是留一个点了没效果的按钮。
+        if (strongReminderAllowed) ...[
+          _ActionRow(
+            label: tr('允许全屏提醒'),
+            value: _fullScreenOn ? tr('已允许') : tr('未允许'),
+            onTap: _requestFullScreenIntent,
+          ),
+        ] else
+          _ActionRow(
+            label: tr('强提醒'),
+            value: tr('激活后可用'),
+          ),
         _ActionRow(
           label: tr('打开系统通知设置'),
           onTap: () => ReminderService.openNotificationSettings(),
@@ -1066,37 +1139,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
           label: tr('测试普通通知'),
           onTest: () => _runTestNotification(widget.onTestNormal),
         ),
-        _TestRow(
-          label: tr('测试强提醒'),
-          onTest: () async {
-            // 用真正的全屏页来演示：锁屏/在其他 App 里长什么样，这里就是什么样。
-            // 三处出口都只关闭页面，不会真的动数据。
-            final now = DateTime.now();
-            final demo = TaskItem(
-              id: 'demo-strong-${now.millisecondsSinceEpoch}',
-              title: tr('开会'),
-              dueAt: now,
-              createdAt: now,
-              reminderCount: 1,
-              reminderOffsets: const [0],
-              strongReminder: true,
-            );
-            if (!mounted) return null;
-            await Navigator.of(context).push(MaterialPageRoute<void>(
-              fullscreenDialog: true,
-              builder: (context) => StrongReminderScreen(
-                task: demo,
-                onComplete: () async {
-                  Navigator.of(context).maybePop();
-                },
-                onSnooze: (_) async {
-                  Navigator.of(context).maybePop();
-                },
-              ),
-            ));
-            return null;
-          },
-        ),
+        if (strongReminderAllowed)
+          _TestRow(
+            label: tr('测试强提醒'),
+            onTest: () async {
+              // 用真正的全屏页来演示：锁屏/在其他 App 里长什么样，这里就是什么样。
+              // 三处出口都只关闭页面，不会真的动数据。
+              final now = DateTime.now();
+              final demo = TaskItem(
+                id: 'demo-strong-${now.millisecondsSinceEpoch}',
+                title: tr('开会'),
+                dueAt: now,
+                createdAt: now,
+                reminderCount: 1,
+                reminderOffsets: const [0],
+                strongReminder: true,
+              );
+              if (!mounted) return null;
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                fullscreenDialog: true,
+                builder: (context) => StrongReminderScreen(
+                  task: demo,
+                  onComplete: () async {
+                    Navigator.of(context).maybePop();
+                  },
+                  onSnooze: (_) async {
+                    Navigator.of(context).maybePop();
+                  },
+                ),
+              ));
+              return null;
+            },
+          ),
         const SizedBox(height: 14),
         // 这几项是「加清单的来源」，用得少：默认折起来，点开才看到。
         GestureDetector(
@@ -1403,51 +1477,109 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 许可证：爱发电买断码，离线验签。
   ///
   /// 未激活不影响本地待办和提醒——只有「多设备同步」需要激活。
+  String _licenseSummary() {
+    final store = LicenseStore.instance;
+    switch (store.entitlement) {
+      case Entitlement.licensed:
+        return tr('已激活 · {id}',
+            args: {'id': store.info?.shortId ?? '—'});
+      case Entitlement.trial:
+        return tr('试用中 · 还剩 {n} 天',
+            args: {'n': '${store.trialDaysLeft}'});
+      case Entitlement.free:
+        return tr('未激活 · 试用已结束');
+    }
+  }
+
   Widget _buildLicenseBody() {
     return AnimatedBuilder(
       animation: LicenseStore.instance,
       builder: (context, _) {
         final store = LicenseStore.instance;
         final info = store.info;
-        if (info != null) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ActionRow(label: tr('状态'), value: tr('已激活')),
-              _ActionRow(label: tr('许可证 ID'), value: '${info.shortId}…'),
-              _ActionRow(label: tr('签发日期'), value: info.issuedDay),
-              _ActionRow(label: tr('最多设备数'), value: '${info.maxDevices}'),
-              const SizedBox(height: 10),
-              _ActionRow(
-                label: tr('更换激活码'),
-                value: tr('换机器时把新码输进来即可'),
-                onTap: _enterLicenseCode,
-              ),
-            ],
-          );
+        switch (store.entitlement) {
+          case Entitlement.licensed:
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ActionRow(label: tr('状态'), value: tr('已激活')),
+                // 只显示前 8 位：够核对，又不容易被截图复用。
+                _ActionRow(
+                  label: tr('许可证 ID'),
+                  value: info?.shortId ?? '—',
+                ),
+                if (info != null) ...[
+                  _ActionRow(label: tr('签发日期'), value: info.issuedDay),
+                  _ActionRow(label: tr('最多设备数'), value: '${info.maxDevices}'),
+                ],
+                const SizedBox(height: 10),
+                _ActionRow(
+                  label: tr('更换激活码'),
+                  value: tr('换机器时把新码输进来即可'),
+                  onTap: _enterLicenseCode,
+                ),
+              ],
+            );
+          case Entitlement.trial:
+            final daysLeft = store.trialDaysLeft;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ActionRow(
+                  label: tr('状态'),
+                  value: tr('试用中 · 还剩 {n} 天', args: {'n': '$daysLeft'}),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr('试用期内全功能可用。到期后外观自定义、强提醒、多设备同步会停用，本地待办与提醒照常。'),
+                  style: TextStyle(
+                      fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 10),
+                const _LicenseCompare(),
+                const SizedBox(height: 12),
+                _ActionRow(
+                  label: tr('输入激活码'),
+                  onTap: _enterLicenseCode,
+                ),
+              ],
+            );
+          case Entitlement.free:
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ActionRow(
+                  label: tr('状态'),
+                  value: tr('未激活 · 试用已结束'),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  tr('已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。'),
+                  style: TextStyle(
+                      fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tr('仍可用：本地待办、提醒、日历、搜索、备份。'),
+                  style: TextStyle(
+                      fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tr('输入激活码即可恢复；原来的外观与强提醒设置会自动回来，数据没有丢。'),
+                  style: TextStyle(
+                      fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 10),
+                const _LicenseCompare(),
+                const SizedBox(height: 12),
+                _ActionRow(
+                  label: tr('输入激活码'),
+                  onTap: _enterLicenseCode,
+                ),
+              ],
+            );
         }
-        final daysLeft = LicenseStore.instance.trialDaysLeft;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              daysLeft > 0
-                  ? tr('全功能试用中 · 还剩 {n} 天。到期后本地待办照常，同步和外观自定义需要激活。',
-                      args: {'n': '$daysLeft'})
-                  : tr('试用已结束 · 同步和外观自定义需要激活（本地待办与提醒照常可用）'),
-              style: TextStyle(
-                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-            ),
-            const SizedBox(height: 10),
-            const SizedBox(height: 10),
-            const _LicenseCompare(),
-            const SizedBox(height: 12),
-            _ActionRow(
-              label: tr('输入激活码'),
-              onTap: _enterLicenseCode,
-            ),
-          ],
-        );
       },
     );
   }
@@ -1574,7 +1706,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text(
           hasCredential
               ? tr('已填同步密钥，同步的文件可以被解开。')
-              : tr('没填同步密钥时，只有普通任务会同步；要和电脑端互相同步，得填电脑上那 12 个单词。'),
+              : tr('没填同步密钥时，只有普通任务会同步；要和另一台设备互相同步，得填它的 12 个词或主口令。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
         ),
@@ -1586,43 +1718,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         if (syncUiVisible && widget.onRegenerateSyncKey != null) ...[
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: _SecondaryButton(
-              label: _generatingKey ? tr('正在生成…') : tr('生成 12 词同步密钥'),
-              onPressed: _generatingKey ? null : _generateSyncKey,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr('生成一把新的：旧的 12 个词立刻作废，电脑端要换成新的。主密钥不变，已经同步过的任务不用重传。'),
-            style: TextStyle(
-                fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-          ),
-          if (widget.onSetPassphrase != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              tr('主口令'),
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink),
-            ),
-            const SizedBox(height: 6),
+          // 「生成 12 词」本质是**轮换**：要有 vault.bin、并且这把钥匙已经
+          // 解锁，才能重新包一份。空网盘上它必然失败，所以不显示按钮，改为
+          // 一段说明——第一次使用根本不需要生成。
+          if (widget.syncHasVault && widget.syncUnlocked) ...[
             SizedBox(
               width: double.infinity,
               child: _SecondaryButton(
-                label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
-                onPressed: _settingPassphrase ? null : _setPassphrase,
+                label: _generatingKey ? tr('正在生成…') : tr('重新生成 12 词'),
+                onPressed: _generatingKey ? null : _generateSyncKey,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              tr('设了主口令，在别的设备上就可以用它解锁，不用非填 12 个词。主密钥不变，数据不重传。'),
+              tr('生成一把新的：旧的 12 个词立刻作废，另一台设备要换成新的。主密钥不变，已经同步过的任务不用重传。'),
               style: TextStyle(
                   fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
             ),
-          ],
+            if (widget.onSetPassphrase != null) ...[
+              const SizedBox(height: 16),
+              Text(
+                tr('主口令'),
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: _SecondaryButton(
+                  label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
+                  onPressed: _settingPassphrase ? null : _setPassphrase,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr('设了主口令，在别的设备上就可以用它解锁，不用非填 12 个词。主密钥不变，数据不重传。'),
+                style: TextStyle(
+                    fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+              ),
+            ],
+          ] else
+            Text(
+              tr('第一次使用不需要生成——填好网盘信息、设置一个主口令，第一次同步时会自动创建。创建后这里会出现 12 词恢复码。'),
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+            ),
         ],
       ],
     );
@@ -1732,72 +1874,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on Object catch (error) {
       if (!mounted) return;
       debugPrint('key generation failed: $error');
-      showToast(context, tr('没能生成，请再试一次'));
+      showToast(context, _keyErrorText(error));
     } finally {
       if (mounted) setState(() => _generatingKey = false);
     }
   }
 
-  /// 把 12 个词摊出来：一行可复制，下面按序号排开。
+  /// 把「生成同步密钥」失败的真实原因翻成一句人话。
+  ///
+  /// 以前这里统一吞成「没能生成，请再试一次」，用户根本不知道是没解锁、
+  /// 网盘上还没有 vault，还是账号密码错了。现在按错误文本归类，给出能照做的
+  /// 下一步；不认识的错误保留原文，至少不是一句空话。
+  String _keyErrorText(Object error) {
+    final raw = '$error'.replaceFirst(RegExp(r'^Bad state: '), '').trim();
+    if (raw.contains('先解锁')) {
+      return tr('先解锁再操作：先在同步页成功同步一次');
+    }
+    if (raw.contains('401')) {
+      return tr('网盘账号或应用密码不正确（401）');
+    }
+    if (raw.contains('503') ||
+        raw.contains('429') ||
+        raw.contains('请求太频繁')) {
+      return tr('网盘临时限制访问（请求太频繁），请过几分钟再同步');
+    }
+    if (raw.contains('vault.bin 不存在')) {
+      return tr('网盘上还没有密钥文件：第一次同步会自动创建，不需要手动生成。');
+    }
+    return raw.isEmpty ? tr('没能生成，请再试一次') : raw;
+  }
+
+  /// 把 12 个词摊出来：默认打码，右侧复制完整明文，点眼睛才展开。
   Future<void> _showWords(List<String> words) async {
     final text = words.join(' ');
+    final masked = _maskWords(words);
+    var revealed = false;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.canvas,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(tr('新的同步密钥')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr('把这 12 个词填到电脑端的「同步密钥」里，两边就能互相同步。'),
-              style: TextStyle(fontSize: 13, height: 1.5),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.card,
-                border: Border.all(color: AppColors.surfaceBorder),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(tr('新的同步密钥')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('把这 12 个词填到另一台设备的「同步密钥」里，两边就能互相同步。'),
+                style: TextStyle(fontSize: 13, height: 1.5),
               ),
-              child: SelectableText(
-                text,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  letterSpacing: 0.3,
-                  color: AppColors.ink,
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: AppRadius.card,
+                  border: Border.all(color: AppColors.surfaceBorder),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        // 默认只露第一个词，旁人扫一眼看不出完整密钥。
+                        revealed ? text : masked,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.5,
+                          letterSpacing: 0.3,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr('复制'),
+                      onPressed: () async {
+                        // 复制的永远是完整明文，不是屏幕上那串圆点。
+                        await Clipboard.setData(ClipboardData(text: text));
+                        if (!mounted) return;
+                        showToast(context, tr('已复制'));
+                      },
+                      icon: Icon(Icons.copy_rounded,
+                          size: 20, color: AppColors.inkSecondary),
+                    ),
+                    IconButton(
+                      tooltip: revealed ? tr('隐藏') : tr('显示'),
+                      onPressed: () =>
+                          setDialogState(() => revealed = !revealed),
+                      icon: Icon(
+                        revealed
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                        size: 20,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr('抄下来或者复制走；关掉这个窗口之后，这台设备也不会再显示它。'),
-              style: TextStyle(
-                  fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+              const SizedBox(height: 8),
+              Text(
+                tr('抄下来或者复制走；关掉这个窗口之后，这台设备也不会再显示它。'),
+                style: TextStyle(
+                    fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(tr('完成')),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: text));
-              if (!context.mounted) return;
-              showToast(context, tr('同步密钥已复制'));
-            },
-            child: Text(tr('复制')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(tr('完成')),
-          ),
-        ],
       ),
     );
+  }
+
+  /// 打码形式：只露第一个词，其余每个词一个圆点。
+  static String _maskWords(List<String> words) {
+    if (words.isEmpty) return '';
+    return '${words.first} ${List.filled(words.length - 1, '·').join(' ')}';
   }
 
   /// 设备名称：同步时写进文档的一个标签。
@@ -1933,7 +2131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         const SizedBox(height: 12),
         Text(
-          tr('任务保存在手机本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。'),
+          tr('任务保存在这台设备本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
         ),
@@ -2613,6 +2811,7 @@ class _WhiteField extends StatelessWidget {
     required this.keyboardType,
     required this.textInputAction,
     this.obscureText = false,
+    this.trailing = const [],
   });
 
   final TextEditingController controller;
@@ -2621,31 +2820,41 @@ class _WhiteField extends StatelessWidget {
   final TextInputAction textInputAction;
   final bool obscureText;
 
+  /// 输入框右侧的按钮（显示 / 复制）。
+  final List<Widget> trailing;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: EdgeInsets.only(left: 14, right: trailing.isEmpty ? 14 : 4),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         color: AppColors.surfaceRaised,
         borderRadius: AppRadius.card,
       ),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        obscureText: obscureText,
-        autocorrect: false,
-        enableSuggestions: !obscureText,
-        style: TextStyle(fontSize: 15, color: AppColors.ink),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: TextStyle(fontSize: 15, color: AppColors.inkTertiary),
-          border: InputBorder.none,
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              keyboardType: keyboardType,
+              textInputAction: textInputAction,
+              obscureText: obscureText,
+              autocorrect: false,
+              enableSuggestions: !obscureText,
+              style: TextStyle(fontSize: 15, color: AppColors.ink),
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: TextStyle(fontSize: 15, color: AppColors.inkTertiary),
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          ...trailing,
+        ],
       ),
     );
   }
@@ -2875,7 +3084,8 @@ class _SegmentedControl extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(999),
+        // 分段控件跟卡片/底栏用同一套系统圆角，不再写死 999。
+        borderRadius: AppRadius.control,
       ),
       child: Row(
         children: [
@@ -2899,7 +3109,7 @@ class _SegmentedControl extends StatelessWidget {
                     decoration: BoxDecoration(
                       color:
                           option == value ? AppColors.ink : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: AppRadius.control,
                     ),
                     child: AnimatedDefaultTextStyle(
                       duration: const Duration(milliseconds: 180),
@@ -3188,12 +3398,16 @@ class _AboutFold extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.icon,
+    this.iconSize = 17,
   });
 
   final String title;
 
   /// 子模块图标，与标题相距 5px。
   final String? icon;
+
+  /// 图标尺寸。默认 17；「支持作者」用 32 的大图标。
+  final double iconSize;
 
   static const double _iconGap = 5;
   final bool expanded;
@@ -3219,7 +3433,7 @@ class _AboutFold extends StatelessWidget {
                   child: Row(
                     children: [
                       if (icon != null) ...[
-                        AppIcon(icon!, size: 17, color: AppColors.ink),
+                        AppIcon(icon!, size: iconSize, color: AppColors.ink),
                         const SizedBox(width: _iconGap),
                       ],
                       Flexible(
@@ -3380,12 +3594,25 @@ class _SupportBody extends StatelessWidget {
               fontSize: 12.5, height: 1.6, color: AppColors.inkTertiary),
         ),
         const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: AppRadius.card,
-          child: Image.asset(
-            'assets/support/support.png',
-            width: double.infinity,
-            fit: BoxFit.fitWidth,
+        // 收款码图片本身是白底。卡片默认是灰底，图贴上去会看到一圈灰色的边。
+        // 这一层把图片垫在纯白（深色模式用抬升色）上，和图片背景连成一片；
+        // 内边距只留 6dp，不让白边显得比图还宽。
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.isDark
+                ? AppColors.surfaceRaised
+                : const Color(0xFFFFFFFF),
+            borderRadius: AppRadius.card,
+            border: Border.all(color: AppColors.surfaceBorder),
+          ),
+          child: ClipRRect(
+            borderRadius: AppRadius.card,
+            child: Image.asset(
+              'assets/support/support.png',
+              width: double.infinity,
+              fit: BoxFit.fitWidth,
+            ),
           ),
         ),
         const SizedBox(height: 8),

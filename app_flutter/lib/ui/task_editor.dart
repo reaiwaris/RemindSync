@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/license.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
@@ -171,8 +172,10 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
   }
 
   /// 提醒的显示文案：没选就是「不提醒」，选一个就是它自己，选多个就说几个。
+  ///
+  /// 强提醒标记只在它真会按强提醒发时才显示；降级后任务上的开关值仍然保留。
   String get _reminderLabel =>
-      reminderLabel(_reminders, strong: _strongReminder);
+      reminderLabel(_reminders, strong: _strongReminder && strongReminderAllowed);
 
   /// 打开提醒的多选面板。
   Future<void> _pickReminders() async {

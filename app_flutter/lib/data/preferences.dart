@@ -11,26 +11,48 @@ import '../ui/theme.dart';
 class AppPrefs {
   AppPrefs._();
 
+  // —— 外观的出厂默认值 ——
+  //
+  // 这几个常量有两层用途：新装应用时的初始值，以及试用到期后「回到默认外观」
+  // 时生效的那一套（见 `data/appearance_access.dart`）。放在一处，避免两套默认
+  // 值慢慢走偏。
+  static const bool defaultMotionEnabled = true;
+  static const bool defaultCompact = false;
+  static const double defaultRadius = 8;
+  static const bool defaultFloatingTabBar = false;
+  static const double defaultFloatingBarRadius = 24;
+
   /// 动画效果。关掉之后粒子、弹跳这些花活都不做，界面变成纯静态。
-  static bool motionEnabled = true;
+  ///
+  /// 这里是**存储值**：用户选的，永远不动。界面要读生效值（授权降级后是
+  /// 默认值），见 `AppearanceAccess.motionEnabled`。
+  static bool motionEnabled = defaultMotionEnabled;
 
   /// 每周从周一开始还是周日开始。
   static bool weekStartsOnMonday = true;
 
   /// 紧凑模式：卡片上下留白更小，一屏能多看几条。
-  static bool compact = false;
+  ///
+  /// **存储值**；生效值见 `AppearanceAccess.compact`。
+  static bool compact = defaultCompact;
 
   /// 圆角基准值（dp）。默认 8，用户可以在设置里调。
-  static double radius = 8;
+  ///
+  /// **存储值**；生效值见 `AppearanceAccess.radius` / [AppRadius.base]。
+  static double radius = defaultRadius;
 
   /// 允许横屏。默认关（竖屏阅读更顺），开了之后应用会跟随手机方向转动。
   static bool allowLandscape = false;
 
   /// 底部栏样式：true = 悬浮（胶囊 + 独立圆形加号），false = 通栏（默认）。
-  static bool floatingTabBar = false;
+  ///
+  /// **存储值**；生效值见 `AppearanceAccess.floatingTabBar`。
+  static bool floatingTabBar = defaultFloatingTabBar;
 
   /// 悬浮底部栏的圆角：8–28dp，用户在设置里调，本地保存。
-  static double floatingBarRadius = 24;
+  ///
+  /// **存储值**；生效值见 `AppearanceAccess.floatingBarRadius`。
+  static double floatingBarRadius = defaultFloatingBarRadius;
 
   /// 震动反馈：按钮、下拉、滑动等操作是否触发触觉反馈。
   static bool hapticsEnabled = true;
@@ -93,12 +115,7 @@ class AppPrefs {
       final radiusValue = double.tryParse(radiusRaw ?? '');
       if (radiusValue != null) radius = radiusValue;
 
-      final barRadiusRaw = await PrefsBackend.read('floating_bar_radius');
-      final barRadiusValue = double.tryParse(barRadiusRaw ?? '');
-      if (barRadiusValue != null) {
-        floatingBarRadius = barRadiusValue.clamp(8.0, 28.0);
-      }
-
+      await loadFloatingBarRadius();
       dismissedClipboard =
           await PrefsBackend.read('dismissed_clipboard') ?? dismissedClipboard;
     } catch (_) {
@@ -163,6 +180,20 @@ class AppPrefs {
     final parsed = double.tryParse(raw ?? '');
     if (parsed != null) radius = parsed;
     return radius;
+  }
+
+  /// 读回悬浮底栏圆角（8–28）。
+  ///
+  /// 启动时 `main` 以前只读了 `floating_tab_bar` 这个开关，漏了圆角数字，
+  /// 于是「底部栏选了悬浮、圆角调过」重启后圆角又回到 24。这个方法和
+  /// [setFloatingBarRadius] 成对，写进去的值一定能读回来。
+  static Future<double> loadFloatingBarRadius() async {
+    final raw = await PrefsBackend.read('floating_bar_radius');
+    final parsed = double.tryParse(raw ?? '');
+    if (parsed != null) {
+      floatingBarRadius = parsed.clamp(8.0, 28.0);
+    }
+    return floatingBarRadius;
   }
 
   /// 记住「这段剪贴板已经问过了」，下次不再弹。
@@ -269,8 +300,19 @@ class PriorityColors {
   static Color colorOf(String key) =>
       Color(int.parse('FF${values[key] ?? defaults[key]!}', radix: 16));
 
-  /// 读到本地设置后应用到 AppColors。
-  static void apply() {
+  /// 把颜色应用到 [AppColors]。
+  ///
+  /// [customEnabled] 是「外观自定义现在能不能用」：试用到期后传 false，
+  /// 渲染回默认四色，但 [values] 里用户选的那一套原样保留——激活后再传 true，
+  /// 立刻就是用户原来那套颜色。默认 true 让直接写偏好的路径（用户改色）不变。
+  static void apply({bool customEnabled = true}) {
+    if (!customEnabled) {
+      AppColors.priorityHighOverride = null;
+      AppColors.priorityMediumOverride = null;
+      AppColors.priorityLowOverride = null;
+      AppColors.priorityNoneOverride = null;
+      return;
+    }
     AppColors.priorityHighOverride = colorOf('high');
     AppColors.priorityMediumOverride = colorOf('medium');
     AppColors.priorityLowOverride = colorOf('low');

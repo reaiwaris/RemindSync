@@ -109,7 +109,7 @@ List<String> parseDavNames(String xml, String folderName) {
 String describeNetworkError(Object error) {
   final text = error.toString();
   if (text.contains('Failed host lookup') || text.contains('errno = 7')) {
-    return tr('域名解析失败。手机可能没联网，或系统没给这个应用联网权限。');
+    return tr('域名解析失败。这台设备可能没联网，或系统没给这个应用联网权限。');
   }
   if (text.contains('errno = 13') || text.contains('Permission denied')) {
     return tr('系统拒绝了网络访问（缺少联网权限）。');
@@ -314,7 +314,7 @@ class SyncEngine {
         args: {'size': '${response.bodyBytes.length}'})));
       } else if (response.statusCode == 404) {
         steps.add(_step(
-            tr('同步密钥文件'), false, tr('网盘上还没有同步密钥：请先在电脑端同步一次')));
+            tr('同步密钥文件'), false, tr('网盘上还没有同步密钥：请先在另一台设备上完成一次同步')));
       } else if (response.statusCode == 401) {
         steps.add(_step(tr('同步密钥文件'), false, tr('账号或应用密码不正确（401）')));
       } else {

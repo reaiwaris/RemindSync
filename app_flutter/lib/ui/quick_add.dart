@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 
+import '../data/license.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
-import '../data/preferences.dart';
 import 'app_icons.dart';
 import 'background.dart';
 import 'adaptive.dart';
@@ -481,12 +481,13 @@ class _QuickAddSheetState extends State<QuickAddSheet>
     // 有背景时这张卡片也是玻璃面：压着照片时不至于像一块实心板。
     // 只保留这一层：上面左右按用户设置的圆角，底部左右是直角（贴着键盘）。
     // 不画边框 —— 边框和清单卡片不一致，看起来像两个控件。
-    final double r = AppPrefs.radius;
+    // 圆角读 AppRadius.base（外观的生效值），不直接读存储值。
+    final double r = AppRadius.base;
     final card = Container(
       key: const Key('quick_add_bar'),
       padding: const EdgeInsets.fromLTRB(21, 21, 21, 14),
       decoration: BoxDecoration(
-        color: AppBackground.instance.enabled
+        color: AppBackground.instance.effectiveEnabled
             ? AppColors.surfaceRaised
             : AppColors.canvas,
         borderRadius: BorderRadius.vertical(top: Radius.circular(r)),
@@ -601,7 +602,9 @@ class _QuickAddSheetState extends State<QuickAddSheet>
     return '$dayText $hour:$minute';
   }
 
-  String get _reminderLabel => reminderLabel(_reminders, strong: _strong);
+  // 降级后不显示「强提醒」标记：它实际会按普通通知发。
+  String get _reminderLabel =>
+      reminderLabel(_reminders, strong: _strong && strongReminderAllowed);
 }
 
 /// 左边缘那颗时间按钮：认到的时间 + 日历小图标。

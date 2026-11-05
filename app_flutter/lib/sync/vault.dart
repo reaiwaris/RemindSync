@@ -157,7 +157,7 @@ class VaultFile {
       wrapped = AesKeyWrap.wrap(kek: kek, plain: masterKey);
     } else {
       throw FormatException(
-          tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在电脑端设置主口令'));
+          tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上设置主口令'));
     }
 
     final nextWraps = <Object?>[
@@ -231,7 +231,7 @@ class VaultFile {
     if (alg == 'AES-KW') {
       wrapped = AesKeyWrap.wrap(kek: kek, plain: masterKey);
     } else {
-      throw FormatException(tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在电脑端生成'));
+      throw FormatException(tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上生成'));
     }
 
     final nextWraps = <Object?>[

@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/appearance_sync.dart';
+import '../data/license.dart';
 import '../data/preferences.dart';
 import 'theme.dart';
 
@@ -27,9 +28,24 @@ class AppBackground extends ChangeNotifier {
   static const _largeOpacityKey = 'glass_large_alpha';
 
   /// 图片文件的绝对路径；为空表示没有自定义背景。
+  ///
+  /// 这是**存储值**：试用到期也不会删，激活后原样回来。界面读
+  /// [effectivePath] / [effectiveEnabled]。
   String? _path;
   String? get path => _path;
   bool get enabled => (_path ?? '').isNotEmpty;
+
+  /// 背景自定义现在能不能用（和外观自定义同一道闸门）。
+  bool get customizationAllowed => LicenseStore.instance.policy.appearanceAllowed;
+
+  /// 界面实际该不该画背景图。
+  ///
+  /// 试用到期后一律 false，但 [_path] 与缩放/模糊/透明度都保留着，激活后
+  /// 自动恢复——用户不用重新选图。
+  bool get effectiveEnabled => customizationAllowed && enabled;
+
+  /// 界面实际该读哪张图；降级时为 null。
+  String? get effectivePath => effectiveEnabled ? _path : null;
 
   /// 缩放与位移（相对屏幕宽高的比例），跟着屏幕尺寸走。
   double _scale = 1;
@@ -41,6 +57,9 @@ class AppBackground extends ChangeNotifier {
   double _blur = 8;
   double get blur => _blur;
 
+  /// 生效值：降级后回到默认模糊 8，存储的 [_blur] 不变。
+  double get effectiveBlur => customizationAllowed ? _blur : 8;
+
 
   /// 卡片/弹窗那层的模糊：跟背景同步，单独开一个入口会让人困惑。
   double get cardBlur => _blur;
@@ -50,9 +69,15 @@ class AppBackground extends ChangeNotifier {
   double _cardOpacity = 0.80;
   double get cardOpacity => _cardOpacity;
 
+  /// 生效值：降级后回到默认 0.80。
+  double get effectiveCardOpacity => customizationAllowed ? _cardOpacity : 0.80;
+
   /// 大卡片（弹窗、底部栏、快速添加）的不透明度，0.50–0.90。
   double _largeOpacity = 0.80;
   double get largeOpacity => _largeOpacity;
+
+  /// 生效值：降级后回到默认 0.80。
+  double get effectiveLargeOpacity => customizationAllowed ? _largeOpacity : 0.80;
 
   /// 背景图的平均亮度（0 暗 – 1 亮）。用来决定压暗多少：
   /// 亮图压得多一点，暗图少一点，文字在任何照片上都读得清。
@@ -187,8 +212,10 @@ class AppBackground extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> clear() async {
-    _path = null;
+  /// 授权变化后让背景层重画：生效值可能从「用户那张」变成「默认没有背景」。
+  void refresh() => notifyListeners();
+
+  Future<void> clear() async {    _path = null;
     _scale = 1;
     _offset = Offset.zero;
     await PrefsBackend.write(_pathKey, '');
@@ -218,14 +245,14 @@ class BackgroundLayer extends StatelessWidget {
       animation: AppBackground.instance,
       builder: (context, _) {
         final bg = AppBackground.instance;
-        AppColors.glassEnabled = bg.enabled;
-        AppColors.glassCardAlpha = bg.cardOpacity;
-        AppColors.glassLargeAlpha = bg.largeOpacity;
-        if (!bg.enabled) {
+        // 只读生效值：试用到期后即使本地还存着照片，也按「没有背景」渲染。
+        final enabled = bg.effectiveEnabled;
+        AppColors.glassEnabled = enabled;
+        AppColors.glassCardAlpha = bg.effectiveCardOpacity;
+        AppColors.glassLargeAlpha = bg.effectiveLargeOpacity;
+        if (!enabled) {
           AppColors.glassCardAlpha = 0.80;
           AppColors.glassLargeAlpha = 0.80;
-        }
-        if (!bg.enabled) {
           return ColoredBox(color: AppColors.page, child: child);
         }
         final size = MediaQuery.sizeOf(context);
@@ -248,7 +275,7 @@ class BackgroundLayer extends StatelessWidget {
                   child: Transform.translate(
                     offset: bg.offset,
                     child: Image.file(
-                      File(bg.path!),
+                      File(bg.effectivePath!),
                       fit: BoxFit.cover,
                       width: size.width,
                       height: size.height,
@@ -266,11 +293,11 @@ class BackgroundLayer extends StatelessWidget {
             ),
             // 模糊用 BackdropFilter 叠在图上，而不是去糊图片本身：
             // ImageFiltered + decal 会在边缘留一条暗边（就是那条「阴影」）。
-            if (bg.blur > 0)
+            if (bg.effectiveBlur > 0)
               BackdropFilter(
                 filter: ui.ImageFilter.blur(
-                  sigmaX: bg.blur,
-                  sigmaY: bg.blur,
+                  sigmaX: bg.effectiveBlur,
+                  sigmaY: bg.effectiveBlur,
                   tileMode: TileMode.clamp,
                 ),
                 child: const ColoredBox(color: Color(0x01000000)),
@@ -349,7 +376,8 @@ class GlassSurface extends StatelessWidget {
       child: child,
     );
 
-    if (!bg.enabled) {
+    // 读生效值：降级后没有背景图，也就不需要这层磨砂。
+    if (!bg.effectiveEnabled) {
       return SizedBox(height: height, child: ClipRRect(
         borderRadius: shape,
         child: inner,
@@ -537,7 +565,8 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
 
 /// 把图片读成字节（给桌面端预览用，避免 File 路径在 web 上失效）。
 Future<Uint8List?> readBackgroundBytes() async {
-  final path = AppBackground.instance.path;
+  // 降级时没有生效的背景，小组件也不该继续画用户那张图。
+  final path = AppBackground.instance.effectivePath;
   if (path == null || path.isEmpty) return null;
   final file = File(path);
   if (!file.existsSync()) return null;
