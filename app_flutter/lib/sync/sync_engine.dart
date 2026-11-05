@@ -685,7 +685,15 @@ class SyncEngine {
       }
       final code = response.statusCode;
       await response.stream.drain<void>();
-      if (code == 201 || code == 405 || code == 409 || code == 301) continue;
+      // 405 = 已经存在（RFC 4918 的标准回法）；301 = 少了结尾斜杠。
+      // 409 **不是**「已存在」：它的含义是「父目录不存在」，把它当成功会让
+      // 后面的 PUT 直接 404，用户只看到「没建出来」却不知道是地址写错了。
+      if (code == 201 || code == 405 || code == 301) continue;
+      if (code == 409) {
+        throw StateError(tr(
+            '网盘上没有这个目录的上一层：多半是「服务器地址」少了路径前缀（例如 /dav）。'
+            '地址应形如 https://你的服务/路径，同步目录填这一层下面的文件夹名'));
+      }
       if (code == 401) {
         throw StateError(tr('账号或应用密码不正确（401）'));
       }
