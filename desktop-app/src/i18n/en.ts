@@ -227,6 +227,7 @@ export const en: Record<LocaleKey, string> = {
   'sync.key': 'Sync key',
   'sync.key_ready': 'Ready',
   'sync.key_missing': 'No sync key yet',
+  'sync.on_change_hint': 'Goes online only when data changes, when you press "Sync now", or after 30 quiet minutes when the window regains focus — no background polling.',
   'sync.pending': 'Pending',
   'sync.problems': 'Recent problems',
   'sync.no_devices': 'No other devices yet',
@@ -332,6 +333,21 @@ export const en: Record<LocaleKey, string> = {
   'vault.join_done': 'Sync key connected, pulling your tasks…',
   'vault.join.needs_dav': 'Fill in the drive address under Sync first',
   'vault.join.nothing': 'No sync key found on the drive',
+  // The "this computer is the first device" path on an empty drive.
+  'vault.create.title': 'Nothing on the drive yet',
+  'vault.create.desc': 'This computer can be the first one: create a sync key, then join the other devices with these 12 words.',
+  'vault.create.pass': 'Passphrase (at least 8 characters)',
+  'vault.create.pass_hint': 'It opens this data, and so do the 12 words shown next',
+  'vault.create.run': 'Create sync key',
+  'vault.create.working': 'Creating…',
+  'vault.create.check': 'Check the drive again',
+  'vault.create.done': 'Sync key created; the 12 words are in the dialog.',
+  'vault.create.exists': 'The drive already has a sync key: use "Connect with this key" below and enter that device’s 12 words.',
+  'vault.create.publish_failed': 'The sync key could not be written to the drive. Check your connection and try again.',
+  'vault.create.words_title': 'Sync key created',
+  'vault.create.warning': 'Enter these 12 words as the sync key on your phone to connect. They are the whole data key — never screenshot them.',
+  'vault.create.or_join': 'Another device already set it up? Enter its 12 words or master passphrase below, then press "Connect with this key".',
+  'vault.create.existing': 'The drive already holds a sync key. Enter its 12 words below to use the same key here; to create a new one, point this at an empty sync folder first.',
   // The code the phone has may simply not open this computer's vault: the
   // recovery words were shown once and cannot be recovered afterwards.
   'vault.regen': 'New 12-word sync key',
@@ -525,6 +541,12 @@ export const en: Record<LocaleKey, string> = {
   'auth.wrong_pass': 'Wrong passphrase, try again',
   'auth.no_vault': 'No vault on this device yet — finish setup first',
   'auth.auto_lock_hint': 'After a reload or a closed tab you will need the passphrase again',
+
+  // Drawn title bar (the three window buttons)
+  'titlebar.minimize': 'Minimize',
+  'titlebar.maximize': 'Maximize',
+  'titlebar.restore': 'Restore',
+  'titlebar.close': 'Close',
 
   'common.save': 'Save',
   'common.cancel': 'Cancel',

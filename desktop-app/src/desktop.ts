@@ -41,7 +41,9 @@ export type DesktopCommandChannel =
   /** The main process fired a reminder; the renderer records it as delivered. */
   | 'reminder-fired'
   /** The shell asks the web layer to play a synthesised tone. */
-  | 'play-sound';
+  | 'play-sound'
+  /** Window maximized / restored, so the drawn title bar can swap its icon. */
+  | 'window-state';
 
 export interface DesktopCommand {
   channel: DesktopCommandChannel;
@@ -70,6 +72,13 @@ interface DesktopBridge {
   clearDeviceKey: () => Promise<boolean>;
   show: () => Promise<boolean>;
   quit: () => Promise<boolean>;
+  /** Drawn title bar: the OS frame is gone, these replace its buttons. */
+  minimize: () => Promise<boolean>;
+  /** Returns the state *after* toggling: true = maximized. */
+  toggleMaximize: () => Promise<boolean>;
+  /** Same semantics as the native close button (may hide to the tray). */
+  close: () => Promise<boolean>;
+  isMaximized: () => Promise<boolean>;
   /** Drive the native window frame (title bar colour) from the app theme. */
   setTheme: (mode: 'light' | 'dark' | 'system') => Promise<{ source: string; dark: boolean }>;
   getTheme: () => Promise<{ source: string; dark: boolean }>;

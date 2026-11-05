@@ -31,6 +31,8 @@ const DIST = path.join(PROJECT_ROOT, 'dist');
 const ICON_PNG = path.join(PROJECT_ROOT, 'public', 'icons', 'icon-512.png');
 
 const PORT = Number(process.env.RS_DESKTOP_PORT ?? 8791);
+/** macOS keeps its native traffic lights; every other platform gets a drawn bar. */
+const IS_MAC = process.platform === 'darwin';
 
 /**
  * Windows keys notifications and taskbar grouping by this identifier, and it must
@@ -72,6 +74,16 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 700,
     show: false,
+    /**
+     * 自绘标题栏。
+     *
+     * 用户截图里的那条系统原生标题栏（白色底 + 系统最小化/最大化/关闭）和应用
+     * 的深色界面完全割裂。这里在 Windows / Linux 上去掉系统边框，改由页面在
+     * 顶部画一条跟随主题的标题栏；macOS 保留原生红绿灯（hiddenInset），页面
+     * 只负责左侧留白和拖拽区。
+     */
+    frame: IS_MAC,
+    ...(IS_MAC ? { titleBarStyle: 'hiddenInset' } : {}),
     backgroundColor: '#0a0a0a',
     title: 'RemindSync',
     icon: nativeImage.createFromPath(ICON_PNG),
@@ -107,6 +119,24 @@ function createWindow() {
   window.on('closed', () => {
     window = null;
   });
+
+  /**
+   * 自绘标题栏要跟着窗口状态换图标（最大化 ↔ 还原）。
+   *
+   * 双击标题栏、Win+↑、系统菜单这些路径不经过页面，所以状态由主进程广播，
+   * 页面只负责照着画。
+   */
+  const sendWindowState = () => {
+    if (!window) return;
+    window.webContents.send('desktop-command', {
+      channel: 'window-state',
+      payload: window.isMaximized(),
+    });
+  };
+  window.on('maximize', sendWindowState);
+  window.on('unmaximize', sendWindowState);
+  window.on('enter-full-screen', sendWindowState);
+  window.on('leave-full-screen', sendWindowState);
 
   // External links open in the user's browser, never inside the app shell.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -467,6 +497,34 @@ function registerIpc() {
     showWindow();
     return true;
   });
+
+  /* ------------------------- title bar (drawn by the page) ------------------------- */
+
+  ipcMain.handle('desktop:window-minimize', () => {
+    window?.minimize();
+    return true;
+  });
+
+  /**
+   * Maximize / restore.
+   *
+   * 双击标题栏、Win+↑ 在 Windows 上由系统直接处理；页面按钮走这里。返回操作
+   * 之后的实际状态，页面据此换图标（不靠猜）。
+   */
+  ipcMain.handle('desktop:window-toggle-maximize', () => {
+    if (!window) return false;
+    if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+    return window.isMaximized();
+  });
+
+  /** 和原生关闭完全一致：尊重「关闭窗口时最小化到托盘」这个设置。 */
+  ipcMain.handle('desktop:window-close', () => {
+    window?.close();
+    return true;
+  });
+
+  ipcMain.handle('desktop:window-is-maximized', () => Boolean(window?.isMaximized()));
 
   /**
    * Let the renderer drive the *native* appearance.

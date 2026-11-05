@@ -44,7 +44,7 @@ import { formatTime } from '../core/time';
 import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
 import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
 import { isNativeApp } from '../native';
-import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
+import { CryptoError, isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
 import { APP_VERSION } from '../version';
@@ -57,6 +57,15 @@ import { APP_VERSION } from '../version';
  */
 const SHOW_AI = false;
 const SHOW_SECURITY = false;
+
+/** 「上次同步 X 分钟前」里的 X。没有定时器了，这里只算和上次成功时间的差值。 */
+function agoShort(t: ReturnType<typeof useT>, at: number): string {
+  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (seconds < 60) return t('sync.now');
+  if (seconds < 3600) return `${Math.round(seconds / 60)}${t('unit.minutes_short')}`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)}${t('unit.hours_short')}`;
+  return `${Math.round(seconds / 86400)}${t('unit.days_short')}`;
+}
 
 function isRateLimited(detail: string | null | undefined): boolean {
   if (!detail) return false;
@@ -642,6 +651,62 @@ function SyncSection() {
   const looksLikeWords = isRecoveryWellFormed(normalizeRecovery(syncKey));
 
   /**
+   * 网盘上有没有同步密钥（`vault.bin`）：null = 还没探测过。
+   *
+   * 空网盘和已有网盘是两套完全不同的下一步：空的时候这台的正确动作是
+   * 「创建同步密钥」，已有的时候才是「用同步密钥连上」。以前界面只有后者，
+   * 空网盘上填什么都会失败，用户不知道第一步该干什么。
+   */
+  const [driveVault, setDriveVault] = useState<boolean | null>(null);
+  const [checkingDrive, setCheckingDrive] = useState(false);
+  const [createPass, setCreatePass] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdWords, setCreatedWords] = useState<string[] | null>(null);
+
+  /** 探测一次网盘（GET vault.bin），只在用户展开连接设置或保存之后调用。 */
+  async function probeDrive(): Promise<void> {
+    if (!form.url.trim()) {
+      setDriveVault(null);
+      return;
+    }
+    setCheckingDrive(true);
+    try {
+      setDriveVault(await appStore.remoteVaultExists());
+    } finally {
+      setCheckingDrive(false);
+    }
+  }
+
+  /**
+   * 第一台设备：输入口令（≥8 位）→ 创建同步密钥 → 弹出 12 个词（打码 + 复制）。
+   *
+   * 口令只是打开 vault 的一把钥匙：主密钥是随机生成的，所以口令忘了还有
+   * 12 个词，词丢了还能用口令。创建成功后网盘上就有了第一个 vault.bin。
+   */
+  async function createKey(): Promise<void> {
+    setCreateError(null);
+    if (createPass.trim().length < 8) {
+      setCreateError(t('onboarding.pass.too_short'));
+      return;
+    }
+    setCreateBusy(true);
+    try {
+      const words = await appStore.createSyncKey(createPass);
+      setCreatedWords(words);
+      setCreatePass('');
+      setDriveVault(true);
+      setJoinMsg(t('vault.create.done'));
+    } catch (caught) {
+      setCreateError(
+        caught instanceof CryptoError ? t(caught.messageKey) : caught instanceof Error ? caught.message : t('error.unknown'),
+      );
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
+  /**
    * 用手机端生成的 12 个词（或一个密码）连上网盘上那份 vault。
    *
    * 十二个词是「恢复码」：它只解主密钥，不负责这台电脑自己的密码，所以还要
@@ -693,6 +758,34 @@ function SyncSection() {
   }, [savedConfigKey]);
 
   /**
+   * 展开连接设置（或保存过的配置变了）时探测一次网盘，决定显示「创建」还是「连接」。
+   *
+   * 只在用户动作之后探测：不在后台定时轮询，也不跟着每个按键重跑。`form.url`
+   * 刻意不进依赖数组——输入过程中不该发请求。
+   */
+  useEffect(() => {
+    if (!showConnection) return undefined;
+    if (!form.url.trim()) {
+      setDriveVault(null);
+      return undefined;
+    }
+    let alive = true;
+    setCheckingDrive(true);
+    void appStore
+      .remoteVaultExists()
+      .then((exists) => {
+        if (alive) setDriveVault(exists);
+      })
+      .finally(() => {
+        if (alive) setCheckingDrive(false);
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showConnection, savedConfigKey]);
+
+  /**
    * 未授权：整个同步卡片（含「立即同步」按钮）不渲染。
    *
    * 唯一保留的是「你以前配置过同步」的一句说明——不是入口，只是告诉用户
@@ -729,7 +822,7 @@ function SyncSection() {
             {t('sync.title')}
           </span>
           <span className="settingrow__control muted" style={{ fontSize: 'var(--fs-caption)' }}>
-            {sync.lastSyncedAt ? t('sync.last_synced', { time: new Date(sync.lastSyncedAt).toLocaleTimeString() }) : t('sync.never')}
+            {sync.lastSyncedAt ? t('sync.last_synced', { time: agoShort(t, sync.lastSyncedAt) }) : t('sync.never')}
             {devices.length > 0 ? ` · ${t('sync.devices', { count: devices.length })}` : ''}
             <ChevronDown size={14} className={showConnection ? 'chevron chevron--open' : 'chevron'} aria-hidden />
           </span>
@@ -769,6 +862,48 @@ function SyncSection() {
             <input id="dav-root" className="input" value={form.root} onChange={(event) => setForm({ ...form, root: event.target.value })} />
           </Field>
         </div>
+
+        {/* 空网盘：这台电脑可以当第一台。口令 ≥8 位 → 创建 → 12 个词（打码+复制）。 */}
+        {driveVault === false ? (
+          <div className="stack" style={{ gap: 'var(--space-2)' }}>
+            <div className="notice" style={{ alignItems: 'flex-start' }}>
+              <Cloud size={14} aria-hidden />
+              <span className="notice__body">
+                <span className="notice__title">{t('vault.create.title')}</span>
+                <span className="dim notice__hint">{t('vault.create.desc')}</span>
+              </span>
+            </div>
+            <Field label={t('vault.create.pass')} htmlFor="dav-create-pass" hint={t('vault.create.pass_hint')}>
+              <input
+                id="dav-create-pass"
+                className="input"
+                type="password"
+                value={createPass}
+                onChange={(event) => setCreatePass(event.target.value)}
+                autoComplete="new-password"
+              />
+            </Field>
+            <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+              <Button small variant="primary" loading={createBusy} onClick={() => void createKey()}>
+                <Key size={14} />
+                {createBusy ? t('vault.create.working') : t('vault.create.run')}
+              </Button>
+              <Button small variant="text" loading={checkingDrive} onClick={() => void probeDrive()}>
+                {t('vault.create.check')}
+              </Button>
+            </div>
+            {createError ? (
+              <div className="notice">
+                <AlertTriangle size={14} aria-hidden />
+                <span>{createError}</span>
+              </div>
+            ) : null}
+            <div className="divider" />
+            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.create.or_join')}</div>
+          </div>
+        ) : driveVault === true ? (
+          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.create.existing')}</div>
+        ) : null}
 
         {/* 手机端生成的 12 个词填在这里：填完这台电脑就和手机用同一把钥匙了。 */}
         <Field label={t('vault.credential')} htmlFor="dav-synckey">
@@ -951,6 +1086,15 @@ function SyncSection() {
           </div>
         ) : null}
       </div>
+      {/* 创建成功：12 个词打码显示 + 一个复制按钮（复制的才是原文）。 */}
+      {createdWords ? (
+        <SyncKeyModal
+          words={createdWords}
+          title={t('vault.create.words_title')}
+          warningKey="vault.create.warning"
+          onClose={() => setCreatedWords(null)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -1487,7 +1631,18 @@ function LicenseSection() {
  * 手机端要填的就是这一串字。只画成 12 个格子的话，用户得在手机上一个个词抄，
  * 错一个整串就作废——所以这里给出一整行，按钮能复制，点进文本框也能全选。
  */
-function SyncKeyModal({ words, onClose }: { words: string[]; onClose: () => void }) {
+function SyncKeyModal({
+  words,
+  onClose,
+  title,
+  warningKey = 'vault.regen_warning',
+}: {
+  words: string[];
+  onClose: () => void;
+  title?: string;
+  /** 警告文案跟着场景走：新建和「重新生成」说的不是同一件事。 */
+  warningKey?: string;
+}) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const text = words.join(' ');
@@ -1508,7 +1663,7 @@ function SyncKeyModal({ words, onClose }: { words: string[]; onClose: () => void
 
   return (
     <Modal
-      title={t('settings.view_recovery')}
+      title={title ?? t('settings.view_recovery')}
       onClose={onClose}
       footer={
         <>
@@ -1545,7 +1700,7 @@ function SyncKeyModal({ words, onClose }: { words: string[]; onClose: () => void
       </div>
       <div className="notice" style={{ marginTop: 'var(--space-4)' }}>
         <AlertTriangle size={14} aria-hidden />
-        <span>{t('vault.regen_warning')}</span>
+        <span>{t(warningKey)}</span>
       </div>
     </Modal>
   );

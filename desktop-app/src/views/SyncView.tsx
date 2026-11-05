@@ -4,12 +4,21 @@
  * 用的是 store 里现成的同步状态（phase / lastSyncedAt / lastError / devices），
  * 不弹独立窗口，也不跳走。
  */
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Cloud, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { formatDate, formatTime } from '../core/time';
 import { Button } from '../components/primitives';
+
+/** 「上次同步 X 分钟前」里的 X；没有计时器，这里只回答「离上次多久」。 */
+function ago(t: ReturnType<typeof useT>, at: number): string {
+  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (seconds < 60) return t('sync.now');
+  if (seconds < 3600) return `${Math.round(seconds / 60)}${t('unit.minutes_short')}`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)}${t('unit.hours_short')}`;
+  return `${Math.round(seconds / 86400)}${t('unit.days_short')}`;
+}
 
 export function SyncView() {
   const t = useT();
@@ -21,13 +30,16 @@ export function SyncView() {
   const license = useApp((s) => s.license);
   const trialStartedAt = useApp((s) => s.trialStartedAt);
   const now = useApp((s) => s.now);
-  // 未授权时这一页整个不渲染，后台也不会这次进入就同步。
+  // 未授权时这一页整个不渲染。
   const canSync = useMemo(() => appStore.entitlementStatus.canSync, [license, trialStartedAt, now]);
 
-  useEffect(() => {
-    if (!canSync) return;
-    void appStore.syncNow?.().catch?.(() => undefined);
-  }, [canSync]);
+  /**
+   * 打开这一页**不再**自动同步。
+   *
+   * 以前挂载就 `syncNow()`，于是「点进同步面板看一眼」也会在网盘上打一串
+   * 请求。现在只有三种触发：本机数据改动、点「立即同步」、窗口重新获得焦点
+   * 且数据旧了/有积压——都写在 `core/sync.ts` 里。
+   */
 
   if (!canSync) return null;
 
@@ -43,7 +55,9 @@ export function SyncView() {
             <strong style={{ fontSize: 17 }}>{t(`sync.status.${sync.status}`, { count: sync.pendingCount })}</strong>
             <div className="topbar__spacer" />
             <span className="muted" style={{ fontSize: 13 }}>
-              {when(sync.lastSyncedAt)}
+              {sync.lastSyncedAt
+                ? t('sync.last_synced', { time: ago(t, sync.lastSyncedAt) })
+                : t('sync.never')}
             </span>
           </div>
           <div className="row" style={{ gap: 10, marginTop: 12, alignItems: 'center' }}>
@@ -54,6 +68,10 @@ export function SyncView() {
             <span className="muted" style={{ fontSize: 13 }}>
               {sync.opsLastRun} ops · {(sync.bytesLastRun / 1024).toFixed(0)} KB
             </span>
+          </div>
+          {/* 没有定时器了，这里明说「什么时候会联网」，免得用户以为后台在偷偷轮询。 */}
+          <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
+            {t('sync.on_change_hint')}
           </div>
           <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
             {sync.transport === 'lan'

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { TitleBar } from './components/TitleBar';
 import { installDebugApi } from './debug';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -27,7 +28,11 @@ const container = document.getElementById('root');
 if (container) {
   createRoot(container).render(
     <StrictMode>
-      <App />
+      {/* 桌面壳把窗口边框画在这里；浏览器里 TitleBar 渲染成 null。 */}
+      <div className="appshell">
+        <TitleBar />
+        <App />
+      </div>
     </StrictMode>,
   );
 }

@@ -54,7 +54,7 @@ import {
 } from '../core/crdt';
 import { MemoryStore, MetaKey, mergeOps, openStore } from '../core/db';
 import type { DataStore } from '../core/db';
-import { SyncEngine, pushVault } from '../core/sync';
+import { SyncEngine, fetchRemoteVault, pushVault } from '../core/sync';
 import { AI_DEFAULTS, AudioRecorder, parseWithAi, speechRecognitionAvailable, startSpeechRecognition, testAi, transcribeAudio } from '../core/ai';
 import { isSoundMode, previewSound, type SoundMode } from '../audio';
 import { isNativeApp, ensureNativeNotificationSetup, openExactAlarmSettings } from '../native';
@@ -754,7 +754,8 @@ export class AppStore {
     this.emit({ locked: false });
     if (keepUnlocked) await this.setStayUnlocked(true);
     await this.startEngines();
-    await this.engine?.syncNow('unlock');
+    // 解锁本身不强制联网：有积压的改动、或者距上次同步很久了才补一轮。
+    await this.engine?.syncIfNeeded('unlock');
   }
 
   /**
@@ -1352,29 +1353,13 @@ export class AppStore {
   /**
    * 切换页面。
    *
-   * 顺带拉一次网盘：另一个设备（手机）刚改过的东西，切个页面就该看见——以前
-   * 只有定时器和手动按钮会同步，用户切来切去始终看的是旧数据。节流一下，
-   * 连着点几个标签不会打出一串请求。
+   * 这里**不再**顺手拉网盘。以前每切一次页面（3 秒节流）就同步一轮，用户
+   * 点几下标签就能在网盘上打出一串 GET；而同步现在只在「数据变了 / 点立即
+   * 同步 / 很久没同步后窗口重新获得焦点」时才发生——切页面不是数据变化。
    */
   setView(view: ViewName, activeListId: string | null = null): void {
     // 切页面时收起右栏：选中的那条任务只属于刚才那一页，不该跟着走到别处。
     this.emit({ view, activeListId, editingTaskId: null });
-    void this.syncAfterViewChange();
-  }
-
-  private lastViewSyncAt = 0;
-
-  private async syncAfterViewChange(): Promise<void> {
-    if (!this.state.webdav) return;
-    const now = Date.now();
-    // 三秒内只拉一次：切页面是高频操作，网盘不该被戳成筛子。
-    if (now - this.lastViewSyncAt < 3000) return;
-    this.lastViewSyncAt = now;
-    try {
-      await this.syncNow();
-    } catch {
-      /* 同步失败有自己的一套提示，这里不重复报 */
-    }
   }
 
   setEditingTask(id: string | null): void {
@@ -1526,6 +1511,72 @@ export class AppStore {
   async syncNow(): Promise<void> {
     await this.ensureListNames();
     await this.engine?.syncNow('manual');
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 同步密钥（第一台设备）                                             */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * 网盘上有没有 `vault.bin`（同步密钥文件）。
+   *
+   * 「创建同步密钥」只对空网盘有意义：已有密钥时这个操作本质是**轮换**
+   * 别人的钥匙，界面必须改成「用同步密钥连上」。设置页在用户展开连接设置、
+   * 或者保存过配置之后主动调一次，不在后台定时探测。
+   */
+  async remoteVaultExists(): Promise<boolean> {
+    const config = this.state.webdav;
+    if (!config?.url) return false;
+    try {
+      return (await fetchRemoteVault(config)) !== null;
+    } catch {
+      // 读不到就当没有：真正的写入失败会有自己的错误文案。
+      return false;
+    }
+  }
+
+  /**
+   * 网盘上还没有密钥时，用这台电脑创建第一份。
+   *
+   * 和手机端 `createVaultOnDrive` 同一套做法：
+   *  - 已经有了就**绝不覆盖**（那可能是另一台设备的数据和一把还没抄下来的钥匙）；
+   *  - 本机还没有 vault：随机主密钥 + 用户口令，建好后立刻发布；
+   *  - 本机已有 vault（从引导流程过来的正常情况）：只是给这份密钥加一个
+   *    用户记得住的口令，再把同一份 vault 发布到网盘——主密钥不变，12 个词照旧。
+   *
+   * 返回 12 个词，界面用打码 + 复制的方式展示。
+   */
+  async createSyncKey(passphrase: string): Promise<string[]> {
+    const pass = passphrase.trim();
+    if (pass.length < 8) throw new CryptoError('onboarding.pass.too_short', 'passphrase too short');
+    const config = this.state.webdav;
+    if (!config?.url) throw new CryptoError('vault.join.needs_dav', 'no webdav configured');
+    // 再确认一次：创建是「第一台设备」才做的事，绝不覆盖网盘上已有的密钥。
+    if (await this.remoteVaultExists()) throw new CryptoError('vault.create.exists', 'vault already exists');
+
+    if (this.vault) {
+      if (!this.masterKey) throw new CryptoError('auth.no_vault', 'vault is locked');
+      // 口令只是多包一把钥匙；主密钥和 12 词都不动，网盘上的任务文件一个字节都不用重传。
+      await this.setPassphrase(pass);
+      /**
+       * `setPassphrase` 内部的推送是 best-effort（失败不抛），而「创建同步密钥」
+       * 必须让用户知道网盘上到底写成功没有：读回来核对一次。
+       *  - 读不到 → 没写上去（网络/权限），提示重试；
+       *  - 读到但不是这一份 → 网盘上已经有别人的密钥，绝不覆盖。
+       */
+      const vault = this.vault;
+      const remote = await fetchRemoteVault(config).catch(() => null);
+      if (!remote) throw new CryptoError('vault.create.publish_failed', 'vault was not published');
+      if (JSON.stringify(remote) !== JSON.stringify(vault)) {
+        throw new CryptoError('vault.create.exists', 'a different vault already exists');
+      }
+      await this.store.setMeta('vaultFingerprint', JSON.stringify(vault));
+      const stored = await this.syncKeyWords();
+      return stored ? stored.split(/\s+/).filter(Boolean) : [];
+    }
+
+    // 本机也没有 vault：这台就是第一台。createVault 内部会发布并跑第一轮同步。
+    return this.createVault(pass);
   }
 
   /**

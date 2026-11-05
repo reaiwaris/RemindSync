@@ -38,7 +38,14 @@ export const TOMBSTONE_GC_MS = 90 * 24 * 3600 * 1000;
 const MAX_LOG = 40;
 const DOWNLOAD_CONCURRENCY = 4;
 const MANIFEST_RETRIES = 3;
-const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
+/**
+ * presence 心跳：把「这台设备还活着」写进 presence/ 的间隔。
+ *
+ * 以前是 5 分钟，而且跟着每一轮同步写一次——同步改成事件驱动之后，改一条
+ * 任务就写一次 presence 完全没必要。30 分钟和「上次同步时间」的精度相当，
+ * 也把每轮同步的写请求压到最少。
+ */
+const PRESENCE_INTERVAL_MS = 30 * 60 * 1000;
 /** A device that has not synced for this long drops off the list. */
 const PRESENCE_STALE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -59,19 +66,23 @@ export function detectPlatform(): string {
   return 'web';
 }
 /**
- * Idle poll cadence: 15 minutes, matching the phone.
+ * 同步只在「数据变了」时发生 —— 没有定时轮询。
  *
- * The desktop used to poll every 60s (easing to 4 min). Two devices doing that
- * are what trips Jianguoyun's per-request limit; the phone now waits 15 minutes
- * between automatic passes, and the desktop has to be no more eager — a local
- * edit or a remote change still syncs immediately through `schedule()`.
+ * 用户的原话：「一定要避免网盘被限流，重要数据不及时传输可不行……电脑也是
+ * 增删改数据的时候同步才对」。所以这里一个 `setInterval` 都没有了：没人动
+ * 电脑时，一个请求都不发。会联网的只有三种情况：
+ *
+ *  1. 本机任务/清单增删改之后（`schedule()`，30 秒防抖，一次编辑只发一轮）；
+ *  2. 用户点「立即同步」/ 托盘「立即同步」；
+ *  3. 窗口重新获得焦点，且（本机有未推送改动 或 距上次成功同步超过 30 分钟）。
+ *
+ * 另外保留 503 / 429 的 30 分钟冷却：冷却期里除用户手动点「立即同步」以外
+ * 一律不发请求，冷却结束由那一个 `retryTimer` 补跑一轮。
  */
-export const POLL_MIN_MS = 15 * 60_000;
-export const POLL_MAX_MS = 15 * 60_000;
-// 切到托盘/后台也保持 15 分钟这一档；桌面端没有手机那种「后台不发请求」的
-// 生命周期，固定同一档比另设一个数更容易解释。
-const POLL_HIDDEN_MS = 15 * 60_000;
-/** 503 / 429 的冷却：这段时间里连轮询都按 30 分钟排，别越撞越久。 */
+export const LOCAL_DEBOUNCE_MS = 30_000;
+/** 窗口重新获得焦点时，距上次成功同步超过这么久才补一轮。 */
+export const FOCUS_STALE_MS = 30 * 60_000;
+/** 503 / 429 的冷却：这段时间里自动触发一律不发请求。 */
 export const RATE_LIMIT_COOLDOWN_MS = 30 * 60_000;
 
 export const PATHS = {
@@ -193,19 +204,14 @@ export class SyncEngine {
 
   private client: WebdavClient | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
   private rerunRequested = false;
   private lastPresenceAt = 0;
   private channel: BroadcastChannel | null = null;
   private started = false;
-  /**
-   * Poll cadence. Consumer DAV hosts rate-limit aggressively (Jianguoyun allows
-   * roughly 600 requests / 30 min), so an idle device backs off instead of
-   * hammering the manifest every 30s; any local change or remote edit resets it.
-   */
-  private pollIntervalMs = POLL_MIN_MS;
+  /** 冷却截止时间（503 / 429 之后）。冷却期里自动触发直接返回，不发请求。 */
+  private cooldownUntil = 0;
 
   constructor(private readonly opts: SyncEngineOptions) {}
 
@@ -220,11 +226,13 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
-    this.lastSyncedAtFromStore();
-    this.updatePending();
+    // 先把上次成功时间读出来，启动判断要按它算「是否过期」。
+    await this.lastSyncedAtFromStore();
+    await this.updatePending();
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.onOnline);
       window.addEventListener('offline', this.onOffline);
+      window.addEventListener('focus', this.onFocus);
       document.addEventListener('visibilitychange', this.onVisibility);
     }
     const channelName = this.opts.channelName ?? 'remindsync-sync';
@@ -240,63 +248,58 @@ export class SyncEngine {
         }
       };
     }
-    this.startPolling();
-    await this.syncNow('startup');
+    // 启动不是定时器：只在有未推送改动、或者很久没同步过时跑一轮。
+    await this.syncIfNeeded('startup');
   }
 
   stop(): void {
     this.started = false;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
-    if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.debounceTimer = null;
-    this.pollTimer = null;
     this.retryTimer = null;
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
+      window.removeEventListener('focus', this.onFocus);
       document.removeEventListener('visibilitychange', this.onVisibility);
     }
     this.channel?.close();
     this.channel = null;
   }
 
+  /**
+   * 网络恢复了：有积压就补一轮，没积压就什么都不做。
+   *
+   * 以前这里无条件同步，于是「插拔网线」也能打出一串请求；现在和焦点、启动
+   * 走同一套判断。
+   */
   private onOnline = () => {
     this.setState({ status: 'syncing', phase: 'idle', retryCount: 0, nextRetryAt: null });
-    void this.syncNow('online');
+    void this.syncIfNeeded('online');
   };
 
   private onOffline = () => {
     this.setState({ status: 'offline', phase: 'offline' });
   };
 
-  private onVisibility = () => {
-    if (document.visibilityState === 'visible') {
-      this.startPolling();
-      void this.syncNow('foreground');
-    } else {
-      this.startPolling();
-    }
+  /**
+   * 窗口重新获得焦点（以及从后台回到前台）：
+   * 只有本机有未推送改动，或距上次成功同步超过 30 分钟，才拉一轮。
+   *
+   * 这两条合起来就是「不做事的电脑不产生流量」：反复来回切窗口不会发请求。
+   */
+  private onFocus = () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    void this.syncIfNeeded('focus');
   };
 
-  private startPolling(): void {
-    if (this.pollTimer) clearInterval(this.pollTimer);
-    const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
-    const interval = visible ? this.pollIntervalMs : POLL_HIDDEN_MS;
-    this.pollTimer = setInterval(() => {
-      void this.syncNow('poll');
-    }, interval);
-  }
-
-  /** Widen the idle interval after a quiet run, reset it after any activity. */
-  private tunePolling(hadActivity: boolean): void {
-    const next = hadActivity
-      ? POLL_MIN_MS
-      : Math.min(POLL_MAX_MS, Math.round(this.pollIntervalMs * 1.6));
-    if (next === this.pollIntervalMs) return;
-    this.pollIntervalMs = next;
-    this.startPolling();
-  }
+  private onVisibility = () => {
+    if (typeof document === 'undefined') return;
+    if (document.visibilityState === 'visible') {
+      void this.syncIfNeeded('foreground');
+    }
+  };
 
   private async lastSyncedAtFromStore(): Promise<void> {
     const at = await this.opts.store.getMeta<number>(MetaKey.lastSyncedAt);
@@ -307,19 +310,46 @@ export class SyncEngine {
   /* Scheduling                                                        */
   /* ---------------------------------------------------------------- */
 
-  /** Called after every local mutation: debounce, then push. */
-  schedule(debounceMs = 2000): void {
+  /**
+   * 本机数据变了（任务/清单增删改）：防抖之后推一轮。
+   *
+   * 默认 30 秒：一次编辑连着的几次改动会合并成一轮，网盘上的请求数只跟
+   * 「用户真正改了几次」成正比。冷却期里不排这一轮——改成冷却结束时补跑。
+   */
+  schedule(debounceMs = LOCAL_DEBOUNCE_MS): void {
     this.channel?.postMessage({ type: 'local-change' });
+    void this.updatePending();
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    this.debounceTimer = null;
+    if (this.isCoolingDown()) return;
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
       void this.syncNow('debounce');
     }, debounceMs);
-    if (this.pollIntervalMs !== POLL_MIN_MS) {
-      this.pollIntervalMs = POLL_MIN_MS;
-      this.startPolling();
-    }
-    void this.updatePending();
+  }
+
+  /** 503 / 429 之后：冷却期里自动触发一律不发请求。 */
+  private isCoolingDown(): boolean {
+    return Date.now() < this.cooldownUntil;
+  }
+
+  /**
+   * 被动触发（启动、解锁、网络恢复、窗口重新获得焦点）的统一入口。
+   *
+   * 判断只用本地数据，不联网：
+   *  - 网络断了、正在跑一轮、或者还在冷却期：直接返回；
+   *  - 队列里有没推的改动：跑；
+   *  - 距上次成功同步超过 [FOCUS_STALE_MS]：跑；
+   *  - 其余情况：什么都不做。
+   */
+  async syncIfNeeded(reason: string): Promise<SyncState> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return this.state;
+    if (this.running || this.isCoolingDown()) return this.state;
+    const pending = await this.opts.store.outboxAll();
+    const last = this.state.lastSyncedAt ?? 0;
+    const stale = Date.now() - last > FOCUS_STALE_MS;
+    if (pending.length === 0 && !stale) return this.state;
+    return this.syncNow(reason);
   }
 
   async updatePending(): Promise<void> {
@@ -454,9 +484,8 @@ export class SyncEngine {
         bytesLastRun: bytes,
         opsLastRun: ops,
       });
-      // Stay quiet when nothing happened: the diagnostics log should show events,
-      // not one "already up to date" line every poll.
-      this.tunePolling(ops > 0);
+      // 成功一轮之后解除限流冷却。
+      this.cooldownUntil = 0;
       // The outbox shrank during this run, so the pending badge must be
       // recomputed here — otherwise it keeps showing "4 pending" after a
       // successful upload until the next unrelated refresh.
@@ -476,8 +505,8 @@ export class SyncEngine {
       });
       this.log(key, { reason: detail }, 'error');
       // 限流（503 / 429）要按「半小时」退避，不能按普通网络错误那样 64 秒就来：
-      // 坚果云一被撞就会连着拒，越试越久。同时把轮询拉长到最慢档，别让后台
-      // 定时器在冷却期里继续敲门。
+      // 坚果云一被撞就会连着拒，越试越久。冷却期里 schedule()/focus/启动一律
+      // 不发请求，冷却结束时由下面这一个定时器补跑一轮。
       const throttled =
         /\b(429|503)\b/.test(detail) || /too many requests|blockedtemporarily/i.test(detail);
       const rateLimitDelay = throttled
@@ -487,11 +516,7 @@ export class SyncEngine {
           : undefined;
       if (rateLimitDelay) {
         const delay = rateLimitDelay;
-        if (throttled) {
-          // 冷却期内轮询也按同一个 30 分钟排；下一次自动请求正好在冷却结束时。
-          this.pollIntervalMs = RATE_LIMIT_COOLDOWN_MS;
-          this.startPolling();
-        }
+        if (throttled) this.cooldownUntil = Date.now() + delay;
         this.setState({ nextRetryAt: Date.now() + delay });
         if (this.retryTimer) clearTimeout(this.retryTimer);
         this.retryTimer = setTimeout(() => {
@@ -531,7 +556,16 @@ export class SyncEngine {
     const pulled = await this.pull();
     const pushed = await this.push(pulled.manifest, keys);
     await this.opts.store.setMeta(MetaKey.lastSyncedAt, Date.now());
-    await this.maybeMaintain(pulled.manifest, keys);
+    /**
+     * 快照维护只在「这一轮确实有新的 oplog」之后判断一次。
+     *
+     * 以前每轮都调 maybeMaintain：即使什么都没发生，一次「点开同步面板」
+     * 也会走一遍 shouldSnapshot 并在命中时上传快照——快照几百 KB，几次就
+     * 能把网盘刷到限流。现在没有新 op 就直接跳过。
+     */
+    if (pulled.ops + pushed.ops > 0) {
+      await this.maybeMaintain(pulled.manifest, keys);
+    }
     await this.maybePresence();
     await this.pullPresence();
     await this.checkVault();

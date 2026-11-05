@@ -225,6 +225,7 @@ export const zhHans = {
   'sync.key': '同步密钥',
   'sync.key_ready': '已就绪',
   'sync.key_missing': '还没有同步密钥',
+  'sync.on_change_hint': '只在数据有改动、你点「立即同步」、或很久没同步后切回窗口时联网；后台不再定时轮询。',
   'sync.pending': '待上传',
   'sync.problems': '最近问题',
   'sync.no_devices': '还没有其他设备',
@@ -330,6 +331,21 @@ export const zhHans = {
   'vault.join_done': '同步密钥已连上，正在拉取任务…',
   'vault.join.needs_dav': '先在同步里填好网盘地址',
   'vault.join.nothing': '网盘上没有找到同步密钥',
+  // 空网盘上「这台当第一台」的那条路：输入口令 → 创建 → 12 个词。
+  'vault.create.title': '网盘里还没有同步数据',
+  'vault.create.desc': '这台电脑可以作为第一台：创建一个同步密钥，之后别的设备用这 12 个词加入。',
+  'vault.create.pass': '口令（至少 8 位）',
+  'vault.create.pass_hint': '它和稍后显示的 12 个词都能打开这份数据',
+  'vault.create.run': '创建同步密钥',
+  'vault.create.working': '正在创建…',
+  'vault.create.check': '重新检测网盘',
+  'vault.create.done': '同步密钥已创建，12 个词在弹窗里。',
+  'vault.create.exists': '网盘上已经有同步密钥了：用下面的「用这个密钥连上」填那台设备的 12 个词。',
+  'vault.create.publish_failed': '没能把同步密钥写到网盘上，请检查网络后重试。',
+  'vault.create.words_title': '同步密钥已创建',
+  'vault.create.warning': '把这 12 个词填到手机的「同步密钥」里就能连上。它等同于全部数据，别截图发到网上。',
+  'vault.create.or_join': '已经有别的设备在用了？下面填那台设备的 12 个词或主口令，再点「用这个密钥连上」。',
+  'vault.create.existing': '网盘上已有同步密钥。要在这台电脑上用同一把钥匙，填下面的 12 个词；要创建新的，请先换一个空的同步目录。',
   // 手机端填的那串打不开这台电脑的 vault 时，唯一的出路是重新生成一份新的：
   // 恢复码只在创建时显示过一次，之后谁也取不回来。
   'vault.regen': '重新生成 12 词同步密钥',
@@ -523,6 +539,12 @@ export const zhHans = {
   'auth.wrong_pass': '口令不正确，请重试',
   'auth.no_vault': '本机还没有密钥库，请先完成设置',
   'auth.auto_lock_hint': '刷新或关闭页面后需要重新输入口令',
+
+  // 自绘标题栏（桌面窗口右上角那三个按钮）
+  'titlebar.minimize': '最小化',
+  'titlebar.maximize': '最大化',
+  'titlebar.restore': '还原',
+  'titlebar.close': '关闭',
 
   'common.save': '保存',
   'common.cancel': '取消',

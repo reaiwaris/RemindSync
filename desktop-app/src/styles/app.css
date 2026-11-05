@@ -72,6 +72,119 @@ textarea {
 }
 
 /* ------------------------------------------------------------------ */
+/* 自绘标题栏（桌面壳）                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 桌面窗口没有系统边框了，整页由「标题栏 + 应用」两段竖排组成。
+ *
+ * 颜色全部来自 tokens：浅色主题下是浅灰、深色主题下是深灰，标题栏不再是
+ * 那张和界面割裂的白色系统条。
+ */
+.appshell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 原来的 .app 是 height:100%，放进 flex 列里会溢出标题栏那 36px。 */
+.appshell > .app {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.appshell > .onboard {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  height: 36px;
+  padding-left: var(--space-3);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  /*
+   * 拖拽区：整条空白都能拖动窗口。按钮那一组显式 no-drag，否则点不动。
+   * 双击标题栏最大化是 Windows 对拖拽区的原生行为，页面里也留了一个兜底。
+   */
+  -webkit-app-region: drag;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* macOS 保留系统红绿灯：只留出左侧那一段可拖拽的空白。 */
+.titlebar--mac {
+  padding-left: 78px;
+}
+
+.titlebar__logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  -webkit-user-drag: none;
+  flex: 0 0 auto;
+}
+
+.titlebar__name {
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.titlebar__spacer {
+  flex: 1;
+}
+
+.titlebar__controls {
+  display: flex;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar__btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-hover) var(--ease-standard),
+    color var(--duration-hover) var(--ease-standard);
+}
+
+/* 和其它按钮同一套 hover：中性底色 + 文字提到主色。 */
+.titlebar__btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.titlebar__btn:active {
+  background: var(--bg-active);
+}
+
+/* Windows 习惯：关闭键 hover 是红的，其它两个保持中性。 */
+.titlebar__btn--close:hover {
+  background: #e81123;
+  color: #ffffff;
+}
+
+.titlebar__btn--close:active {
+  background: #c50f1f;
+  color: #ffffff;
+}
+
+/* ------------------------------------------------------------------ */
 /* Layout                                                              */
 /* ------------------------------------------------------------------ */
 

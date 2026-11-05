@@ -34,6 +34,17 @@ contextBridge.exposeInMainWorld('remindsyncDesktop', {
 
   show: () => ipcRenderer.invoke('desktop:show'),
 
+  /**
+   * 自绘标题栏的三个按钮。
+   *
+   * 窗口是无边框的（Windows/Linux），系统不再提供最小化/最大化/关闭，这三个
+   * 调用就是它们的替代品；`toggleMaximize` 返回操作后的状态，页面据此换图标。
+   */
+  minimize: () => ipcRenderer.invoke('desktop:window-minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('desktop:window-toggle-maximize'),
+  close: () => ipcRenderer.invoke('desktop:window-close'),
+  isMaximized: () => ipcRenderer.invoke('desktop:window-is-maximized'),
+
   /** Match the native window frame/title bar to the app's theme. */
   setTheme: (mode) => ipcRenderer.invoke('desktop:set-theme', mode),
 
