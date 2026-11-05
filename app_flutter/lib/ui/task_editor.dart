@@ -5,7 +5,6 @@ import 'haptics.dart';
 import '../data/license.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
-import '../voice/quick_parse.dart';
 import 'reminder_picker.dart';
 import 'background.dart';
 import 'theme.dart';
@@ -14,8 +13,7 @@ import 'theme.dart';
 ///
 /// Layout from the mockup, top to bottom: title field, time row (picker + all-day),
 /// a three-up row of repeat / priority / list, a two-up row of reminder / custom
-/// minutes, a parent-task picker, and notes. A fixed bar at the bottom holds the
-/// quick-add sentence field, a mic button and close.
+/// minutes, a parent-task picker, and notes. 编辑已有任务时最底下只有「删除任务」。
 ///
 /// The sheet is light grey with white controls; an earlier version used a near-black
 /// sheet, which the design does not call for and which made the fields look like
@@ -46,34 +44,10 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
   late final TextEditingController _notes =
       TextEditingController(text: widget.task.notes ?? '');
   late final TextEditingController _customMinutes = TextEditingController();
-  final TextEditingController _quick = TextEditingController();
   late final TextEditingController _newTag = TextEditingController();
 
   /// 这条任务的标签。标签是纯文本、跟着任务同步，所以同名不会分裂。
   late final Set<String> _tags = {...widget.task.tags};
-
-  /// Fill the form from one sentence. Anything the parser did not recognise stays
-  /// in the title, so the user can see what was understood and correct it before
-  /// saving — silently dropping half a sentence would be worse than not parsing it.
-  void _applyQuickSentence(String text) {
-    if (text.trim().isEmpty) return;
-    final parsed = QuickParse.parse(text.trim());
-    Haptics.select();
-    setState(() {
-      _title.text = parsed.title;
-      _priority = switch (parsed.priority) {
-        'high' => Priority.high,
-        'medium' => Priority.medium,
-        'low' => Priority.low,
-        _ => _priority,
-      };
-      if (parsed.dueAt != null) {
-        _due = parsed.dueAt!;
-        _allDay = parsed.isAllDay;
-      }
-    });
-    _quick.clear();
-  }
 
   late DateTime _due = widget.task.dueAt ?? DateTime.now();
   late bool _allDay = widget.task.isAllDay;
@@ -138,7 +112,6 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
     _title.dispose();
     _notes.dispose();
     _customMinutes.dispose();
-    _quick.dispose();
     _newTag.dispose();
     super.dispose();
   }
@@ -552,53 +525,11 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
                 ),
               ),
             ),
-            // 底部：新建任务时是「快捷描述」输入栏，编辑已有任务时换成
-            // 删除按钮——详情页底部不该出现再建一条的入口。
-            if (widget.onDelete == null)
-              Container(
-                decoration: BoxDecoration(
-                  border:
-                      Border(top: BorderSide(color: AppColors.surfaceBorder)),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceRaised,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        // 一个真的输入框：输入「明天下午三点交方案」回车就填好了
-                        // 上面的表单。自然语言在这类场景比日期选择器快得多。
-                        child: TextField(
-                          controller: _quick,
-                          style:
-                              TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: InputDecoration(
-                            hintText: tr('请输入您的描述快捷添加'),
-                            hintStyle: TextStyle(
-                                fontSize: 15, color: AppColors.inkTertiary),
-                            border: InputBorder.none,
-                            isDense: true,
-                          ),
-                          onSubmitted: _applyQuickSentence,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.close_rounded,
-                          size: 26, color: AppColors.ink),
-                      tooltip: tr('关闭'),
-                    ),
-                  ],
-                ),
-              )
-            else
+            // 底部：编辑已有任务时只有「删除任务」这一个动作。
+            //
+            // 新建任务这一侧以前还有一条「请输入您的描述快捷添加」输入框 + 一个
+            // 关闭按钮：顶上已经有取消 / 保存，它既重复又占掉半屏，已经删掉。
+            if (widget.onDelete != null)
               Container(
                 // 不要那条上边线：它把弹窗切成两半，看起来像另一个区域。
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
@@ -682,7 +613,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
           // 和「时间/重复」这些小块同一色，避免标题、备注看起来是另一种控件。
-          color: AppColors.insetCard,
+          // 读 [AppColors.controlFill]：深色下所有可输入/可选控件共用一块底色。
+          color: AppColors.controlFill,
           borderRadius: AppRadius.card,
           // 浅色主题下弹窗本身很白，不给边界就看不出哪里是输入区。
           border: AppColors.isDark
@@ -707,7 +639,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
         height: height,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: filled ? AppColors.ink : AppColors.fieldFill,
+          // 输入框和选择器同一个 token：深色下不再出现一深一浅两种控件底。
+          color: filled ? AppColors.ink : AppColors.controlFill,
           borderRadius: AppRadius.card,
           // 和 _field 用同一个描边规则：浅色主题里弹窗很白，
           // 没有边界就看不出哪块能点（时间、全天、重复、优先级、提醒）。

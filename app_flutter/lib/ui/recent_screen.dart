@@ -105,7 +105,10 @@ class _RecentScreenState extends State<RecentScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _BackButton(onTap: () => Navigator.of(context).maybePop()),
+                  _BackButton(
+                    key: const ValueKey('recent_back'),
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
                   const SizedBox(height: 16),
                   Text(tr('近期完成'), style: AppText.pageTitle),
                   const SizedBox(height: 3),
@@ -164,7 +167,7 @@ class _RecentScreenState extends State<RecentScreen> {
 
 /// 左上角的返回键：一枚圆底箭头，跟「统计」页那颗一样。
 class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onTap});
+  const _BackButton({super.key, required this.onTap});
 
   final VoidCallback onTap;
 

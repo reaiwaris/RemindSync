@@ -88,82 +88,40 @@ class _TrashScreenState extends State<TrashScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
-        // 顶部也要避开状态栏：这一页是整页（不是从底部弹上来的），
-        // 顶部留白交给 SafeArea。
-        top: true,
+        // 这一页是整页（不是从底部弹上来的）：顶部留白和「近期完成」一样，
+        // 由 topInset 让开状态栏；底部交给固定按钮那一条自己留安全区。
+        top: false,
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 头部和「近期完成」逐行对齐：返回键单独一行，标题在它**下面**，
+            // 副标题再下面。以前标题和返回键挤在同一行，两个页面看起来不像
+            // 一套东西。
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-              child: Row(
+              padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _BackButton(onTap: () => Navigator.of(context).maybePop()),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr('最近删除'), style: AppText.pageTitle),
-                        const SizedBox(height: 2),
-                        Text(
-                          tr('删掉的任务和清单留一天，随时可以要回来'),
-                          style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
-                        ),
-                      ],
-                    ),
+                  _BackButton(
+                    key: const ValueKey('trash_back'),
+                    onTap: () => Navigator.of(context).maybePop(),
                   ),
-                  if (_entries.isNotEmpty)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () async {
-                        Haptics.medium();
-                        // 清空是不可撤销的：先问一句，避免误触。
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            backgroundColor: AppColors.sheetCard,
-                            title: Text(tr('清空最近删除？')),
-                            content: Text(tr('这 {n} 条会被彻底删除，无法恢复。',
-                                args: {'n': '${_entries.length}'})),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(context).pop(false),
-                                child: Text(tr('取消')),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.of(context).pop(true),
-                                child: Text(tr('清空'),
-                                    style: TextStyle(color: AppColors.overdueMark)),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (ok != true) return;
-                        await widget.onPurgeAll();
-                        if (!mounted) return;
-                        setState(() => _entries = const []);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                        child: Text(
-                          tr('清空'),
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.overdueMark,
-                          ),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 16),
+                  Text(tr('最近删除'), style: AppText.pageTitle),
+                  const SizedBox(height: 3),
+                  Text(
+                    tr('删掉的任务和清单留一天，随时可以要回来'),
+                    style: AppText.pageSubtitle,
+                  ),
                 ],
               ),
             ),
+            const SizedBox(height: 14),
             Expanded(
               child: _entries.isEmpty
                   ? Padding(
-                      padding: const EdgeInsets.only(top: 40),
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
                       child: EmptyState(
                         title: tr('最近删除是空的'),
                         hint: tr('删掉的任务和清单会在这里留一天。'),
@@ -215,19 +173,94 @@ class _TrashScreenState extends State<TrashScreen> {
                       },
                     ),
             ),
-            if (_entries.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset(context) + 8),
-                child: Text(
-                  tr('超过一天会自动清除，不留占用空间。'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: AppColors.inkTertiary),
-                ),
-              ),
+            // 清空固定在页面最底部（在滚动区域之外）：列表再长，它也在原位。
+            // 一条都没有时整块不出现——一个点不动的按钮比没有按钮更让人困惑。
+            if (_entries.isNotEmpty) _bottomActions(context),
           ],
         ),
       ),
     );
+  }
+
+  /// 底部固定的一条：一句说明 + 「清空」。
+  Widget _bottomActions(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset(context) + 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            tr('超过一天会自动清除，不留占用空间。'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: AppColors.inkTertiary),
+          ),
+          const SizedBox(height: 8),
+          Material(
+            // 危险动作但不需要喊：淡红底 + 红字，确认框才是真正拦人的那道门。
+            color: AppColors.priorityHigh.withValues(alpha: 0.14),
+            // 圆角走项目 token，和卡片、底栏一致，不另写数值。
+            borderRadius: AppRadius.card,
+            child: InkWell(
+              key: const ValueKey('trash_clear'),
+              borderRadius: AppRadius.card,
+              onTap: _confirmClear,
+              child: SizedBox(
+                height: 48,
+                width: double.infinity,
+                child: Center(
+                  child: Text(
+                    tr('清空'),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.priorityHigh,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 清空是不可撤销的：先问一句，避免误触。
+  Future<void> _confirmClear() async {
+    if (_entries.isEmpty) return;
+    Haptics.medium();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.sheetCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+        title: Text(tr('清空最近删除？'),
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink)),
+        content: Text(tr('这 {n} 条会被彻底删除，无法恢复。',
+            args: {'n': '${_entries.length}'}),
+            style: TextStyle(
+                fontSize: 15, height: 1.5, color: AppColors.inkSecondary)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('清空'),
+                style: TextStyle(color: AppColors.overdueMark)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await widget.onPurgeAll();
+    if (!mounted) return;
+    setState(() => _entries = const []);
   }
 }
 
@@ -271,7 +304,7 @@ class _ListTrashCard extends StatelessWidget {
 
 /// 左上角返回键：和「统计」页那颗一样。
 class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onTap});
+  const _BackButton({super.key, required this.onTap});
 
   final VoidCallback onTap;
 

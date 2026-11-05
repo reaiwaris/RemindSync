@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/appearance_access.dart';
 import 'data/license.dart';
+import 'data/onboarding.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
 import 'l10n/app_locale.dart';
@@ -82,6 +83,9 @@ class _BootstrapState extends State<_Bootstrap> {
     await AppBackground.instance.load();
     await PriorityColors.load();
     await loadLocale();
+    // 聚光灯引导看没看过。必须在建首页之前读出来：晚一步，老用户会先被引导
+    // 挡一下、再被收回去。
+    await OnboardingGuide.load();
     // 底部栏样式：true = 悬浮。圆角数字也要一起读回来，否则「悬浮 + 调过
     // 圆角」重启后圆角又被默认 24 覆盖。
     AppPrefs.floatingTabBar =

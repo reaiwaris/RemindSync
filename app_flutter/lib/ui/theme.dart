@@ -120,6 +120,22 @@ class AppColors {
         )
       : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
 
+  /// 弹窗里**所有能输入 / 能点开选择**的控件底：标题、备注、自定义分钟数这些
+  /// 输入框，和「时间 / 重复 / 优先级 / 提醒」这些选择器，都用这一块颜色。
+  ///
+  /// 以前输入框读 [insetCard]、选择器读 [fieldFill]：浅色下两者只差 6/255，
+  /// 看不出问题；深色下一个是 2A2A30、一个是 141417，同一个弹窗里就成了一深
+  /// 一浅两种控件（用户报的「深色模式输入框背景跟时间选择不一样」）。
+  ///
+  /// 现在只在这里定义一次，深色统一到 2A2A30（比弹窗底色亮一档，看起来是
+  /// 「能操作的区域」）；浅色沿用输入框原来那块 E4E4E4，不改变已经统一过的观感。
+  static Color get controlFill => glassEnabled
+      ? _pick(
+          const Color(0xFFE4E4E4).withValues(alpha: glassLargeAlpha),
+          const Color(0xFF2A2A30).withValues(alpha: glassLargeAlpha),
+        )
+      : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
+
   /// 弹窗/大卡片的统一底色。
   ///
   /// 之前弹窗里同时出现近黑和深灰两种底（页面色 + 面板色），看起来像拼起来的。

@@ -21,6 +21,9 @@ import 'text_page.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
+/// 购买二维码。`assets/images/` 已经在 pubspec 里整目录注册。
+const String _buyLicenseAsset = 'assets/images/buy-license.jpg';
+
 /// 独立的设置页，从首页右上角的设置入口进入。
 ///
 /// 页面由六张圆角卡片组成：除「我的数据」只做跳转外，其余卡片都可以展开，
@@ -46,6 +49,7 @@ class SettingsScreen extends StatefulWidget {
     this.onOpenNotificationSettings,
     this.onSave,
     this.onSync,
+    this.onReplayGuide,
     this.onThemeChanged,
     this.onLanguageChanged,
     this.onExport,
@@ -129,6 +133,11 @@ class SettingsScreen extends StatefulWidget {
 
   /// 「立即同步」：外层用给出的设置跑一轮同步并回报结果。
   final Future<void> Function(SyncSettings)? onSync;
+
+  /// 「关于 → 重新观看引导」：外层收掉设置页，回到首页重新播一遍聚光灯引导。
+  ///
+  /// 为 null 时这一行不出现（测试里直接 new 设置页时不用再管它）。
+  final VoidCallback? onReplayGuide;
 
   /// 申请通知权限，返回申请后的状态。
   final Future<bool> Function()? onRequestNotifications;
@@ -812,6 +821,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildAboutBody(),
+                  // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
+                  if (widget.onReplayGuide != null) ...[
+                    const SizedBox(height: 6),
+                    _ActionRow(
+                      label: tr('重新观看引导'),
+                      value: tr('再看一遍'),
+                      onTap: widget.onReplayGuide,
+                    ),
+                  ],
                   // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
                   // 细节按需展开。
                   const SizedBox(height: 12),
@@ -1884,6 +1902,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: tr('输入激活码'),
                   onTap: _enterLicenseCode,
                 ),
+                // 还没有激活码的人才需要购买入口。判断是「没激活」而不是
+                // `fullAccess == false`：试用期内 fullAccess 是 true，可用户
+                // 确实还没买，把他挡在二维码外面没有道理。已激活时整块不出现。
+                if (!store.activated) _buyLicenseQr(),
               ],
             );
           case Entitlement.free:
@@ -1919,10 +1941,134 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: tr('输入激活码'),
                   onTap: _enterLicenseCode,
                 ),
+                // 还没有激活码的人才需要购买入口。判断是「没激活」而不是
+                // `fullAccess == false`：试用期内 fullAccess 是 true，可用户
+                // 确实还没买，把他挡在二维码外面没有道理。已激活时整块不出现。
+                if (!store.activated) _buyLicenseQr(),
               ],
             );
         }
       },
+    );
+  }
+
+  /// 未激活时展示的购买入口：一张二维码 + 一句「买完把码粘到上面去」。
+  ///
+  /// 只在**没激活**时出现（调用方判断 `store.activated`）。图片本身是爱发电的
+  /// 商品页截图，限宽 180dp；点一下能放大——手机屏幕上缩到 180 宽，二维码
+  /// 勉强能扫，但多数人更愿意放大再扫。
+  Widget _buyLicenseQr() {
+    return Container(
+      key: const ValueKey('license_buy_qr'),
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      decoration: BoxDecoration(
+        color: AppColors.insetCard,
+        borderRadius: AppRadius.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('还没有激活码？'),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            tr('扫码购买激活码 · 购买后把激活码粘贴到上面的输入框'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: Semantics(
+              button: true,
+              label: tr('查看购买二维码大图'),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openBuyLicenseImage,
+                child: ClipRRect(
+                  // 圆角和卡片本身一致：图贴在卡片里，不该出现第二种圆角。
+                  borderRadius: AppRadius.card,
+                  // 限宽 180dp；先按原图比例（750×1328）占好位置——图片是异步
+                  // 解码的，不占位的话卡片会先塌一下、再被撑开。
+                  child: SizedBox(
+                    width: 180,
+                    child: AspectRatio(
+                      aspectRatio: 750 / 1328,
+                      child: Image.asset(
+                        _buyLicenseAsset,
+                        fit: BoxFit.cover,
+                        // 图挂了（打包漏了资产 / 文件坏了）也不能把整张卡片
+                        // 带崩：换成一段说明，用户照样知道去哪儿买。
+                        errorBuilder: (context, error, stackTrace) =>
+                            _buyLicenseQrFallback(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 二维码加载失败时的兜底说明。
+  Widget _buyLicenseQrFallback() {
+    return Container(
+      width: 180,
+      height: 120,
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Text(
+        tr('购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。'),
+        textAlign: TextAlign.center,
+        style:
+            TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+      ),
+    );
+  }
+
+  /// 点二维码：放大看。再点一下关掉。
+  Future<void> _openBuyLicenseImage() async {
+    Haptics.select();
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(20),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(dialogContext).pop(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: ClipRRect(
+              borderRadius: AppRadius.card,
+              child: InteractiveViewer(
+                maxScale: 4,
+                child: Image.asset(
+                  _buyLicenseAsset,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) =>
+                      _buyLicenseQrFallback(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
