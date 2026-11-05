@@ -34,7 +34,7 @@ import { QuickAdd } from './components/QuickAdd';
 import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitives';
 import { formatDate } from './core/time';
 import { registerServiceWorker } from './core/reminders';
-import { onDesktopCommand } from './desktop';
+import { onDesktopCommand, reportDesktopStartup } from './desktop';
 import { playSound, type SoundMode } from './audio';
 import { onAndroidBackButton, onNativeNotificationTap } from './native';
 import { APP_VERSION } from './version';
@@ -107,6 +107,28 @@ export function App() {
       // Desktop: if the user opted into staying unlocked, decrypt the stored key
       // and skip the unlock screen entirely.
       .then(() => appStore.tryAutoUnlock())
+      /**
+       * Tell the shell whether this launch needs the user.
+       *
+       * An autostart launch stays hidden in the tray. The exception is an install
+       * that cannot do anything by itself: no vault yet (setup has not happened)
+       * or a vault that still needs the passphrase (sync and reminders cannot
+       * run while locked). Only then does the shell show the window once — the
+       * decision is made from the stored state, never from "the window is
+       * hidden".
+       */
+      .then(() => {
+        const state = appStore.getState();
+        return reportDesktopStartup({
+          needsWindow: !state.hasVault || state.locked,
+          state: {
+            hasVault: state.hasVault,
+            locked: state.locked,
+            onboarded: state.onboarded,
+            syncStatus: state.sync.status,
+          },
+        });
+      })
       // Mobile: ask for the notification permission while the app is in the
       // foreground, create the channel, and report the exact-alarm state. Doing
       // this once per launch is what makes reminders actually arrive on Android.

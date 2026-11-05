@@ -35,6 +35,13 @@ contextBridge.exposeInMainWorld('remindsyncDesktop', {
   show: () => ipcRenderer.invoke('desktop:show'),
 
   /**
+   * Boot report: the shell started us hidden (autostart) and needs to know
+   * whether this install can run without a window (vault present and unlocked)
+   * or must show the setup / unlock screen once.
+   */
+  reportStartup: (payload) => ipcRenderer.invoke('desktop:report-startup', payload),
+
+  /**
    * 自绘标题栏的三个按钮。
    *
    * 窗口是无边框的（Windows/Linux），系统不再提供最小化/最大化/关闭，这三个

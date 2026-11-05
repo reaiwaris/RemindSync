@@ -10,7 +10,8 @@
  *     when the window is closed (the app lives in the tray);
  *   - a **tray icon** with quick actions and a close-to-tray behaviour;
  *   - a **global shortcut** to summon quick-add from anywhere;
- *   - **launch at login**, and single-instance handling.
+ *   - **launch at login** — silently, in the tray, with no window at all — and
+ *     single-instance handling.
  *
  * The relay only ever sees ciphertext, and the renderer keeps its strict
  * `connect-src 'self'` policy, because everything still goes through 127.0.0.1.
@@ -47,6 +48,22 @@ if (process.env.RS_DEBUG_PORT) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.RS_DEBUG_PORT);
 }
 
+/**
+ * Autostart must not steal focus (or the screen).
+ *
+ * The login item registers the app with `--hidden`, so this process starts,
+ * builds its tray, starts syncing and arms reminders — and never shows a window
+ * until the user asks for one from the tray. `--silent` is accepted as a synonym
+ * because that is the name other launchers use, and `node scripts/desktop.mjs
+ * --hidden` goes through the exact same path, which is what makes this testable
+ * without a reboot.
+ */
+const HIDDEN_FLAGS = new Set(['--hidden', '--silent']);
+
+function wantsHiddenLaunch(argv = process.argv) {
+  return argv.slice(1).some((arg) => HIDDEN_FLAGS.has(String(arg).toLowerCase()));
+}
+
 /** @type {BrowserWindow | null} */
 let window = null;
 /** @type {Tray | null} */
@@ -57,6 +74,12 @@ let relay = null;
 let lanServer = null;
 let quitting = false;
 let closeToTray = true;
+/** This launch came from the OS login item: build the window, never show it. */
+let startHidden = false;
+/** `ready-to-show` has fired, so a reveal can call `show()` immediately. */
+let windowReady = false;
+/** A hidden launch revealed itself once because setup still needs the user. */
+let startupRevealed = false;
 /** Mirrors whether a device key file exists, for the settings toggle. */
 let pendingStayUnlocked = false;
 /** True when this launch performed first-run setup (autostart registration). */
@@ -110,7 +133,14 @@ function createWindow() {
     },
   });
 
-  window.once('ready-to-show', () => window?.show());
+  window.once('ready-to-show', () => {
+    windowReady = true;
+    if (startHidden && !startupRevealed) {
+      process.stdout.write('RemindSync desktop: page is ready — window stays hidden (autostart)\n');
+      return;
+    }
+    window?.show();
+  });
   window.on('close', (event) => {
     if (quitting || !closeToTray) return;
     event.preventDefault();
@@ -159,6 +189,97 @@ function showWindow(focus = true) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Launch at login                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The arguments the OS must pass when it starts us at login.
+ *
+ * `openAsHidden` was removed from Electron (the macOS login item is registered
+ * through `SMAppService` now, and Windows never supported it), so the only
+ * reliable way to start without a window is a real command-line argument.
+ *
+ * A development run is launched as `electron.exe <project>`; those arguments
+ * have to be registered too, otherwise Windows would boot a bare Electron with
+ * no app at all — which shows Electron's default welcome window instead of this
+ * one. Registering the same pair keeps both builds honest.
+ */
+function loginItemArgs() {
+  if (process.platform !== 'win32') return [];
+  return app.isPackaged ? ['--hidden'] : [PROJECT_ROOT, '--hidden'];
+}
+
+/**
+ * Read the login item.
+ *
+ * Electron only reports `openAtLogin` correctly when asked with the same
+ * `path`/`args` the entry was written with, so every read goes through here.
+ */
+function loginItemSettings() {
+  return app.getLoginItemSettings(
+    process.platform === 'win32' ? { path: app.getPath('exe'), args: loginItemArgs() } : undefined,
+  );
+}
+
+/**
+ * What the "开机自动启动" checkbox shows.
+ *
+ * `executableWillLaunchAtLogin` ignores the arguments, so an entry written by an
+ * older build (no `--hidden`) still reads as "on" — `ensureHiddenAutostart`
+ * upgrades it instead of silently turning it off.
+ */
+function loginItemEnabled() {
+  const settings = loginItemSettings();
+  return Boolean(settings.openAtLogin || settings.executableWillLaunchAtLogin);
+}
+
+/** Write the login item, always carrying the hidden flag. Returns the new state. */
+function setLoginItem(enabled) {
+  app.setLoginItemSettings({
+    openAtLogin: Boolean(enabled),
+    ...(process.platform === 'win32' ? { path: app.getPath('exe'), args: loginItemArgs() } : {}),
+  });
+  return loginItemEnabled();
+}
+
+/**
+ * Whether the OS launched us at login.
+ *
+ * macOS login items cannot carry arguments, so there the system's own answer is
+ * the only signal that this is an autostart rather than a double-click.
+ */
+function launchedAtLogin() {
+  if (!IS_MAC) return false;
+  try {
+    return app.getLoginItemSettings().wasOpenedAtLogin === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Upgrade an autostart entry written without `--hidden`.
+ *
+ * Every build before this one registered the executable with no arguments, so an
+ * existing install would keep popping the window at login even after updating.
+ * Only an entry Windows would actually launch is rewritten: one the user turned
+ * off in Task Manager is left exactly as they left it.
+ */
+function ensureHiddenAutostart() {
+  if (process.platform !== 'win32' || process.env.RS_SKIP_FIRST_RUN === '1') return false;
+  try {
+    if (loginItemSettings().openAtLogin) return false;
+    if (!app.getLoginItemSettings().executableWillLaunchAtLogin) return false;
+    app.setLoginItemSettings({ openAtLogin: true, path: app.getPath('exe'), args: loginItemArgs() });
+    process.stdout.write('RemindSync desktop: autostart entry upgraded to --hidden (no window at login)\n');
+    return true;
+  } catch (error) {
+    process.stdout.write(`RemindSync desktop: could not upgrade the autostart entry (${String(error)})\n`);
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Tray                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -184,9 +305,9 @@ function buildTray() {
     {
       label: '开机自动启动',
       type: 'checkbox',
-      checked: app.getLoginItemSettings().openAtLogin,
+      checked: loginItemEnabled(),
       click: (item) => {
-        app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true });
+        setLoginItem(item.checked);
         sendToRenderer('login-item', item.checked);
       },
     },
@@ -202,6 +323,7 @@ function buildTray() {
   tray.setContextMenu(menu);
   tray.on('click', () => showWindow());
   tray.on('double-click', () => showWindow());
+  process.stdout.write(`RemindSync desktop: tray icon ready\n`);
   return menu;
 }
 
@@ -211,7 +333,7 @@ function refreshTrayMenu() {
   if (!menu) return;
   for (const item of menu.items) {
     if (item.label?.includes('最小化到托盘')) item.checked = closeToTray;
-    if (item.label?.includes('开机自动启动')) item.checked = app.getLoginItemSettings().openAtLogin;
+    if (item.label?.includes('开机自动启动')) item.checked = loginItemEnabled();
   }
 }
 
@@ -416,13 +538,15 @@ function registerIpc() {
     version: app.getVersion(),
     electron: process.versions.electron,
     closeToTray,
-    openAtLogin: app.getLoginItemSettings().openAtLogin,
+    openAtLogin: loginItemEnabled(),
     notificationsSupported: Notification.isSupported(),
     /** DPAPI (Windows) / Keychain (macOS) / libsecret (Linux) availability. */
     secureStorage: safeStorage.isEncryptionAvailable(),
     stayUnlocked: Boolean(pendingStayUnlocked),
     /** True when this launch registered the app to start with the OS. */
     firstRunApplied,
+    /** True when this launch is the hidden autostart (there is no visible window). */
+    startedHidden: startHidden,
     /** Where Windows records the autostart entry, shown in settings for trust. */
     loginItemPath: app.getPath('exe'),
   }));
@@ -482,9 +606,9 @@ function registerIpc() {
   });
 
   ipcMain.handle('desktop:set-login-item', (_event, enabled) => {
-    app.setLoginItemSettings({ openAtLogin: Boolean(enabled), openAsHidden: true });
+    const applied = setLoginItem(enabled);
     refreshTrayMenu();
-    return app.getLoginItemSettings().openAtLogin;
+    return applied;
   });
 
   ipcMain.handle('desktop:set-close-to-tray', (_event, enabled) => {
@@ -496,6 +620,40 @@ function registerIpc() {
   ipcMain.handle('desktop:show', () => {
     showWindow();
     return true;
+  });
+
+  /**
+   * What the renderer found after booting.
+   *
+   * The main process cannot know whether a vault exists, whether it could be
+   * unlocked without the passphrase, or whether the guided setup was finished —
+   * all of that lives in the renderer's store. A hidden autostart normally stays
+   * hidden, but a fresh install (or a vault that still needs the user) has
+   * nothing useful to do in the background: reminders cannot be armed and sync
+   * cannot run. In exactly that case the window is shown once, so the app is not
+   * silently sitting there doing nothing.
+   *
+   * This is deliberately *not* "if hidden, skip": a configured, auto-unlocking
+   * install stays hidden; only a launch that needs the user reveals itself.
+   */
+  ipcMain.handle('desktop:report-startup', (_event, payload) => {
+    const needsWindow = payload?.needsWindow === true;
+    const state = payload?.state && typeof payload.state === 'object' ? payload.state : {};
+    process.stdout.write(
+      `RemindSync desktop: renderer ready (vault=${state.hasVault === true}, locked=${state.locked === true},` +
+        ` onboarded=${state.onboarded === true}, sync=${String(state.syncStatus ?? 'unknown')},` +
+        ` launch=${startHidden ? 'hidden' : 'visible'})\n`,
+    );
+    let revealed = false;
+    if (startHidden && needsWindow && !startupRevealed) {
+      startupRevealed = true;
+      revealed = true;
+      process.stdout.write('RemindSync desktop: setup still needs the user — showing the window once\n');
+      // Before the first paint the `ready-to-show` handler does it instead, so the
+      // window never flashes an empty page.
+      if (windowReady) showWindow();
+    }
+    return { hidden: startHidden, revealed };
   });
 
   /* ------------------------- title bar (drawn by the page) ------------------------- */
@@ -633,8 +791,9 @@ async function applyFirstRunDefaults() {
     }
 
     // The portable build runs from wherever it was unpacked: register that exact
-    // executable so the entry keeps working.
-    app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true, path: exe });
+    // executable so the entry keeps working. `--hidden` is what keeps the window
+    // out of the way at login (see loginItemArgs).
+    app.setLoginItemSettings({ openAtLogin: true, path: exe, args: loginItemArgs() });
 
     /**
      * Create a Start-menu shortcut carrying our AppUserModelID.
@@ -697,13 +856,33 @@ if (!gotLock) {
      */
     app.setAppUserModelId(APP_ID);
 
+    /**
+     * Hidden when the OS started us, visible when a person did.
+     *
+     * `--hidden` is what the login item carries (and what
+     * `node scripts/desktop.mjs --hidden` passes in for testing); on macOS the
+     * login item has no arguments, so the system's `wasOpenedAtLogin` plays the
+     * same role.
+     */
+    startHidden = wantsHiddenLaunch() || launchedAtLogin();
+    if (startHidden) {
+      process.stdout.write(
+        `RemindSync desktop: starting hidden (${process.argv.slice(1).join(' ') || 'login item'}) — ` +
+          'window is created but never shown; tray, sync and reminders run as usual\n',
+      );
+    }
+
     firstRunApplied = await applyFirstRunDefaults();
+    ensureHiddenAutostart();
 
     relay = startRelay({ port: PORT, host: '127.0.0.1', dist: DIST, quiet: true });
     process.stdout.write(`RemindSync desktop: relay on http://127.0.0.1:${PORT}\n`);
     registerIpc();
     buildTray();
     createWindow();
+    process.stdout.write(
+      `RemindSync desktop: main window created (${startHidden ? 'hidden' : 'shown on first paint'})\n`,
+    );
 
     // Summon quick-add from anywhere: Ctrl/Cmd+Shift+K.
     const accelerator = 'CommandOrControl+Shift+K';

@@ -28,8 +28,28 @@ export interface DesktopInfo {
   stayUnlocked: boolean;
   /** True when this launch registered the app to start with the OS. */
   firstRunApplied: boolean;
+  /** True when this launch is the hidden autostart: there is no visible window. */
+  startedHidden: boolean;
   /** Absolute path of the running executable (what autostart points at). */
   loginItemPath: string;
+}
+
+/**
+ * What the renderer reports back to the shell after booting.
+ *
+ * The shell cannot see the vault, the lock state or the guided setup — only the
+ * renderer can. A hidden autostart stays hidden for a normal launch, but shows
+ * the window once when the app would otherwise be running with nothing to do.
+ */
+export interface StartupReport {
+  /** True when setup cannot proceed without the user (no vault, or still locked). */
+  needsWindow: boolean;
+  state: {
+    hasVault: boolean;
+    locked: boolean;
+    onboarded: boolean;
+    syncStatus: string;
+  };
 }
 
 export type DesktopCommandChannel =
@@ -71,6 +91,8 @@ interface DesktopBridge {
   loadDeviceKey: () => Promise<string | null>;
   clearDeviceKey: () => Promise<boolean>;
   show: () => Promise<boolean>;
+  /** Report the post-boot state; the shell decides whether a hidden window must appear. */
+  reportStartup: (payload: StartupReport) => Promise<{ hidden: boolean; revealed: boolean }>;
   quit: () => Promise<boolean>;
   /** Drawn title bar: the OS frame is gone, these replace its buttons. */
   minimize: () => Promise<boolean>;
@@ -304,6 +326,25 @@ export function onDesktopCommand(handler: (command: DesktopCommand) => void): ()
   const bridge = desktopBridge();
   if (!bridge) return () => undefined;
   return bridge.onCommand(handler);
+}
+
+/**
+ * Hand the shell the state it cannot see.
+ *
+ * Called once after the store has initialised and the "stay unlocked" key has
+ * been tried: only then is it known whether this launch can work on its own. In
+ * a plain browser there is no shell and this is a no-op.
+ */
+export async function reportDesktopStartup(
+  report: StartupReport,
+): Promise<{ hidden: boolean; revealed: boolean } | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.reportStartup) return null;
+  try {
+    return await bridge.reportStartup(report);
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------ */
