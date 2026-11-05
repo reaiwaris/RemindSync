@@ -504,7 +504,8 @@ textarea {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
-  background: var(--bg-base);
+  /* 输入框、日期/时间控件、下拉和 textarea 共用同一个 token。 */
+  background: var(--control-bg);
   transition:
     border-color var(--duration-hover) var(--ease-standard),
     box-shadow var(--duration-hover) var(--ease-standard);
@@ -1161,7 +1162,8 @@ textarea {
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-card);
-  background: var(--bg-base);
+  /* 快捷添加也是表单控件：和弹窗里的输入框同底色。 */
+  background: var(--control-bg);
   transition:
     border-color var(--duration-hover) var(--ease-standard),
     box-shadow var(--duration-hover) var(--ease-standard);
@@ -2552,7 +2554,8 @@ textarea {
   padding: 0 var(--space-4);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
-  background: var(--bg-base);
+  /* 和输入框用同一个变量：深色下不再一个偏黑、一个偏灰。 */
+  background: var(--control-bg);
   color: var(--text-primary);
   font-size: var(--fs-body, 15px);
   text-align: left;
@@ -3208,14 +3211,23 @@ textarea {
 
   /* Controls invert: white fields on the dark sheet, which is what makes the shape
      read as a camera-roll style action sheet rather than a web form. */
+  /**
+   * 手机上的 sheet 固定是深色底，所以里面的控件必须一起变白。以前只写了
+   * input/select/textarea，picker 和快捷添加还留着主题底色，深色主题下就出现
+   * 同一张弹窗里一半白一半黑。这里补全，键盘/日期选择器的 color-scheme 也
+   * 一并跟着白色控件走。
+   */
   .overlay .sheet .input,
   .overlay .sheet select,
-  .overlay .sheet textarea {
+  .overlay .sheet textarea,
+  .overlay .sheet .picker,
+  .overlay .sheet .quickadd {
     background: #ffffff;
     color: #0a0a0a;
     border: 0;
     border-radius: 14px;
     min-height: 46px;
+    color-scheme: light;
   }
 
   .overlay .sheet select {
@@ -3664,7 +3676,7 @@ textarea {
   padding: 0 var(--space-4);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
-  background: var(--bg-base);
+  background: var(--control-bg);
   color: var(--text-secondary);
 }
 
@@ -4228,4 +4240,174 @@ textarea {
 /* 设置面板里的行：左标签与右控件的中线对齐。 */
 .settingrow {
   align-items: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* 购买二维码（许可证区块）                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 激活码输入框下面那块：标题 + 二维码 + 一行说明。
+ *
+ * 只在未激活时渲染。图片限宽 180px、圆角和卡片一致；点击打开大图，
+ * 方便用手机扫。加载失败时用一块等高的占位说明兜底，不让版面塌掉。
+ */
+.license-buy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.license-buy__title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: var(--lh-caption);
+  color: var(--text-primary);
+}
+
+.license-buy__thumb {
+  display: block;
+  width: 180px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+  transition: transform var(--duration-hover) var(--ease-standard);
+}
+
+.license-buy__thumb:hover {
+  transform: scale(1.02);
+}
+
+.license-buy__thumb img {
+  display: block;
+  width: 180px;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+
+.license-buy__hint {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--text-secondary);
+}
+
+.license-buy__fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 180px;
+  max-width: 100%;
+  min-height: 120px;
+  padding: var(--space-3);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-card);
+  color: var(--text-secondary);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  text-align: center;
+}
+
+.license-buy__zoom {
+  display: block;
+  width: auto;
+  max-width: min(420px, 100%);
+  max-height: 70vh;
+  margin: 0 auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+/* ------------------------------------------------------------------ */
+/* 聚光灯新手引导                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 全屏引导层。
+ *
+ * 不铺一层半透明 div：目标位置的 `.tour__spot` 用 `box-shadow: 0 0 0 9999px`
+ * 把四周压暗，中间天然镂空，还带描边。层本身 `pointer-events: none`，
+ * 只有气泡可点，所以引导期间下面的界面仍然能用。
+ */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.tour__spot {
+  position: fixed;
+  z-index: 90;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transition:
+    top 200ms var(--ease-standard),
+    left 200ms var(--ease-standard),
+    width 200ms var(--ease-standard),
+    height 200ms var(--ease-standard);
+}
+
+.tour__bubble {
+  position: fixed;
+  z-index: 91;
+  width: min(320px, calc(100vw - 24px));
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  animation: tour-pop 200ms var(--ease-decelerate);
+}
+
+@keyframes tour-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tour__count {
+  color: var(--text-tertiary);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  letter-spacing: 0.08em;
+}
+
+.tour__title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: var(--lh-body);
+}
+
+.tour__body {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+.tour__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }

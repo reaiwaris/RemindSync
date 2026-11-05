@@ -39,6 +39,7 @@ import {
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { Button, Field, Modal, Segmented, Switch } from '../components/primitives';
+import { restartSpotlightTour } from '../components/SpotlightTour';
 import { localeLabels } from '../i18n';
 import { formatTime } from '../core/time';
 import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
@@ -547,6 +548,17 @@ export function SettingsView() {
             <span className="muted">{t('settings.storage')}</span>
             <span className="mono">{storageKind}</span>
           </div>
+          <div className="settingrow">
+            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span>{t('settings.tour_reset')}</span>
+              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.tour_reset_hint')}</span>
+            </span>
+            <span className="settingrow__control">
+              <Button small data-tour-reset="true" onClick={() => restartSpotlightTour()}>
+                {t('settings.tour_reset')}
+              </Button>
+            </span>
+          </div>
           {/**
            * 恢复码入口：安全模块被隐藏时，用户仍然需要在这里拿到那 12 个词。
            * 走的是同一个 SyncKeyModal；本机存着就展示原码，没有才生成新的。
@@ -808,7 +820,7 @@ function SyncSection() {
   }
 
   return (
-    <section className="section">
+    <section className="section" data-tour="settings-sync">
       <div className="section__head">{t('settings.sync')}</div>
       <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
         <button
@@ -1458,6 +1470,18 @@ function LicenseSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /**
+   * 购买二维码的显示条件。
+   *
+   * 核心是「未激活才有」：已激活（kind === 'licensed'）完全不渲染。试用期
+   * `canSync` 与 `fullAccess` 都是 true，但用户还没买，所以单独放进来；试用
+   * 结束或真实免费档则按 `canSync` / `fullAccess` 判断，和同步入口保持同一
+   * 个权益结论。
+   */
+  const showBuyCode =
+    status.kind !== 'licensed' &&
+    (status.kind === 'trial' || status.canSync === false || status.fullAccess === false);
+
   /** 一句话状态：试用剩 N 天 / 已激活 · xxxxxxxx / 未激活。 */
   const statusText =
     status.kind === 'licensed' && license
@@ -1570,6 +1594,8 @@ function LicenseSection() {
                 onChange={(event) => setCode(event.target.value)}
               />
             </Field>
+            {/* 还没有激活码的人就在这一步停留：二维码放在输入框正下方。 */}
+            {showBuyCode ? <BuyLicenseCode /> : null}
             {/**
              * 订单号后 6 位是可选的：发码时没带 order_tail 的码不看这一栏，
              * 带了就必须对上。默认收起，免得每人都以为要填。
@@ -1609,6 +1635,52 @@ function LicenseSection() {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * 激活码输入框下方的购买二维码。
+ *
+ * 图片由 `public/images/buy-license.jpg` 提供：打包时 `public/` 会整个复制到
+ * `resources/app`，桌面壳通过本地 relay 以站点根路径提供，所以这里用
+ * `/images/buy-license.jpg`。点击缩略图打开大图；加载失败就换成一句占位
+ * 说明，不留下破图。
+ */
+function BuyLicenseCode() {
+  const t = useT();
+  const [imageFailed, setImageFailed] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+
+  return (
+    <div className="license-buy" data-license-buy="true">
+      <div className="license-buy__title">{t('license.buy_title')}</div>
+      {imageFailed ? (
+        <div className="license-buy__fallback" data-license-buy-fallback="true">
+          {t('license.buy_failed')}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="license-buy__thumb"
+          aria-label={t('license.buy_zoom')}
+          onClick={() => setZoomed(true)}
+        >
+          <img
+            src="/images/buy-license.jpg"
+            alt={t('license.buy_alt')}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
+          />
+        </button>
+      )}
+      <div className="license-buy__hint">{t('license.buy_scan')}</div>
+      {zoomed ? (
+        <Modal title={t('license.buy_title')} onClose={() => setZoomed(false)}>
+          <img className="license-buy__zoom" src="/images/buy-license.jpg" alt={t('license.buy_alt')} />
+        </Modal>
+      ) : null}
+    </div>
   );
 }
 

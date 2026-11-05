@@ -21,6 +21,14 @@
   /* "Chosen" pill inside a segmented control: one step up from its track. */
   --bg-selected: #ffffff;
   --bg-overlay: rgba(12, 12, 11, 0.48);
+  /**
+   * 表单控件的统一底色。
+   *
+   * input / textarea / select / picker 以及弹窗里的快捷输入都用它。浅色沿用
+   * 原来的纯白；深色下统一到浮层底色，避免输入框（#0b0b0a）和下拉/时间选择
+   * （#151513）在同一个弹窗里深浅不一。只在这里改，组件不再各写各的。
+   */
+  --control-bg: #ffffff;
   --text-primary: #101010;
   --text-secondary: #5f5f5c;
   --text-tertiary: #8a8a86;
@@ -121,6 +129,11 @@
   /* 暗色下「选中」要比轨道更亮，否则那颗药丸看起来像被按下去的洞。 */
   --bg-selected: #2e2e2b;
   --bg-overlay: rgba(0, 0, 0, 0.7);
+  /* 深色下表单控件统一到这个值（等于 --bg-surface），和时间/日期下拉的
+     弹出层一致；浅色值在上面，保持不变。 */
+  --control-bg: #151513;
+  /* 让原生日期/时间选择器、滚动条也跟着深色走，而不是白底弹窗。 */
+  color-scheme: dark;
   --text-primary: #f4f4f1;
   --text-secondary: #a6a6a1;
   --text-tertiary: #7a7a75;

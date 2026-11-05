@@ -31,6 +31,7 @@ import { TrashView } from './views/TrashView';
 import { Skeleton } from './components/primitives';
 import { TaskEditor } from './components/TaskEditor';
 import { QuickAdd } from './components/QuickAdd';
+import { SpotlightTour } from './components/SpotlightTour';
 import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitives';
 import { formatDate } from './core/time';
 import { registerServiceWorker } from './core/reminders';
@@ -276,6 +277,7 @@ export function App() {
               type="button"
               className="btn btn--secondary btn--block"
               style={{ height: 40 }}
+              data-tour="quick-add"
               onClick={() => appStore.setQuickAdd(true)}
             >
               <Plus size={16} />
@@ -290,6 +292,7 @@ export function App() {
                 type="button"
                 className="navitem"
                 aria-current={view === item.id}
+                data-tour={`nav-${item.id}`}
                 onClick={() => appStore.setView(item.id)}
                 title={item.label}
               >
@@ -301,7 +304,14 @@ export function App() {
 
   
           <div style={{ marginTop: 'auto' }} className="stack">
-            <button type="button" className="navitem" aria-current={view === 'settings'} onClick={() => appStore.setView('settings')} title={t('nav.settings')}>
+            <button
+              type="button"
+              className="navitem"
+              aria-current={view === 'settings'}
+              data-tour="nav-settings"
+              onClick={() => appStore.setView('settings')}
+              title={t('nav.settings')}
+            >
               <SettingsIcon size={20} />
               {collapsed ? null : <span>{t('nav.settings')}</span>}
             </button>
@@ -337,11 +347,19 @@ export function App() {
                * on a phone — which left the settings screen with no way in at all.
                */}
               <span className="mobile-only">
-                <IconButton label={t('nav.settings')} onClick={() => appStore.setView('settings')}>
+                <IconButton
+                  label={t('nav.settings')}
+                  data-tour="nav-settings"
+                  onClick={() => appStore.setView('settings')}
+                >
                   <SettingsIcon size={18} />
                 </IconButton>
               </span>
-              <IconButton label={t('a11y.add_task')} onClick={() => appStore.setQuickAdd(true)}>
+              <IconButton
+                label={t('a11y.add_task')}
+                data-tour="quick-add"
+                onClick={() => appStore.setQuickAdd(true)}
+              >
                 <Plus size={18} />
               </IconButton>
             </div>
@@ -409,6 +427,7 @@ export function App() {
             className="tabbar__item"
             aria-current={view === 'lists'}
             aria-label={t('nav.lists')}
+            data-tour="nav-lists"
             onClick={() => appStore.setView('lists')}
           >
             <List size={22} />
@@ -418,6 +437,7 @@ export function App() {
             className="tabbar__item"
             aria-current={view === 'today'}
             aria-label={t('nav.today')}
+            data-tour="nav-today"
             onClick={() => appStore.setView('today')}
           >
             <Layers size={22} />
@@ -427,6 +447,7 @@ export function App() {
             className="tabbar__item"
             aria-current={view === 'calendar'}
             aria-label={t('nav.calendar')}
+            data-tour="nav-calendar"
             onClick={() => appStore.setView('calendar')}
           >
             <CalendarDays size={22} />
@@ -436,6 +457,7 @@ export function App() {
           type="button"
           className="tabbar__add"
           aria-label={t('task.quick_add')}
+          data-tour="quick-add"
           onClick={() => appStore.setQuickAdd(true)}
         >
           <Plus size={26} />
@@ -449,6 +471,8 @@ export function App() {
         </Modal>
       ) : null}
       <Toasts />
+      {/* 首次进入主界面的聚光灯引导；看过之后自己隐藏，可从设置重新打开。 */}
+      <SpotlightTour />
     </>
   );
 }

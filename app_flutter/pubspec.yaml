@@ -49,6 +49,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/support/
+    - assets/images/
 
 # Generates the Android/iOS launcher icons from our own artwork instead of the
 # default Flutter logo the platform would otherwise use.
