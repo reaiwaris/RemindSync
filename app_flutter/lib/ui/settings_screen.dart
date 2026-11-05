@@ -404,7 +404,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 把翻译后的主题标签翻回中文原值（`_theme` 一直存中文）。
   String _rawThemeLabel(String label) {
-    for (final raw in ['浅色', '深色', '跟随系统']) {
+    for (final raw in ['浅色', '深色', '跟随系统']) { // l10n-key
       if (tr(raw) == label) return raw;
     }
     return label;

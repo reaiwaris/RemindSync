@@ -112,7 +112,8 @@ class _QuickAddSheetState extends State<QuickAddSheet>
 
   bool _expanded = false;
 
-  static const List<String> _repeats = ['不重复', '每天', '周一至周五', '每周', '每月', '每年'];
+  // 词条 key 表（不是展示文案）：显示时逐条走 tr()。
+  static const List<String> _repeats = ['不重复', '每天', '周一至周五', '每周', '每月', '每年']; // l10n-key
 
   @override
   void initState() {
@@ -544,7 +545,8 @@ class _QuickAddSheetState extends State<QuickAddSheet>
               _IconTool(
                 key: const Key('quick_add_reminder'),
                 icon: AppIcons.bell,
-                tooltip: tr('提醒：${_reminderLabel}'),
+                tooltip:
+                    tr('提醒：{label}', args: {'label': _reminderLabel}),
                 active: _reminders.isNotEmpty,
                 onTap: _pickReminders,
                 size: touch,
@@ -553,7 +555,7 @@ class _QuickAddSheetState extends State<QuickAddSheet>
               _IconTool(
                 key: const Key('quick_add_repeat'),
                 icon: AppIcons.repeat,
-                tooltip: tr('重复：$_repeat'),
+                tooltip: tr('重复：{repeat}', args: {'repeat': tr(_repeat)}),
                 active: _repeat != '不重复',
                 onTap: _pickRepeat,
                 size: touch,
@@ -594,7 +596,10 @@ class _QuickAddSheetState extends State<QuickAddSheet>
       0 => tr('今天'),
       1 => tr('明天'),
       2 => tr('后天'),
-      _ => tr('${due.month}月${due.day}日'),
+      _ => tr('{month}月{day}日', args: {
+          'month': '${due.month}',
+          'day': '${due.day}',
+        }),
     };
     if (_effectiveAllDay) return dayText;
     final hour = due.hour.toString().padLeft(2, '0');

@@ -12,6 +12,24 @@ import 'sync_settings.dart';
 import 'sync_store.dart';
 import 'vault.dart';
 
+/// 同步失败的机器可读分类。
+///
+/// 以前上层靠 `text.contains('请求太频繁')` / `contains('先解锁')` 认错误：文案一旦
+/// 翻译成别的语言就认不出来，限流冷却、解锁提示这些分支会悄悄失效。分类跟着
+/// 异常走，不跟文案走。
+enum SyncErrorKind { throttled, locked, missingVault }
+
+/// 带分类的同步失败。[message] 已经翻译好，可以直接显示给用户。
+class SyncFailure implements Exception {
+  const SyncFailure(this.kind, this.message);
+
+  final SyncErrorKind kind;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Owns the keys and the engine for one set of sync settings.
 ///
 /// ## How the keys are obtained
@@ -236,7 +254,9 @@ class SyncController {
       // 503 单独说清楚：这是「请求太频繁被临时拦了」，不是配置错了。
       final text = describeNetworkError(error);
       if (text.contains('503') || text.contains('429')) {
-        throw StateError(tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
+        throw SyncFailure(
+            SyncErrorKind.throttled,
+            tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
       }
       throw StateError(tr('无法访问网盘：{msg}', args: {'msg': '$text'}));
     }
@@ -245,7 +265,10 @@ class SyncController {
     }
     if (response.statusCode == 404) {
       _hasVault = false;
-      throw StateError(tr('${_where(settings.url)}/vault.bin 不存在 —— 请先在另一台设备上同步一次，或者在「同步目录」里填上那台设备用的文件夹'));
+      throw SyncFailure(
+          SyncErrorKind.missingVault,
+          tr('{path}/vault.bin 不存在 —— 请先在另一台设备上同步一次，或者在「同步目录」里填上那台设备用的文件夹',
+              args: {'path': _where(settings.url)}));
     }
     if (response.statusCode != 200) {
       throw StateError(tr('读取同步密钥文件失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
@@ -319,7 +342,7 @@ class SyncController {
   Future<void> setPassphrase(SyncSettings settings, String passphrase) async {
     final master = _masterKey;
     if (master == null) {
-      throw StateError(tr('先解锁，才能设置主口令'));
+      throw SyncFailure(SyncErrorKind.locked, tr('先解锁，才能设置主口令'));
     }
     if (passphrase.trim().length < 8) {
       throw StateError(tr('主口令至少 8 个字符'));
@@ -372,7 +395,7 @@ class SyncController {
   Future<List<String>> regenerateSyncKey(SyncSettings settings) async {
     final master = _masterKey;
     if (master == null) {
-      throw StateError(tr('先解锁，才能生成新的同步密钥'));
+      throw SyncFailure(SyncErrorKind.locked, tr('先解锁，才能生成新的同步密钥'));
     }
     await _resolveRoot(settings);
     final config = _configFor(settings);
@@ -608,13 +631,16 @@ class SyncController {
   }
 
   /// 这段文字是不是网盘在说「请求太频繁」。
+  ///
+  /// 只认协议层面的信号（503 / 429 / 服务商的原文）；**不要**在这里匹配自家
+  /// 文案——文案会随语言变，认一次漏一次。[SyncFailure] 的分类才是跨语言可靠
+  /// 的入口。
   static bool _isThrottled(String text) {
     final lower = text.toLowerCase();
     return lower.contains('503') ||
         lower.contains('429') ||
         lower.contains('too many requests') ||
-        lower.contains('blockedtemporarily') ||
-        text.contains('请求太频繁');
+        lower.contains('blockedtemporarily');
   }
 
   Future<SyncOutcome> sync(SyncSettings settings, {LanPeer? peer}) async {
@@ -667,6 +693,13 @@ class SyncController {
       // 这一轮的告警（例如网盘上有一份别的密钥写的索引）由 outcome 带出去，
       // 消息里已经写明了，这里不再拼一次。
       return outcome;
+    } on SyncFailure catch (error) {
+      if (error.kind == SyncErrorKind.throttled) {
+        noteRateLimited();
+        return SyncOutcome(
+            pulled: 0, pushed: 0, message: cooldownMessage, ok: false);
+      }
+      return SyncOutcome(pulled: 0, pushed: 0, message: error.message, ok: false);
     } on StateError catch (error) {
       // `_fetchVault` 会把 503 翻成一句 StateError；那个分支以前绕过了冷却，
       // 于是下一轮轮询立刻又去撞一次，越撞封得越久。

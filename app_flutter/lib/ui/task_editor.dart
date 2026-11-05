@@ -115,7 +115,8 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
   /// 强提醒：到点全屏亮屏。
   late bool _strongReminder = widget.task.strongReminder;
 
-  static const _repeats = ['不重复', '每天', '周一至周五', '每周', '每月', '每年'];
+  // 词条 key 表（不是展示文案）：显示时逐条走 tr()。
+  static const _repeats = ['不重复', '每天', '周一至周五', '每周', '每月', '每年']; // l10n-key
 
   /// 新任务默认提前多久提醒（分钟）。
   static const int defaultReminderOffsetMinutes = 5;
@@ -124,12 +125,13 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
       .firstWhere((entry) => entry.value == _priority)
       .key;
 
+  // 词条 key 表（不是展示文案）：显示时逐条走 tr()。
   static const _priorities = {
     '不': Priority.none,
     '低': Priority.low,
     '中': Priority.medium,
     '高': Priority.high,
-  };
+  }; // l10n-key
 
   @override
   void dispose() {
@@ -202,7 +204,7 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
       // 下拉里显示的是翻译后的文本，状态里存中文原值，保存时才能对上。
       _repeat = _repeats.firstWhere((raw) => tr(raw) == value,
           orElse: () => _repeats.first);
-      if (_repeat != '不重复') {
+      if (_repeat != '不重复') { // l10n-key
         _list = _repeat;
       }
     });
