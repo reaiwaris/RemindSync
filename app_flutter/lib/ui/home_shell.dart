@@ -1968,6 +1968,11 @@ class _HomeShellState extends State<HomeShell>
                 await widget.store.delete(task.id);
                 ReminderService.cancel(task.id);
               }
+              // 清单也要一起清：只删任务会剩下一堆空清单，用户会觉得「清空了怎么还有东西」。
+              for (final name in _lists.toList()) {
+                if (name == tr('全部')) continue;
+                await widget.store.deleteList(name);
+              }
               await _reload();
               // 清空也要推：否则另一台设备下次同步又把它们带回来。
               _schedulePush();
