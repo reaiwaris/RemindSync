@@ -36,11 +36,9 @@ function useWindows() {
     for (const task of alive) {
       if (!task.due) continue;
       const at = task.due.at;
-      // 重复任务：这一天做过了就算完成（和卡片口径一致）。
-      if (
-        task.recurrence &&
-        (isDoneOn(task, at) || isDoneOn(task, start))
-      ) {
+      // 重复任务只看「今天」这一次：昨天的 key 不能代表今天，否则勾过一次
+      // 之后这个任务会永远停在已完成里，第二天再也不出现。
+      if (task.recurrence && isDoneOn(task, start)) {
         completed.push(task);
         continue;
       }
@@ -75,11 +73,14 @@ function Section({
   tasks,
   onOpen,
   showList,
+  dayAtFor,
 }: {
   title: string;
   tasks: Task[];
   onOpen: (id: string) => void;
   showList?: boolean;
+  /** 已完成列表按天展开，同一任务会有多行：每行要知道自己代表哪一天。 */
+  dayAtFor?: (task: Task) => number | undefined;
 }) {
   if (tasks.length === 0) return null;
   return (
@@ -91,7 +92,15 @@ function Section({
       <div className="list-panel">
         <div className="tasklist stagger">
           {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} selected={false} onOpen={onOpen} showList={showList} />
+            <TaskCard
+              // 重复任务同一天只出现一次，但不同天会出现多行，key 要带上那一天。
+              key={`${task.id}:${task.completedAt ?? task.due?.at ?? ''}`}
+              task={task}
+              selected={false}
+              onOpen={onOpen}
+              showList={showList}
+              dayAt={dayAtFor?.(task)}
+            />
           ))}
         </div>
       </div>
@@ -194,10 +203,11 @@ export function CompletedView() {
     const done: Task[] = [];
     for (const task of tasks) {
       if (task.deleted) continue;
-      if (task.status === 'done') {
-        done.push(task);
+      if (!task.recurrence) {
+        if (task.status === 'done') done.push(task);
         continue;
       }
+      // 重复任务按天出现：completedDays 里每个 key 一条记录，同一天只会有一条。
       for (const day of task.completedDays ?? []) {
         const at = Date.parse(`${day}T12:00:00`);
         if (Number.isNaN(at)) continue;
@@ -223,6 +233,9 @@ export function CompletedView() {
   }, [tasks, weekStartMonday]);
 
   const total = groups.today.length + groups.week.length + groups.older.length;
+  // 重复任务的每一行代表 completedDays 里的那一天；一次性任务没有「哪一天」。
+  const dayAtFor = (task: Task): number | undefined =>
+    task.recurrence ? (task.completedAt ?? undefined) : undefined;
 
   return (
     <div className="content__inner">
@@ -233,9 +246,9 @@ export function CompletedView() {
           subtitle={t('task.empty.subtitle')}
         />
       ) : null}
-      <Section title={t('today.today')} tasks={groups.today} onOpen={openEditor} showList />
-      <Section title={t('today.next_seven_days')} tasks={groups.week} onOpen={openEditor} showList />
-      <Section title={t('list.all')} tasks={groups.older.slice(0, 200)} onOpen={openEditor} showList />
+      <Section title={t('today.today')} tasks={groups.today} onOpen={openEditor} showList dayAtFor={dayAtFor} />
+      <Section title={t('today.next_seven_days')} tasks={groups.week} onOpen={openEditor} showList dayAtFor={dayAtFor} />
+      <Section title={t('list.all')} tasks={groups.older.slice(0, 200)} onOpen={openEditor} showList dayAtFor={dayAtFor} />
     </div>
   );
 }

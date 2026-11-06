@@ -714,6 +714,7 @@ function SyncSection() {
   const now = useApp((s) => s.now);
   const canSync = useMemo(() => appStore.entitlementStatus.canSync, [license, trialStartedAt, now]);
   const lan = useApp((s) => s.lan);
+  const quickSync = useApp((s) => s.quickSync);
   const [form, setForm] = useState<WebdavConfig>(
     webdav ?? {
       // 空地址：不替用户选服务商。
@@ -905,12 +906,28 @@ function SyncSection() {
           </span>
           <span className="settingrow__control muted" style={{ fontSize: 'var(--fs-caption)' }}>
             {sync.lastSyncedAt ? t('sync.last_synced', { time: agoShort(t, sync.lastSyncedAt) }) : t('sync.never')}
+            {` · ${quickSync ? t('sync.quick_check') : t('sync.quick_check_off')}`}
             {devices.length > 0 ? ` · ${t('sync.devices', { count: devices.length })}` : ''}
             <ChevronDown size={14} className={showConnection ? 'chevron chevron--open' : 'chevron'} aria-hidden />
           </span>
         </button>
 
         <DeviceList />
+
+        {/* 及时同步：可见时每 5 分钟只 GET 一次 manifest；开关默认开。 */}
+        <div className="settingrow">
+          <span className="settingrow__label">{t('sync.quick_check_label')}</span>
+          <span className="settingrow__control">
+            <Switch
+              checked={quickSync}
+              onChange={(next) => void appStore.setQuickSync(next)}
+              label={t('sync.quick_check_label')}
+            />
+          </span>
+        </div>
+        <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+          {t('sync.quick_check_hint')}
+        </div>
 
         <LanSection />
 

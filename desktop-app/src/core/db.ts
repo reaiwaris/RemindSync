@@ -65,6 +65,8 @@ export const MetaKey = {
   webdav: 'webdav',
   /** 局域网优先开关 + 已配对设备（LanSettings）。 */
   lan: 'lan',
+  /** 「及时同步」：可见时每 5 分钟只查一次 manifest（默认开）。 */
+  quickSync: 'quickSync',
   manifest: 'manifest',
   lastSyncedAt: 'lastSyncedAt',
   presence: 'presence',

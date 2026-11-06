@@ -18,7 +18,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryStore, MetaKey, mergeOps } from '../src/core/db';
-import { SyncEngine, RATE_LIMIT_COOLDOWN_MS } from '../src/core/sync';
+import { SyncEngine, QUICK_CHECK_INTERVAL_MS, RATE_LIMIT_COOLDOWN_MS } from '../src/core/sync';
 import { KDF_TEST, createVault, deriveSubkeys } from '../src/core/crypto';
 import { buildOp, createTaskEntries, firstKey, taskDocId } from '../src/core/crdt';
 import { HlcClock } from '../src/core/hlc';
@@ -56,6 +56,7 @@ afterAll(async () => {
 afterEach(() => {
   for (const engine of running.splice(0)) engine.stop();
   mock.forceStatus = null;
+  documentTarget.visibilityState = 'visible';
   vi.useRealTimers();
 });
 
@@ -73,7 +74,11 @@ interface Device {
   store: MemoryStore;
 }
 
-function makeDevice(states: SyncState[] = []): Device {
+function makeDevice(
+  states: SyncState[] = [],
+  quickCheckEnabled?: () => boolean,
+  fetchImpl: typeof fetch = fetch,
+): Device {
   const store = new MemoryStore();
   const clock = new HlcClock({ deviceId: 'aaaaaaaaaaaaaaaa', physicalNow: () => Date.now() });
   const engine = new SyncEngine({
@@ -83,7 +88,8 @@ function makeDevice(states: SyncState[] = []): Device {
     getVault: () => vault,
     deviceId: 'aaaaaaaaaaaaaaaa',
     deviceName: 'scheduler-test',
-    fetchImpl: fetch,
+    fetchImpl,
+    quickCheckEnabled,
     callbacks: {
       onState: (state) => states.push(state),
       onObserveHlc: (hlc) => clock.observe(hlc),
@@ -114,9 +120,9 @@ async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitFor(check: () => boolean, timeoutMs = 5000): Promise<void> {
+async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 5000): Promise<void> {
   const started = Date.now();
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for sync');
     await sleep(10);
   }
@@ -260,5 +266,153 @@ describe('事件驱动的同步节奏', () => {
     await createTask(store, 'second push');
     await engine.syncNow('test');
     expect(maintain).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * 「及时同步」：可见时每 5 分钟只 GET 一次 manifest.bin。
+ *
+ * 这一组测试不碰真实网络（除非明确要数请求）：用 fake timers 走计时器，
+ * 把 quickCheck / syncNow 换成 spy，这样断言的是「什么时候发请求」而不是
+ * 「网络多久返回」。
+ */
+describe('及时同步：5 分钟一次的轻量 manifest 检查', () => {
+  it('可见时每 5 分钟检查一次；不可见不检查，回到前台恢复', async () => {
+    vi.useFakeTimers();
+    deviceConfig = config(nextRoot());
+    const { engine } = makeDevice();
+    const noSync = vi.fn(async () => engine.getState());
+    (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
+    const check = vi.fn(async () => false);
+    (engine as unknown as { quickCheck: typeof check }).quickCheck = check;
+
+    await engine.start();
+
+    await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS - 1);
+    expect(check).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(2);
+
+    // 最小化 / 后台 / 锁屏：计时器停掉，时间再走也不检查。
+    documentTarget.visibilityState = 'hidden';
+    documentTarget.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS * 3);
+    expect(check).toHaveBeenCalledTimes(2);
+
+    // 回到前台：重新开始 5 分钟计时。
+    documentTarget.visibilityState = 'visible';
+    documentTarget.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it('manifest 没变化时只发 1 个请求，不跑完整同步', async () => {
+    deviceConfig = config(nextRoot());
+    const calls: string[] = [];
+    const countingFetch: typeof fetch = (input, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(input)}`);
+      return fetch(input, init);
+    };
+    const { engine } = makeDevice([], undefined, countingFetch);
+    await engine.start(); // 首轮完整同步会写一遍 manifest
+    expect(engine.getState().status).toBe('synced');
+
+    calls.length = 0;
+    const changed = await engine.quickCheck();
+
+    expect(changed).toBe(false);
+    // 就一个 GET manifest.bin：没有 presence、PROPFIND、vault。
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^GET .*manifest\.bin$/);
+    expect(engine.getState().status).toBe('synced');
+
+    // stop() 之后再手动调也不会发请求（没有计时器残留）。
+    engine.stop();
+    calls.length = 0;
+    expect(await engine.quickCheck()).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('发现远端版本变化才升级成完整同步', async () => {
+    const root = nextRoot();
+    deviceConfig = config(root);
+    const { engine, store } = makeDevice();
+    await engine.start();
+
+    // 第二台设备改了数据并推上去。
+    const other = makeDevice();
+    await other.engine.start();
+    const id = await createTask(other.store, 'from the other device');
+    await other.engine.syncNow('test');
+
+    // 第一台：轻量检查发现 version 变了 → 跑完整同步 → 拉到那张任务。
+    expect(await engine.quickCheck()).toBe(true);
+    await waitFor(async () => (await store.allDocs()).some((doc) => doc.id === taskDocId(id)));
+    await waitFor(() => engine.getState().status === 'synced');
+  });
+
+  it('503 冷却期里不检查 manifest', async () => {
+    deviceConfig = config(nextRoot());
+    const { engine } = makeDevice();
+    await engine.start();
+
+    mock.forceStatus = 503;
+    try {
+      await engine.syncNow('test');
+    } finally {
+      mock.forceStatus = null;
+    }
+    expect(engine.getState().status).toBe('error');
+    expect(engine.getState().nextRetryAt ?? 0).toBeGreaterThan(Date.now() + RATE_LIMIT_COOLDOWN_MS - 60_000);
+
+    const before = mock.requestCount.total;
+    expect(await engine.quickCheck()).toBe(false);
+    expect(mock.requestCount.total).toBe(before);
+  });
+
+  it('开关关掉后完全不轮询', async () => {
+    vi.useFakeTimers();
+    deviceConfig = config(nextRoot());
+    const { engine } = makeDevice([], () => false);
+    const noSync = vi.fn(async () => engine.getState());
+    (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
+    const check = vi.fn(async () => false);
+    (engine as unknown as { quickCheck: typeof check }).quickCheck = check;
+
+    await engine.start();
+    // start() 自己那一轮完整同步和这个开关无关；之后才是「纯事件驱动」。
+    noSync.mockClear();
+    engine.refreshQuickCheck();
+    await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS * 6);
+
+    expect(noSync).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it('一轮完整同步结束后重置 5 分钟计时', async () => {
+    vi.useFakeTimers();
+    deviceConfig = config(nextRoot());
+    const { engine } = makeDevice();
+    const noSync = vi.fn(async () => engine.getState());
+    (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
+    const check = vi.fn(async () => false);
+    (engine as unknown as { quickCheck: typeof check }).quickCheck = check;
+    (engine as unknown as { runPass: () => Promise<{ bytes: number; ops: number }> }).runPass =
+      vi.fn(async () => ({ bytes: 0, ops: 0 }));
+
+    await engine.start();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(check).not.toHaveBeenCalled();
+
+    // 同步这一轮结束时把计时器清零：再等 4 分钟仍然不该查。
+    await engine.syncNow('test');
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(check).not.toHaveBeenCalled();
+
+    // 从上一次同步结束算满 5 分钟才查。
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(check).toHaveBeenCalledTimes(1);
   });
 });

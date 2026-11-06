@@ -150,6 +150,8 @@ export interface AppState {
   webdav: WebdavConfig | null;
   /** 局域网优先开关、已配对设备、本机共享端状态。 */
   lan: LanState;
+  /** 「及时同步」：应用可见时每 5 分钟只查一次 manifest（默认开）。 */
+  quickSync: boolean;
   manifest: Manifest | null;
   view: ViewName;
   activeListId: string | null;
@@ -239,6 +241,7 @@ export class AppStore {
     devices: [],
     webdav: null,
     lan: { ...emptyLanState, server: { ...emptyLanServerStatus } },
+    quickSync: true,
     manifest: null,
     view: 'today',
     activeListId: null,
@@ -329,6 +332,8 @@ export class AppStore {
       this.fullAccess,
     );
     const weekStart = (await store.getMeta<'monday' | 'sunday'>(MetaKey.weekStart)) ?? 'monday';
+    // 「及时同步」默认开：只有明确存成 false 才关。
+    const quickSync = (await store.getMeta<boolean>(MetaKey.quickSync)) !== false;
     const webdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
     // 局域网设置坏掉时回到「默认关」，绝不让一行 JSON 挡住启动。
     const lanSettings = normalizeLanSettings(await store.getMeta<LanSettings>(MetaKey.lan));
@@ -374,6 +379,7 @@ export class AppStore {
       appearance: effectiveAppearance.visual,
       storedAppearance,
       weekStartMonday: weekStart !== 'sunday',
+      quickSync,
       webdav,
       lan: { ...lanSettings, server: { ...emptyLanServerStatus } },
       manifest,
@@ -867,11 +873,7 @@ export class AppStore {
       getVault: () => this.vault,
       deviceId: this.state.deviceId,
       deviceName: this.state.deviceName,
-      getLan: () => ({ enabled: this.state.lan.enabled, peers: this.state.lan.peers }),
-      getFingerprint: () => this.lanFingerprint(),
-      getSelfPeer: () => this.state.lan.server.selfPeer,
-      // 桌面/浏览器走同源中继；原生壳没有中继，只能直连。
-      lanMode: isNativeApp() ? 'direct' : 'relay',
+      quickCheckEnabled: () => this.state.quickSync,
       callbacks: {
         onState: (sync, changed) => {
           this.emit({ sync });
@@ -1096,23 +1098,28 @@ export class AppStore {
     await this.applyLocal(op);
   }
 
-  async completeTask(id: string, done = true): Promise<void> {
+  async completeTask(id: string, done = true, dayAt?: number): Promise<void> {
     const task = this.state.tasks.find((t) => t.id === id);
 
     // 重复任务只记「这一天完成了」：状态仍然是 todo，date 也不动。
     //
     // 以前这里把状态改成 done 再 rollForward，于是日历上那一天空了、完成记录
     // 也没留下——和手机端修掉的是同一个数据丢失问题。
+    //
+    // `dayAt` 是这次操作针对的那一天：列表/今日不传（= 今天），日历里点某一天
+    // 的钩子会传那天的 due.at —— 勾明天就只动明天的 key，今天保持原样。
     if (task?.recurrence) {
-      const today = dayKey(Date.now());
+      const at = dayAt ?? Date.now();
+      const key = dayKey(at);
       const before = new Set(task.completedDays ?? []);
-      if (done) before.add(today);
-      else before.delete(today);
+      if (done) before.add(key);
+      else before.delete(key);
       await this.updateTask(id, { completedDays: [...before].sort() });
       this.toast({
         messageKey: done ? 'task.toast.completed' : 'task.toast.restored',
         actionKey: 'task.action.undo',
-        actionPayload: { kind: 'complete', id, done: !done },
+        // 撤销也要针对同一天，否则在日历里勾掉明天、撤销却清掉了今天。
+        actionPayload: { kind: 'complete', id, done: !done, dayAt: at },
         ttl: 5000,
         args: { count: 1 },
       });
@@ -1345,6 +1352,17 @@ export class AppStore {
   async setWeekStart(mondayFirst: boolean): Promise<void> {
     await this.store.setMeta(MetaKey.weekStart, mondayFirst ? 'monday' : 'sunday');
     this.emit({ weekStartMonday: mondayFirst });
+  }
+
+  /**
+   * 「及时同步」：应用可见时每 5 分钟只读一次 manifest.bin。
+   *
+   * 关闭后就是纯事件驱动——只在数据改动、窗口回到前台或手动点同步时联网。
+   */
+  async setQuickSync(enabled: boolean): Promise<void> {
+    await this.store.setMeta(MetaKey.quickSync, enabled);
+    this.emit({ quickSync: enabled });
+    this.engine?.refreshQuickCheck();
   }
 
   async setDeviceName(name: string): Promise<void> {
@@ -1678,6 +1696,7 @@ export class AppStore {
       lists: [],
       webdav: null,
       lan: { ...emptyLanState, server: { ...emptyLanServerStatus } },
+      quickSync: true,
       manifest: null,
       devices: [],
     });
@@ -2073,7 +2092,9 @@ export class AppStore {
   }
 
   async runToastAction(toast: Toast): Promise<void> {
-    const payload = toast.actionPayload as { kind?: string; id?: string; done?: boolean } | undefined;
+    const payload = toast.actionPayload as
+      | { kind?: string; id?: string; done?: boolean; dayAt?: number }
+      | undefined;
     this.dismissToast(toast.id);
     if (payload?.kind === 'reload') {
       await this.reloadLatest();
@@ -2081,7 +2102,7 @@ export class AppStore {
     }
     if (!payload?.id) return;
     if (payload.kind === 'delete') await this.restoreTask(payload.id);
-    else if (payload.kind === 'complete') await this.completeTask(payload.id, payload.done === true);
+    else if (payload.kind === 'complete') await this.completeTask(payload.id, payload.done === true, payload.dayAt);
     else await this.undoLast();
   }
 

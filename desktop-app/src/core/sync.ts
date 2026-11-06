@@ -25,11 +25,9 @@ import { mergeOps } from './db';
 import type { DataStore } from './db';
 import { MetaKey } from './db';
 import { mergeDoc, emptyDoc, materializeTask } from './crdt';
-import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncProblem, SyncState, Vault, WebdavConfig } from './types';
+import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncState, Vault, WebdavConfig } from './types';
 import { compareHlc } from './hlc';
 import { WebdavClient, WebdavError } from './webdav';
-import { lanCheck, lanConfigFor, selectLanPeer } from './lan';
-import type { LanPeer, LanSettings } from './lan';
 
 export const SNAPSHOT_OP_THRESHOLD = 500;
 export const SNAPSHOT_AGE_MS = 30 * 24 * 3600 * 1000;
@@ -66,24 +64,33 @@ export function detectPlatform(): string {
   return 'web';
 }
 /**
- * 同步只在「数据变了」时发生 —— 没有定时轮询。
+ * 同步节奏：数据变了才跑完整同步，另有一个极轻量的「及时同步」检查。
  *
  * 用户的原话：「一定要避免网盘被限流，重要数据不及时传输可不行……电脑也是
- * 增删改数据的时候同步才对」。所以这里一个 `setInterval` 都没有了：没人动
- * 电脑时，一个请求都不发。会联网的只有三种情况：
+ * 增删改数据的时候同步才对」，后来又要求「别的设备改了数据不要等我点同步」。
+ * 两者用两种成本完全不同的动作兼顾：
  *
- *  1. 本机任务/清单增删改之后（`schedule()`，30 秒防抖，一次编辑只发一轮）；
- *  2. 用户点「立即同步」/ 托盘「立即同步」；
- *  3. 窗口重新获得焦点，且（本机有未推送改动 或 距上次成功同步超过 30 分钟）。
+ *  - 完整同步（多请求）：本机改动后 `schedule()`（30 秒防抖）、用户手动点
+ *    同步、窗口重新获得焦点且有积压/过期。
+ *  - 轻量检查（**只** GET manifest.bin，1 个请求）：应用可见时每 5 分钟一次，
+ *    版本没变立刻结束；变了才升级成一轮完整同步。开关关掉则完全不轮询。
  *
- * 另外保留 503 / 429 的 30 分钟冷却：冷却期里除用户手动点「立即同步」以外
- * 一律不发请求，冷却结束由那一个 `retryTimer` 补跑一轮。
+ * 不可见（最小化/后台/锁屏）、正在同步、503/429 冷却期里都不检查。
+ * 503 / 429 仍保留 30 分钟冷却：冷却期里除手动「立即同步」外一律不发请求，
+ * 结束后由 `retryTimer` 补跑一轮。
  */
 export const LOCAL_DEBOUNCE_MS = 30_000;
 /** 窗口重新获得焦点时，距上次成功同步超过这么久才补一轮。 */
 export const FOCUS_STALE_MS = 30 * 60_000;
 /** 503 / 429 的冷却：这段时间里自动触发一律不发请求。 */
 export const RATE_LIMIT_COOLDOWN_MS = 30 * 60_000;
+/**
+ * 「及时同步」：应用可见时每 5 分钟只发一个 GET manifest.bin。
+ *
+ * 版本没变就到此为止；变了才跑完整同步。这是唯一的定时器，代价固定为
+ * 「可见时每小时 12 个请求」。
+ */
+export const QUICK_CHECK_INTERVAL_MS = 5 * 60_000;
 
 export const PATHS = {
   vault: 'vault.bin',
@@ -171,20 +178,10 @@ export interface SyncEngineOptions {
   /** BroadcastChannel name for multi-tab coordination; '' disables it. */
   channelName?: string;
   /**
-   * 局域网优先：每次同步先看有没有已配对、指纹一致的设备。
-   *
-   * 返回 null/未开启时行为和以前完全一样——只走 WebDAV。
+   * 「及时同步」开关。返回 false 时连 5 分钟一次的 manifest 检查都不排。
+   * 不传 = 开（老调用方 / 测试不需要关心这个开关）。
    */
-  getLan?: () => LanSettings | null;
-  /** 本机同步密钥指纹；拿不到（未解锁）就不走局域网。 */
-  getFingerprint?: () => Promise<string | null>;
-  /**
-   * 本机共享目录的对端信息。对端推进 lan-share 的改动，要先由本机把它当
-   * 网盘拉回本地库，否则「手机 → 电脑」只会停在磁盘上。
-   */
-  getSelfPeer?: () => LanPeer | null;
-  /** 局域网请求走同源中继（桌面/浏览器）还是直连（测试/原生）。 */
-  lanMode?: 'relay' | 'direct';
+  quickCheckEnabled?: () => boolean;
 }
 
 export class SyncEngine {
@@ -212,6 +209,10 @@ export class SyncEngine {
   private started = false;
   /** 冷却截止时间（503 / 429 之后）。冷却期里自动触发直接返回，不发请求。 */
   private cooldownUntil = 0;
+  /** 「及时同步」的 5 分钟计时器；不可见 / 关开关 / stop() 时为 null。 */
+  private quickCheckTimer: ReturnType<typeof setInterval> | null = null;
+  /** 防止两次轻量检查重叠（上一次 manifest 还没回来时不再发）。 */
+  private quickCheckRunning = false;
 
   constructor(private readonly opts: SyncEngineOptions) {}
 
@@ -248,8 +249,9 @@ export class SyncEngine {
         }
       };
     }
-    // 启动不是定时器：只在有未推送改动、或者很久没同步过时跑一轮。
+    // 启动跑一轮完整同步；之后靠 5 分钟一次的 manifest 检查发现别处的改动。
     await this.syncIfNeeded('startup');
+    this.resetQuickCheckTimer();
   }
 
   stop(): void {
@@ -258,6 +260,7 @@ export class SyncEngine {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.debounceTimer = null;
     this.retryTimer = null;
+    this.stopQuickCheckTimer();
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
@@ -297,7 +300,12 @@ export class SyncEngine {
   private onVisibility = () => {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'visible') {
+      // 从后台回来：重新开始 5 分钟计时，并顺手判断要不要补一轮完整同步。
+      this.resetQuickCheckTimer();
       void this.syncIfNeeded('foreground');
+    } else {
+      // 不可见就不轮询：连计时器都不留。
+      this.stopQuickCheckTimer();
     }
   };
 
@@ -331,6 +339,97 @@ export class SyncEngine {
   /** 503 / 429 之后：冷却期里自动触发一律不发请求。 */
   private isCoolingDown(): boolean {
     return Date.now() < this.cooldownUntil;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 轻量检查：只读 manifest.bin（及时同步）                            */
+  /* ---------------------------------------------------------------- */
+
+  private quickCheckOn(): boolean {
+    return this.opts.quickCheckEnabled?.() !== false;
+  }
+
+  /** 现在能不能做一次轻量检查：可见、开关开、没在同步、没在冷却、在线。 */
+  private canQuickCheck(): boolean {
+    if (!this.started) return false;
+    if (!this.quickCheckOn()) return false;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
+    if (this.running || this.quickCheckRunning) return false;
+    if (this.isCoolingDown()) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    return true;
+  }
+
+  private stopQuickCheckTimer(): void {
+    if (this.quickCheckTimer) clearInterval(this.quickCheckTimer);
+    this.quickCheckTimer = null;
+  }
+
+  /**
+   * 重新开始 5 分钟计时。
+   *
+   * 每次完整同步结束时都调用——刚同步完没必要立刻再查一遍；从后台回到
+   * 前台、开关打开时也调用。不可见 / 开关关 / 冷却期里不会留下计时器。
+   */
+  private resetQuickCheckTimer(): void {
+    this.stopQuickCheckTimer();
+    if (!this.canQuickCheck()) return;
+    this.quickCheckTimer = setInterval(() => {
+      void this.quickCheck();
+    }, QUICK_CHECK_INTERVAL_MS);
+  }
+
+  /** 设置里的「及时同步」开关变了：立即生效，不等下一次同步。 */
+  refreshQuickCheck(): void {
+    this.resetQuickCheckTimer();
+  }
+
+  /**
+   * 轻量检查：**只** GET manifest.bin，然后比较版本。
+   *
+   * - 版本（和 updatedAt）一致：立即结束，一个多余请求都不发；
+   * - 变了：才 `syncNow()` 跑完整的一轮。
+   *
+   * 不走 `runPass()`，所以不会顺带做 PROPFIND / presence / vault 检查。
+   */
+  async quickCheck(): Promise<boolean> {
+    if (!this.canQuickCheck()) return false;
+    const config = this.opts.getConfig();
+    const keys = this.opts.getKeys();
+    if (!config || !config.url || !keys) return false;
+
+    this.quickCheckRunning = true;
+    try {
+      const client = new WebdavClient(config, { fetchImpl: this.opts.fetchImpl });
+      const raw = await client.get(PATHS.manifest);
+      // 远端还没有 manifest：没有「别处改了数据」这回事，等下一轮。
+      if (!raw || raw.length === 0) return false;
+
+      let remote: Manifest | null = null;
+      try {
+        remote = await openJson<Manifest>(keys.content, raw);
+      } catch {
+        // 解不开就交给完整同步去记录 error.corrupt（和正常 pull 一致）。
+        remote = null;
+      }
+
+      const local = (await this.opts.store.getMeta<Manifest>(MetaKey.manifest)) ?? null;
+      const changed =
+        !local ||
+        !remote ||
+        remote.version !== local.version ||
+        remote.updatedAt !== local.updatedAt;
+      if (!changed) return false;
+
+      void this.syncNow('quick-check');
+      return true;
+    } catch (error) {
+      // 轻量检查失败不该把同步面板打成 error：它只是「顺手看一眼」。
+      this.log('sync.log.quick_check_failed', { reason: describeError(error).slice(0, 200) }, 'warn');
+      return false;
+    } finally {
+      this.quickCheckRunning = false;
+    }
   }
 
   /**
@@ -428,52 +527,12 @@ export class SyncEngine {
        * 到原来的 WebDAV。两条路不会同时跑：`running` 是互斥的，而且这里
        * 每一段都是 `await` 结束之后才开始下一段。
        */
-      const lanSettings = this.opts.getLan?.() ?? null;
-      const fingerprint = (await this.opts.getFingerprint?.()) ?? null;
-      const peer = selectLanPeer(lanSettings, fingerprint);
-      let lanDone = false;
+      // 局域网同步已移除：只走 WebDAV。
+      this.setState({ transport: 'remote', transportName: null });
+      const counts = await this.runPass(config, keys);
+      bytes += counts.bytes;
+      ops += counts.ops;
 
-      /**
-       * 先把自己的共享目录当网盘读一遍。
-       *
-       * 手机配对到电脑时，电脑这边可能没有「已配对设备」；但手机已经把它
-       * 的改动推进了 lan-share。只靠与 peer 的同步会让这些改动停在磁盘上，
-       * 所以只要局域网开着、共享端在跑，就先跟自己的共享目录同步一轮。
-       */
-      const self = this.opts.getSelfPeer?.() ?? null;
-      if (lanSettings?.enabled && self && self.secret && self.keyFingerprint) {
-        try {
-          const counts = await this.runPass(lanConfigFor(self, { mode: this.lanMode }), keys);
-          bytes += counts.bytes;
-          ops += counts.ops;
-        } catch (error) {
-          this.recordProblem('sync.log.lan_self_failed', { reason: describeError(error).slice(0, 200) });
-        }
-      }
-
-      if (peer) {
-        this.setState({ transport: 'lan', transportName: peer.name });
-        const check = await lanCheck(peer, { mode: this.lanMode, fetchImpl: this.opts.fetchImpl });
-        if (check.ok) {
-          try {
-            const counts = await this.runPass(lanConfigFor(peer, { mode: this.lanMode }), keys);
-            bytes += counts.bytes;
-            ops += counts.ops;
-            lanDone = true;
-          } catch (error) {
-            this.noteLanFallback(peer.name, 'lan.error.sync_failed', {}, describeError(error));
-          }
-        } else {
-          this.noteLanFallback(peer.name, check.messageKey, check.args ?? {}, check.detail);
-        }
-      }
-
-      if (!lanDone) {
-        this.setState({ transport: 'remote', transportName: null });
-        const counts = await this.runPass(config, keys);
-        bytes += counts.bytes;
-        ops += counts.ops;
-      }
 
       this.setState({
         status: 'synced',
@@ -529,6 +588,9 @@ export class SyncEngine {
     } finally {
       this.running = false;
       await this.updatePending();
+      // 刚同步完（成功或失败）就重新开始 5 分钟计时：不立刻再查一次 manifest；
+      // 冷却期/不可见时 reset 内部会拒绝排计时器。
+      this.resetQuickCheckTimer();
       if (this.rerunRequested) {
         this.rerunRequested = false;
         this.debounceTimer = setTimeout(() => {
@@ -538,10 +600,6 @@ export class SyncEngine {
       }
     }
     return this.state;
-  }
-
-  private get lanMode(): 'relay' | 'direct' {
-    return this.opts.lanMode ?? 'relay';
   }
 
   /**
@@ -573,27 +631,6 @@ export class SyncEngine {
   }
 
   /** 局域网这一轮没走成：把回退本身和具体原因都写进「最近问题」。 */
-  private noteLanFallback(
-    name: string,
-    messageKey: string,
-    args: Record<string, string | number>,
-    detail?: string,
-  ): void {
-    this.recordProblem('sync.log.lan_fallback', { name });
-    this.recordProblem(messageKey, args, detail);
-  }
-
-  private recordProblem(
-    messageKey: string,
-    args?: Record<string, string | number>,
-    detail?: string,
-  ): void {
-    const entry: SyncProblem = { at: Date.now(), messageKey, args, detail };
-    const problems = [entry, ...(this.state.problems ?? [])].slice(0, 5);
-    this.setState({ problems });
-    this.log(messageKey, args, 'warn');
-  }
-
   /* ---------------------------------------------------------------- */
   /* Pull                                                              */
   /* ---------------------------------------------------------------- */

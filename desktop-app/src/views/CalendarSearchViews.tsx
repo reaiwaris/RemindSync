@@ -32,7 +32,7 @@ import {
   startOfMonth,
 } from '../core/time';
 import { TaskEditor } from '../components/TaskEditor';
-import { TaskCard } from '../components/TaskCard';
+import { TaskCard, isDoneOn } from '../components/TaskCard';
 import { Button, EmptyState } from '../components/primitives';
 
 
@@ -138,7 +138,8 @@ export function CalendarView() {
                       className="cal__chip"
                       key={`${task.id}-${index}`}
                       data-priority={task.priority}
-                      data-done={task.status === 'done'}
+                      // 某天是否完成看那天自己的 key：勾了今天，明天格子仍是空的。
+                      data-done={isDoneOn(task, task.due?.at ?? day)}
                       onClick={(event) => {
                         // 点格子里的条目也只是选中这一天：详情在右边列表里点开，
                         // 免得在月历上误触就跳进编辑。
@@ -181,7 +182,14 @@ export function CalendarView() {
               ) : (
                 <div className="tasklist">
                   {selectedEvents.map((task) => (
-                    <TaskCard key={task.id} task={task} onOpen={openEditor} showList />
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      onOpen={openEditor}
+                      showList
+                      // 右栏是「选中那一天」的清单：完成状态必须按那一天算。
+                      dayAt={task.due?.at ?? selected}
+                    />
                   ))}
                 </div>
               )}
@@ -206,11 +214,8 @@ export function SearchView() {
     const needle = query.trim().toLowerCase();
     return tasks.filter((task) => {
       if (task.deleted) return false;
-      // 重复任务「今天勾掉的那一次」也算已完成，筛选时口径要和卡片一致。
-      const doneNow =
-        task.status === 'done' ||
-        (Boolean(task.recurrence) &&
-          (task.completedDays ?? []).includes(todayKey()));
+      // 重复任务按「今天」这一次筛选，口径和卡片一致；一次性任务看 status。
+      const doneNow = isDoneOn(task, Date.now());
       if (status === 'todo' && doneNow) return false;
       if (status === 'done' && !doneNow) return false;
       if (tag !== 'any' && !task.tags.includes(tag)) return false;
@@ -315,11 +320,4 @@ export function SearchView() {
       )}
     </div>
   );
-}
-
-/** 今天的 YYYY-MM-DD（本地时区）。 */
-function todayKey(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

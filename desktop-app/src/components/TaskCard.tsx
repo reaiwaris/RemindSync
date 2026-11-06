@@ -16,7 +16,7 @@ import { AlertTriangle, Bell, Check, Clock, ListTree, Pencil, Tag, Trash2 } from
 import { resolveLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 import type { ResolvedLocale } from '../i18n';
-import { formatMonthDay, formatTime, isSameDay, addDays, startOfDay } from '../core/time';
+import { dayKey, formatMonthDay, formatTime, isSameDay, addDays, startOfDay } from '../core/time';
 import type { Task } from '../core/types';
 import { appStore, useApp } from '../state/store';
 
@@ -42,23 +42,27 @@ export function dueLabel(
   return `${formatMonthDay(due, locale)} ${time}`;
 }
 
-/** YYYY-MM-DD（本地时区）。 */
-function dayKeyOf(at: number): string {
-  const date = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** 重复任务在这一天是否已经完成（完成记录在 completedDays 里）。 */
+/**
+ * 重复任务在 `at` 那一天的**那一次**是否已经完成。
+ *
+ * 一次性任务没有「哪一天」的概念，仍然只看 status；重复任务必须按天查
+ * completedDays —— 用全局 status 判断正是「勾一天、往后全勾上」的来源。
+ */
 export function isDoneOn(task: Task, at: number): boolean {
   if (!task.recurrence) return task.status === 'done';
-  return (task.completedDays ?? []).includes(dayKeyOf(at));
+  return (task.completedDays ?? []).includes(dayKey(at));
 }
 
-export function isOverdue(task: Task, now = Date.now()): boolean {
+/**
+ * 逾期判断。
+ *
+ * 列表里的重复任务代表「今天这一次」，所以不传 `dayAt` 时按今天查；
+ * 日历里传那一天的 `dayAt`，就只有那一天没做才标逾期。
+ */
+export function isOverdue(task: Task, now = Date.now(), dayAt?: number): boolean {
   if (task.status !== 'todo' || !task.due) return false;
-  // 重复任务：那一次已经勾掉了，就不算逾期。
-  if (isDoneOn(task, task.due.at)) return false;
+  // 那一次已经勾掉了，就不算逾期。
+  if (isDoneOn(task, dayAt ?? now)) return false;
   return task.due.at < now;
 }
 
@@ -70,11 +74,14 @@ export function TaskCard({
   selected,
   onOpen,
   showList,
+  /** 卡片代表哪一天：日历传那一天，已完成列表传完成日；不传就是今天。 */
+  dayAt,
 }: {
   task: Task;
   selected?: boolean;
   onOpen: (id: string) => void;
   showList?: boolean;
+  dayAt?: number;
 }) {
   const t = useT();
   const locale = useApp((s) => s.locale);
@@ -82,22 +89,12 @@ export function TaskCard({
   const now = useApp((s) => s.now);
   const list = lists.find((l) => l.id === task.listId);
   const listName = list ? (list.name.includes('.') ? t(list.name) : list.name) : null;
-  // 重复任务的完成是按天记的：今天完成过就显示成已完成，但卡片不消失。
-  const todayKey = (() => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  })();
-  // 重复任务有两个视角：
-  //  · 列表里看「现在」——今天勾掉就算完成；
-  //  · 日历里看「那一天」——那一刻的 due.at 就是那一天（occurrenceMap 已展开）。
-  const completedDays = task.completedDays ?? [];
-  const done =
-    task.status === 'done' ||
-    (Boolean(task.recurrence) &&
-      (completedDays.includes(todayKey) ||
-        (task.due != null && completedDays.includes(dayKeyOf(task.due.at)))));
-  const overdue = isOverdue(task, now);
+  // 重复任务的两个视角：
+  //  · 列表里看「现在」——按今天这个 key 判断；
+  //  · 日历里看「那一天」——按那天这个 key 判断（occurrenceMap 已展开）。
+  // 绝不能拿「今天」去判断日历上的每一天，否则勾今天会把往后全部标成完成。
+  const done = isDoneOn(task, dayAt ?? now);
+  const overdue = isOverdue(task, now, dayAt);
   const label = dueLabel(task, resolveLocale(locale), t, now);
   const doneSubtasks = task.subtasks.filter((s) => s.done).length;
 
@@ -112,7 +109,7 @@ export function TaskCard({
     if (leaving) return;
     setLeaving(kind);
     timer.current = setTimeout(() => {
-      if (kind === 'complete') void appStore.completeTask(task.id, !done);
+      if (kind === 'complete') void appStore.completeTask(task.id, !done, dayAt);
       else void appStore.deleteTask(task.id);
     }, LEAVE_MS);
   }
