@@ -382,8 +382,8 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                                   height: 72,
                                   decoration: BoxDecoration(
                                     color: palette.card,
-                                    borderRadius:
-                                        BorderRadius.circular(palette.radius),
+                                    // 胶囊：两端全圆头（取高度的一半），而不是 28dp 的圆角。
+                                    borderRadius: BorderRadius.circular(36),
                                   ),
                                   child: Row(
                                     children: [
