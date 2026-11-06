@@ -19,34 +19,10 @@ import 'ui/background.dart';
 import 'ui/home_shell.dart';
 import 'ui/spring_sheet.dart';
 import 'ui/theme.dart';
-// 后台及时同步的独立入口。和下面 [strongReminderMain] 同理：这个 import 是
-// 「让入口可达」的一部分，不是顺手引用。
-import 'background_sync_main.dart';
-import 'sync/background_sync_work.dart';
 // 锁屏强提醒的独立入口。这里的 import 不是「顺便引一下」：Flutter 只把从本文件
 // 可达的代码编进 kernel / AOT 快照，少了它，那个入口在包里根本不存在（见下面
 // [strongReminderMain]）。
 import 'strong_reminder_main.dart';
-
-/// 后台及时同步的**独立 Dart 入口**。
-///
-/// Android 侧 `SyncCheckWorker`（WorkManager 每 15 分钟一次）起一个 headless
-/// `FlutterEngine`，用 `DartExecutor.DartEntrypoint` 指定执行这个函数，而不是
-/// `main()`。它只做一件事：读同步配置，发一个 `GET manifest.bin`，发现远端变了
-/// 才跑一轮完整同步，然后把结果报回原生（见 `background_sync_main.dart`）。
-///
-/// ## 为什么这个函数必须写在这里
-///
-/// 和 [strongReminderMain] 同一个坑：引擎按 **root library**（`lib/main.dart`）
-/// 去找入口名。函数挪去别的文件，debug 下可能还能跑，release 的 AOT 包里会直接
-/// 找不到——真机表现就是后台永远不同步，而 `flutter analyze` / `flutter test` /
-/// `flutter build apk` 全都不会报错。实现放在 `background_sync_main.dart`，这里
-/// 只留名字，并且由本文件 import 进来保证可达。
-///
-/// `@pragma('vm:entry-point')` 不能删：它没有 Dart 调用者，没有这个标记会被 AOT
-/// 当成死代码裁掉。名字必须与 `SyncCheckWorker.DART_ENTRYPOINT` 逐字一致。
-@pragma('vm:entry-point')
-void backgroundSyncMain() => unawaited(runBackgroundSync());
 
 /// 锁屏强提醒的**独立 Dart 入口**。
 ///
@@ -162,12 +138,9 @@ class _BootstrapState extends State<_Bootstrap> {
         (await PrefsBackend.read('motion_enabled')) != '0';
     AppPrefs.hapticsEnabled =
         (await PrefsBackend.read('haptics_enabled')) != '0';
-    // 「及时同步」：默认开（读不到就是开）。前台调度器读这个值决定要不要每 8 分钟
-    // 看一眼网盘索引；后台那份 15 分钟的检查由 WorkManager 排。
+    // 「及时同步」：默认开（读不到就是开）。调度器读这个值决定要不要每 8 分钟
+    // 看一眼网盘索引。
     AppPrefs.timelySync = (await PrefsBackend.read('timely_sync')) != '0';
-    // 把开关交给原生：后台周期任务在 `MainActivity.onCreate` 里按持久化的值排，
-    // 这里再对齐一次，覆盖「用户上次是在设置里关掉、而原生侧还没收到」的情况。
-    unawaited(BackgroundSyncWork.setEnabled(AppPrefs.timelySync));
     AppPrefs.weekStartsOnMonday =
         (await PrefsBackend.read('week_starts_monday')) != '0';
     final theme = await PrefsBackend.read('theme_mode');
