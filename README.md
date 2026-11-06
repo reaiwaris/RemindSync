@@ -269,5 +269,7 @@ snapshot/<id>         历史压实后的快照（加密）
 
 ## 许可
 
-- 代码：PolyForm Noncommercial License 1.0.0（见 [LICENSE](LICENSE)）
-- 商用授权请联系作者
+- **代码**：[GNU AGPL-3.0](LICENSE) —— 可自由使用、修改、分发；修改后对外提供服务必须公开源码
+- **商业授权**：如需闭源商用，请另行购买商业授权（联系作者）
+- **应用本身**：本地功能免费；云同步与外观自定义需要激活码（一次买断，无订阅）
+- 中文摘要见 [LICENSE.zh.md](LICENSE.zh.md)
