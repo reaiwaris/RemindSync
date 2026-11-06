@@ -19,6 +19,28 @@ import 'ui/background.dart';
 import 'ui/home_shell.dart';
 import 'ui/spring_sheet.dart';
 import 'ui/theme.dart';
+// 锁屏强提醒的独立入口。这里的 import 不是「顺便引一下」：Flutter 只把从本文件
+// 可达的代码编进 kernel / AOT 快照，少了它，那个入口在包里根本不存在（见下面
+// [strongReminderMain]）。
+import 'strong_reminder_main.dart';
+
+/// 锁屏强提醒的**独立 Dart 入口**。
+///
+/// 原生 `StrongReminderFlutterActivity` 用 `getDartEntrypointFunctionName()` 让引擎
+/// 执行这个函数，而不是 `main()`：它只建提醒页那一棵 widget 树，不打开任务库、
+/// 不注册首页路由，所以锁屏亮屏时不会露出主界面。
+///
+/// ## 为什么这个函数必须写在这里
+///
+/// 引擎是按 **root library**（也就是编译入口这个文件）去找入口函数名的；函数挪到
+/// 别的文件里，debug 下可能还能跑，release 的 AOT 包里会直接找不到它——真机表现
+/// 就是锁屏页一片黑，而 `flutter analyze` / `flutter test` / `flutter build apk`
+/// 全都不会报错。实现放在 `strong_reminder_main.dart`，这里只留名字。
+///
+/// `@pragma('vm:entry-point')` 不能删：它没有任何 Dart 调用者，没有这个标记会被
+/// AOT 当成死代码裁掉。
+@pragma('vm:entry-point')
+void strongReminderMain() => runStrongReminderApp();
 
 /// RemindSync, the Flutter client.
 Future<void> main() async {

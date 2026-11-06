@@ -16,11 +16,11 @@
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
 
-    <!-- 强提醒的锁屏页：全屏、纯黑底、无标题栏。 -->
+    <!-- 强提醒的锁屏页：全屏、应用深色页底色、无标题栏。 -->
     <style name="StrongReminderTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0E0E10</item>
-        <item name="android:statusBarColor">#0E0E10</item>
-        <item name="android:navigationBarColor">#0E0E10</item>
+        <item name="android:windowBackground">#0B0B0A</item>
+        <item name="android:statusBarColor">#0B0B0A</item>
+        <item name="android:navigationBarColor">#0B0B0A</item>
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowDisablePreview">true</item>
     </style>

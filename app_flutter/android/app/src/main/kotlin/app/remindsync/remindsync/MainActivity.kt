@@ -131,6 +131,9 @@ class MainActivity : FlutterActivity() {
                         val key = call.argument<String>("key") ?: taskId
                         val title = call.argument<String>("title") ?: ""
                         val body = call.argument<String>("body") ?: ""
+                        // 任务本身的时间：提醒页显示的就是它，不是提前量那一刻。
+                        val dueAt =
+                            call.argument<Number>("dueAt")?.toLong() ?: at ?: 0L
                         if (taskId != null && at != null) {
                             StrongAlarm.schedule(
                                 applicationContext,
@@ -139,6 +142,7 @@ class MainActivity : FlutterActivity() {
                                 key ?: taskId,
                                 title,
                                 body,
+                                dueAt,
                             )
                         }
                         result.success(true)
@@ -159,7 +163,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "popStrongActions" -> {
                         // 锁屏提醒页上按的「完成 / 稍后」：交给 Dart 侧执行。
-                        result.success(StrongReminderActivity.popActions(applicationContext))
+                        result.success(StrongActions.popActions(applicationContext))
                     }
                     "canOverlay" -> result.success(StrongAlarm.canDrawOverlays(applicationContext))
                     "requestOverlay" -> {

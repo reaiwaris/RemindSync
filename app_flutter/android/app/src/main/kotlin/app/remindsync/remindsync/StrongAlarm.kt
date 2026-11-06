@@ -29,7 +29,8 @@ import org.json.JSONObject
  * 现在：
  *  * MainActivity **没有** `showWhenLocked` —— 锁屏上永远不会出现应用主界面；
  *  * 强提醒由这里自己发一条**原生全屏 Intent 通知**，全屏意图指向
- *    [StrongReminderActivity]（一个独立的轻量页面，只有提醒本身，带「完成 / 稍后」）；
+ *    [StrongReminderFlutterActivity]（独立 FlutterActivity，跑的是应用原本那个
+ *    提醒页：同样的视觉、上滑关闭、右滑完成）；
  *  * 通知渠道 importance = MAX、锁屏可见性 PUBLIC、有「勿扰」访问权时
  *    `setBypassDnd(true)`、category = alarm —— 和系统闹钟一个待遇。
  *
@@ -40,6 +41,9 @@ object StrongAlarm {
     const val EXTRA_KEY = "strongKey"
     const val EXTRA_TITLE = "strongTitle"
     const val EXTRA_BODY = "strongBody"
+
+    /** 任务本身的时间（不是提前量那一刻），提醒页用来显示「17:09」。 */
+    const val EXTRA_DUE_AT = "strongDueAt"
 
     /** 全屏强提醒专用渠道：独立于插件那套，属性能完全由我们决定。 */
     private const val CHANNEL_ID = "reminders_strong_lock"
@@ -79,9 +83,10 @@ object StrongAlarm {
         key: String = taskId,
         title: String = "",
         body: String = "",
+        dueAtMillis: Long = 0L,
     ) {
         if (atMillis <= System.currentTimeMillis()) return
-        remember(context, taskId, atMillis, key, title, body)
+        remember(context, taskId, atMillis, key, title, body, dueAtMillis)
         setAlarm(context, atMillis, key)
     }
 
@@ -118,6 +123,7 @@ object StrongAlarm {
         key: String,
         title: String,
         body: String,
+        dueAt: Long,
     ) {
         val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val array = JSONArray()
@@ -135,7 +141,8 @@ object StrongAlarm {
                 .put("at", at)
                 .put("key", key)
                 .put("title", title)
-                .put("body", body),
+                .put("body", body)
+                .put("due", dueAt),
         )
         prefs.edit().putString("list", array.toString()).apply()
     }
@@ -227,6 +234,7 @@ object StrongAlarm {
         key: String,
         title: String,
         body: String,
+        dueAt: Long,
     ) {
         val manager = ensureChannel(context) ?: return
         val notificationId = notificationIdFor(key)
@@ -234,7 +242,7 @@ object StrongAlarm {
         val fullScreen = PendingIntent.getActivity(
             context,
             notificationId,
-            StrongReminderActivity.intent(context, taskId, key, title, body),
+            StrongReminderFlutterActivity.intent(context, taskId, key, title, body, dueAt),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val openApp = Intent(context, MainActivity::class.java).apply {
@@ -273,7 +281,7 @@ object StrongAlarm {
     /** 设置页的「测试强提醒」：立刻发一条同样的全屏通知。 */
     fun showTest(context: Context, title: String, body: String) {
         val now = System.currentTimeMillis()
-        notifyStrong(context, "test-strong", "test-strong-$now", title, body)
+        notifyStrong(context, "test-strong", "test-strong-$now", title, body, now)
     }
 
     /** 是否拿到了「显示在其他应用上层」：没有它，后台直接拉起页面会被系统拦下。 */
@@ -299,7 +307,7 @@ object StrongAlarm {
     }
 }
 
-/** 到点：发全屏通知（锁屏上会直接弹出 [StrongReminderActivity]）。 */
+/** 到点：发全屏通知（锁屏上会直接弹出 [StrongReminderFlutterActivity]）。 */
 class StrongReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra(StrongAlarm.EXTRA_KEY)
@@ -309,10 +317,11 @@ class StrongReminderReceiver : BroadcastReceiver() {
         val taskId = record?.optString("taskId") ?: intent.getStringExtra(StrongAlarm.EXTRA_TASK_ID) ?: return
         val title = record?.optString("title").orEmpty()
         val body = record?.optString("body").orEmpty()
+        val dueAt = record?.optLong("due") ?: 0L
 
         // 这是「到点」那一条：先从待重排记录里删掉，再发通知。
         StrongAlarm.forget(context, key)
-        StrongAlarm.notifyStrong(context, taskId, key, title, body)
+        StrongAlarm.notifyStrong(context, taskId, key, title, body, dueAt)
         // 解锁状态下全屏 Intent 会被系统降级成横幅，所以这时直接拉起页面，
         // 保证「到点就看见」。锁屏时交给通知的全屏 Intent，避免重复启动。
         val keyguard =
@@ -320,7 +329,14 @@ class StrongReminderReceiver : BroadcastReceiver() {
         if (keyguard?.isKeyguardLocked != true) {
             try {
                 context.startActivity(
-                    StrongReminderActivity.intent(context, taskId, key, title, body).apply {
+                    StrongReminderFlutterActivity.intent(
+                        context,
+                        taskId,
+                        key,
+                        title,
+                        body,
+                        dueAt,
+                    ).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     },
                 )
