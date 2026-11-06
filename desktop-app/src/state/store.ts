@@ -39,6 +39,7 @@ import {
   resolveAppearanceSettings,
 } from '../core/appearance';
 import type { Appearance } from '../core/appearance';
+import { rememberLook } from '../core/accent';
 import {
   buildOp,
   createTaskEntries,
@@ -478,6 +479,9 @@ export class AppStore {
     const root = document.documentElement;
     root.dataset.theme = this.state.resolvedTheme;
     root.dataset.density = this.state.density;
+    // 同一份值再写进 localStorage：下一次启动的第一帧直接就是深色/紧凑，
+    // 不用等数据库解密和 React 挂载（存储值的真相仍然在库里）。
+    rememberLook(this.state.resolvedTheme, this.state.density);
     // <html lang> 只接受具体语言：'system' 先解析成 zh-Hans / en。
     root.lang = resolveLocale(this.state.locale);
     // The page is only part of the window: the desktop shell draws the frame and

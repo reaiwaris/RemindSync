@@ -38,11 +38,12 @@ import {
 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { Button, Field, Modal, Segmented, Switch } from '../components/primitives';
+import { Button, Field, IconButton, Modal, Segmented, Switch } from '../components/primitives';
 import { restartSpotlightTour } from '../components/SpotlightTour';
 import { localeLabels } from '../i18n';
 import { formatTime } from '../core/time';
 import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
+import { ACCENT_OPTIONS, readAccent, setAccent, type AccentId } from '../core/accent';
 import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
 import { isNativeApp } from '../native';
 import { CryptoError, isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
@@ -119,6 +120,39 @@ export function SettingsView() {
       return true;
     }
   });
+  /**
+   * 「已排好的提醒」默认收起。
+   *
+   * 十几条时间铺开会把整页撑得很长，而它只是个「核对一下」的清单。展开/收起
+   * 记在 localStorage 里，下次打开还是上次那样。
+   */
+  const [watchedOpen, setWatchedOpen] = useState(() => {
+    try {
+      return localStorage.getItem('remindsync.watchedOpen') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const toggleWatched = () => {
+    setWatchedOpen((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem('remindsync.watchedOpen', next ? 'on' : 'off');
+      } catch {
+        // 隐私模式会拒绝写入；这次切换仍然立即生效。
+      }
+      return next;
+    });
+  };
+  /**
+   * 强调色：初值直接读 localStorage，改动立刻写到 `<html data-accent>`。
+   * 真正的颜色在 tokens.css 里，这里只记「选了哪一个」。
+   */
+  const [accent, setAccentChoice] = useState<AccentId>(() => readAccent());
+  const chooseAccent = (next: AccentId) => {
+    setAccentChoice(next);
+    setAccent(next);
+  };
   /**
    * Windows has a system-wide notification switch. When it is off every toast is
    * dropped silently, which looks exactly like a broken reminder — so the state
@@ -224,6 +258,29 @@ export function SettingsView() {
               </span>
             </div>
           ) : null}
+          {!appearanceLocked ? (
+            <div className="settingrow">
+              <span className="settingrow__label">{t('settings.accent')}</span>
+              <span className="settingrow__control">
+                <div className="accentpick" role="group" aria-label={t('settings.accent')}>
+                  {ACCENT_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className="accentpick__item"
+                      data-accent={option.id}
+                      aria-pressed={accent === option.id}
+                      aria-label={t(option.labelKey)}
+                      title={t(option.labelKey)}
+                      onClick={() => chooseAccent(option.id)}
+                    >
+                      <span className="accentpick__dot" aria-hidden />
+                    </button>
+                  ))}
+                </div>
+              </span>
+            </div>
+          ) : null}
           <div className="settingrow">
             <span className="settingrow__label">
               <Languages size={16} />
@@ -314,51 +371,76 @@ export function SettingsView() {
       <section className="section">
         <div className="section__head">{t('settings.notifications')}</div>
         <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
-          <div className="settingrow">
-            <span className="settingrow__label">
-              <Bell size={16} />
-              {t('settings.notifications')}
-            </span>
-            <span className="settingrow__control muted">
-              {notifications.permission === 'granted'
-                ? desktopAvailable()
-                  ? t('settings.notifications.desktop')
-                  : t('settings.notifications.granted')
-                : notifications.permission === 'denied'
-                  ? t('settings.notifications.denied')
-                  : notifications.permission === 'unsupported'
-                    ? t('settings.notifications.unsupported')
-                    : t('settings.notifications.default')}
-            </span>
+          {/**
+           * 顶部：左边是标题与状态，右边是「开启通知 / 发送测试通知」。
+           *
+           * 这两个按钮必须和标题在同一条水平线上（space-between），左右才平衡；
+           * 提醒声音放不进那一行（五个选项 + 两个按钮在 735px 里会换行），
+           * 于是紧跟在这条说明下面、带着自己的标签，仍然属于顶部这块，
+           * 而不是之前那种「自己占一行、和桌面端那块重复」的孤立控件。
+           */}
+          <div className="notifyhead">
+            <div className="notifyhead__text">
+              <span className="notifyhead__title">
+                <Bell size={16} aria-hidden />
+                {t('settings.notifications')}
+              </span>
+              <span className="dim notifyhead__status">
+                {notifications.permission === 'granted'
+                  ? desktopAvailable()
+                    ? t('settings.notifications.desktop')
+                    : t('settings.notifications.granted')
+                  : notifications.permission === 'denied'
+                    ? t('settings.notifications.denied')
+                    : notifications.permission === 'unsupported'
+                      ? t('settings.notifications.unsupported')
+                      : t('settings.notifications.default')}
+              </span>
+            </div>
+            <div className="notifyhead__actions">
+              <Button
+                small
+                onClick={() => {
+                  // 直接跳到系统的通知设置页：Windows 上是 ms-settings:notifications。
+                  // 打不开时（浏览器里跑）先要一次权限，至少把浏览器的提示弹出来。
+                  void openSystemSettings('ms-settings:notifications').then((ok) => {
+                    if (!ok) void appStore.requestNotificationPermission();
+                  });
+                }}
+              >
+                {t('settings.notifications.enable')}
+              </Button>
+              <Button
+                small
+                onClick={() => {
+                  void appStore.sendTestNotification().then((ok) => {
+                    if (ok) appStore.toast({ messageKey: 'settings.notifications.sent' });
+                  });
+                }}
+              >
+                {t('settings.notifications.test')}
+              </Button>
+            </div>
           </div>
-          <div className="settingrow">
-            <span className="settingrow__label">
-              <Bell size={16} />
-              {t('settings.sound')}
-            </span>
-            <span className="settingrow__control">
-              {isNativeApp() ? (
-                <span className="muted" style={{ fontSize: 'var(--fs-caption)' }}>{t('settings.sound.device_hint')}</span>
-              ) : (
-                <Segmented
-                  label={t('settings.sound')}
-                  value={sound}
-                  onChange={(next) => void appStore.setNotificationSound(next)}
-                  options={[
-                    { value: 'system', label: t('settings.sound.system') },
-                    { value: 'chime', label: t('settings.sound.chime') },
-                    { value: 'bell', label: t('settings.sound.bell') },
-                    { value: 'pulse', label: t('settings.sound.pulse') },
-                    { value: 'none', label: t('settings.sound.none') },
-                  ]}
-                />
-              )}
-            </span>
+          <div className="notifysound">
+            <span className="dim notifysound__label">{t('settings.sound')}</span>
+            {isNativeApp() ? (
+              <span className="dim notifysound__hint">{t('settings.sound.device_hint')}</span>
+            ) : (
+              <Segmented
+                label={t('settings.sound')}
+                value={sound}
+                onChange={(next) => void appStore.setNotificationSound(next)}
+                options={[
+                  { value: 'system', label: t('settings.sound.system') },
+                  { value: 'chime', label: t('settings.sound.chime') },
+                  { value: 'bell', label: t('settings.sound.bell') },
+                  { value: 'pulse', label: t('settings.sound.pulse') },
+                  { value: 'none', label: t('settings.sound.none') },
+                ]}
+              />
+            )}
           </div>
-          <div className="dim" style={{ fontSize: 'var(--fs-micro)', marginTop: 'calc(-1 * var(--space-2))' }}>
-            {t('settings.sound.hint')}
-          </div>
-
           {isNativeApp() && (!nativeNotifications.granted || !nativeNotifications.exactAlarms) ? (
             <div className="notice">
               <AlertTriangle size={14} aria-hidden />
@@ -370,30 +452,6 @@ export function SettingsView() {
               </Button>
             </div>
           ) : null}
-          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-            <Button
-              small
-              onClick={() => {
-                // 直接跳到系统的通知设置页：Windows 上是 ms-settings:notifications。
-                // 打不开时（浏览器里跑）先要一次权限，至少把浏览器的提示弹出来。
-                void openSystemSettings('ms-settings:notifications').then((ok) => {
-                  if (!ok) void appStore.requestNotificationPermission();
-                });
-              }}
-            >
-              {t('settings.notifications.enable')}
-            </Button>
-            <Button
-              small
-              onClick={() => {
-                void appStore.sendTestNotification().then((ok) => {
-                  if (ok) appStore.toast({ messageKey: 'settings.notifications.sent' });
-                });
-              }}
-            >
-              {t('settings.notifications.test')}
-            </Button>
-          </div>
           {desktop.available && notificationIssues ? (
             <div className="notice">
               <AlertTriangle size={14} aria-hidden />
@@ -403,11 +461,6 @@ export function SettingsView() {
               </Button>
             </div>
           ) : null}
-
-          <div className="notice">
-            <AlertTriangle size={14} aria-hidden />
-            <span>{t('settings.notifications.limit_hint')}</span>
-          </div>
 
           {/**
            * The setup guide, collapsed by default.
@@ -425,16 +478,33 @@ export function SettingsView() {
             </summary>
             <pre className="guide__steps">{t('settings.notify.guide_steps')}</pre>
           </details>
+          {/**
+           * 已排好的提醒：默认收起。
+           *
+           * 十几条时间铺开会把整页撑得很长，而它是个「核对一下」的清单，不是
+           * 每天都要看的。展开/收起记在 localStorage 里，下次打开还是上次那样。
+           */}
           {watched.length > 0 ? (
-            <div className="stack">
-              {watched.slice(0, 6).map((item, index) => (
-                <div className="settingrow" key={`${item.taskId}-${index}`} style={{ minHeight: 24 }}>
-                  <span style={{ fontSize: 'var(--fs-caption)' }}>{item.taskTitle}</span>
-                  <span className="mono dim" style={{ fontSize: 'var(--fs-caption)' }}>
-                    {formatTime(item.fireAt, locale)}
-                  </span>
-                </div>
-              ))}
+            <div className="scheduled">
+              <button
+                type="button"
+                className="scheduled__toggle"
+                aria-expanded={watchedOpen}
+                onClick={toggleWatched}
+              >
+                <ChevronDown size={14} className={watchedOpen ? 'chevron chevron--open' : 'chevron'} aria-hidden />
+                <span>{t('settings.notifications.scheduled', { count: watched.length })}</span>
+              </button>
+              {watchedOpen ? (
+                <ul className="scheduled__list">
+                  {watched.map((item, index) => (
+                    <li className="scheduled__item" key={`${item.taskId}-${index}`}>
+                      <span className="scheduled__name">{item.taskTitle}</span>
+                      <span className="mono dim">{formatTime(item.fireAt, locale)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1467,6 +1537,8 @@ function LicenseSection() {
   const [code, setCode] = useState('');
   const [orderTail, setOrderTail] = useState('');
   const [showOrder, setShowOrder] = useState(false);
+  /** 购买二维码弹窗：输入行里的购物车和下面那条小入口共用这一个状态。 */
+  const [buyOpen, setBuyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1583,7 +1655,17 @@ function LicenseSection() {
                 ? t('license.trial_left', { n: String(status.trialDaysLeft) })
                 : t('license.trial_over')}
             </div>
-            <Field label={t('license.code')} htmlFor="license-code">
+            {/**
+             * 激活码这一行：输入框、激活、购物车必须是一条线。
+             *
+             * 三者共用 `--control-height`（按钮不再用 `btn--small`），间距
+             * `--space-2` = 8px；购物车是正方形，只在未激活时出现。
+             * 结构上输入框的父节点就是这一行，二维码入口紧跟在它后面。
+             */}
+            <label className="field__label" htmlFor="license-code">
+              {t('license.code')}
+            </label>
+            <div className="license-code">
               <input
                 id="license-code"
                 className="input"
@@ -1593,9 +1675,31 @@ function LicenseSection() {
                 spellCheck={false}
                 onChange={(event) => setCode(event.target.value)}
               />
-            </Field>
-            {/* 还没有激活码的人就在这一步停留：二维码放在输入框正下方。 */}
-            {showBuyCode ? <BuyLicenseCode /> : null}
+              <Button
+                variant="primary"
+                loading={busy}
+                disabled={!code.trim()}
+                onClick={() => void activate()}
+              >
+                {t('license.activate')}
+              </Button>
+              {showBuyCode ? (
+                <IconButton
+                  label={t('license.buy_zoom')}
+                  aria-haspopup="dialog"
+                  onClick={() => setBuyOpen(true)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden focusable="false">
+                    <path
+                      fill="currentColor"
+                      d="M10 8q-.425 0-.712-.288T9 7t.288-.712T10 6h4q.425 0 .713.288T15 7t-.288.713T14 8zM5.588 21.413Q5 20.825 5 20t.588-1.412T7 18t1.413.588T9 20t-.587 1.413T7 22t-1.412-.587m10 0Q15 20.825 15 20t.588-1.412T17 18t1.413.588T19 20t-.587 1.413T17 22t-1.412-.587M3 4H2q-.425 0-.712-.288T1 3t.288-.712T2 2h1.65q.275 0 .525.15t.375.425L8.525 11h7l3.625-6.5q.125-.25.35-.375T20 4q.575 0 .863.488t.012.987L17.3 11.95q-.275.5-.737.775T15.55 13H8.1L7 15h11q.425 0 .713.288T19 16t-.288.713T18 17H7q-1.125 0-1.713-.975T5.25 14.05L6.6 11.6z"
+                    />
+                  </svg>
+                </IconButton>
+              ) : null}
+            </div>
+            {/* 还没有激活码的人就在这一步停留：入口是一条小链接，点开才看大图。 */}
+            {showBuyCode ? <BuyLicenseCode open={buyOpen} onOpenChange={setBuyOpen} /> : null}
             {/**
              * 订单号后 6 位是可选的：发码时没带 order_tail 的码不看这一栏，
              * 带了就必须对上。默认收起，免得每人都以为要填。
@@ -1617,11 +1721,6 @@ function LicenseSection() {
                 {t('license.order_add')}
               </button>
             )}
-            <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <Button small variant="primary" loading={busy} disabled={!code.trim()} onClick={() => void activate()}>
-                {t('license.activate')}
-              </Button>
-            </div>
             {error ? (
               <div className="notice notice--error">
                 <AlertTriangle size={14} aria-hidden />
@@ -1639,21 +1738,29 @@ function LicenseSection() {
 }
 
 /**
- * 激活码输入框下方的购买二维码。
+ * 购买激活码的入口：一条很窄的「小二维码 + 扫码购买激活码」。
  *
- * 图片由 `public/images/buy-license.jpg` 提供：打包时 `public/` 会整个复制到
- * `resources/app`，桌面壳通过本地 relay 以站点根路径提供，所以这里用
- * `/images/buy-license.jpg`。点击缩略图打开大图；加载失败就换成一句占位
- * 说明，不留下破图。
+ * 以前这块是输入框下方的一张 180px 大图，未激活的人每次进设置都会看到它，
+ * 既占地方又把「填码」这件事挤到下面。现在它只是一条线索：点一下（或者点
+ * 右边那颗购物车）才在弹窗里看大图、用手机扫。图片由
+ * `public/images/buy-license.jpg` 提供，打包时整份 `public/` 会复制进
+ * `resources/app`，所以路径就是站点根下的 `/images/buy-license.jpg`。
+ *
+ * 打开/关闭的状态由 `LicenseSection` 持有：购物车在输入行里，入口在行下面，
+ * 两个按钮点开的是同一个弹窗。
  */
-function BuyLicenseCode() {
+function BuyLicenseCode({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+}) {
   const t = useT();
   const [imageFailed, setImageFailed] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
 
   return (
     <div className="license-buy" data-license-buy="true">
-      <div className="license-buy__title">{t('license.buy_title')}</div>
       {imageFailed ? (
         <div className="license-buy__fallback" data-license-buy-fallback="true">
           {t('license.buy_failed')}
@@ -1663,7 +1770,8 @@ function BuyLicenseCode() {
           type="button"
           className="license-buy__thumb"
           aria-label={t('license.buy_zoom')}
-          onClick={() => setZoomed(true)}
+          aria-haspopup="dialog"
+          onClick={() => onOpenChange(true)}
         >
           <img
             src="/images/buy-license.jpg"
@@ -1674,10 +1782,13 @@ function BuyLicenseCode() {
           />
         </button>
       )}
-      <div className="license-buy__hint">{t('license.buy_scan')}</div>
-      {zoomed ? (
-        <Modal title={t('license.buy_title')} onClose={() => setZoomed(false)}>
+      <button type="button" className="linkbtn license-buy__entry" onClick={() => onOpenChange(true)}>
+        {t('license.buy_scan')}
+      </button>
+      {open ? (
+        <Modal title={t('license.buy_title')} onClose={() => onOpenChange(false)}>
           <img className="license-buy__zoom" src="/images/buy-license.jpg" alt={t('license.buy_alt')} />
+          <div className="license-buy__hint">{t('license.buy_scan')}</div>
         </Modal>
       ) : null}
     </div>
@@ -2161,7 +2272,6 @@ function DeviceList() {
 function DesktopSection() {
   const t = useT();
   const desktop = useApp((s) => s.desktop);
-  const sound = useApp((s) => s.notificationSound);
   if (!desktop.available) return null;
 
   return (
@@ -2192,24 +2302,10 @@ function DesktopSection() {
           </span>
         </div>
 
-        <div className="settingrow">
-          <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-            <span>{t('settings.sound')}</span>
-            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.sound.hint')}</span>
-          </span>
-          <span className="settingrow__control">
-            <Segmented
-              label={t('settings.sound')}
-              value={sound}
-              onChange={(next) => void appStore.setNotificationSound(next)}
-              options={[
-                { value: 'system', label: t('settings.sound.system') },
-                { value: 'chime', label: t('settings.sound.chime') },
-                { value: 'none', label: t('settings.sound.none') },
-              ]}
-            />
-          </span>
-        </div>
+        {/**
+         * 提醒声音不在这里：它已经并入上面「通知」卡片的顶部一行。
+         * 以前这块和通知卡片里各有一份，同一个设置出现两遍、选项还不一样。
+         */}
 
         {/* 这一段原来有：发送测试通知 / 立即同步 / 退出应用、快捷键提示、
             自启程序路径、外壳版本。都是排查用的信息，日常设置里纯属噪音。 */}

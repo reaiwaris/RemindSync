@@ -4243,78 +4243,115 @@ textarea {
 }
 
 /* ------------------------------------------------------------------ */
-/* 购买二维码（许可证区块）                                            */
+/* 许可证：激活码一行 + 购买二维码入口                                  */
 /* ------------------------------------------------------------------ */
 
 /**
- * 激活码输入框下面那块：标题 + 二维码 + 一行说明。
+ * 激活码那一行：输入框、激活、购物车是一条线。
  *
- * 只在未激活时渲染。图片限宽 180px、圆角和卡片一致；点击打开大图，
- * 方便用手机扫。加载失败时用一块等高的占位说明兜底，不让版面塌掉。
+ * 高度只有一个来源——`--control-height`。输入框在这里不再靠 padding 撑高，
+ * 三个控件都写死同一高度，于是「按钮比输入框矮两像素」这种错位不会出现；
+ * `align-items: stretch` 只是第二道保险。间距按需求固定 8px，整行左对齐。
+ */
+.license-code {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  /* 面板本身是 flex + gap，这里不再叠一层 margin。 */
+  margin-top: calc(-1 * var(--space-1));
+}
+
+/* 输入框：flex 吃掉剩余宽度，高度就是那一行的唯一高度来源。 */
+.license-code > .input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  /* 高度已经定死，上下 padding 会让文字偏下，所以只留左右。 */
+  padding: 0 var(--space-4);
+  line-height: var(--lh-body);
+}
+
+.license-code > .btn {
+  flex: 0 0 auto;
+  height: var(--control-height);
+}
+
+/* 购物车是正方形：宽高同一个 token，尺寸永远跟着输入框走。 */
+.license-code > .iconbtn {
+  flex: 0 0 auto;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+}
+
+/**
+ * 购买二维码：一条窄入口，不是一张大图。
+ *
+ * 只在小二维码缩略图旁边放一句「扫码购买激活码」，点任意一个都打开弹窗看
+ * 大图。加载失败时用一句占位说明兜底，不让版面塌掉。
  */
 .license-buy {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
-  align-items: flex-start;
-  padding-top: var(--space-3);
-  border-top: 1px dashed var(--border-subtle);
-}
-
-.license-buy__title {
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  line-height: var(--lh-caption);
-  color: var(--text-primary);
 }
 
 .license-buy__thumb {
   display: block;
-  width: 180px;
-  max-width: 100%;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   line-height: 0;
   cursor: zoom-in;
-  transition: transform var(--duration-hover) var(--ease-standard);
+  overflow: hidden;
+  transition: border-color var(--duration-hover) var(--ease-standard);
 }
 
 .license-buy__thumb:hover {
-  transform: scale(1.02);
+  border-color: var(--border-default);
 }
 
 .license-buy__thumb img {
   display: block;
-  width: 180px;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--bg-surface);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 入口文字：和 linkbtn 一样的观感，但不自己缩到左边。 */
+.license-buy__entry {
+  align-self: center;
+  text-align: left;
 }
 
 .license-buy__hint {
+  margin-top: var(--space-2);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   color: var(--text-secondary);
+  text-align: center;
 }
 
 .license-buy__fallback {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 180px;
-  max-width: 100%;
-  min-height: 120px;
-  padding: var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
-  text-align: center;
 }
 
 .license-buy__zoom {
@@ -4325,6 +4362,229 @@ textarea {
   margin: 0 auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+}
+
+/* ------------------------------------------------------------------ */
+/* 通知卡片顶部一行                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 左边说状态，右边是「提醒声音 + 开启通知 + 发送测试通知」。
+ *
+ * 两个按钮必须是这一行的最后一组：`space-between` 把文字推开，
+ * `margin-left: auto` 保证窄屏换行后它们仍然贴右，而不是掉到左边去。
+ */
+.notifyhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.notifyhead__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notifyhead__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  line-height: var(--lh-caption);
+  color: var(--text-primary);
+}
+
+.notifyhead__status {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.notifyhead__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/**
+ * 提醒声音：紧跟在顶部那条说明下面，带标签。
+ *
+ * 五个选项加两个按钮挤不进 760px 的一行（实测 832px），所以它单独一行，
+ * 但仍然属于卡片顶部这块，并且有「提醒声音」四个字，不是孤儿控件。
+ */
+.notifysound {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.notifysound__label {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.notifysound__hint {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+/* ------------------------------------------------------------------ */
+/* 已排好的提醒（可折叠）                                              */
+/* ------------------------------------------------------------------ */
+
+.scheduled {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-2);
+}
+
+.scheduled__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scheduled__toggle:hover {
+  color: var(--text-primary);
+}
+
+.scheduled__list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 行高跟着密度走：紧凑/标准/宽松三档改的就是这个变量。 */
+.scheduled__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: calc(var(--row-min-height) * 0.6);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+}
+
+.scheduled__item:hover {
+  background: var(--bg-hover);
+}
+
+.scheduled__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* 强调色选择                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 一行小圆点，选中的加一圈描边。
+ *
+ * 圆点自己的颜色也从 tokens.css 的预设里取（`--swatch-bg`），组件不认颜色
+ * 名字——要加一个预设，只加一段 `[data-accent='…']` 就行。
+ */
+.accentpick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.accentpick__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: none;
+  cursor: pointer;
+  transition: border-color var(--duration-hover) var(--ease-standard);
+}
+
+.accentpick__item:hover {
+  border-color: var(--border-default);
+}
+
+.accentpick__item[aria-pressed='true'] {
+  border-color: var(--text-primary);
+}
+
+.accentpick__dot {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--swatch-bg, var(--accent-bg));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+/* 圆点颜色：和 tokens.css 里的预设一一对应（深色下同样翻过来）。 */
+.accentpick__item[data-accent='mono'] {
+  --swatch-bg: #101010;
+}
+
+.accentpick__item[data-accent='graphite'] {
+  --swatch-bg: #3c3c39;
+}
+
+.accentpick__item[data-accent='silver'] {
+  --swatch-bg: #6f6f6a;
+}
+
+.accentpick__item[data-accent='sage'] {
+  --swatch-bg: #4f6a58;
+}
+
+.accentpick__item[data-accent='clay'] {
+  --swatch-bg: #8a5a45;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='mono'] {
+  --swatch-bg: #f4f4f1;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='graphite'] {
+  --swatch-bg: #d9d9d3;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='silver'] {
+  --swatch-bg: #a8a8a2;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='sage'] {
+  --swatch-bg: #9dbfa8;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='clay'] {
+  --swatch-bg: #c79a83;
 }
 
 /* ------------------------------------------------------------------ */

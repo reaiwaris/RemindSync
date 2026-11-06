@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { TitleBar } from './components/TitleBar';
 import { installDebugApi } from './debug';
+import { applyAccent, applyCachedLook, readAccent } from './core/accent';
 import './styles/tokens.css';
 import './styles/app.css';
 
@@ -23,6 +24,11 @@ function installThemeTransitionGuard(): void {
 
 installThemeTransitionGuard();
 installDebugApi();
+// 强调色在 React 挂载之前就贴到 <html>，否则首帧会闪一下默认的墨黑。
+// 权益判断在 App 里做：未授权时它会把这里贴的换回默认值。
+applyAccent(readAccent());
+// 主题与密度同理：先按上次的落地值贴一次，深色用户不会先闪一帧白底。
+applyCachedLook();
 
 const container = document.getElementById('root');
 if (container) {

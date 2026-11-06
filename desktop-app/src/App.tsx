@@ -36,6 +36,7 @@ import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitive
 import { formatDate } from './core/time';
 import { registerServiceWorker } from './core/reminders';
 import { onDesktopCommand, reportDesktopStartup } from './desktop';
+import { applyAccent, readAccent } from './core/accent';
 import { playSound, type SoundMode } from './audio';
 import { onAndroidBackButton, onNativeNotificationTap } from './native';
 import { APP_VERSION } from './version';
@@ -100,6 +101,16 @@ export function App() {
     const stored = localStorage.getItem('remindsync.motion');
     document.documentElement.dataset.motion = stored === 'off' ? 'off' : 'on';
   }, []);
+
+  /**
+   * 强调色：和主题、密度走同一条规则——未授权时回到墨黑。
+   *
+   * 存储的是用户亲手选的那一个（localStorage），这里只决定「现在用不用」；
+   * 试用到期后界面回到默认观感，但选择本身不会丢，激活后自动回来。
+   */
+  useEffect(() => {
+    applyAccent(appearanceAllowed ? readAccent() : 'mono');
+  }, [appearanceAllowed]);
 
   useEffect(() => {
     void appStore

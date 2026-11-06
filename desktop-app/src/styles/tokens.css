@@ -169,3 +169,81 @@
   --space-6: 32px;
   --row-min-height: 68px;
 }
+
+/* ------------------------------------------------------------------ */
+/* 强调色（设置 → 外观 → 强调色）                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 五个预设：黑、灰、银三个中性档，加两个低饱和主色（松绿 / 赭石）。
+ *
+ * 组件只认三个变量——`--accent-bg`（主按钮、开关轨道）、`--accent-fg`（按钮
+ * 上的字）和 `--bg-selected`（分段控件的选中药丸）。换预设就是换这三个值，
+ * 所以没有任何组件需要知道「松绿」这个词。
+ *
+ * 深色下每一档都反过来（浅底深字）：把浅色模式的深底搬到黑背景上，按钮会
+ * 直接糊进背景。组合选择器 `[data-theme='dark'][data-accent='…']` 的特异性
+ * 高于单独的主题块和单独的预设块，因此永远赢——和书写顺序无关，但为了好读，
+ * 这里仍然把浅色写在前、深色写在后。
+ */
+[data-accent='mono'] {
+  --accent-bg: #101010;
+  --accent-fg: #ffffff;
+  --bg-selected: #ffffff;
+}
+
+[data-theme='dark'][data-accent='mono'] {
+  --accent-bg: #f4f4f1;
+  --accent-fg: #0b0b0a;
+  --bg-selected: #2e2e2b;
+}
+
+[data-accent='graphite'] {
+  --accent-bg: #3c3c39;
+  --accent-fg: #ffffff;
+  --bg-selected: #ebeae5;
+}
+
+[data-theme='dark'][data-accent='graphite'] {
+  --accent-bg: #d9d9d3;
+  --accent-fg: #0b0b0a;
+  --bg-selected: #35352f;
+}
+
+[data-accent='silver'] {
+  --accent-bg: #6f6f6a;
+  --accent-fg: #ffffff;
+  --bg-selected: #eeece7;
+}
+
+[data-theme='dark'][data-accent='silver'] {
+  --accent-bg: #a8a8a2;
+  --accent-fg: #0b0b0a;
+  --bg-selected: #33332f;
+}
+
+/* 低饱和主色一：松绿。 */
+[data-accent='sage'] {
+  --accent-bg: #4f6a58;
+  --accent-fg: #ffffff;
+  --bg-selected: #e5ece6;
+}
+
+[data-theme='dark'][data-accent='sage'] {
+  --accent-bg: #9dbfa8;
+  --accent-fg: #0b0b0a;
+  --bg-selected: #2a352e;
+}
+
+/* 低饱和主色二：赭石。 */
+[data-accent='clay'] {
+  --accent-bg: #8a5a45;
+  --accent-fg: #ffffff;
+  --bg-selected: #f2e7e0;
+}
+
+[data-theme='dark'][data-accent='clay'] {
+  --accent-bg: #c79a83;
+  --accent-fg: #0b0b0a;
+  --bg-selected: #372c26;
+}
