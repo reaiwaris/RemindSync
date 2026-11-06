@@ -186,6 +186,11 @@ const Map<String, String> _zh = {
   'settings.selfcheck': '同步自检',
 };
 
+/// 简体中文原文表（只读）。
+///
+/// 覆盖率测试拿它当「key 的全集」；运行时只按 key 查，不遍历它。
+Map<String, String> get zhSource => Map<String, String>.unmodifiable(_zh);
+
 
 /// 让界面在切换语言时重建。
 class LocaleScope extends StatelessWidget {

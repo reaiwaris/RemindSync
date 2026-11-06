@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../data/appearance_sync.dart';
 import '../data/license.dart';
 import '../data/preferences.dart';
+import '../l10n/app_locale.dart';
 import 'theme.dart';
 
 /// 自定义背景：用户从相册选一张图，自己缩放/挪位置，整个应用垫在它上面。
@@ -436,7 +437,7 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('调整背景', style: TextStyle(fontSize: 17)),
+        title: Text(tr('调整背景'), style: const TextStyle(fontSize: 17)),
         actions: [
           TextButton(
             onPressed: () async {
@@ -445,7 +446,7 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
               if (!mounted) return;
               Navigator.of(context).pop();
             },
-            child: Text('完成', style: TextStyle(color: Colors.white)),
+            child: Text(tr('完成'), style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -511,8 +512,9 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
               children: [
                 Row(
                   children: [
-                    const Text('缩放',
-                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    Text(tr('缩放'),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 13)),
                     Expanded(
                       child: Slider(
                         value: _scale,
@@ -526,8 +528,9 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
                 ),
                 Row(
                   children: [
-                    const Text('模糊',
-                        style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    Text(tr('模糊'),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 13)),
                     Expanded(
                       child: Slider(
                         value: _blur,
@@ -541,8 +544,8 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '拖动移动，双指缩放；模糊越大，卡片越像毛玻璃',
-                  style: TextStyle(color: Colors.white38, fontSize: 11.5),
+                  tr('拖动移动，双指缩放；模糊越大，卡片越像毛玻璃'),
+                  style: const TextStyle(color: Colors.white38, fontSize: 11.5),
                 ),
               ],
             ),

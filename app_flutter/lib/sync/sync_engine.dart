@@ -384,7 +384,8 @@ class SyncEngine {
       await response.stream.drain<void>();
       if (code >= 300) {
         steps.add(_step(tr('写入权限'), false,
-            tr('写不进网盘（HTTP $code）：这个账号只有读权限，或者「同步目录」填错了（它要写网盘里的文件夹名，比如 remindsync）')));
+            tr('写不进网盘（HTTP {code}）：这个账号只有读权限，或者「同步目录」填错了（它要写网盘里的文件夹名，比如 remindsync）',
+                args: {'code': '$code'})));
         return steps;
       }
       final removed = await _send('DELETE', _uri(probe), headers: _auth)
@@ -701,7 +702,10 @@ class SyncEngine {
         throw StateError(tr('服务器拒绝了这个账号（403）：应用密码要在网盘的「安全选项」里打开 WebDAV 权限'));
       }
       if (code >= 300) {
-        throw StateError('创建同步目录失败${path.isEmpty ? '' : '（$path）'}：HTTP $code');
+        throw StateError(path.isEmpty
+            ? tr('创建同步目录失败：HTTP {code}', args: {'code': '$code'})
+            : tr('创建同步目录失败（{path}）：HTTP {code}',
+                args: {'path': path, 'code': '$code'}));
       }
     }
   }

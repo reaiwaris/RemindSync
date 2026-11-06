@@ -197,7 +197,7 @@ class VaultFile {
       masterKey: masterKey,
       kdf: _kdfParams(rng: rng, template: template),
       wrapAlg: raw['wrapAlg'] as String? ?? 'AES-KW',
-      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上设置主口令'),
+      unsupported: tr('这台设备不支持 XCHACHA20-POLY1305 包装，请在另一台设备上设置主口令'),
     );
 
     return jsonEncode(<String, Object?>{
@@ -249,7 +249,7 @@ class VaultFile {
       masterKey: masterKey,
       kdf: _kdfParams(rng: rng, template: template),
       wrapAlg: raw['wrapAlg'] as String? ?? 'AES-KW',
-      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上生成'),
+      unsupported: tr('这台设备不支持 XCHACHA20-POLY1305 包装，请在另一台设备上生成'),
     );
 
     return (
@@ -302,7 +302,7 @@ class VaultFile {
       masterKey: masterKey,
       kdf: _kdfParams(rng: rng, opsLimit: opsLimit, memLimit: memLimit),
       wrapAlg: wrapAlg,
-      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上创建'),
+      unsupported: tr('这台设备不支持 XCHACHA20-POLY1305 包装，请在另一台设备上创建'),
     );
     final recoveryWrap = await _wrapMasterKey(
       type: 'recovery',
@@ -310,7 +310,7 @@ class VaultFile {
       masterKey: masterKey,
       kdf: _kdfParams(rng: rng, opsLimit: opsLimit, memLimit: memLimit),
       wrapAlg: wrapAlg,
-      unsupported: tr('这台设备不支持 ${"XCHACHA20-POLY1305"} 包装，请在另一台设备上创建'),
+      unsupported: tr('这台设备不支持 XCHACHA20-POLY1305 包装，请在另一台设备上创建'),
     );
 
     return (
@@ -448,6 +448,7 @@ class VaultFile {
       );
       return Uint8List.fromList(plain);
     }
-    throw FormatException(tr('不支持的包装算法：${vault.wrapAlg}'));
+    throw FormatException(tr('不支持的包装算法：{alg}',
+        args: {'alg': '${vault.wrapAlg}'}));
   }
 }

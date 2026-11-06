@@ -388,4 +388,54 @@ const Map<String, String> syncEn = {
       'Fill in the drive URL, account and app password in Sync first',
   '已创建 · {clock}': 'Created · {clock}',
   '已创建，但任务还没上传：{msg}': 'Created, but tasks were not uploaded yet: {msg}',
+  // 局域网配对与数据层报错
+  '同步密钥不正确，或数据已损坏':
+      'The sync key is wrong, or the data is damaged',
+  'AES-KW 明文长度不合法': 'Invalid AES-KW plaintext length',
+  '局域网端口 {port} 被占用，或系统不允许监听：{error}':
+      'Port {port} is in use, or the system will not let the app listen: {error}',
+  '地址格式不对，填对方屏幕上显示的 IP（可带端口）':
+      'That address is not valid — enter the IP shown on the other device (port optional)',
+  '先让本机成功同步一次，拿到同步密钥后再配对':
+      'Sync this device once successfully to get the sync key, then pair',
+  '配对码不对，或者对方已经关闭了配对':
+      'Wrong pairing code, or the other device has stopped pairing',
+  '对方还没准备好同步密钥：先在对方设备上成功同步一次':
+      'The other device has no sync key yet — sync it once successfully first',
+  '对方没有答应配对（HTTP {status}）':
+      'The other device refused to pair (HTTP {status})',
+  '对方返回的内容看不懂':
+      'Could not make sense of the other device’s reply',
+  '对方的同步密钥和你不一致，换设备前先对一下 12 个词':
+      'The other device has a different sync key — compare the 12 words before switching devices',
+  '对方没有发共享密钥': 'The other device did not send a shared secret',
+  '局域网设备': 'Local device',
+  '连不上对方：{error}': 'Could not reach the other device: {error}',
+  '对方拒绝了这把钥匙（同步密钥可能已更换）':
+      'The other device rejected this key (the sync key may have changed)',
+  '局域网设备没有响应（HTTP {status}）':
+      'The local device did not respond (HTTP {status})',
+  '对方的同步密钥和你不一致':
+      'The other device’s sync key differs from yours',
+  '局域网连不上：{error}':
+      'Could not connect over the local network: {error}',
+  '{path}/vault.bin 不存在 —— 请先在另一台设备上同步一次，或者在「同步目录」里填上那台设备用的文件夹':
+      '{path}/vault.bin is missing — sync once on the other device first, or set the sync folder to the one that device uses',
+  '{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在另一台设备上「同步」一次，再回来试试。':
+      '{msg} · If the sync key is right, this key file is probably stale: run Sync once on the other device, then come back.',
+  '限流中，约 {n} 分钟后再试': 'Rate limited — try again in about {n} minutes',
+  '对方的同步密钥和你不一致，已停止局域网同步':
+      'The other device’s sync key differs from yours — local-network sync stopped',
+  '写不进网盘（HTTP {code}）：这个账号只有读权限，或者「同步目录」填错了（它要写网盘里的文件夹名，比如 remindsync）':
+      'Cannot write to the drive (HTTP {code}): the account may be read-only, or the sync folder is wrong (it must be a folder name inside the drive, e.g. remindsync)',
+  '网盘上没有这个目录的上一层：多半是「服务器地址」少了路径前缀（例如 /dav）。地址应形如 https://你的服务/路径，同步目录填这一层下面的文件夹名':
+      'The drive has no parent for this folder: the server address is probably missing its path prefix (e.g. /dav). Use a URL like https://your-service/path, and put the folder name below that level in the sync folder field',
+  '创建同步目录失败（{path}）：HTTP {code}':
+      'Could not create the sync folder ({path}): HTTP {code}',
+  '无法保存同步设置：{error}': 'Could not save the sync settings: {error}',
+  '不支持的包装算法：{alg}': 'Unsupported wrap algorithm: {alg}',
+  '另有 {n} 条历史问题': '{n} older issues',
+  '读不到其他设备：{error}': 'Could not read other devices: {error}',
+  '删除「{name}」？': 'Delete “{name}”?',
+  '删除失败：{error}': 'Delete failed: {error}',
 };

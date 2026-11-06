@@ -54,7 +54,7 @@ class AesKeyWrap {
 
     for (var k = 0; k < 8; k++) {
       if (a[k] != _defaultIv[k]) {
-        throw const FormatException('同步密钥不正确，或数据已损坏');
+        throw FormatException(tr('同步密钥不正确，或数据已损坏'));
       }
     }
 
@@ -75,7 +75,7 @@ class AesKeyWrap {
       throw ArgumentError.value(kek.length, 'kek', 'must be 16, 24 or 32 bytes');
     }
     if (plain.length < 16 || plain.length % 8 != 0) {
-      throw const FormatException('AES-KW 明文长度不合法');
+      throw FormatException(tr('AES-KW 明文长度不合法'));
     }
 
     final blocks = plain.length ~/ 8;

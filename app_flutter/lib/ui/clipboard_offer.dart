@@ -72,10 +72,15 @@ class _ClipboardOfferCardState extends State<ClipboardOfferCard> {
     super.dispose();
   }
 
-  String _timeLabel() =>
-      '${_due.month}月${_due.day}日 '
-      '${_due.hour.toString().padLeft(2, '0')}:'
-      '${_due.minute.toString().padLeft(2, '0')}';
+  String _timeLabel() {
+    final hm = '${_due.hour.toString().padLeft(2, '0')}:'
+        '${_due.minute.toString().padLeft(2, '0')}';
+    return tr('{month}月{day}日 {hm}', args: {
+      'month': '${_due.month}',
+      'day': '${_due.day}',
+      'hm': hm,
+    });
+  }
 
   /// 设计稿里铃铛旁边只有一个数字：有几个提醒。
   String _bellCount() => '${_reminders.isEmpty ? 0 : _reminders.length}';

@@ -12,6 +12,7 @@ import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
+import '../l10n/languages.dart';
 import '../data/license.dart';
 import '../data/reminder_service.dart';
 import '../model/task.dart';
@@ -2091,7 +2092,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         setState(() {});
         showToast(context, tr('激活成功，强提醒与同步已解锁'));
       } on LicenseError catch (error) {
-        inlineError = error.messageKey;
+        inlineError = tr(error.messageKey);
         busy = false;
         if (dialogContext.mounted) dialogContext.markNeedsBuild();
       } on Object catch (error) {
@@ -2648,9 +2649,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => TextPage(
               title: tr('使用手册'),
-              body: resolveLocale(appLocale.value) == AppLocale.en
-                  ? manualEn
-                  : _manualText,
+              body: switch (resolveLocale(appLocale.value)) {
+                AppLocale.zhHans => _manualText,
+                AppLocale.zhHant => toHant(_manualText),
+                _ => manualEn,
+              },
             ),
             ));
           },
@@ -2662,9 +2665,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => TextPage(
               title: tr('隐私说明'),
-              body: resolveLocale(appLocale.value) == AppLocale.en
-                  ? privacyEn
-                  : _privacyText,
+              body: switch (resolveLocale(appLocale.value)) {
+                AppLocale.zhHans => _privacyText,
+                AppLocale.zhHant => toHant(_privacyText),
+                _ => privacyEn,
+              },
             ),
             ));
           },
@@ -2742,7 +2747,7 @@ class _LicenseCompare extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: Text(
-                      row.free,
+                      tr(row.free),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                           fontSize: 12.5, color: AppColors.inkTertiary),
@@ -2751,7 +2756,7 @@ class _LicenseCompare extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: Text(
-                      row.paid,
+                      tr(row.paid),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           fontSize: 12.5, fontWeight: FontWeight.w600),
@@ -3691,7 +3696,7 @@ class _StatusRow extends StatelessWidget {
 ///
 /// 按「要做哪件事」分节，而不是按功能名罗列：用户遇到问题时先想的是场景。
 /// 每一步都给具体位置，不写「在设置里调整」这种等于没说的话。
-const String _manualText = r""";
+const String _manualText = r"""
 RemindSync 使用手册
 适用版本：手机 1.8.x / 电脑 1.3.x
 最后更新：2026-10-22
@@ -3760,7 +3765,7 @@ RemindSync 使用手册
 ///
 /// 交付版本必须能回答「我的数据去哪了」。这个应用的设计恰好让答案很短：
 /// 数据不经过我们的服务器，因为我们没有服务器。
-const String _privacyText = r""";
+const String _privacyText = r"""
 RemindSync 隐私说明
 适用版本：手机 1.8.x / 电脑 1.3.x
 最后更新：2026-10-22

@@ -46,6 +46,7 @@ const Map<String, String> uiEn = {
   '每周': 'Weekly',
   '每月': 'Monthly',
   '每年': 'Yearly',
+  '周一至周五': 'Weekdays',
   '未命名任务': 'Untitled task',
   '新建任务': 'New task',
   '清单详情': 'Task details',
@@ -111,6 +112,7 @@ const Map<String, String> uiEn = {
   '个人': 'Personal',
   '工作': 'Work',
   '订阅': 'Subscriptions',
+  '上手': 'Getting started',
   '全部': 'All',
   // 日历 / 清单页 / 最近完成
   '上个月': 'Previous month',
@@ -133,4 +135,77 @@ const Map<String, String> uiEn = {
   '做完一件事，它就会出现在这里。': 'Finish something and it lands here.',
   '查看详情': 'Details',
   '改为未完成': 'Mark as not done',
+  // 引导 / 首启 / 局域网 / 最近删除 / 新手引导
+  '试试左滑编辑、右滑完成这条任务':
+      'Swipe left to edit, swipe right to complete this task',
+  '{prefix}（全天）': '{prefix} · all day',
+  '{month}月{day}日 {clock}': '{month}/{day} · {clock}',
+  '正在准备第一份清单…': 'Preparing your first list…',
+  '已经等了 {seconds} 秒，屏幕上没反应':
+      'Waited {seconds}s and the screen has not moved',
+  '已添加 {n} 条': 'Added {n}',
+  '这里是「今日」：今天到期的任务都排在这一页，下拉可以立刻去网盘取一次。':
+      'This is Today: everything due today lives here. Pull down to fetch from the drive immediately.',
+  '快速添加': 'Quick add',
+  '点这个加号就能加任务。直接打「明天九点交房租」也行，时间和标题会被认出来。':
+      'Tap + to add a task. You can just type “pay rent tomorrow at nine” — the time and title are recognised.',
+  '「清单」按标签把任务分组：长期要做的事情放在这一页翻。':
+      'Lists groups tasks by tag: keep longer-term work here.',
+  '日历': 'Calendar',
+  '「日历」按月看安排，点某一天就能看那天的任务。':
+      'Calendar: see the month at a glance; tap a day for its tasks.',
+  '设置 → 同步': 'Settings → Sync',
+  '想让手机和电脑共用一份清单？进设置填好网盘地址和应用密码，就能多设备同步。':
+      'Want the same list on your phone and computer? Fill in the drive address and app password in Settings to sync across devices.',
+  '共享目录还没有同步密钥：先成功同步一次网盘':
+      'The shared folder has no sync key yet — sync to the drive successfully first',
+  '共享服务没起来：{msg}': 'The sharing service did not start: {msg}',
+  '配对局域网设备': 'Pair a local device',
+  '在对方设备的「同步」设置里看它的 IP 和 6 位配对码，填在下面。':
+      'Find its IP and 6-digit pairing code under Sync on the other device, then fill them in below.',
+  '对方 IP（可带端口）': 'Other device IP (port optional)',
+  '6 位配对码': '6-digit pairing code',
+  '配对': 'Pair',
+  '配对失败': 'Pairing failed',
+  '已配对「{name}」': 'Paired “{name}”',
+  '未开启': 'Off',
+  '还没有配对设备': 'No paired devices yet',
+  '已配对：{names}': 'Paired: {names}',
+  '配对码 {code} · {peers}': 'Code {code} · {peers}',
+  '本次同步：局域网（{name}）': 'This sync: local network ({name})',
+  '本次同步：网盘': 'This sync: drive',
+  '未激活 · 同步不可用，可在 设置 → 许可证 里激活':
+      'Not activated · sync unavailable; activate in Settings → License',
+  '局域网同步失败，已改用网盘：{msg}':
+      'Local-network sync failed, switched to the drive: {msg}',
+  '还没有许可证 · 同步未启用。\n\n激活后可用：多设备同步、强提醒、外观自定义。':
+      'No licence yet · sync is off.\n\nActivation unlocks multi-device sync, strong reminders and custom appearance.',
+  '知道了': 'Got it',
+  '提醒没排上：检查系统的通知/精确闹钟权限':
+      'The reminder could not be scheduled: check notification and exact-alarm permissions',
+  '最近删除是空的': 'Recently deleted is empty',
+  '点一天看那天的安排': 'Tap a day to see its schedule',
+  '搜索“{tag}”或输入关键字': 'Search “{tag}” or type a keyword',
+  '还没有该关键词的任务': 'No tasks match that keyword',
+  '轻触右下角的加号添加一条。': 'Tap + at the bottom right to add one.',
+  '提醒：{label}': 'Reminder: {label}',
+  '重复：{repeat}': 'Repeat: {repeat}',
+  '新手引导': 'Getting started',
+  '跳过': 'Skip',
+  '下一步': 'Next',
+  '即将清除': 'Expires soon',
+  '还剩 {n} 小时': '{n}h left',
+  '还剩 {n} 分钟': '{n} min left',
+  '{title} 已恢复': '{title} restored',
+  '删掉的任务和清单留一天，随时可以要回来':
+      'Deleted tasks and lists stay for a day — restore them any time',
+  '删掉的任务和清单会在这里留一天。':
+      'Deleted tasks and lists stay here for a day.',
+  '恢复': 'Restore',
+  '查看': 'View',
+  '超过一天会自动清除，不留占用空间。':
+      'Anything older than a day is removed automatically.',
+  '清空最近删除？': 'Empty Recently deleted?',
+  '这 {n} 条会被彻底删除，无法恢复。':
+      'These {n} items will be permanently deleted.',
 };

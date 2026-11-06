@@ -147,7 +147,11 @@ class WidgetBridge {
     return switch (gap) {
       0 => clock,
       1 => tr('明天 {clock}', args: {'clock': '$clock'}),
-      _ => tr('${due.month}月${due.day}日 $clock'),
+      _ => tr('{month}月{day}日 {clock}', args: {
+        'month': '${due.month}',
+        'day': '${due.day}',
+        'clock': clock,
+      }),
     };
   }
 

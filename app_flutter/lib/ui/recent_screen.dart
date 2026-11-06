@@ -82,7 +82,8 @@ class _RecentScreenState extends State<RecentScreen> {
     Haptics.medium();
     setState(() => _tasks.removeWhere((item) => item.id == task.id));
     widget.onReopen(task);
-    showToast(context, tr('${task.title} 已改回未完成'));
+    showToast(context,
+        tr('{title} 已改回未完成', args: {'title': task.title}));
   }
 
   void _open(TaskItem task) {

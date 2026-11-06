@@ -4,6 +4,7 @@
 /// 命名，翻译者也能直接看到上下文；缺词条时自动回退中文，界面不会出现空白。
 final Map<String, String> settingsEn = {
   // 设置页卡片标题用的短 key（历史原因保留），英文也要有。
+  'app.name': 'RemindSync',
   'settings.title': 'Settings',
   'settings.sync': 'Sync',
   'settings.theme': 'Theme',
@@ -235,4 +236,99 @@ final Map<String, String> settingsEn = {
       'No sync data on the drive yet: tap “Create sync key” in the sync card to make this device the first one. “Regenerate 12 words” appears here afterwards.',
   '网盘上还没有密钥文件：在「同步」里点「创建同步密钥」建第一份。':
       'No key file on the drive yet: tap “Create sync key” in the sync card to make the first one.',
+  // 许可证与激活码
+  '许可证': 'License',
+  '已激活': 'Activated',
+  '已激活 · {id}': 'Activated · {id}',
+  '试用中 · 还剩 {n} 天': 'Trial · {n} days left',
+  '未激活 · 试用已结束': 'Not activated · trial ended',
+  '状态': 'Status',
+  '许可证 ID': 'License ID',
+  '签发日期': 'Issued',
+  '最多设备数': 'Max devices',
+  '更换激活码': 'Change activation code',
+  '换机器时把新码输进来即可': 'Enter a new code when you switch machines',
+  '输入激活码': 'Enter activation code',
+  '粘贴激活码（RSYNC1.…）': 'Paste the code (RSYNC1.…)',
+  '激活': 'Activate',
+  '激活中…': 'Activating…',
+  '激活后可用': 'Available after activation',
+  '激活后': 'After activation',
+  '还没有激活码？': 'No code yet?',
+  '扫码购买激活码 · 购买后把激活码粘贴到上面的输入框':
+      'Scan to buy a code · paste it into the box above afterwards',
+  '查看购买二维码大图': 'View the purchase QR code',
+  '购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。':
+      'The purchase QR code could not load. Search for “RemindSync” on Afdian to buy a code.',
+  '激活成功，强提醒与同步已解锁':
+      'Activated — strong reminders and sync are unlocked',
+  '激活失败，请稍后再试；多次失败请把激活码发给客服核对。':
+      'Activation failed — try again shortly. If it keeps failing, send the code to support to check.',
+  '本机数据仍在，激活后自动恢复同步。':
+      'Your data is still here; syncing resumes as soon as you activate.',
+  '试用期内全功能可用。到期后外观自定义、强提醒、多设备同步会停用，本地待办与提醒照常。':
+      'Everything works during the trial. When it ends, custom appearance, strong reminders and multi-device sync stop; local tasks and reminders keep working.',
+  '已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。':
+      'Disabled: custom appearance (colours / radius / bottom bar / background), strong reminders, multi-device sync.',
+  '仍可用：本地待办、提醒、日历、搜索、备份。':
+      'Still available: local tasks, reminders, calendar, search, backup.',
+  '输入激活码即可恢复；原来的外观与强提醒设置会自动回来，数据没有丢。':
+      'Enter a code to restore it; your appearance and strong-reminder settings come back automatically and no data is lost.',
+  '激活码格式不正确，请检查后重试':
+      'That activation code is malformed — check it and try again',
+  '该激活码版本不受支持，请升级软件或联系客服':
+      'This code’s version is not supported — update the app or contact support',
+  '该激活码不适用于本软件': 'This code does not belong to RemindSync',
+  '激活码内容损坏，请联系客服':
+      'The code’s contents are damaged — contact support',
+  '激活码无效或已被篡改': 'The code is invalid or has been tampered with',
+  '订单号对不上：请填购买时的爱发电订单号后 6 位':
+      'Order number mismatch — enter the last 6 characters of your Afdian order number',
+  '有': 'Yes',
+  // 背景调整页
+  '调整背景': 'Adjust background',
+  '缩放': 'Zoom',
+  '模糊': 'Blur',
+  '拖动移动，双指缩放；模糊越大，卡片越像毛玻璃':
+      'Drag to move, pinch to zoom; the more blur, the more the cards look like frosted glass',
+  // 设置页其余卡片
+  '重新观看引导': 'Replay the tour',
+  '再看一遍': 'Watch again',
+  '保留一天': 'Kept for a day',
+  '优先局域网': 'Prefer local network',
+  '同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。':
+      'On the same Wi-Fi it tries the local network first and falls back to the drive if it cannot connect or the keys differ.',
+  '配对局域网设备…': 'Pair a local device…',
+  '悬浮窗：不用打开应用也能加清单':
+      'Floating window: add tasks without opening the app',
+  '开会': 'Meeting',
+  '悬浮栏圆角 {r}': 'Floating bar radius {r}',
+  '导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在手机本地，同步到网盘的是另一份加密文件。':
+      'The export is JSON — copy it anywhere and paste it back to import. Tasks stay on this phone; the drive receives a separate encrypted file.',
+  '设置没保存成功，请再试一次': 'Settings were not saved — try again',
+  '没能生成，请再试一次': 'Generation failed — try again',
+  '普通': 'Free',
+  '已排好的提醒': 'Scheduled reminders',
+  '还没有排上的提醒。给任务设一个时间，它就会出现在这里。':
+      'No reminders scheduled yet. Give a task a time and it will show up here.',
+  '准时': 'On time',
+  '今天 {time}': 'Today {time}',
+  '明天 {time}': 'Tomorrow {time}',
+  '{m}月{d}日 {time}': '{m}/{d} {time}',
+  '没能读取这张照片，换一张试试': 'Could not read that photo — try another',
+  '设置背景': 'Set background',
+  '已设置': 'Set',
+  '选一张照片当作背景；卡片和页面会变成毛玻璃，透出这张图。':
+      'Pick a photo as the background; cards and pages turn into frosted glass with it showing through.',
+  '换一张': 'Choose another',
+  '从相册选择': 'Choose from gallery',
+  '调整位置': 'Adjust position',
+  '背景模糊 {v}': 'Background blur {v}',
+  '小卡片不透明度 {v}%': 'Small card opacity {v}%',
+  '越小越透：30% 已经能看清背后的照片，90% 只透一点。':
+      'Lower is more transparent: at 30% the photo shows through clearly, at 90% only slightly.',
+  '大卡片不透明度 {v}%': 'Large card opacity {v}%',
+  '大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。':
+      'Large cards are dialogs, the bottom bar and quick add; below 50% text becomes hard to read, so it stops there.',
+  '移除背景': 'Remove background',
 };

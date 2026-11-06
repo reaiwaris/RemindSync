@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../l10n/app_locale.dart';
+
 /// The WebDAV endpoint plus the passphrase that produces this device's keys.
 ///
 /// [root] is the folder *inside* the WebDAV URL. The desktop client treats the URL it
@@ -144,7 +146,8 @@ class SyncSettingsStore {
       await _file.writeAsString(jsonEncode(settings.toJson()),
           mode: FileMode.writeOnly);
     } on Object catch (error) {
-      throw SyncSettingsError('无法保存同步设置：$error');
+      throw SyncSettingsError(
+          tr('无法保存同步设置：{error}', args: {'error': '$error'}));
     }
   }
 }

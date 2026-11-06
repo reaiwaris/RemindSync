@@ -190,7 +190,8 @@ String reminderLabel(Set<int> offsets, {bool strong = false}) {
   final base = offsets.isEmpty
       ? tr('不提醒')
       : offsets.length == 1
-          ? (kReminderOptions[offsets.first] ?? tr('${offsets.first} 分钟前'))
+          ? (kReminderOptions[offsets.first] ??
+              tr('{n} 分钟前', args: {'n': '${offsets.first}'}))
           : tr('{n} 个提醒', args: {'n': '${offsets.length}'});
   // 强提醒是加在提醒之上的，不是替代提醒：提醒的时间点照旧，只是到点
   // 的时候用全屏的方式喊醒你。

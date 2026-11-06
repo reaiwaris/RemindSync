@@ -1180,11 +1180,12 @@ class ReminderService {
       0 => tr('今天'),
       1 => tr('明天'),
       -1 => tr('昨天'),
-      _ => tr('${due.month}月${due.day}日'),
+      _ => tr('{month}月{day}日',
+          args: {'month': '${due.month}', 'day': '${due.day}'}),
     };
 
     if (task.isAllDay) {
-      return tr('$prefix（全天）');
+      return tr('{prefix}（全天）', args: {'prefix': prefix});
     }
     final hour = due.hour.toString().padLeft(2, '0');
     final minute = due.minute.toString().padLeft(2, '0');

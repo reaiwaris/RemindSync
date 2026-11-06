@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../l10n/app_locale.dart';
+
 /// 一台在同一局域网里、可以被当作 WebDAV 网盘使用的设备。
 ///
 /// 它不是「另一套同步协议」：`SyncEngine` 仍然说 WebDAV，只是 base URL 从
@@ -187,7 +189,8 @@ class LanSyncServer {
     try {
       _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     } on SocketException catch (error) {
-      throw LanSyncError('局域网端口 $port 被占用，或系统不允许监听：$error');
+      throw LanSyncError(tr('局域网端口 {port} 被占用，或系统不允许监听：{error}',
+          args: {'port': '$port', 'error': '$error'}));
     }
     // 本机也要当自己共享目录的客户端：对端推进来的数据要拉回本地库。
     _selfSecret = _newSecret();
@@ -704,10 +707,10 @@ class LanPairing {
   }) async {
     final parsed = parseAddress(address);
     if (parsed == null) {
-      return (peer: null, error: '地址格式不对，填对方屏幕上显示的 IP（可带端口）');
+      return (peer: null, error: tr('地址格式不对，填对方屏幕上显示的 IP（可带端口）'));
     }
     if (localFingerprint.isEmpty) {
-      return (peer: null, error: '先让本机成功同步一次，拿到同步密钥后再配对');
+      return (peer: null, error: tr('先让本机成功同步一次，拿到同步密钥后再配对'));
     }
     final base = 'http://${parsed.host}:${parsed.port}';
     try {
@@ -723,31 +726,35 @@ class LanPairing {
           )
           .timeout(timeout);
       if (response.statusCode == 403) {
-        return (peer: null, error: '配对码不对，或者对方已经关闭了配对');
+        return (peer: null, error: tr('配对码不对，或者对方已经关闭了配对'));
       }
       if (response.statusCode == 409) {
-        return (peer: null, error: '对方还没准备好同步密钥：先在对方设备上成功同步一次');
+        return (peer: null, error: tr('对方还没准备好同步密钥：先在对方设备上成功同步一次'));
       }
       if (response.statusCode != 200) {
-        return (peer: null, error: '对方没有答应配对（HTTP ${response.statusCode}）');
+        return (
+          peer: null,
+          error: tr('对方没有答应配对（HTTP {status}）',
+              args: {'status': '${response.statusCode}'}),
+        );
       }
       final json = jsonDecode(response.body);
       if (json is! Map) {
-        return (peer: null, error: '对方返回的内容看不懂');
+        return (peer: null, error: tr('对方返回的内容看不懂'));
       }
       final remoteFingerprint = json['fingerprint'] as String? ?? '';
       if (remoteFingerprint.isEmpty ||
           remoteFingerprint != localFingerprint) {
-        return (peer: null, error: '对方的同步密钥和你不一致，换设备前先对一下 12 个词');
+        return (peer: null, error: tr('对方的同步密钥和你不一致，换设备前先对一下 12 个词'));
       }
       final secret = json['secret'] as String? ?? '';
       if (secret.isEmpty) {
-        return (peer: null, error: '对方没有发共享密钥');
+        return (peer: null, error: tr('对方没有发共享密钥'));
       }
       return (
         peer: LanPeer(
           deviceId: json['deviceId'] as String? ?? '',
-          name: json['name'] as String? ?? '局域网设备',
+          name: json['name'] as String? ?? tr('局域网设备'),
           host: parsed.host,
           port: parsed.port,
           secret: secret,
@@ -756,7 +763,7 @@ class LanPairing {
         error: null,
       );
     } on Object catch (error) {
-      return (peer: null, error: '连不上对方：$error');
+      return (peer: null, error: tr('连不上对方：{error}', args: {'error': '$error'}));
     }
   }
 
@@ -775,18 +782,19 @@ class LanPairing {
           'x-remindsync-key': peer.keyFingerprint,
         },
       ).timeout(timeout);
-      if (response.statusCode == 401) return '对方拒绝了这把钥匙（同步密钥可能已更换）';
+      if (response.statusCode == 401) return tr('对方拒绝了这把钥匙（同步密钥可能已更换）');
       if (response.statusCode != 200) {
-        return '局域网设备没有响应（HTTP ${response.statusCode}）';
+        return tr('局域网设备没有响应（HTTP {status}）',
+            args: {'status': '${response.statusCode}'});
       }
       final json = jsonDecode(response.body);
       if (json is! Map ||
           (json['fingerprint'] as String? ?? '') != peer.keyFingerprint) {
-        return '对方的同步密钥和你不一致';
+        return tr('对方的同步密钥和你不一致');
       }
       return null;
     } on Object catch (error) {
-      return '局域网连不上：$error';
+      return tr('局域网连不上：{error}', args: {'error': '$error'});
     }
   }
 }

@@ -183,6 +183,7 @@ class _BootScreenState extends State<BootScreen> {
     if (_elapsed.inSeconds < 8) {
       return tr('这一步花了几秒而已');
     }
-    return tr('已经等了 ${_elapsed.inSeconds} 秒，屏幕上没反应');
+    return tr('已经等了 {seconds} 秒，屏幕上没反应',
+        args: {'seconds': '${_elapsed.inSeconds}'});
   }
 }

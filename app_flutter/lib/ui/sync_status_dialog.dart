@@ -531,7 +531,9 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           );
         }
         if (snapshot.hasError) {
-          return _Note(text: tr('读不到其他设备：${snapshot.error}'));
+          return _Note(
+              text: tr('读不到其他设备：{error}',
+                  args: {'error': '${snapshot.error}'}));
         }
         final devices = (snapshot.data ?? const <SyncDevice>[])
             .where((device) => !device.isCurrent)
@@ -569,7 +571,7 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(tr('删除「${device.name}」？')),
+        title: Text(tr('删除「{name}」？', args: {'name': device.name})),
         content: Text(
           tr('它不会再出现在这个列表里。\n注意：这台设备手里还留着一份同步密钥，只要它还开着应用，任务照样会同步。真要让它同步不了，只能用「生成 12 词同步密钥」换掉钥匙——那样所有设备都得重新填一次。'),
           style: TextStyle(fontSize: 14, height: 1.5),
@@ -594,7 +596,9 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
     } on Object catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('删除失败：$error'))),
+        SnackBar(
+            content:
+                Text(tr('删除失败：{error}', args: {'error': '$error'}))),
       );
     }
   }
