@@ -14,58 +14,78 @@ import { Button, EmptyState } from '../components/primitives';
 import { QuickAdd } from '../components/QuickAdd';
 import { addDays, startOfDay } from '../core/time';
 import { sortTasks } from '../core/crdt';
+import { isSkippedOn } from '../core/delete';
 import type { Task } from '../core/types';
 
-function useWindows() {
+export interface TaskWindows {
+  overdue: Task[];
+  today: Task[];
+  next3: Task[];
+  next7: Task[];
+  next15: Task[];
+  completed: Task[];
+}
+
+/**
+ * 「今日 / 清单」两页的分段。
+ *
+ * 抽成纯函数是为了能测：只有把 `now` 传进来，才能验证「删了今天这一次，
+ * 今天不显示、明天仍然显示」——不然测试只能等系统时钟走到明天。
+ */
+export function groupTaskWindows(tasks: Task[], now: number, weekStartMonday: boolean): TaskWindows {
+  const alive = tasks.filter((t) => !t.deleted);
+  const start = startOfDay(now);
+  const todayEnd = addDays(start, 1);
+  const in3 = addDays(start, 3);
+  const in7 = addDays(start, 7);
+  const in15 = addDays(start, 15);
+  const overdue: Task[] = [];
+  const today: Task[] = [];
+  const next3: Task[] = [];
+  const next7: Task[] = [];
+  const next15: Task[] = [];
+  const completed: Task[] = [];
+  for (const task of alive) {
+    if (!task.due) continue;
+    // 「只删这一次」：那一天被跳过，当天就不该出现在今日/清单里。
+    // 只影响这一天——明天再算时它自然又回到列表上（重复规则没动过）。
+    if (isSkippedOn(task, now)) continue;
+    const at = task.due.at;
+    // 重复任务只看「今天」这一次：昨天的 key 不能代表今天，否则勾过一次
+    // 之后这个任务会永远停在已完成里，第二天再也不出现。
+    if (task.recurrence && isDoneOn(task, start)) {
+      completed.push(task);
+      continue;
+    }
+    if (task.status === 'done') {
+      completed.push(task);
+      continue;
+    }
+    // 逾期按**时刻**算：今天 21:25 的任务，22:00 看它就已经逾期，
+    // 不能因为还属于「今天」就藏进今日段——清单页没有今日段，它会整条消失。
+    // 更早的历史（超过七天）不再堆上来。
+    if (at < now) {
+      if (at >= addDays(start, -7)) overdue.push(task);
+    } else if (at < todayEnd) today.push(task);
+    else if (at < in3) next3.push(task);
+    else if (at < in7) next7.push(task);
+    else if (at < in15) next15.push(task);
+  }
+  const sort = (list: Task[]) => sortTasks(list, weekStartMonday);
+  return {
+    overdue: sort(overdue),
+    today: sort(today),
+    next3: sort(next3),
+    next7: sort(next7),
+    next15: sort(next15),
+    completed: sort(completed),
+  };
+}
+
+function useWindows(): TaskWindows {
   const tasks = useApp((s) => s.tasks);
   const weekStartMonday = useApp((s) => s.weekStartMonday);
-  return useMemo(() => {
-    const alive = tasks.filter((t) => !t.deleted);
-    const now = Date.now();
-    const start = startOfDay(now);
-    const todayEnd = addDays(start, 1);
-    const in3 = addDays(start, 3);
-    const in7 = addDays(start, 7);
-    const in15 = addDays(start, 15);
-    const overdue: Task[] = [];
-    const today: Task[] = [];
-    const next3: Task[] = [];
-    const next7: Task[] = [];
-    const next15: Task[] = [];
-    const completed: Task[] = [];
-    for (const task of alive) {
-      if (!task.due) continue;
-      const at = task.due.at;
-      // 重复任务只看「今天」这一次：昨天的 key 不能代表今天，否则勾过一次
-      // 之后这个任务会永远停在已完成里，第二天再也不出现。
-      if (task.recurrence && isDoneOn(task, start)) {
-        completed.push(task);
-        continue;
-      }
-      if (task.status === 'done') {
-        completed.push(task);
-        continue;
-      }
-      // 逾期按**时刻**算：今天 21:25 的任务，22:00 看它就已经逾期，
-      // 不能因为还属于「今天」就藏进今日段——清单页没有今日段，它会整条消失。
-      // 更早的历史（超过七天）不再堆上来。
-      if (at < now) {
-        if (at >= addDays(start, -7)) overdue.push(task);
-      } else if (at < todayEnd) today.push(task);
-      else if (at < in3) next3.push(task);
-      else if (at < in7) next7.push(task);
-      else if (at < in15) next15.push(task);
-    }
-    const sort = (list: Task[]) => sortTasks(list, weekStartMonday);
-    return {
-      overdue: sort(overdue),
-      today: sort(today),
-      next3: sort(next3),
-      next7: sort(next7),
-      next15: sort(next15),
-      completed: sort(completed),
-    };
-  }, [tasks, weekStartMonday]);
+  return useMemo(() => groupTaskWindows(tasks, Date.now(), weekStartMonday), [tasks, weekStartMonday]);
 }
 
 function Section({

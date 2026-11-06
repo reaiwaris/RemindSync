@@ -80,6 +80,14 @@ export interface Task {
   order: string;
   /** 重复任务里已经完成过的那些天（YYYY-MM-DD）。一次性任务用 status/completedAt。 */
   completedDays?: string[];
+  /**
+   * 重复任务里被单独跳过（删掉「这一次」）的那些天（YYYY-MM-DD）。
+   *
+   * 和 completedDays 同构：按天空集合、字段级 HLC、合并取并集。它只表示
+   * 「这一天不需要这一次」，整串重复规则（recurrence / due）完全不动，
+   * 所以明天及以后的实例照旧出现。
+   */
+  skippedDays?: string[];
   /** Tombstone: kept 90 days so a delete cannot be resurrected by a stale replica. */
   deleted: boolean;
   deletedAt: number | null;

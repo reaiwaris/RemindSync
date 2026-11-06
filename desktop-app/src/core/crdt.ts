@@ -18,6 +18,7 @@
  */
 
 import { compareHlc, HlcClock } from './hlc';
+import { dayKey } from './time';
 import type {
   DocId,
   DocRecord,
@@ -62,6 +63,18 @@ export const F = {
 
 export const tagKey = (name: string) => `tag:${name}`;
 export const subKey = (id: Uuid, field: 'title' | 'done' | 'order') => `sub:${id}.${field}`;
+
+/**
+ * 重复任务的「某一天」字段。
+ *
+ * completedDay 记「这一天做完了」，skippedDay 记「这一天不需要这一次」。
+ * 两者都是一天一个字段（值 true / null），所以并发合并是**集合并集**：
+ * 两台设备各删一天，合并后两天都不出现；同一天并发增删才按 HLC 定胜负。
+ */
+const completedDayKey = (day: string) => `completedDay:${day}`;
+const skippedDayKey = (day: string) => `skippedDay:${day}`;
+const COMPLETED_DAY_PREFIX = 'completedDay:';
+const SKIPPED_DAY_PREFIX = 'skippedDay:';
 
 const SUB_TITLE_RE = /^sub:([^.]+)\.title$/;
 
@@ -223,9 +236,13 @@ export function materializeTask(doc: DocRecord): Task {
 
   const tags: string[] = [];
   const completedDays: string[] = [];
+  const skippedDays: string[] = [];
   for (const [key, value] of Object.entries(v)) {
-    if (key.startsWith('completedDay:') && value === true) {
-      completedDays.push(key.slice('completedDay:'.length));
+    if (key.startsWith(COMPLETED_DAY_PREFIX) && value === true) {
+      completedDays.push(key.slice(COMPLETED_DAY_PREFIX.length));
+    }
+    if (key.startsWith(SKIPPED_DAY_PREFIX) && value === true) {
+      skippedDays.push(key.slice(SKIPPED_DAY_PREFIX.length));
     }
     if (key.startsWith('tag:') && value === true) tags.push(key.slice(4));
   }
@@ -242,6 +259,7 @@ export function materializeTask(doc: DocRecord): Task {
     priority: asString(v[F.priority], 'none') as Priority,
     tags,
     completedDays: completedDays.sort(),
+    skippedDays: skippedDays.sort(),
     subtasks,
     reminders: asReminders(v[F.reminders]),
     status: status === 'done' || status === 'cancelled' ? status : 'todo',
@@ -385,6 +403,7 @@ export function diffTask(
     reminders: Reminder[];
     tags: string[];
     completedDays: string[];
+    skippedDays: string[];
     strongReminder: boolean;
   }>,
 ): Array<{ key: string; value: unknown }> {
@@ -410,8 +429,15 @@ export function diffTask(
   if (next.completedDays !== undefined) {
     const beforeDone = new Set<string>(current.completedDays ?? []);
     const afterDone = new Set<string>(next.completedDays);
-    for (const day of afterDone) if (!beforeDone.has(day)) out.push({ key: `completedDay:${day}`, value: true });
-    for (const day of beforeDone) if (!afterDone.has(day)) out.push({ key: `completedDay:${day}`, value: null });
+    for (const day of afterDone) if (!beforeDone.has(day)) out.push({ key: completedDayKey(day), value: true });
+    for (const day of beforeDone) if (!afterDone.has(day)) out.push({ key: completedDayKey(day), value: null });
+  }
+  // 「只删这一次」和勾选同构：只 patch 那一天，绝不整体覆盖数组。
+  if (next.skippedDays !== undefined) {
+    const beforeSkipped = new Set<string>(current.skippedDays ?? []);
+    const afterSkipped = new Set<string>(next.skippedDays);
+    for (const day of afterSkipped) if (!beforeSkipped.has(day)) out.push({ key: skippedDayKey(day), value: true });
+    for (const day of beforeSkipped) if (!afterSkipped.has(day)) out.push({ key: skippedDayKey(day), value: null });
   }
   if (next.tags !== undefined) {
     const before = new Set(current.tags);
@@ -457,6 +483,8 @@ export function reminderFireTimes(
 export function expandOccurrences(task: Task, from: number, until: number, cap = 128): number[] {
   if (!task.due) return [];
   const base = task.due.at;
+  // 被单独跳过的那一天不生成实例：日历、提醒、导出都走这个函数，一处过滤就够了。
+  const skipped = new Set(task.skippedDays ?? []);
   if (!task.recurrence) return base >= from && base <= until ? [base] : base > until ? [] : [base];
 
   const rule = parseRrule(task.recurrence);
@@ -468,7 +496,7 @@ export function expandOccurrences(task: Task, from: number, until: number, cap =
     guard += 1;
     const at = cursor.getTime();
     if (at > until) break;
-    if (at >= from && matchesRule(cursor, rule, base)) out.push(at);
+    if (at >= from && matchesRule(cursor, rule, base) && !skipped.has(dayKey(at))) out.push(at);
     advance(cursor, rule);
   }
   return out;

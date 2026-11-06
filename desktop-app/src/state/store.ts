@@ -53,6 +53,8 @@ import {
   taskDocId,
   uuid,
 } from '../core/crdt';
+import { planDelete } from '../core/delete';
+import type { DeleteScope } from '../core/delete';
 import { MemoryStore, MetaKey, mergeOps, openStore } from '../core/db';
 import type { DataStore } from '../core/db';
 import { SyncEngine, fetchRemoteVault, pushVault } from '../core/sync';
@@ -156,6 +158,13 @@ export interface AppState {
   view: ViewName;
   activeListId: string | null;
   editingTaskId: string | null;
+  /**
+   * 打开详情时正在看的是哪一天（日历传选中那天，其它页面为 null = 今天）。
+   *
+   * 「只删这一次」必须删用户看着的那一天，不能写死今天——在日历里删明天
+   * 却跳过今天，那一天的卡当然还在，看着就像「删不掉」。
+   */
+  editingTaskDayAt: number | null;
   quickAddOpen: boolean;
   toasts: Toast[];
   notifications: { supported: boolean; permission: NotificationPermission | 'unsupported' };
@@ -246,6 +255,7 @@ export class AppStore {
     view: 'today',
     activeListId: null,
     editingTaskId: null,
+    editingTaskDayAt: null,
     quickAddOpen: false,
     toasts: [],
     notifications: { supported: notificationSupported(), permission: notificationPermission() },
@@ -1171,6 +1181,58 @@ export class AppStore {
   }
 
   /**
+   * 「只删这一次」：把那一天记进 skippedDays，重复规则本身不动。
+   *
+   * 它**不**是删除：任务行还在、不进最近删除、也不产生墓碑；只是那一天不再
+   * 出现在日历当天列表和今日/清单里。哪天删的就记哪天 —— 日历里删未来某天
+   * 时传那天的时刻，不能拿「今天」顶替。
+   */
+  async skipTaskDay(id: string, dayAt?: number): Promise<boolean> {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) return false;
+    const plan = planDelete(task, 'thisOne', dayAt);
+    if (plan.kind !== 'skip') return false;
+    const skippedDays = plan.skippedDays ?? [];
+    // 已经跳过这一天：不重复写一条 op，只当无事发生。
+    if ((task.skippedDays ?? []).includes(plan.key)) return false;
+    await this.updateTask(id, { skippedDays });
+    this.toast({
+      messageKey: 'task.toast.skipped',
+      actionKey: 'task.action.undo',
+      actionPayload: { kind: 'skip', id, dayAt: plan.day },
+      ttl: 5000,
+    });
+    return true;
+  }
+
+  /** 撤销「只删这一次」：把那天从跳过集合里拿掉。 */
+  async unskipTaskDay(id: string, dayAt?: number): Promise<void> {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) return;
+    const key = dayKey(dayAt ?? Date.now());
+    const skippedDays = (task.skippedDays ?? []).filter((day) => day !== key);
+    if (skippedDays.length === (task.skippedDays ?? []).length) return;
+    await this.updateTask(id, { skippedDays });
+  }
+
+  /**
+   * 界面上的删除入口统一走这里。
+   *
+   * 重复任务由调用方先问一句，再把范围传进来；一次性任务直接传 series 即可
+   * （和原来的 deleteTask 完全一样）。
+   */
+  async deleteTaskScoped(id: string, scope: DeleteScope, dayAt?: number): Promise<void> {
+    const task = this.state.tasks.find((t) => t.id === id);
+    if (!task) return;
+    const plan = planDelete(task, scope, dayAt);
+    if (plan.kind === 'skip') {
+      await this.skipTaskDay(id, dayAt);
+      return;
+    }
+    await this.deleteTask(id);
+  }
+
+  /**
    * 清掉「最近删除」里超过一天的条目。
    *
    * 桌面端的墓碑本来留 90 天（同步需要一个比设备都长的窗口），
@@ -1381,11 +1443,11 @@ export class AppStore {
    */
   setView(view: ViewName, activeListId: string | null = null): void {
     // 切页面时收起右栏：选中的那条任务只属于刚才那一页，不该跟着走到别处。
-    this.emit({ view, activeListId, editingTaskId: null });
+    this.emit({ view, activeListId, editingTaskId: null, editingTaskDayAt: null });
   }
 
-  setEditingTask(id: string | null): void {
-    this.emit({ editingTaskId: id });
+  setEditingTask(id: string | null, dayAt: number | null = null): void {
+    this.emit({ editingTaskId: id, editingTaskDayAt: id ? (dayAt ?? null) : null });
   }
 
   setQuickAdd(open: boolean): void {
@@ -2103,6 +2165,7 @@ export class AppStore {
     if (!payload?.id) return;
     if (payload.kind === 'delete') await this.restoreTask(payload.id);
     else if (payload.kind === 'complete') await this.completeTask(payload.id, payload.done === true, payload.dayAt);
+    else if (payload.kind === 'skip') await this.unskipTaskDay(payload.id, payload.dayAt);
     else await this.undoLast();
   }
 

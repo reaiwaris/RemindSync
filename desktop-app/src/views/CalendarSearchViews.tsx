@@ -56,7 +56,9 @@ export function CalendarView() {
   const from = days[0];
   const to = addDays(days[days.length - 1], 1);
   const events = useMemo(() => occurrenceMap(tasks, from, to), [tasks, from, to]);
-  const openEditor = (id: string) => appStore.setEditingTask(id);
+  // 右栏的卡片代表「选中的那一天」：打开详情时把这一天带过去，删除「这一次」
+  // 才会删用户正在看的那天，而不是永远今天。
+  const openEditor = (id: string) => appStore.setEditingTask(id, selected);
 
   const step = (direction: number) => setAnchor(addMonths(anchor, direction));
 

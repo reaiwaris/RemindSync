@@ -3667,6 +3667,109 @@ textarea {
   height: 15px;
 }
 
+/* ------------------------------------------------------------------ */
+/* 任务卡：窄容器（日历右栏 320~500px）下不溢出、不裁切                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 日历右栏的卡片里挤着：长标题 + 「逾期 · 12:30 · 每天」+ 清单 + 标签 + 铃铛
+ * + 子任务进度 + 右侧勾选框。以前三个毛病一起犯：
+ *   · `.task__title` 允许 word-break，长标题折成两三行，卡片被撑高；
+ *   · `.task__meta` 是 flex-wrap: wrap，元信息同样折行；
+ *   · `.task__check` 没有 flex 约束，被前面的内容一挤就被卡片的 overflow: hidden
+ *     裁掉半边（用户截图里那个被切掉的对钩）。
+ *
+ * 现在：标题单行省略、元信息单行不换行、主信息（逾期/时间/重复）优先保留、
+ * 其余元信息整组从右往左裁掉，勾选框固定宽度永不被压缩。
+ */
+
+.task {
+  /* 卡片自身宽度跟着列走，不设固定高度：内容再长也只会被省略，不会撑破。 */
+  min-width: 0;
+  height: auto;
+}
+
+/* 标题/元信息那一列：吃掉剩余宽度，并且允许收缩到比内容更窄（min-width: 0）。 */
+.task__body {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.task__title {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.task__title > span {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 单行省略：不换行撑高，也不越过右边的勾选框。 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* 元信息整行不换行；挤不下的部分裁掉，而不是溢出。 */
+.task__meta {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/**
+ * 主信息：逾期 / 时间 / 重复，永远先保住。
+ *
+ * 这里必须用 inline-block 而不是行内 flex：text-overflow: ellipsis 只对块级
+ * 容器里的行内内容生效，flex 容器会把文字裁成半个字。
+ */
+.task__meta > .task__meta__primary {
+  display: inline-block;
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.task__meta > .task__meta__primary svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+/*
+ * 其余元信息（清单 / 标签 / 铃铛 / 子任务）：整组可收缩，内容固定宽度，
+ * 于是窄容器下从最右边开始被裁掉——顺序就是 DOM 顺序，前保后裁。
+ */
+.task__meta > .task__meta__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.task__meta__more > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.task__meta__more > .tag {
+  flex: 0 0 auto;
+}
+
+/* 勾选框与悬停按钮：固定宽度，永远不被压缩、不会被挤出卡片。 */
+.task__check,
+.task__actions {
+  flex: 0 0 auto;
+}
+
 /* 清单页的搜索框：和搜索页同一个外观。 */
 .listsearch {
   display: flex;

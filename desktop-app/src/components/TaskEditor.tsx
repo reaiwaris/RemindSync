@@ -10,6 +10,8 @@ import { Bell, X } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { Button, Field, Modal, Panel, Picker, Switch } from './primitives';
+import { DeleteTaskDialog } from './DeleteTaskDialog';
+import { needsDeleteScopeChoice } from '../core/delete';
 import type { Due, Locale, Priority, Reminder, Task } from '../core/types';
 import { currentTimezone, formatDurationShort, formatRelative, fromDateValue, fromDateTimeLocalValue, toDateValue, toDateTimeLocalValue } from '../core/time';
 import { recurrenceKey } from './TaskCard';
@@ -26,6 +28,7 @@ const REMINDER_PRESETS: Array<{ seconds: number; key: string }> = [
 
 export function TaskEditor({ inline = false }: { inline?: boolean } = {}) {
   const editingId = useApp((s) => s.editingTaskId);
+  const editingDayAt = useApp((s) => s.editingTaskDayAt);
   const tasks = useApp((s) => s.tasks);
   const locale = useApp((s) => s.locale);
   const task = useMemo(() => tasks.find((x) => x.id === editingId) ?? null, [tasks, editingId]);
@@ -36,6 +39,7 @@ export function TaskEditor({ inline = false }: { inline?: boolean } = {}) {
       task={task}
       locale={locale}
       inline={inline}
+      dayAt={editingDayAt ?? undefined}
       onClose={() => appStore.setEditingTask(null)}
     />
   );
@@ -45,11 +49,14 @@ function EditorSheet({
   task,
   locale,
   onClose,
+  dayAt,
   inline = false,
 }: {
   inline?: boolean;
   task: Task;
   locale: Locale;
+  /** 打开详情时正在看的那一天（日历有值）；不传就是今天。 */
+  dayAt?: number;
   onClose: () => void;
 }) {
   const t = useT();
@@ -149,11 +156,18 @@ function EditorSheet({
     seconds === 0 ? t('task.reminder.at_due') : t('task.reminder.before', { amount: formatDurationShort(seconds, locale) });
 
   const sheetTitle = t('task.detail.title');
+  /** 重复任务的删除要先问「只删这一次 / 删整串」，一次性任务照旧。 */
+  const [askDelete, setAskDelete] = useState(false);
   const footer = (
         <>
           <Button
             variant="text"
             onClick={() => {
+              // 重复任务：先问一句；一次性任务：和以前一样直接删。
+              if (needsDeleteScopeChoice(task)) {
+                setAskDelete(true);
+                return;
+              }
               void appStore.deleteTask(task.id);
               onClose();
             }}
@@ -366,13 +380,29 @@ function EditorSheet({
     </>
   );
 
+  const dialog = askDelete ? (
+    <DeleteTaskDialog
+      task={task}
+      dayAt={dayAt}
+      onClose={() => setAskDelete(false)}
+      // 删除完成后整个详情面板也该收起（任务已经不在列表里了）。
+      onDone={onClose}
+    />
+  ) : null;
+
   return inline ? (
-    <Panel title={sheetTitle} onClose={onClose} footer={footer}>
-      {body}
-    </Panel>
+    <>
+      <Panel title={sheetTitle} onClose={onClose} footer={footer}>
+        {body}
+      </Panel>
+      {dialog}
+    </>
   ) : (
-    <Modal title={sheetTitle} onClose={onClose} footer={footer}>
-      {body}
-    </Modal>
+    <>
+      <Modal title={sheetTitle} onClose={onClose} footer={footer}>
+        {body}
+      </Modal>
+      {dialog}
+    </>
   );
 }

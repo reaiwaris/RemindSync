@@ -17,6 +17,8 @@ import { resolveLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 import type { ResolvedLocale } from '../i18n';
 import { dayKey, formatMonthDay, formatTime, isSameDay, addDays, startOfDay } from '../core/time';
+import { isSkippedOn, needsDeleteScopeChoice } from '../core/delete';
+import { DeleteTaskDialog } from './DeleteTaskDialog';
 import type { Task } from '../core/types';
 import { appStore, useApp } from '../state/store';
 
@@ -63,6 +65,8 @@ export function isOverdue(task: Task, now = Date.now(), dayAt?: number): boolean
   if (task.status !== 'todo' || !task.due) return false;
   // 那一次已经勾掉了，就不算逾期。
   if (isDoneOn(task, dayAt ?? now)) return false;
+  // 这一天被单独跳过（删除了「这一次」）：它不该再冒出来标红。
+  if (isSkippedOn(task, dayAt ?? now)) return false;
   return task.due.at < now;
 }
 
@@ -100,6 +104,8 @@ export function TaskCard({
 
   // 'complete' | 'delete' | null while the exit animation plays.
   const [leaving, setLeaving] = useState<'complete' | 'delete' | null>(null);
+  /** 重复任务的删除要先问「只删这一次 / 删整串」。 */
+  const [askDelete, setAskDelete] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -114,94 +120,122 @@ export function TaskCard({
     }, LEAVE_MS);
   }
 
+  /** 删除按钮：重复任务先弹二选一，一次性任务照旧直接删。 */
+  function requestDelete(): void {
+    if (needsDeleteScopeChoice(task)) setAskDelete(true);
+    else leave('delete');
+  }
+
+  const showMore =
+    (showList && Boolean(listName)) ||
+    task.tags.length > 0 ||
+    task.reminders.length > 0 ||
+    task.subtasks.length > 0;
+
   return (
-    <div
-      className="task"
-      data-priority={task.priority}
-      data-done={done}
-      data-selected={selected ? 'true' : 'false'}
-      data-leaving={leaving ?? 'false'}
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(task.id)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onOpen(task.id);
-        }
-      }}
-    >
-      <span className="task__priority" aria-hidden />
-
-      <div className="task__body">
-        <div className="task__title">
-          <span>{task.title || t('task.untitled')}</span>
-        </div>
-        <div className="task__meta">
-          {label ? (
-            <span>
-              {overdue ? <AlertTriangle size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
-              {overdue ? `${t('task.overdue')} · ${label}` : label}
-              {task.recurrence ? ` · ${t('task.recurrence.' + recurrenceKey(task.recurrence))}` : ''}
-            </span>
-          ) : null}
-          {showList && listName ? <span>{listName}</span> : null}
-          {task.tags.map((tag) => (
-            <span className="tag" key={tag}>
-              <Tag size={11} aria-hidden />
-              {tag}
-            </span>
-          ))}
-          {task.reminders.length > 0 ? (
-            <span>
-              <Bell size={14} aria-hidden />
-              {task.reminders.length}
-            </span>
-          ) : null}
-          {task.subtasks.length > 0 ? (
-            <span>
-              <ListTree size={14} aria-hidden />
-              {t('task.detail.subtask_progress', { done: doneSubtasks, total: task.subtasks.length })}
-            </span>
-          ) : null}
-        </div>
-      </div>
-
-      {/* 只在悬停/聚焦时出现：不悬停时整行是干净的一条。 */}
-      <div className="task__actions" onClick={(event) => event.stopPropagation()}>
-        <button
-          type="button"
-          className="task__action"
-          aria-label={t('task.action.edit')}
-          onClick={() => onOpen(task.id)}
-        >
-          <Pencil size={16} />
-        </button>
-        <button
-          type="button"
-          className="task__action task__action--danger"
-          aria-label={t('task.action.delete')}
-          onClick={() => leave('delete')}
-        >
-          <Trash2 size={16} />
-        </button>
-      </div>
-
-      {/* 右侧的圆角方形对钩：点一下完成，打勾本身有弹性动画。 */}
-      <button
-        type="button"
-        className="task__check"
-        data-checked={done ? 'true' : 'false'}
-        aria-label={done ? t('task.action.uncomplete') : t('task.action.complete')}
-        aria-pressed={done}
-        onClick={(event) => {
-          event.stopPropagation();
-          leave('complete');
+    <>
+      <div
+        className="task"
+        data-priority={task.priority}
+        data-done={done}
+        data-selected={selected ? 'true' : 'false'}
+        data-leaving={leaving ?? 'false'}
+        role="button"
+        tabIndex={0}
+        onClick={() => onOpen(task.id)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpen(task.id);
+          }
         }}
       >
-        <Check size={16} strokeWidth={3} />
-      </button>
-    </div>
+        <span className="task__priority" aria-hidden />
+
+        <div className="task__body">
+          <div className="task__title">
+            <span>{task.title || t('task.untitled')}</span>
+          </div>
+          {/*
+            元信息分两组：主信息（逾期 / 时间 / 重复）永远先保住，其余（清单、
+            标签、铃铛、子任务）放在一个可裁的组里。窄容器下后者从右往左被裁掉，
+            而不是把这一行挤成两行、把右侧的勾选框顶出去。
+          */}
+          <div className="task__meta">
+            {label ? (
+              <span className="task__meta__primary">
+                {overdue ? <AlertTriangle size={14} aria-hidden /> : <Clock size={14} aria-hidden />}
+                {overdue ? `${t('task.overdue')} · ${label}` : label}
+                {task.recurrence ? ` · ${t('task.recurrence.' + recurrenceKey(task.recurrence))}` : ''}
+              </span>
+            ) : null}
+            {showMore ? (
+              <span className="task__meta__more">
+                {showList && listName ? <span>{listName}</span> : null}
+                {task.tags.map((tag) => (
+                  <span className="tag" key={tag}>
+                    <Tag size={11} aria-hidden />
+                    {tag}
+                  </span>
+                ))}
+                {task.reminders.length > 0 ? (
+                  <span>
+                    <Bell size={14} aria-hidden />
+                    {task.reminders.length}
+                  </span>
+                ) : null}
+                {task.subtasks.length > 0 ? (
+                  <span>
+                    <ListTree size={14} aria-hidden />
+                    {t('task.detail.subtask_progress', { done: doneSubtasks, total: task.subtasks.length })}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* 只在悬停/聚焦时出现：不悬停时整行是干净的一条。 */}
+        <div className="task__actions" onClick={(event) => event.stopPropagation()}>
+          <button
+            type="button"
+            className="task__action"
+            aria-label={t('task.action.edit')}
+            onClick={() => onOpen(task.id)}
+          >
+            <Pencil size={16} />
+          </button>
+          <button
+            type="button"
+            className="task__action task__action--danger"
+            aria-label={t('task.action.delete')}
+            onClick={requestDelete}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+
+        {/* 右侧的圆角方形对钩：点一下完成，打勾本身有弹性动画。 */}
+        <button
+          type="button"
+          className="task__check"
+          data-checked={done ? 'true' : 'false'}
+          aria-label={done ? t('task.action.uncomplete') : t('task.action.complete')}
+          aria-pressed={done}
+          onClick={(event) => {
+            event.stopPropagation();
+            leave('complete');
+          }}
+        >
+          <Check size={16} strokeWidth={3} />
+        </button>
+      </div>
+
+      {/* 弹窗必须放在卡片外面：卡片有 overflow: hidden，放里面会被裁掉。 */}
+      {askDelete ? (
+        <DeleteTaskDialog task={task} dayAt={dayAt} onClose={() => setAskDelete(false)} />
+      ) : null}
+    </>
   );
 }
 
