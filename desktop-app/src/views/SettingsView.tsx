@@ -929,7 +929,8 @@ function SyncSection() {
           {t('sync.quick_check_hint')}
         </div>
 
-        <LanSection />
+      {/* 局域网同步已移除 */}
+      {false && <LanSection />}
 
         {showConnection ? (
           <>

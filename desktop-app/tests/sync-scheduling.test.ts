@@ -270,14 +270,14 @@ describe('事件驱动的同步节奏', () => {
 });
 
 /**
- * 「及时同步」：可见时每 5 分钟只 GET 一次 manifest.bin。
+ * 「及时同步」：可见时每 8 分钟只 GET 一次 manifest.bin。
  *
  * 这一组测试不碰真实网络（除非明确要数请求）：用 fake timers 走计时器，
  * 把 quickCheck / syncNow 换成 spy，这样断言的是「什么时候发请求」而不是
  * 「网络多久返回」。
  */
-describe('及时同步：5 分钟一次的轻量 manifest 检查', () => {
-  it('可见时每 5 分钟检查一次；不可见不检查，回到前台恢复', async () => {
+describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
+  it('可见时每 8 分钟检查一次；不可见不检查，回到前台恢复', async () => {
     vi.useFakeTimers();
     deviceConfig = config(nextRoot());
     const { engine } = makeDevice();
@@ -301,7 +301,7 @@ describe('及时同步：5 分钟一次的轻量 manifest 检查', () => {
     await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS * 3);
     expect(check).toHaveBeenCalledTimes(2);
 
-    // 回到前台：重新开始 5 分钟计时。
+    // 回到前台：重新开始 8 分钟计时。
     documentTarget.visibilityState = 'visible';
     documentTarget.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(QUICK_CHECK_INTERVAL_MS);
@@ -391,7 +391,7 @@ describe('及时同步：5 分钟一次的轻量 manifest 检查', () => {
     expect(check).not.toHaveBeenCalled();
   });
 
-  it('一轮完整同步结束后重置 5 分钟计时', async () => {
+  it('一轮完整同步结束后重置 8 分钟计时', async () => {
     vi.useFakeTimers();
     deviceConfig = config(nextRoot());
     const { engine } = makeDevice();
@@ -411,8 +411,8 @@ describe('及时同步：5 分钟一次的轻量 manifest 检查', () => {
     await vi.advanceTimersByTimeAsync(4 * 60_000);
     expect(check).not.toHaveBeenCalled();
 
-    // 从上一次同步结束算满 5 分钟才查。
-    await vi.advanceTimersByTimeAsync(60_000);
+    // 从上一次同步结束算满 8 分钟才查（已过 4 分钟，再补 5 分钟）。
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(check).toHaveBeenCalledTimes(1);
   });
 });

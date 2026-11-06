@@ -72,7 +72,7 @@ export function detectPlatform(): string {
  *
  *  - 完整同步（多请求）：本机改动后 `schedule()`（30 秒防抖）、用户手动点
  *    同步、窗口重新获得焦点且有积压/过期。
- *  - 轻量检查（**只** GET manifest.bin，1 个请求）：应用可见时每 5 分钟一次，
+ *  - 轻量检查（**只** GET manifest.bin，1 个请求）：前台/后台/锁屏每 8 分钟一次，
  *    版本没变立刻结束；变了才升级成一轮完整同步。开关关掉则完全不轮询。
  *
  * 不可见（最小化/后台/锁屏）、正在同步、503/429 冷却期里都不检查。
@@ -85,12 +85,12 @@ export const FOCUS_STALE_MS = 30 * 60_000;
 /** 503 / 429 的冷却：这段时间里自动触发一律不发请求。 */
 export const RATE_LIMIT_COOLDOWN_MS = 30 * 60_000;
 /**
- * 「及时同步」：应用可见时每 5 分钟只发一个 GET manifest.bin。
+ * 「及时同步」：每 8 分钟只发一个 GET manifest.bin。
  *
  * 版本没变就到此为止；变了才跑完整同步。这是唯一的定时器，代价固定为
  * 「可见时每小时 12 个请求」。
  */
-export const QUICK_CHECK_INTERVAL_MS = 5 * 60_000;
+export const QUICK_CHECK_INTERVAL_MS = 8 * 60_000;
 
 export const PATHS = {
   vault: 'vault.bin',
@@ -178,7 +178,7 @@ export interface SyncEngineOptions {
   /** BroadcastChannel name for multi-tab coordination; '' disables it. */
   channelName?: string;
   /**
-   * 「及时同步」开关。返回 false 时连 5 分钟一次的 manifest 检查都不排。
+   * 「及时同步」开关。返回 false 时连 8 分钟一次的 manifest 检查都不排。
    * 不传 = 开（老调用方 / 测试不需要关心这个开关）。
    */
   quickCheckEnabled?: () => boolean;
@@ -209,7 +209,7 @@ export class SyncEngine {
   private started = false;
   /** 冷却截止时间（503 / 429 之后）。冷却期里自动触发直接返回，不发请求。 */
   private cooldownUntil = 0;
-  /** 「及时同步」的 5 分钟计时器；不可见 / 关开关 / stop() 时为 null。 */
+  /** 「及时同步」的 8 分钟计时器；不可见 / 关开关 / stop() 时为 null。 */
   private quickCheckTimer: ReturnType<typeof setInterval> | null = null;
   /** 防止两次轻量检查重叠（上一次 manifest 还没回来时不再发）。 */
   private quickCheckRunning = false;
@@ -249,7 +249,7 @@ export class SyncEngine {
         }
       };
     }
-    // 启动跑一轮完整同步；之后靠 5 分钟一次的 manifest 检查发现别处的改动。
+    // 启动跑一轮完整同步；之后靠 8 分钟一次的 manifest 检查发现别处的改动。
     await this.syncIfNeeded('startup');
     this.resetQuickCheckTimer();
   }
