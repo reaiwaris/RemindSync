@@ -211,7 +211,7 @@ void main() {
       expect(screen.contains('Color(0xFF151513)'), isTrue, reason: '卡片底色');
       expect(screen.contains('Color(0xFFF4F4F1)'), isTrue, reason: '正文');
       expect(screen.contains('Color(0xFFA6A6A1)'), isTrue, reason: '次要文字');
-      expect(screen.contains('radius: 14'), isTrue, reason: '卡片圆角 14dp');
+      expect(screen.contains('radius: 28'), isTrue, reason: '卡片圆角拉满 28dp');
       expect(screen.contains('static const StrongReminderPalette lockScreen'),
           isTrue, reason: '锁屏页必须显式选锁屏那一套配色');
 

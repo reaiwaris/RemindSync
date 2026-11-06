@@ -222,7 +222,10 @@ object StrongAlarm {
                     setBypassDnd(true)
                 }
             }
-            manager.createNotificationChannel(channel)
+            // 旧版本用 Dart 侧建的 reminders_strong 渠道，现在强提醒统一走这条原生渠道；
+    // 删掉旧的，免得系统通知设置里出现两个名字相近的「强提醒」。
+    runCatching { manager.deleteNotificationChannel("reminders_strong") }
+    manager.createNotificationChannel(channel)
         }
         return manager
     }

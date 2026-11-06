@@ -106,11 +106,6 @@ class ReminderService {
       description: channelDescription,
     ),
     (
-      id: strongChannelId,
-      name: strongChannelName,
-      description: strongChannelDescription,
-    ),
-    (
       id: otherChannelId,
       name: otherChannelName,
       description: otherChannelDescription,

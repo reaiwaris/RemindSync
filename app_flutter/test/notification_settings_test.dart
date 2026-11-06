@@ -38,11 +38,13 @@ void main() {
 
   test('the app declares the notification categories it wants', () {
     // These are the categories the system lists under the app's notifications.
-    expect(ReminderService.channels.length, 3);
+    expect(ReminderService.channels.length, 2);
     final names = [for (final channel in ReminderService.channels) channel.name];
     expect(names, contains('任务提醒'));
-    expect(names, contains('强提醒'));
     expect(names, contains('其他通知'));
+    // 强提醒走原生全屏通知自己的渠道（reminders_strong_lock），不再由 Dart 侧声明，
+    // 否则系统通知设置里会出现两个名字相近的「强提醒」。
+    expect(names, isNot(contains('强提醒')));
     // The ids have to be stable: the scheduled reminders point at them.
     expect(ReminderService.channels.first.id, ReminderService.channelId);
   });

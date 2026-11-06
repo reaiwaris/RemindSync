@@ -42,7 +42,7 @@ class StrongReminderPalette {
         card: AppColors.surface,
         ink: AppColors.ink,
         secondary: AppColors.inkSecondary,
-        radius: 14,
+        radius: 28,
       );
 
   /// 锁屏上那一页：固定深色。
@@ -54,7 +54,7 @@ class StrongReminderPalette {
     card: Color(0xFF151513),
     ink: Color(0xFFF4F4F1),
     secondary: Color(0xFFA6A6A1),
-    radius: 14,
+    radius: 28,
   );
 }
 
