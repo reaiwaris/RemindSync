@@ -74,7 +74,7 @@ const Map<String, String> uiEn = {
   '正在同步…': 'Syncing…',
   '已同步 · {clock}': 'Synced · {clock}',
   '未同步': 'Not synced',
-  '每 8 分钟自动检查': 'Checks every 8 minutes',
+  '后台约每 15 分钟自动检查': 'Background check about every 15 minutes',
   '还没有同步过': 'Never synced',
   '上次同步没成功': 'The last sync failed',
   '同步还没准备好，稍后再试': 'Sync is not ready yet — try again shortly',

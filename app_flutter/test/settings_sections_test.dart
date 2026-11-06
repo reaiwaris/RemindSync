@@ -143,10 +143,11 @@ void main() {
     expect(find.textContaining('局域网'), findsNothing);
     expect(find.textContaining('配对'), findsNothing);
 
-    // 取而代之的是「及时同步」，默认开。
-    expect(find.text('及时同步（每 8 分钟检查一次）'), findsOneWidget);
-    final tile = find.widgetWithText(
-        SwitchListTile, '及时同步（每 8 分钟检查一次）');
+    // 取而代之的是「后台及时同步」，默认开。文案必须写「约 15 分钟」：
+    // 后台节奏由 WorkManager 的系统下限决定，不能再说 8 分钟。
+    const label = '后台及时同步（约 15 分钟检查一次，省电模式下可能延后）';
+    expect(find.text(label), findsOneWidget);
+    final tile = find.widgetWithText(SwitchListTile, label);
     expect(tile, findsOneWidget);
     expect(tester.widget<SwitchListTile>(tile).value, isTrue);
 

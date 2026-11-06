@@ -16,6 +16,7 @@ import 'data_screen.dart';
 import '../data/reminder_service.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
+import '../sync/background_sync_work.dart';
 import '../sync/manifest_mark.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
@@ -133,9 +134,10 @@ class _HomeShellState extends State<HomeShell>
   ///
   /// 网盘（尤其坚果云）按请求数限流：以前每 15 分钟定时轮询，两台设备一天就
   /// 几百个请求，免费额度几天就刷爆。现在只在三种情况下发请求：本机改过数据
-  /// （30 秒防抖合并）、用户下拉刷新 / 点「立即同步」、以及**每 8 分钟一个
-  /// manifest 请求**（前后台都算）——索引变了才跑完整同步。
-  /// 规则都在 [SyncScheduler] 里，这里只接线。
+  /// （30 秒防抖合并）、用户下拉刷新 / 点「立即同步」、以及**前台每 8 分钟一个
+  /// manifest 请求**（后台被冻结后由 WorkManager 的 15 分钟周期接手）——索引变了
+  /// 才跑完整同步。规则都在 [SyncScheduler] / `background_sync_main.dart` 里，
+  /// 这里只接线。
   late final SyncScheduler _cadence = SyncScheduler(
     onSync: _syncFromCadence,
     canSync: () => syncAllowed && _settings.canSync,
@@ -347,11 +349,13 @@ class _HomeShellState extends State<HomeShell>
     _cadence.stop();
   }
 
-  /// 回到前台时按需补一轮；切到后台时**轻量检查照跑**。
+  /// 回到前台时按需补一轮；切到后台时**轻量检查照跑**（直到进程被系统冻结）。
   ///
   /// 以前后台每十分钟跑一轮**完整**同步，是这次被坚果云限流的主因之一：用户
-  /// 把应用切走之后，它仍然整夜地发请求。现在后台只保留每 8 分钟一个
-  /// `GET manifest.bin`，索引没变就结束；锁屏时也能把别的设备的改动拉下来。
+  /// 把应用切走之后，它仍然整夜地发请求。现在前台只保留每 8 分钟一个
+  /// `GET manifest.bin`，索引没变就结束；锁屏约十分钟后进程被 Cached App Freezer
+  /// 冻住，Dart 计时器停摆，改由 WorkManager 的 15 分钟周期任务接着查——同样只发
+  /// 一个请求，变了才完整同步。
   /// 回到前台也**不无条件**补一整轮——没有攒下的改动、距上次成功又不到 30 分钟，
   /// 就什么都不做（见 [SyncScheduler.enterForeground]）。
   @override
@@ -783,6 +787,18 @@ class _HomeShellState extends State<HomeShell>
         debugPrint('could not remember the last sync time: $error');
       }),
     );
+    // 把这一轮写下去的 manifest 指纹也存进本地：WorkManager 的后台进程是另一个
+    // 隔离区，拿不到这里的 `_cadence`，只能靠这个值判断「远端有没有变」。
+    final mark = _sync?.lastManifestMark;
+    if (mark != null) {
+      unawaited(
+        widget.store
+            .writeState(manifestMarkStateKey, mark.digest)
+            .catchError((Object error) {
+          debugPrint('could not remember the manifest mark: $error');
+        }),
+      );
+    }
   }
 
   /// 从本地读回上次成功同步的时间。
@@ -1762,8 +1778,11 @@ class _HomeShellState extends State<HomeShell>
               // 先改内存里的值（开关和调度器都读它），再落盘。
               AppPrefs.timelySync = enabled;
               void_apply(AppPrefs.setTimelySync(enabled));
-              // 关掉 = 立刻停掉检查计时器；打开 = 从这一刻重新开始计时。
+              // 关掉 = 立刻停掉前台的检查计时器；打开 = 从这一刻重新开始计时。
               _cadence.noteTimelyCheckChanged();
+              // 后台那一路由 WorkManager 排：关掉必须把已经排着的周期任务撤掉，
+              // 否则 15 分钟后它还会把进程拉起来查一次。
+              void_apply(BackgroundSyncWork.setEnabled(enabled));
               if (mounted) setState(() {});
             },
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),

@@ -99,9 +99,12 @@
                 android:resource="@xml/accessibility_clip" />
         </service>
 
-        <!-- 「及时同步」的 8 分钟检查跑在应用进程里（Dart 计时器）：前台、后台、
-             锁屏都会跑；应用被系统杀掉之后就停了——这一轮不做常驻前台服务，
-             也没有常驻通知。 -->
+        <!-- 后台及时同步：应用进程里的 Dart 定时器只在前台（以及后台还没被冻结的
+             那段时间）跑 8 分钟一次的轻量检查；锁屏一段时间后系统会冻结进程，定时器
+             随之停摆。长期的后台检查交给 WorkManager 的 15 分钟周期任务
+             （SyncCheckWorker，见 android/app/build.gradle.kts 的 work-runtime-ktx），
+             它由系统持有，进程被冻结 / 杀掉也会被重新拉起。没有常驻前台服务，也没有
+             常驻通知。 -->
 
         <receiver
             android:name=".TaskWidget1x4"

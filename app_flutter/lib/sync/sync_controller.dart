@@ -30,6 +30,34 @@ enum SyncErrorKind {
   vaultExists,
 }
 
+/// 后台（WorkManager headless 入口）一次 manifest 检查的分类。
+///
+/// 前台拿 [SyncController.checkManifestMark] 的 null 就够了：查不了就等下一轮。
+/// 后台不行——它要告诉系统这一轮该不该重试，所以「没变化」「网盘不可达」
+/// 「限流冷却」必须分开。见 [SyncController.probeManifest]。
+enum ManifestProbeKind {
+  /// 网盘上的索引和基线一样，这一轮到此为止。
+  unchanged,
+
+  /// 索引变了（或者这台设备还没有基线）：值得跑一轮完整同步。
+  changed,
+
+  /// 网盘上还没有 `manifest.bin`：没有东西可同步。
+  missing,
+
+  /// 撞上限流（503 / 429）：这一轮必须结束，重试只会被封得更久。
+  throttled,
+
+  /// 网络 / 服务器暂时不可达：可以稍后重试。
+  unreachable,
+
+  /// 网盘明确拒绝了请求（401 / 403）：重试没用，等用户改设置。
+  rejected,
+
+  /// 设置不完整，或者还不知道同步目录：一个请求都不发。
+  skipped,
+}
+
 /// 带分类的同步失败。[message] 已经翻译好，可以直接显示给用户。
 class SyncFailure implements Exception {
   const SyncFailure(this.kind, this.message);
@@ -99,8 +127,11 @@ class SyncController {
 
   /// 上一轮成功同步之后网盘上那份 `manifest.bin` 的指纹。
   ///
-  /// 轻量检查（每 8 分钟一个 GET）拿它当基线：网盘上读回来的指纹和它一样，
+  /// 轻量检查（前台每 8 分钟一个 GET）拿它当基线：网盘上读回来的指纹和它一样，
   /// 就说明这一轮之后没人动过索引，一个请求到此为止；不一样才跑完整同步。
+  ///
+  /// 这个指纹还会被写进本地同步状态（`manifestMark`）：后台 WorkManager 是另一个
+  /// 隔离区，拿不到这里的内存值，只能从存储里读回基线。
   ManifestMark? _lastManifestMark;
   ManifestMark? get lastManifestMark => _lastManifestMark;
 
@@ -756,6 +787,21 @@ class SyncController {
   /// 不知道真正的同步目录时（这台设备从没成功同步过、设置里又留空）一个请求
   /// 都不发：对着猜出来的地址每 8 分钟问一次，只会白费额度。
   Future<ManifestMark?> checkManifestMark(SyncSettings settings) async {
+    try {
+      return await _readRemoteMark(settings);
+    } on Object catch (error) {
+      // 503 / 429 和正式同步走同一段冷却：检查撞出来的限流也是限流。
+      if (_isThrottled('$error')) noteRateLimited();
+      return null;
+    }
+  }
+
+  /// [checkManifestMark] 的实际请求，异常照抛。
+  ///
+  /// 前后台两条轻量检查都走这里，保证「一轮只发一个 `GET manifest.bin`」这件事
+  /// 只有一份实现。前台把异常吞掉（下一轮再查）；后台（WorkManager）需要区分
+  /// 网络不通和没有变化，所以由 [probeManifest] 自己接住异常。
+  Future<ManifestMark?> _readRemoteMark(SyncSettings settings) async {
     if (!settings.isComplete) return null;
     final typedRoot = settings.root.trim();
     final knownRoot = _resolvedRoot;
@@ -774,13 +820,43 @@ class SyncController {
       deviceId: deviceId,
       deviceName: 'Flutter',
     );
-    try {
-      return await probe.readManifestMark();
-    } on Object catch (error) {
-      // 503 / 429 和正式同步走同一段冷却：检查撞出来的限流也是限流。
-      if (_isThrottled('$error')) noteRateLimited();
-      return null;
+    return probe.readManifestMark();
+  }
+
+  /// 后台一次检查的结果，供 WorkManager 的 headless 入口使用。
+  ///
+  /// 和 [checkManifestMark] 发的是**同一个请求**，区别只在结果要把「网盘不可达」
+  /// 与「索引没变」分开：前者应该让 WorkManager 重试，后者应该直接结束这一轮。
+  Future<ManifestProbeKind> probeManifest(
+    SyncSettings settings, {
+    ManifestMark? baseline,
+  }) async {
+    if (!settings.canSync) return ManifestProbeKind.skipped;
+    final typedRoot = settings.root.trim();
+    // 还不知道真正的同步目录：发出去也只是对着猜出来的地址问一次，白费一个请求。
+    if (_resolvedRoot == null && typedRoot.isEmpty) {
+      return ManifestProbeKind.skipped;
     }
+    final ManifestMark? mark;
+    try {
+      mark = await _readRemoteMark(settings);
+    } on Object catch (error) {
+      final text = '$error';
+      if (_isThrottled(text)) {
+        noteRateLimited();
+        return ManifestProbeKind.throttled;
+      }
+      // 账号 / 权限不对：重试一万次也不会变好，等用户去改设置。
+      if (text.contains('401') || text.contains('403')) {
+        return ManifestProbeKind.rejected;
+      }
+      return ManifestProbeKind.unreachable;
+    }
+    // null = 网盘上还没有索引（或者还没配置完整）：没有可比的东西。
+    if (mark == null) return ManifestProbeKind.missing;
+    if (baseline != null && baseline == mark) return ManifestProbeKind.unchanged;
+    // 基线未知也当成「变了」：宁可多完整同步一次，也不漏掉别的设备的改动。
+    return ManifestProbeKind.changed;
   }
 
   /// The full self-check, in the order a real sync runs.

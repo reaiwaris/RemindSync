@@ -76,7 +76,7 @@ class SyncStatus {
   /// 撞上限流时还要冷却几分钟；不在冷却中为 null。
   final int? cooldownMinutes;
 
-  /// 「及时同步」开着吗：开着就有一句「每 8 分钟自动检查」。
+  /// 「后台及时同步」开着吗：开着就有一句「后台约每 15 分钟自动检查」。
   final bool autoCheck;
 }
 
@@ -365,7 +365,7 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           ],
           if (status.autoCheck) ...[
             const SizedBox(height: 6),
-            Text(tr('每 8 分钟自动检查'), style: AppText.cardMeta),
+            Text(tr('后台约每 15 分钟自动检查'), style: AppText.cardMeta),
           ],
           const SizedBox(height: 6),
           Text(
@@ -390,8 +390,8 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
 
   /// 「上次同步 3 分钟前 · 拉取 1 · 推送 2」。
   ///
-  /// 只写已经发生的事。上面已经有一句「每 8 分钟自动检查」说明节奏；这里不报
-  /// 「下一次几点」，因为检查到没变化时那一轮根本不会开始同步。
+  /// 只写已经发生的事。上面已经有一句「后台约每 15 分钟自动检查」说明节奏；这里
+  /// 不报「下一次几点」，因为检查到没变化时那一轮根本不会开始同步。
   String _lastSyncLine(SyncStatus status) {
     if (status.lastSyncAt == null) return tr('还没同步过');
     return tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +

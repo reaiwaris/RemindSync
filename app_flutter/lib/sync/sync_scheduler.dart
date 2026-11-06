@@ -16,6 +16,12 @@ import 'manifest_mark.dart';
 ///    改了数据，这台设备最多 8 分钟就能看到，而网盘每 8 分钟只多一个 GET。
 ///    用户可以在设置里关掉（[timelySync]），关掉就是纯事件驱动。
 ///
+/// **这里只管前台（和后台还没被冻结的那段时间）的节奏**：Android 12+ 的
+/// Cached App Freezer 会在锁屏约十分钟后把整个进程冻住，Dart 定时器随之停摆。
+/// 长期后台检查由原生 WorkManager 的 15 分钟周期任务接过去（`SyncCheckWorker`），
+/// 它同样只发一个 manifest 请求、变了才完整同步。两套节奏的下限都是「没变化时
+/// 不额外请求」。
+///
 /// **前后台都查**：用户大部分会开自启动 / 后台不限制，锁屏时也应该把别的设备
 /// 的改动拉下来，所以这里不按 `AppLifecycleState` 决定查不查——[enterBackground]
 /// 只是停掉本机改动的防抖，检查计时器照跑。唯一不查的是下面这两条，加上用户
@@ -59,7 +65,9 @@ class SyncScheduler {
   /// 回到前台时，距上次成功同步超过这么久才补一轮。
   static const Duration resumeCatchUpAfter = Duration(minutes: 30);
 
-  /// 轻量检查的间隔：每 8 分钟一个 `GET manifest.bin`（前后台一样）。
+  /// 轻量检查的间隔：前台每 8 分钟一个 `GET manifest.bin`。
+  ///
+  /// 后台被系统冻结之后由 WorkManager 的 15 分钟周期任务接管。
   static const Duration defaultCheckInterval = Duration(minutes: 8);
 
   final Future<void> Function(String reason) _onSync;

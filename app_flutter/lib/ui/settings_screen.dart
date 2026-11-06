@@ -175,10 +175,10 @@ class SettingsScreen extends StatefulWidget {
   /// 不动」的，这里要回答「还要等多久」，而不是把 503 原文糊在脸上。
   final String? syncCooldownLabel;
 
-  /// 「及时同步」开关：开着就每 8 分钟只看一眼网盘索引，前后台都生效。
+  /// 「后台及时同步」开关：前台每 8 分钟、后台约 15 分钟只看一眼网盘索引。
   ///
   /// 默认开。关掉 = 纯事件驱动：只有本机改动、回到前台、下拉刷新 / 立即同步
-  /// 才会发请求。
+  /// 才会发请求，后台的 WorkManager 周期任务也会一起撤掉。
   final bool timelySync;
 
   final ValueChanged<bool>? onTimelySyncChanged;
@@ -1110,7 +1110,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         const SizedBox(height: 10),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
-        // 前后台都生效：每 8 分钟只看一眼网盘索引，变了才跑完整同步。
+        // 前台：每 8 分钟只看一眼网盘索引，变了才跑完整同步；后台 / 锁屏：
+        // 由 WorkManager 每约 15 分钟检查一次（系统调度，省电模式下会更晚）。
         //
         // 外面这层 Material 是必须的：这个开关的父级是一块有底色的 DecoratedBox，
         // ListTile 的水波纹要画在最近的 Material 上，否则 Flutter 会报
@@ -1126,14 +1127,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               widget.onTimelySyncChanged?.call(value);
             },
             title: Text(
-              tr('及时同步（每 8 分钟检查一次）'),
+              tr('后台及时同步（约 15 分钟检查一次，省电模式下可能延后）'),
               style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                   color: AppColors.ink),
             ),
             subtitle: Text(
-              tr('前台、后台和锁屏时都每 8 分钟看一眼网盘上的索引：变了才同步，没变就只发这一个请求。关掉后只在改数据、回到前台时同步。'),
+              tr('应用在后台或锁屏时，由系统每隔约 15 分钟看一眼网盘索引（省电模式下可能延后）：变了才同步，没变就只发这一个请求。应用在前台时仍然每 8 分钟检查一次。关掉后只在改数据、回到前台时同步。'),
               style: TextStyle(
                   fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
             ),

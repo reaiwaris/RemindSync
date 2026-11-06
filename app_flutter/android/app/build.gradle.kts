@@ -62,4 +62,8 @@ flutter {
 dependencies {
     // Backport of the Java 8+ APIs that flutter_local_notifications relies on.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Android 12+ 的 Cached App Freezer 会把整个进程冻住，Dart 定时器随之停摆，
+    // 权限再多也绕不过去。后台检查改由系统的 WorkManager 排：它由系统唤醒进程，
+    // 冻结 / 「上滑杀进程」都不影响下一轮。15 分钟是 PeriodicWork 的系统下限。
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

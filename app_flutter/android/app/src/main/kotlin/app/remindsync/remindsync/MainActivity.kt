@@ -89,6 +89,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // 「后台及时同步」开关：Dart 侧读完偏好 / 用户拨动开关时把值发过来，
+        // 这里负责 enqueue / cancel 那个 15 分钟的周期任务。
+        //
+        // 为什么值要存在原生这边：MainActivity.onCreate 在 Flutter 起来之前就要
+        // 按开关排程（见下面的 onCreate），那时读不到 Dart 的偏好。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SyncCheckWorker.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        SyncWorkScheduler.setEnabled(applicationContext, enabled)
+                        result.success(enabled)
+                    }
+                    "isEnabled" -> {
+                        result.success(SyncWorkScheduler.isEnabled(applicationContext))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -191,6 +211,15 @@ class MainActivity : FlutterActivity() {
         // 冷启动时先记下意图里带的强提醒任务。
         pendingStrongTaskId = intent?.getStringExtra(StrongAlarm.EXTRA_TASK_ID)
         super.onCreate(savedInstanceState)
+        // 按用户的「后台及时同步」开关排程 / 撤销 15 分钟的周期任务。
+        //
+        // 放在这里而不是只放在设置页的开关回调里：用户可能清过数据、换过设备，
+        // 或者应用被系统杀掉后重新拉起——每次启动都按持久化的开关对齐一次，
+        // 排程就不会因为一次进程死亡而丢掉。
+        SyncWorkScheduler.apply(
+            applicationContext,
+            SyncWorkScheduler.isEnabled(applicationContext),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
