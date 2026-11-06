@@ -216,10 +216,14 @@ class MainActivity : FlutterActivity() {
         // 放在这里而不是只放在设置页的开关回调里：用户可能清过数据、换过设备，
         // 或者应用被系统杀掉后重新拉起——每次启动都按持久化的开关对齐一次，
         // 排程就不会因为一次进程死亡而丢掉。
-        SyncWorkScheduler.apply(
-            applicationContext,
-            SyncWorkScheduler.isEnabled(applicationContext),
-        )
+        // 排程失败绝不能让应用起不来：WorkManager 在某些机型/初始化状态下会抛，
+        // 这里必须兜住（1.85.11 就是因为没兜住，装上直接闪退）。
+        runCatching {
+            SyncWorkScheduler.apply(
+                applicationContext,
+                SyncWorkScheduler.isEnabled(applicationContext),
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
