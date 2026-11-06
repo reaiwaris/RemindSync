@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { Button, Field, IconButton, Modal, Segmented, Switch } from '../components/primitives';
+import { Button, Field, Modal, Segmented, Switch } from '../components/primitives';
 import { restartSpotlightTour } from '../components/SpotlightTour';
 import { localeLabels } from '../i18n';
 import { formatTime } from '../core/time';
@@ -1535,8 +1535,6 @@ function LicenseSection() {
   const now = useApp((s) => s.now);
   const status = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt, now]);
   const [code, setCode] = useState('');
-  const [orderTail, setOrderTail] = useState('');
-  const [showOrder, setShowOrder] = useState(false);
   /** 购买二维码弹窗：输入行里的购物车和下面那条小入口共用这一个状态。 */
   const [buyOpen, setBuyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1566,9 +1564,8 @@ function LicenseSection() {
     setBusy(true);
     setError(null);
     try {
-      await appStore.activateLicense(code, showOrder ? orderTail.trim() : undefined);
+      await appStore.activateLicense(code);
       setCode('');
-      setOrderTail('');
       appStore.toast({ messageKey: 'license.activated' });
     } catch (caught) {
       // 只把「人话」给用户：格式不对 / 不是本软件的码 / 签名无效 / 订单号不符。
@@ -1683,20 +1680,6 @@ function LicenseSection() {
               >
                 {t('license.activate')}
               </Button>
-              {showBuyCode ? (
-                <IconButton
-                  label={t('license.buy_zoom')}
-                  aria-haspopup="dialog"
-                  onClick={() => setBuyOpen(true)}
-                >
-                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden focusable="false">
-                    <path
-                      fill="currentColor"
-                      d="M10 8q-.425 0-.712-.288T9 7t.288-.712T10 6h4q.425 0 .713.288T15 7t-.288.713T14 8zM5.588 21.413Q5 20.825 5 20t.588-1.412T7 18t1.413.588T9 20t-.587 1.413T7 22t-1.412-.587m10 0Q15 20.825 15 20t.588-1.412T17 18t1.413.588T19 20t-.587 1.413T17 22t-1.412-.587M3 4H2q-.425 0-.712-.288T1 3t.288-.712T2 2h1.65q.275 0 .525.15t.375.425L8.525 11h7l3.625-6.5q.125-.25.35-.375T20 4q.575 0 .863.488t.012.987L17.3 11.95q-.275.5-.737.775T15.55 13H8.1L7 15h11q.425 0 .713.288T19 16t-.288.713T18 17H7q-1.125 0-1.713-.975T5.25 14.05L6.6 11.6z"
-                    />
-                  </svg>
-                </IconButton>
-              ) : null}
             </div>
             {/* 还没有激活码的人就在这一步停留：入口是一条小链接，点开才看大图。 */}
             {showBuyCode ? <BuyLicenseCode open={buyOpen} onOpenChange={setBuyOpen} /> : null}
@@ -1704,23 +1687,6 @@ function LicenseSection() {
              * 订单号后 6 位是可选的：发码时没带 order_tail 的码不看这一栏，
              * 带了就必须对上。默认收起，免得每人都以为要填。
              */}
-            {showOrder ? (
-              <Field label={t('license.order_tail')} htmlFor="license-order" hint={t('license.order_hint')}>
-                <input
-                  id="license-order"
-                  className="input"
-                  value={orderTail}
-                  placeholder="ABC123"
-                  maxLength={12}
-                  autoComplete="off"
-                  onChange={(event) => setOrderTail(event.target.value)}
-                />
-              </Field>
-            ) : (
-              <button type="button" className="linkbtn" onClick={() => setShowOrder(true)}>
-                {t('license.order_add')}
-              </button>
-            )}
             {error ? (
               <div className="notice notice--error">
                 <AlertTriangle size={14} aria-hidden />
@@ -1757,31 +1723,9 @@ function BuyLicenseCode({
   onOpenChange: (next: boolean) => void;
 }) {
   const t = useT();
-  const [imageFailed, setImageFailed] = useState(false);
 
   return (
     <div className="license-buy" data-license-buy="true">
-      {imageFailed ? (
-        <div className="license-buy__fallback" data-license-buy-fallback="true">
-          {t('license.buy_failed')}
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="license-buy__thumb"
-          aria-label={t('license.buy_zoom')}
-          aria-haspopup="dialog"
-          onClick={() => onOpenChange(true)}
-        >
-          <img
-            src="/images/buy-license.jpg"
-            alt={t('license.buy_alt')}
-            loading="lazy"
-            decoding="async"
-            onError={() => setImageFailed(true)}
-          />
-        </button>
-      )}
       <button type="button" className="linkbtn license-buy__entry" onClick={() => onOpenChange(true)}>
         {t('license.buy_scan')}
       </button>

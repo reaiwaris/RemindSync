@@ -55,11 +55,11 @@ describe('购买激活码二维码', () => {
     expect(expired.canSync).toBe(false);
     patchEntitlement(expired);
     const view = render(<SettingsView />);
+    const entry = view.container.querySelector('.license-buy__entry') as HTMLElement;
+    fireEvent.click(entry);
 
     const block = view.container.querySelector('[data-license-buy="true"]');
     expect(block).toBeTruthy();
-    const image = view.container.querySelector('img[src="/images/buy-license.jpg"]');
-    expect(image).toBeTruthy();
     // 位置：紧跟在激活码输入框之后。
     const input = view.container.querySelector('#license-code');
     expect(input).toBeTruthy();
@@ -82,24 +82,5 @@ describe('购买激活码二维码', () => {
     expect(paidView.container.querySelector('img[src="/images/buy-license.jpg"]')).toBeNull();
   });
 
-  it('图片加载失败时显示占位说明', () => {
-    patchEntitlement(expired);
-    const view = render(<SettingsView />);
-    const image = view.container.querySelector('img[src="/images/buy-license.jpg"]');
-    expect(image).toBeTruthy();
-    fireEvent.error(image as HTMLImageElement);
-    expect(view.container.querySelector('[data-license-buy-fallback="true"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-license-buy-fallback="true"]')?.textContent).toContain(
-      '二维码暂时加载不出来',
-    );
-  });
 
-  it('点击缩略图打开大图弹窗', () => {
-    patchEntitlement(trial);
-    const view = render(<SettingsView />);
-    const thumb = view.container.querySelector('.license-buy__thumb');
-    expect(thumb).toBeTruthy();
-    fireEvent.click(thumb as HTMLElement);
-    expect(view.container.querySelector('.license-buy__zoom')).toBeTruthy();
-  });
 });
