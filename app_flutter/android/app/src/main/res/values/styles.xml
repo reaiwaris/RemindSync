@@ -15,4 +15,14 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+
+    <!-- 强提醒的锁屏页：全屏、纯黑底、无标题栏。它只显示提醒本身，
+         不是应用主界面。 -->
+    <style name="StrongReminderTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E0E10</item>
+        <item name="android:statusBarColor">#0E0E10</item>
+        <item name="android:navigationBarColor">#0E0E10</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

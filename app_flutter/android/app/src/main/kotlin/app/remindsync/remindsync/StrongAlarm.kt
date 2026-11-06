@@ -1,42 +1,61 @@
 package app.remindsync.remindsync
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * 强提醒的「悬浮窗级」通道。
+ * 强提醒的「到点弹全屏」通道。
  *
- * 普通通知的 fullScreenIntent 在**用户正在用手机**时会被系统降级成横幅，必须点一下
- * 才进页面——这是 Android 的规则，应用绕不过去。但有一条官方例外：**拿到
- * SYSTEM_ALERT_WINDOW（显示在其他应用上层）之后，允许后台启动 Activity**。
- * 所以这里用 AlarmManager 排一个精确闹钟，到点由广播直接拉起 MainActivity，
- * 再让 Flutter 跳到全屏提醒页。
+ * ## 为什么不用通知插件的 fullScreenIntent
  *
- * 需要用户在「特殊应用权限」里允许悬浮窗；没有这个权限时后台启动会被系统拒绝，
- * 只能退回到通知那条路。
+ * `AndroidNotificationDetails.fullScreenIntent: true` 的全屏意图由插件生成，指向的
+ * 永远是 **MainActivity**：主界面一旦带 `showWhenLocked`，锁屏上看到的就是整个
+ * 应用（任务列表、设置全在里面）。这是「锁屏不解锁也能看到应用内容」的根因。
+ *
+ * 现在：
+ *  * MainActivity **没有** `showWhenLocked` —— 锁屏上永远不会出现应用主界面；
+ *  * 强提醒由这里自己发一条**原生全屏 Intent 通知**，全屏意图指向
+ *    [StrongReminderActivity]（一个独立的轻量页面，只有提醒本身，带「完成 / 稍后」）；
+ *  * 通知渠道 importance = MAX、锁屏可见性 PUBLIC、有「勿扰」访问权时
+ *    `setBypassDnd(true)`、category = alarm —— 和系统闹钟一个待遇。
+ *
+ * 精确闹钟在重启后会被清空，所以排程时会记一份（[restore]），开机广播重排。
  */
 object StrongAlarm {
     const val EXTRA_TASK_ID = "strongTaskId"
+    const val EXTRA_KEY = "strongKey"
+    const val EXTRA_TITLE = "strongTitle"
+    const val EXTRA_BODY = "strongBody"
+
+    /** 全屏强提醒专用渠道：独立于插件那套，属性能完全由我们决定。 */
+    private const val CHANNEL_ID = "reminders_strong_lock"
+    private const val CHANNEL_NAME = "强提醒（锁屏全屏）"
+    private const val CHANNEL_DESC = "到点在锁屏上全屏弹出提醒，可以直接完成或稍后"
+
+    private const val STORE = "remindsync_strong_alarms"
 
     /**
      * [key] 只用来区分「同一个任务的第几条提醒」（提前 5 分钟、提前 10 分钟…），
      * [taskId] 才是打开全屏页要用的任务 id。
-     *
-     * 之前两者是同一个字符串，Dart 为了不互相覆盖把 `任务id#0` 塞进来，于是
-     * 全屏页拿到的 id 找不到任务，只能退回到首页——用户看到的就是「点了应用
-     * 打开，却没有强提醒」。
      */
-    private fun pendingIntent(context: Context, taskId: String, key: String): PendingIntent {
+    private fun pendingIntent(context: Context, key: String): PendingIntent {
         val intent = Intent(context, StrongReminderReceiver::class.java).apply {
-            putExtra(EXTRA_TASK_ID, taskId)
-            // 用 key 做 action，多个任务 / 多个提前量之间互不覆盖。
             action = "app.remindsync.STRONG.$key"
+            putExtra(EXTRA_KEY, key)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -46,21 +65,218 @@ object StrongAlarm {
         )
     }
 
-    /** 排一个到点直接拉起全屏页的闹钟。 */
-    fun schedule(context: Context, taskId: String, atMillis: Long, key: String = taskId) {
+    /** 通知 id 由 key 稳定算出：取消时不用再记一遍。 */
+    fun notificationIdFor(key: String): Int {
+        val id = key.hashCode() and 0x7FFFFFFF
+        return if (id == 0) 1 else id
+    }
+
+    /** 排一个到点直接拉起全屏提醒页的闹钟，并把内容记下来（重启后重排要用）。 */
+    fun schedule(
+        context: Context,
+        taskId: String,
+        atMillis: Long,
+        key: String = taskId,
+        title: String = "",
+        body: String = "",
+    ) {
         if (atMillis <= System.currentTimeMillis()) return
+        remember(context, taskId, atMillis, key, title, body)
+        setAlarm(context, atMillis, key)
+    }
+
+    private fun setAlarm(context: Context, atMillis: Long, key: String) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = pendingIntent(context, taskId, key)
+        val pi = pendingIntent(context, key)
         val info = AlarmManager.AlarmClockInfo(atMillis, pi)
-        alarm.setAlarmClock(info, pi)
+        try {
+            alarm.setAlarmClock(info, pi)
+        } catch (_: SecurityException) {
+            // 没有精确闹钟权限：退回普通闹钟，晚几分钟总比不响好。
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+        }
     }
 
     fun cancel(context: Context, taskId: String, key: String = taskId) {
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        alarm.cancel(pendingIntent(context, taskId, key))
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        alarm?.cancel(pendingIntent(context, key))
+        forget(context, key)
+        // 通知可能已经发出来了（用户还没处理），取消任务时要一起收掉。
+        runCatching {
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(notificationIdFor(key))
+        }
     }
 
-    /** 是否拿到了「显示在其他应用上层」。 */
+    /* ------------------------------------------------------------ 持久化 */
+
+    private fun remember(
+        context: Context,
+        taskId: String,
+        at: Long,
+        key: String,
+        title: String,
+        body: String,
+    ) {
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val array = JSONArray()
+        runCatching {
+            val old = JSONArray(prefs.getString("list", "[]"))
+            for (i in 0 until old.length()) {
+                val entry = old.optJSONObject(i) ?: continue
+                if (entry.optString("key") == key) continue
+                array.put(entry)
+            }
+        }
+        array.put(
+            JSONObject()
+                .put("taskId", taskId)
+                .put("at", at)
+                .put("key", key)
+                .put("title", title)
+                .put("body", body),
+        )
+        prefs.edit().putString("list", array.toString()).apply()
+    }
+
+    /** 这一条已经响过了：从记录里删掉（只影响重启后的重排）。 */
+    internal fun forget(context: Context, key: String) {
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val array = JSONArray()
+        runCatching {
+            val old = JSONArray(prefs.getString("list", "[]"))
+            for (i in 0 until old.length()) {
+                val entry = old.optJSONObject(i) ?: continue
+                if (entry.optString("key") == key) continue
+                array.put(entry)
+            }
+        }
+        prefs.edit().putString("list", array.toString()).apply()
+    }
+
+    internal fun recordFor(context: Context, key: String): JSONObject? {
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val array = runCatching {
+            JSONArray(prefs.getString("list", "[]"))
+        }.getOrElse { return null }
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: continue
+            if (entry.optString("key") == key) return entry
+        }
+        return null
+    }
+
+    /** 开机 / 应用升级后把还没到点的强提醒重新排上。 */
+    fun restore(context: Context) {
+        val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+        val array = runCatching {
+            JSONArray(prefs.getString("list", "[]"))
+        }.getOrElse { return }
+        val now = System.currentTimeMillis()
+        val keep = JSONArray()
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: continue
+            val at = entry.optLong("at")
+            // 已经过去一分钟以上的就别再补了：提醒的意义是「到点」。
+            if (at <= now - 60_000L) continue
+            keep.put(entry)
+            setAlarm(context, at, entry.optString("key"))
+        }
+        prefs.edit().putString("list", keep.toString()).apply()
+    }
+
+    /* ------------------------------------------------------------ 通知 */
+
+    private fun ensureChannel(context: Context): NotificationManager? {
+        val manager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val soundUri: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_MAX,
+            ).apply {
+                description = CHANNEL_DESC
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 800, 400, 800)
+                setSound(
+                    soundUri,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                // 有「勿扰」访问权时，强提醒应该能穿透勿扰（和系统闹钟一样）。
+                if (manager.isNotificationPolicyAccessGranted) {
+                    setBypassDnd(true)
+                }
+            }
+            manager.createNotificationChannel(channel)
+        }
+        return manager
+    }
+
+    /** 发一条**原生全屏 Intent 通知**：锁屏上弹出的只有提醒页，不是整个应用。 */
+    internal fun notifyStrong(
+        context: Context,
+        taskId: String,
+        key: String,
+        title: String,
+        body: String,
+    ) {
+        val manager = ensureChannel(context) ?: return
+        val notificationId = notificationIdFor(key)
+
+        val fullScreen = PendingIntent.getActivity(
+            context,
+            notificationId,
+            StrongReminderActivity.intent(context, taskId, key, title, body),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        val content = PendingIntent.getActivity(
+            context,
+            notificationId + 1,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(title.ifEmpty { "强提醒" })
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setContentIntent(content)
+            .setFullScreenIntent(fullScreen, true)
+        // 「穿透勿扰」在 Android 8+ 是**渠道**属性（见 ensureChannel 里的
+        // setBypassDnd），NotificationCompat 上没有对应的 setter；通知本身
+        // 的重要性、类别和可见性已经按系统闹钟那一档设置了。
+        try {
+            manager.notify(notificationId, builder.build())
+        } catch (_: SecurityException) {
+            // 没有通知权限：安静失败，别把应用带走。
+        }
+    }
+
+    /** 设置页的「测试强提醒」：立刻发一条同样的全屏通知。 */
+    fun showTest(context: Context, title: String, body: String) {
+        val now = System.currentTimeMillis()
+        notifyStrong(context, "test-strong", "test-strong-$now", title, body)
+    }
+
+    /** 是否拿到了「显示在其他应用上层」：没有它，后台直接拉起页面会被系统拦下。 */
     fun canDrawOverlays(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Settings.canDrawOverlays(context)
@@ -83,22 +299,34 @@ object StrongAlarm {
     }
 }
 
-/** 到点：直接把提醒页拉起来。 */
+/** 到点：发全屏通知（锁屏上会直接弹出 [StrongReminderActivity]）。 */
 class StrongReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val taskId = intent.getStringExtra(StrongAlarm.EXTRA_TASK_ID) ?: return
-        val launch = Intent(context, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
-            putExtra(StrongAlarm.EXTRA_TASK_ID, taskId)
-        }
-        try {
-            context.startActivity(launch)
-        } catch (_: Exception) {
-            // 没有悬浮窗权限时这里会被系统拦下——通知那条路还在，用户点一下也能到。
+        val key = intent.getStringExtra(StrongAlarm.EXTRA_KEY)
+            ?: intent.action?.removePrefix("app.remindsync.STRONG.")
+            ?: return
+        val record = StrongAlarm.recordFor(context, key)
+        val taskId = record?.optString("taskId") ?: intent.getStringExtra(StrongAlarm.EXTRA_TASK_ID) ?: return
+        val title = record?.optString("title").orEmpty()
+        val body = record?.optString("body").orEmpty()
+
+        // 这是「到点」那一条：先从待重排记录里删掉，再发通知。
+        StrongAlarm.forget(context, key)
+        StrongAlarm.notifyStrong(context, taskId, key, title, body)
+        // 解锁状态下全屏 Intent 会被系统降级成横幅，所以这时直接拉起页面，
+        // 保证「到点就看见」。锁屏时交给通知的全屏 Intent，避免重复启动。
+        val keyguard =
+            context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (keyguard?.isKeyguardLocked != true) {
+            try {
+                context.startActivity(
+                    StrongReminderActivity.intent(context, taskId, key, title, body).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+            } catch (_: Exception) {
+                // 没有悬浮窗权限时后台启动会被拦下：通知还在，用户点一下也能到。
+            }
         }
     }
 }

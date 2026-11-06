@@ -129,8 +129,17 @@ class MainActivity : FlutterActivity() {
                         val taskId = call.argument<String>("taskId")
                         val at = call.argument<Number>("at")?.toLong()
                         val key = call.argument<String>("key") ?: taskId
+                        val title = call.argument<String>("title") ?: ""
+                        val body = call.argument<String>("body") ?: ""
                         if (taskId != null && at != null) {
-                            StrongAlarm.schedule(applicationContext, taskId, at, key ?: taskId)
+                            StrongAlarm.schedule(
+                                applicationContext,
+                                taskId,
+                                at,
+                                key ?: taskId,
+                                title,
+                                body,
+                            )
                         }
                         result.success(true)
                     }
@@ -141,6 +150,16 @@ class MainActivity : FlutterActivity() {
                             StrongAlarm.cancel(applicationContext, taskId, key ?: taskId)
                         }
                         result.success(true)
+                    }
+                    "showStrongTest" -> {
+                        val title = call.argument<String>("title") ?: "强提醒"
+                        val body = call.argument<String>("body") ?: ""
+                        StrongAlarm.showTest(applicationContext, title, body)
+                        result.success(true)
+                    }
+                    "popStrongActions" -> {
+                        // 锁屏提醒页上按的「完成 / 稍后」：交给 Dart 侧执行。
+                        result.success(StrongReminderActivity.popActions(applicationContext))
                     }
                     "canOverlay" -> result.success(StrongAlarm.canDrawOverlays(applicationContext))
                     "requestOverlay" -> {
@@ -176,6 +195,11 @@ class MainActivity : FlutterActivity() {
         pendingStrongTaskId = intent.getStringExtra(StrongAlarm.EXTRA_TASK_ID)
     }
 
+    override fun onDestroy() {
+        stopVibration()
+        super.onDestroy()
+    }
+
     private fun vibrator(): Vibrator? {
         val context = applicationContext
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -208,11 +232,6 @@ class MainActivity : FlutterActivity() {
 
     private fun stopVibration() {
         vibrator()?.cancel()
-    }
-
-    override fun onDestroy() {
-        stopVibration()
-        super.onDestroy()
     }
 
     /** 本应用的无障碍服务是否已经在系统里打开。 */

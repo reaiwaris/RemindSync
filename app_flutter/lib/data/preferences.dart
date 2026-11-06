@@ -77,6 +77,18 @@ class AppPrefs {
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
   static bool clipboardQuickAdd = true;
 
+  /// 「及时同步」：前后台都每 8 分钟只看一眼网盘索引，变了才跑完整同步。
+  ///
+  /// 默认开。关掉 = 纯事件驱动（改数据、回到前台、下拉刷新 / 立即同步）。
+  /// 调度器（[SyncScheduler]）每次都读这个值，所以改完立刻生效，不用重建它。
+  static bool timelySync = true;
+
+  /// 保存「及时同步」开关。
+  static Future<void> setTimelySync(bool value) async {
+    timelySync = value;
+    await _save('timely_sync', value);
+  }
+
   /// 保存剪贴板快捷添加开关。
   static Future<void> setClipboardQuickAdd(bool value) async {
     clipboardQuickAdd = value;
@@ -110,6 +122,7 @@ class AppPrefs {
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
+      timelySync = await readBool('timely_sync') ?? timelySync;
 
       final radiusRaw = await PrefsBackend.read('radius');
       final radiusValue = double.tryParse(radiusRaw ?? '');

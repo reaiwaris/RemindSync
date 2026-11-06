@@ -16,11 +16,11 @@ import 'data_screen.dart';
 import '../data/reminder_service.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
+import '../sync/manifest_mark.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_settings.dart';
-import '../sync/lan_sync.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
 import '../voice/quick_parse.dart';
@@ -112,17 +112,6 @@ class _HomeShellState extends State<HomeShell>
   bool _syncLocked = false;
   String _lastSyncLabel = tr('未同步');
 
-  /// 局域网同步：总开关、已配对设备、本机共享服务。
-  LanSettings _lan = const LanSettings();
-  LanSettingsStore? _lanStore;
-  LanSyncServer? _lanServer;
-  LanDiscovery? _lanDiscovery;
-  String? _lanError;
-  bool _lanVaultSeeded = false;
-
-  /// 最近一轮走的是哪条路：`lan:<名字>` 或 `remote`。
-  String _lastTransport = 'remote';
-
   /// When the last sync pass finished, and whether it worked.
   ///
   /// The header badge draws a different cloud for each of the three: never
@@ -143,15 +132,25 @@ class _HomeShellState extends State<HomeShell>
   /// 自动同步的节奏。
   ///
   /// 网盘（尤其坚果云）按请求数限流：以前每 15 分钟定时轮询，两台设备一天就
-  /// 几百个请求，免费额度几天就刷爆。现在**没有定时器**：只有本机改过数据
-  /// （30 秒防抖合并）、用户下拉刷新 / 点「立即同步」、以及回到前台且确实有
-  /// 未推送的改动或距上次成功同步超过 30 分钟时，才发请求。
+  /// 几百个请求，免费额度几天就刷爆。现在只在三种情况下发请求：本机改过数据
+  /// （30 秒防抖合并）、用户下拉刷新 / 点「立即同步」、以及**每 8 分钟一个
+  /// manifest 请求**（前后台都算）——索引变了才跑完整同步。
   /// 规则都在 [SyncScheduler] 里，这里只接线。
   late final SyncScheduler _cadence = SyncScheduler(
     onSync: _syncFromCadence,
     canSync: () => syncAllowed && _settings.canSync,
     coolingDown: () => _rateLimited,
+    timelySync: () => AppPrefs.timelySync,
+    isSyncing: () => _syncing,
+    checkRemote: _checkRemoteManifest,
   );
+
+  /// 轻量检查：只发一个 `GET manifest.bin`。见 [SyncController.checkManifestMark]。
+  Future<ManifestMark?> _checkRemoteManifest() async {
+    final controller = _sync;
+    if (controller == null) return null;
+    return controller.checkManifestMark(_settings);
+  }
 
   /// 窗口现在是不是可见。不可见时一轮同步都不发。
   bool _foreground = true;
@@ -284,7 +283,6 @@ class _HomeShellState extends State<HomeShell>
     _startup();
     _refreshPermissions();
     _loadSettings();
-    unawaited(_loadLanSettings());
     // 通知权限要等界面出来再问。
     //
     // 申请通知权限会弹系统的对话框，那个对话框要用户点一下才会消失。以前这个
@@ -318,8 +316,6 @@ class _HomeShellState extends State<HomeShell>
     WidgetsBinding.instance.removeObserver(this);
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _cadence.stop();
-    unawaited(_lanServer?.stop());
-    unawaited(_lanDiscovery?.stop());
     _calendarLink.dispose();
     super.dispose();
   }
@@ -331,17 +327,11 @@ class _HomeShellState extends State<HomeShell>
       // 后台停止同步：不再轮询、不再攒推送；已经发出去的那一轮让它自己结束。
       _stopBackgroundSync();
       if (_settings.canSync) _syncLocked = true;
-      // 局域网共享也一起停掉（它同样是「把数据发出去」）。
-      unawaited(_lanServer?.stop());
-      unawaited(_lanDiscovery?.stop());
-      _lanServer = null;
-      _lanDiscovery = null;
     } else if (_settings.canSync && _syncLocked) {
       // 刚激活：把同步接回来，不用用户重开应用或重新保存设置。用户刚付过钱，
       // 这一轮立刻发出去（不看「30 分钟内同步过」的门槛）。
       _syncLocked = false;
       unawaited(_syncNow(reason: 'license'));
-      if (_lan.enabled) unawaited(_startLanShare());
     }
     setState(() {});
     // 已经排进系统里的强提醒也要跟着降级 / 恢复：重排一遍，[schedule] 会先撤掉
@@ -357,12 +347,13 @@ class _HomeShellState extends State<HomeShell>
     _cadence.stop();
   }
 
-  /// 回到前台时按需补一轮，切到后台就完全停下。
+  /// 回到前台时按需补一轮；切到后台时**轻量检查照跑**。
   ///
-  /// 以前后台还在每十分钟轮询一次，是这次被坚果云限流的主因之一：用户把应用
-  /// 切走之后，它仍然整夜地发请求。现在窗口不可见就一个同步请求都不发；回到
-  /// 前台也**不无条件**补——没有攒下的改动、距上次成功又不到 30 分钟，就什么
-  /// 都不做（见 [SyncScheduler.enterForeground]）。
+  /// 以前后台每十分钟跑一轮**完整**同步，是这次被坚果云限流的主因之一：用户
+  /// 把应用切走之后，它仍然整夜地发请求。现在后台只保留每 8 分钟一个
+  /// `GET manifest.bin`，索引没变就结束；锁屏时也能把别的设备的改动拉下来。
+  /// 回到前台也**不无条件**补一整轮——没有攒下的改动、距上次成功又不到 30 分钟，
+  /// 就什么都不做（见 [SyncScheduler.enterForeground]）。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -373,6 +364,8 @@ class _HomeShellState extends State<HomeShell>
       unawaited(_cadence.enterForeground(reason: 'resume'));
       // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
       unawaited(_checkClipboard());
+      // 锁屏提醒页上按的「完成 / 稍后」，回到前台补执行。
+      unawaited(_drainStrongActions());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -468,6 +461,9 @@ class _HomeShellState extends State<HomeShell>
       }
     }
     await _rearmReminders();
+    // 上一次在锁屏提醒页上按的「完成 / 稍后」：那时候应用可能没开着，动作存在
+    // 原生侧的文件里，这里补执行（顺带把改动同步出去）。
+    unawaited(_drainStrongActions());
     // 新用户第一次启动：等首页真的画出来（任务读完了、没有强提醒页盖着）再弹
     // 聚光灯引导。判断都在 [OnboardingGuide] 里，这里只负责「现在可以弹了」。
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -580,9 +576,6 @@ class _HomeShellState extends State<HomeShell>
       } else if (_settings.canSync) {
         unawaited(_cadence.enterForeground(reason: 'startup'));
       }
-      // 局域网设置可能比网盘设置先读完；这里再补一次，确保服务端拿到
-      // 真正的 deviceId / deviceName。
-      if (_lan.enabled) unawaited(_startLanShare());
     } catch (error) {
       debugPrint('sync settings unavailable: $error');
       if (!mounted) return;
@@ -590,208 +583,24 @@ class _HomeShellState extends State<HomeShell>
     }
   }
 
-  /// 读局域网设置；开了就把本机共享服务拉起来。
-  Future<void> _loadLanSettings() async {
-    try {
-      final store = await LanSettingsStore.open();
-      final lan = await store.load();
-      if (!mounted) return;
-      setState(() {
-        _lanStore = store;
-        _lan = lan;
-      });
-      if (lan.enabled) await _startLanShare();
-    } catch (error) {
-      debugPrint('lan settings unavailable: $error');
-    }
-  }
-
-  Future<void> _startLanShare() async {
-    // 未激活：局域网共享也是同步，不启动。
-    if (!syncAllowed) return;
-    if (_lanServer != null) return;
-    // 设备名/设备 id 还没读出来：等 [_loadSettings] 回调里再启动。
-    if (_settings.deviceId.isEmpty) return;
-    try {
-      final directory = await lanShareDirectory();
-      final name = _settings.deviceName.trim().isEmpty
-          ? tr('未命名')
-          : _settings.deviceName.trim();
-      final server = LanSyncServer(
-        directory: directory,
-        deviceId: _settings.deviceId,
-        deviceName: name,
-      );
-      server.fingerprint = _sync?.fingerprint;
-      await server.start();
-      _lanServer = server;
-      _lanVaultSeeded = false;
-      await _seedLanVault();
-      if (!_lanVaultSeeded) {
-        _lanError = tr('共享目录还没有同步密钥：先成功同步一次网盘');
-      }
-      final discovery = LanDiscovery();
-      await discovery.start(
-        deviceId: _settings.deviceId,
-        name: name,
-        port: server.boundPort,
-      );
-      _lanDiscovery = discovery;
-      if (mounted) setState(() => _lanError = null);
-    } on Object catch (error) {
-      _lanError = tr('共享服务没起来：{msg}', args: {'msg': '$error'});
-      if (mounted) setState(() {});
-    }
-  }
-
-  /// 把网盘上的 vault.bin 放进共享目录。
+  /// 执行锁屏提醒页上按过的「完成 / 稍后」。
   ///
-  /// 对端要先打开这份文件才能拿到同步密钥；它本身是用 12 词恢复码包起来
-  /// 的密文，不泄露主密钥。
-  Future<void> _seedLanVault() async {
-    final server = _lanServer;
-    final sync = _sync;
-    if (server == null || sync == null || !_settings.isComplete) return;
-    server.fingerprint = sync.fingerprint;
-    if (server.fingerprint == null || server.fingerprint!.isEmpty) return;
-    if (_lanVaultSeeded) return;
-    final bytes = await sync.fetchVaultBytes(_settings);
-    if (bytes != null) {
-      await server.writeVault(bytes);
-      _lanVaultSeeded = true;
-      _lanError = null;
-    }
-  }
-
-  Future<void> _stopLanShare() async {
-    await _lanDiscovery?.stop();
-    _lanDiscovery = null;
-    await _lanServer?.stop();
-    _lanServer = null;
-  }
-
-  Future<void> _setLanEnabled(bool enabled) async {
-    setState(() => _lan = _lan.copyWith(enabled: enabled));
-    await _lanStore?.save(_lan);
-    if (enabled) {
-      await _startLanShare();
-    } else {
-      await _stopLanShare();
-    }
-    if (mounted) setState(() {});
-  }
-
-  /// 手动填对方 IP + 6 位配对码。
-  Future<void> _pairLanDevice() async {
-    final localFingerprint = _sync?.fingerprint ?? '';
-    if (localFingerprint.isEmpty) {
-      showToast(context, tr('先让本机成功同步一次，拿到同步密钥后再配对'));
-      return;
-    }
-    final address = TextEditingController();
-    final code = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceRaised,
-        title: Text(tr('配对局域网设备')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tr('在对方设备的「同步」设置里看它的 IP 和 6 位配对码，填在下面。'),
-              style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.inkSecondary),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: address,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                labelText: tr('对方 IP（可带端口）'),
-                hintText: '192.168.1.23:48620',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: code,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: tr('6 位配对码')),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(tr('取消')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(tr('配对')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final result = await LanPairing.pair(
-      address: address.text,
-      code: code.text,
-      localDeviceId: _settings.deviceId,
-      localName: _settings.deviceName,
-      localFingerprint: localFingerprint,
-    );
-    if (!mounted) return;
-    final peer = result.peer;
-    if (peer == null) {
-      showToast(context, result.error ?? tr('配对失败'));
-      return;
-    }
-    final peers = [
-      for (final existing in _lan.peers)
-        if (existing.deviceId != peer.deviceId) existing,
-      peer,
-    ];
-    setState(() => _lan = _lan.copyWith(peers: peers));
-    await _lanStore?.save(_lan);
-    if (!mounted) return;
-    showToast(context, tr('已配对「{name}」', args: {'name': peer.name}));
-  }
-
-  /// 这一轮该走哪台局域网设备；没有可用设备就返回 null（走网盘）。
-  LanPeer? _lanPeer() {
-    if (!_lan.enabled) return null;
-    final fingerprint = _sync?.fingerprint;
-    if (fingerprint == null || fingerprint.isEmpty) return null;
-    for (final peer in _lan.peers) {
-      if (peer.keyFingerprint != fingerprint) continue;
-      final discovered = _lanDiscovery?.peer(peer.deviceId);
-      if (discovered != null) {
-        return peer.copyWith(host: discovered.host, port: discovered.port);
+  /// 那一页是原生 Activity，应用被杀掉时也可能弹出来；它把动作写进文件，
+  /// 这里取走执行（改库、重排提醒、顺手同步出去）。
+  Future<void> _drainStrongActions() async {
+    final actions = await ReminderService.popStrongActions();
+    if (actions.isEmpty || !mounted) return;
+    for (final action in actions) {
+      final task = _tasks.where((item) => item.id == action.taskId).firstOrNull;
+      if (task == null) continue;
+      if (action.isDone) {
+        _complete(task, true);
+      } else if (action.isSnooze) {
+        await ReminderService.snooze(task, action.minutes);
       }
-      return peer;
     }
-    return null;
   }
 
-  String get _lanStatus {
-    if (!_lan.enabled) return tr('未开启');
-    final peers = _lan.peers.isEmpty
-        ? tr('还没有配对设备')
-        : tr('已配对：{names}',
-            args: {'names': _lan.peers.map((peer) => peer.name).join('、')});
-    final code = _lanServer?.pairingCode;
-    if (_lanError != null) return _lanError!;
-    if (code == null) return peers;
-    return tr('配对码 {code} · {peers}', args: {'code': code, 'peers': peers});
-  }
-
-  /// 「本次同步：局域网（客厅电脑）」/「本次同步：网盘」。
-  String get _transportLabel {
-    if (_lastTransport.startsWith('lan:')) {
-      return tr('本次同步：局域网（{name}）',
-          args: {'name': _lastTransport.substring(4)});
-    }
-    return tr('本次同步：网盘');
-  }
   Future<void> _saveSettings(SyncSettings settings) async {
     try {
       final store = await SyncSettingsStore.open();
@@ -822,7 +631,7 @@ class _HomeShellState extends State<HomeShell>
 
   /// Run one sync pass, guarding against a double tap while Argon2 and the network
   /// round trips are still in flight.
-  Future<SyncOutcome?> _runSync({LanPeer? lanPeer, bool announce = true}) async {
+  Future<SyncOutcome?> _runSync() async {
     if (!syncAllowed) {
       if (mounted) {
         setState(() => _syncLocked = true);
@@ -833,14 +642,9 @@ class _HomeShellState extends State<HomeShell>
     final controller = _sync;
     if (controller == null) return null;
     if (_syncing) return null;
-    setState(() {
-      _syncing = true;
-      if (announce) {
-        _lastTransport = lanPeer == null ? 'remote' : 'lan:${lanPeer.name}';
-      }
-    });
+    setState(() => _syncing = true);
     try {
-      final outcome = await controller.sync(_settings, peer: lanPeer);
+      final outcome = await controller.sync(_settings);
       if (mounted) {
         setState(() {
           _lastSyncAt = DateTime.now();
@@ -851,9 +655,6 @@ class _HomeShellState extends State<HomeShell>
         });
         if (outcome.ok) {
           _noteSyncSucceeded(DateTime.now());
-          // 解锁之后才知道指纹；局域网共享服务和配对校验都靠它。
-          _lanServer?.fingerprint = _sync?.fingerprint;
-          unawaited(_seedLanVault());
         }
       }
       return outcome;
@@ -907,49 +708,21 @@ class _HomeShellState extends State<HomeShell>
 
   /// 同步一轮，然后按结果把界面刷新到最新。
   ///
-  /// 这一轮可能是应用自己发起的（启动、回到前台、本机改动、下拉刷新），也可能是
-  /// 用户点的「立即同步」。只有用户按的那一下才需要弹回执；自动触发失败时那句话
-  /// 写进「最近的问题」，弹窗里能看到。
+  /// 这一轮可能是应用自己发起的（启动、回到前台、本机改动、下拉刷新、后台的
+  /// 轻量检查），也可能是用户点的「立即同步」。只有用户按的那一下才需要弹
+  /// 回执；自动触发失败时那句话写进「最近的问题」，弹窗里能看到。
   Future<SyncOutcome?> _syncNow({String reason = 'manual'}) async {
     if (!_settings.isComplete) return null;
     // 闸门关着（试用到期 / 还没读出授权）：一个请求都不发。
     if (!syncAllowed) return null;
-    // 窗口不可见时自动同步一律不发；用户手动点的仍然放行（那时窗口必然可见）。
-    if (!_foreground && reason != 'manual') return null;
+    // 后台 / 锁屏时只有轻量检查发现的改动会触发完整同步，这是用户要的；
+    // 本机改动和回前台的补同步仍然要窗口可见才发。
+    if (!_foreground && reason != 'manual' && reason != 'poll') return null;
     // 被限流期间别再去撞：自动触发的（回前台/本地改动）直接跳过，
     // 用户手动点的仍然放行——他可能刚刚在网盘上改过什么，值得试一次；
     // 真的还在冷却时 controller 会在发请求之前就返回「约 X 分钟后再试」。
     if (_rateLimited && reason != 'manual') return null;
-    // 优先局域网：配对过、指纹一致、能连上，才走它；任何一步不成立就回退
-    // 到原来的网盘。两条路不会同时跑（[_syncing] 做互斥，且这里是先后调用）。
-    final lanPeer = _lanPeer();
-    if (lanPeer != null) {
-      // 对端会把它的改动推到本机的共享目录；先跑一轮「本机 → 本机共享目录」
-      // 把它们拉回本地库，再跑「本机 ↔ 对端」。两轮各自只用一个通道，
-      // 不会和网盘同时写同一个文件。
-      final server = _lanServer;
-      final self = server?.selfPeer;
-      if (self != null &&
-          self.secret.isNotEmpty &&
-          self.keyFingerprint.isNotEmpty) {
-        await _runSync(lanPeer: self, announce: false);
-      }
-      final blocked = await LanPairing.check(lanPeer);
-      if (blocked == null) {
-        final lanOutcome = await _runSync(lanPeer: lanPeer);
-        if (lanOutcome != null && lanOutcome.ok) return lanOutcome;
-        if (lanOutcome != null) {
-          _recordProblem(tr('局域网同步失败，已改用网盘：{msg}',
-              args: {'msg': lanOutcome.message}));
-        }
-      } else {
-        _recordProblem(
-            tr('局域网同步失败，已改用网盘：{msg}', args: {'msg': blocked}));
-      }
-      if (!mounted) return null;
-      // 局域网这一下把网盘限流撞出来了就别再补一刀。
-      if (_rateLimited) return null;
-    }
+    // 同步只有一条路：WebDAV 网盘。
     final outcome = await _runSync();
     if (outcome == null) return null;
     if (outcome.ok) {
@@ -986,19 +759,23 @@ class _HomeShellState extends State<HomeShell>
 
   /// [SyncScheduler] 决定「该同步了」之后调到这里。
   ///
-  /// 只做一件事：把这次触发交给 [_syncNow]，由它做剩下的闸门（前台、授权、
-  /// 冷却）和界面刷新。reason 只影响日志/排障，不影响行为。
+  /// 把这次触发交给 [_syncNow]，由它做剩下的闸门（前台、授权、冷却）和界面
+  /// 刷新，并且**等它跑完**：轻量检查的计时器要从这一轮结束之后重新算，不能
+  /// 在同步还在跑的时候就又起一个 8 分钟。reason 只影响排障，不影响行为。
   Future<void> _syncFromCadence(String reason) async {
     if (!mounted) return;
-    unawaited(_syncNow(reason: reason));
+    await _syncNow(reason: reason);
   }
 
   /// 记下「这一轮真的成功了」：界面、回前台的补同步门槛都靠它。
   ///
   /// 时间同时写进本地库：进程被杀掉之后重开，仍然知道上次成功同步是什么时候，
   /// 不会因为冷启动就把「30 分钟内刚同步过」这件事忘掉、立刻再打一轮。
+  ///
+  /// 同时把这一轮写下去的 manifest 指纹交给 [SyncScheduler]：下一次轻量检查
+  /// 读回同一个指纹就知道没人动过，不必再同步。
   void _noteSyncSucceeded(DateTime at) {
-    _cadence.noteSuccess(at);
+    _cadence.noteSuccess(at, _sync?.lastManifestMark);
     unawaited(
       widget.store
           .writeState('lastSyncAt', at.toIso8601String())
@@ -1101,7 +878,7 @@ class _HomeShellState extends State<HomeShell>
         remoteOps: _remoteOpsLabel,
         listDocs: _listDocsLabel,
         cooldownMinutes: _sync?.cooldownMinutes,
-        transport: _transportLabel,
+        autoCheck: AppPrefs.timelySync,
       );
 
   /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
@@ -1730,7 +1507,6 @@ class _HomeShellState extends State<HomeShell>
     // 这一轮已经推过本机任务：记成功，好让「回前台要不要补一轮」从此刻算起。
     // 钥匙已经在 controller 手里，下一次自动同步不必再算一次 Argon2id。
     _noteSyncSucceeded(DateTime.now());
-    unawaited(_seedLanVault());
     return words;
   }
 
@@ -1981,12 +1757,15 @@ class _HomeShellState extends State<HomeShell>
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
             // 「立即同步」的，报 503 原文没有用。
             syncCooldownLabel: _rateLimited ? _cooldownLabel : null,
-            lanEnabled: _lan.enabled,
-            lanStatus: _lanStatus,
-            onLanEnabledChanged: (enabled) {
-              void_apply(_setLanEnabled(enabled));
+            timelySync: AppPrefs.timelySync,
+            onTimelySyncChanged: (enabled) {
+              // 先改内存里的值（开关和调度器都读它），再落盘。
+              AppPrefs.timelySync = enabled;
+              void_apply(AppPrefs.setTimelySync(enabled));
+              // 关掉 = 立刻停掉检查计时器；打开 = 从这一刻重新开始计时。
+              _cadence.noteTimelyCheckChanged();
+              if (mounted) setState(() {});
             },
-            onPairLan: _pairLanDevice,
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),
             initialLanguage: _language,
             initialSettings: _settings,

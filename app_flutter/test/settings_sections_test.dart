@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remindsync/data/license.dart';
 import 'package:remindsync/l10n/app_locale.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,6 +21,8 @@ void main() {
 
   SettingsScreen buildScreen({
     Future<void> Function()? onClearTasks,
+    bool timelySync = true,
+    ValueChanged<bool>? onTimelySyncChanged,
   }) {
     return SettingsScreen(
       onOpenData: () {},
@@ -29,6 +32,8 @@ void main() {
       notificationsAllowed: true,
       exactAlarmAllowed: true,
       onClearTasks: onClearTasks,
+      timelySync: timelySync,
+      onTimelySyncChanged: onTimelySyncChanged,
     );
   }
 
@@ -111,6 +116,45 @@ void main() {
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(cleared, isFalse);
+  });
+
+  testWidgets('同步卡片里只有「及时同步」开关，没有任何局域网 / 配对入口',
+      (tester) async {
+    usePhoneViewport(tester);
+    // 同步卡片只在有授权时出现。
+    LicenseStore.instance
+        .debugSetAccess(entitlement: Entitlement.trial, loaded: true);
+    addTearDown(LicenseStore.instance.debugClearAccess);
+
+    bool? switched;
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        timelySync: true,
+        onTimelySyncChanged: (value) => switched = value,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.text('同步').first);
+
+    // 局域网同步已经整体移除：界面上不能留下任何一处入口或字样。
+    expect(find.text('优先局域网'), findsNothing);
+    expect(find.text('配对局域网设备…'), findsNothing);
+    expect(find.textContaining('局域网'), findsNothing);
+    expect(find.textContaining('配对'), findsNothing);
+
+    // 取而代之的是「及时同步」，默认开。
+    expect(find.text('及时同步（每 8 分钟检查一次）'), findsOneWidget);
+    final tile = find.widgetWithText(
+        SwitchListTile, '及时同步（每 8 分钟检查一次）');
+    expect(tile, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+
+    // 点一下关掉：外层拿到 false（它负责落盘 + 停后台服务）。
+    await tester.tap(find.descendant(of: tile, matching: find.byType(Switch)));
+    await tester.pumpAndSettle();
+    expect(switched, isFalse);
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
   });
 
   testWidgets('locale switches the settings copy to English', (tester) async {

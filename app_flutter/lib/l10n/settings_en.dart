@@ -295,6 +295,9 @@ final Map<String, String> settingsEn = {
   '重新观看引导': 'Replay the tour',
   '再看一遍': 'Watch again',
   '保留一天': 'Kept for a day',
+  '及时同步（每 8 分钟检查一次）': 'Timely sync (check every 8 minutes)',
+  '前台、后台和锁屏时都每 8 分钟看一眼网盘上的索引：变了才同步，没变就只发这一个请求。关掉后只在改数据、回到前台时同步。':
+      'While open, in the background and while the screen is locked, it checks the drive index every 8 minutes: only a change starts a full sync, otherwise that single request is all it sends. Turn it off to sync only on edits and when returning to the app.',
   '优先局域网': 'Prefer local network',
   '同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。':
       'On the same Wi-Fi it tries the local network first and falls back to the drive if it cannot connect or the keys differ.',

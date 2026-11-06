@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'license.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import '../l10n/app_locale.dart';
@@ -195,13 +197,8 @@ class ReminderService {
 
   /// 普通提醒的细节：最高优先级。
   ///
-  /// 锁屏时只靠「通知栏里放一条」是不够的——很多系统在息屏状态下不会亮屏，
-  /// 用户看到的就是「提醒没响」。系统给了全屏通知许可时，普通提醒也带上
-  /// `fullScreenIntent`，到点会亮屏弹出来；没有许可就退回最高优先级加震动。
-  ///
-  /// 用 getter 而不是 const，是因为能不能弹全屏要在运行时读
-  /// [requestFullScreenIntent] 记下来的结果；没有许可却硬设全屏，通知触发时
-  /// 系统会抛异常，应用当场闪退（「到点闪退、没有通知」的老问题）。
+  /// 普通提醒只走通知栏（重要度 max，会亮横幅、响铃、震动），**不弹全屏**：
+  /// 全屏是强提醒的专属行为，走了原生那条独立页面。
   static fln.NotificationDetails get _notificationDetails =>
       fln.NotificationDetails(
         android: fln.AndroidNotificationDetails(
@@ -252,16 +249,12 @@ class ReminderService {
     ),
   );
 
-  /// 强提醒的细节：全屏弹出。
+  /// 强提醒的细节。
   ///
-  /// `fullScreenIntent` 只在锁屏或应用在后台时才会变成全屏，其余时候系统会
-  /// 降级成普通的悬浮通知——这是系统的规则，应用这边改不了。
-  ///
-  /// 但能不能真的弹全屏，取决于系统给不给「全屏通知」这个许可（Android 14
-  /// 起默认不给普通应用）。**没有许可却硬要弹全屏，通知触发时系统会抛异常，
-  /// 应用当场闪退，通知也发不出来**——这正是「到点自动闪退」的成因。所以这里
-  /// 读 [_fullScreenIntentAllowed]：只有确认系统给了许可才真的设全屏，否则
-  /// 退回到最高优先级加震动，响铃和强提醒的感觉差不太多，但不会把应用带走。
+  /// 强提醒的**全屏**不走这里：`fullScreenIntent: true` 的全屏意图由插件生成、
+  /// 指向 MainActivity，会把整个应用盖到锁屏上（任务列表都能看见）。现在全屏
+  /// 由原生那条独立的 [StrongReminderActivity] 负责（见 `StrongAlarm.kt`），这里
+  /// 只保留一条锁屏可见、最高优先级、category=alarm 的通知本体。
   static fln.NotificationDetails get _strongNotificationDetails =>
       fln.NotificationDetails(
     android: fln.AndroidNotificationDetails(
@@ -273,7 +266,10 @@ class ReminderService {
       playSound: true,
       enableVibration: true,
       category: fln.AndroidNotificationCategory.alarm,
-      fullScreenIntent: _fullScreenIntentAllowed,
+      visibility: fln.NotificationVisibility.public,
+      // 全屏交给原生的 StrongReminderActivity；这里一旦设 true，锁屏上被拉起的
+      // 就是整个应用，而不是只有提醒页。
+      fullScreenIntent: false,
     ),
     iOS: fln.DarwinNotificationDetails(
       presentAlert: true,
@@ -299,11 +295,6 @@ class ReminderService {
   /// 否则「界面上写着强提醒、实际按普通通知发」这种不一致会再次出现。
   static fln.NotificationDetails detailsFor({required bool strong}) =>
       strongEnabledFor(strong) ? _strongNotificationDetails : _notificationDetails;
-
-  /// 系统给没给「全屏通知」的许可。
-  ///
-  /// 不知道的时候一律当作「没给」：宁可强提醒只响铃震动，也不要到点把应用弄崩。
-  static bool _fullScreenIntentAllowed = false;
 
   /// 初始化插件、时区数据并创建通知渠道。重复调用是安全的。
   static Future<void> initialize() async {
@@ -691,26 +682,30 @@ class ReminderService {
     await cancel(task.id);
 
     final title = task.title.trim().isEmpty ? tr('任务提醒') : task.title;
-    // 强提醒走全屏渠道，普通提醒走普通渠道。
-    // 未激活时这里已经降级：details 是普通通知，下面的原生闹钟也不再排。
+    // 强提醒走原生的「全屏 Intent 通知」通道，普通提醒走通知插件。
+    //
+    // 这两条路只能二选一：强提醒如果同时排一条插件的通知，到点会出现两条
+    // （一条响、一条静音），锁屏上还会多一次全屏意图。强提醒的全部提醒
+    // （每个提前量一条原生闹钟）都由 [scheduleStrongAlarm] 负责。
+    // 未激活时这里已经降级：strong = false，走普通通知。
     final strong = strongEnabledFor(task.strongReminder);
     final details = detailsFor(strong: task.strongReminder);
     var index = 0;
     final now = DateTime.now();
-    // 强提醒：每个提前量各排一个系统闹钟，锁屏 / 别的应用上也能亮屏。
-    // 以前只有「稍后」才排系统闹钟，正点那条靠通知插件，应用被系统回收后
-    // 就不一定弹得出来。
     if (strong) {
       var alarmIndex = 0;
       for (final entry in fireTimesFor(task, now)) {
-        // 每条提前量一个独立的 key；taskId 保持原样，否则全屏页找不到任务。
+        // 每条提前量一个独立的 key；taskId 保持原样，否则提醒页找不到任务。
         await scheduleStrongAlarm(
           task.id,
           entry.at,
           key: '${task.id}#$alarmIndex',
+          title: title,
+          body: _bodyFor(task, entry.offset),
         );
         alarmIndex += 1;
       }
+      return null;
     }
     final catchUpKey = _catchUpKeyFor(task);
     final catchUpDone = await _catchUpAlreadyDone(task.id, catchUpKey);
@@ -818,15 +813,8 @@ class ReminderService {
           await cancel(task.id);
           continue;
         }
-        // 强提醒再排一个「直接拉起页面」的闹钟（需要悬浮窗权限）。
-        // 未激活时这里不排，并且上面的 cancel() 已经把旧的强提醒闹钟撤掉，
-        // 后面的 schedule() 会按普通通知重新排——已排程的也一起降级。
-        if (strongEnabledFor(task.strongReminder)) {
-          final first = fireTimesFor(task, now);
-          if (first.isNotEmpty) {
-            await scheduleStrongAlarm(task.id, first.first.at);
-          }
-        } else {
+        // 未激活时强提醒要降级成普通通知：先把旧的强提醒闹钟撤掉。
+        if (!strongEnabledFor(task.strongReminder)) {
           await cancelStrongAlarm(task.id);
         }
         final error = await schedule(effective);
@@ -876,30 +864,22 @@ class ReminderService {
 
   /// 申请「全屏通知」权限（Android 14 及以上需要）。
   ///
-  /// 没有这个权限，强提醒只会退化成普通的悬浮通知，不会亮屏。
-  ///
-  /// 返回值同时被记下来：只有确认拿到了许可，之后排的强提醒才敢设
-  /// `fullScreenIntent`（见 [_strongNotificationDetails]）。
+  /// 没有这个权限，强提醒不会在锁屏上全屏弹出，只会退化成一条最高优先级的
+  /// 悬浮通知。全屏那一页由原生 [StrongReminderActivity] 负责，它在发通知时
+  /// 自己问一次 `canUseFullScreenIntent`，所以这里只申请、不缓存状态。
   static Future<bool> requestFullScreenIntent() async {
-    if (!_isAndroid) {
-      _fullScreenIntentAllowed = true;
-      return true;
-    }
+    if (!_isAndroid) return true;
     try {
       await initialize();
       final android = _android;
       if (android == null) {
         return false;
       }
-      final granted = await android.requestFullScreenIntentPermission() ?? false;
-      _fullScreenIntentAllowed = granted;
-      return granted;
+      return await android.requestFullScreenIntentPermission() ?? false;
     } on PlatformException catch (error) {
       debugPrint(tr('申请全屏通知权限失败:{msg}', args: {'msg': '$error'}));
-      _fullScreenIntentAllowed = false;
       return false;
     } on MissingPluginException {
-      _fullScreenIntentAllowed = false;
       return false;
     }
   }
@@ -934,17 +914,19 @@ class ReminderService {
   }
 
 
-  /// 强提醒的「悬浮窗」通道：参数是原生 MethodChannel。
+  /// 强提醒的「锁屏全屏」通道：参数是原生 MethodChannel。
   static const MethodChannel _native = MethodChannel('app.remindsync/reminder');
 
-  /// 给强提醒额外排一个「到点直接拉起页面」的闹钟。
+  /// 排一条强提醒：到点由原生发「全屏 Intent 通知」，锁屏上弹出的是
+  /// [StrongReminderActivity]（只有提醒内容），不是应用主界面。
   ///
-  /// 通知的 fullScreenIntent 在用户正用手机时会被降级成横幅；拿到悬浮窗权限后，
-  /// 用 AlarmManager 直接拉起 Activity 才能真的盖上去。
+  /// 内容在这里就交过去：闹钟到点时 Dart 可能已经不在了，原生侧没法再取标题。
   static Future<void> scheduleStrongAlarm(
     String taskId,
     DateTime at, {
     String? key,
+    String title = '',
+    String body = '',
   }) async {
     if (!_isAndroid) return;
     // 最后一道闸：未激活时任何调用方都不该把「到点拉起页面」的原生闹钟排进去。
@@ -955,6 +937,8 @@ class ReminderService {
         'at': at.millisecondsSinceEpoch,
         // key 只用来区分第几条提醒；打开全屏页用的还是 taskId。
         'key': key ?? taskId,
+        'title': title,
+        'body': body,
       });
     } catch (_) {
       // 没有权限/通道不可用时忽略：通知那条路还在。
@@ -963,8 +947,13 @@ class ReminderService {
 
   static Future<void> cancelStrongAlarm(String taskId) async {
     if (!_isAndroid) return;
-    // 每个提前量一个 key，取消时全部清掉（含最早那个用 taskId 本身做 key 的）。
-    for (final key in [taskId, for (var i = 0; i < maxReminders; i++) '$taskId#$i']) {
+    // 每个提前量一个 key，取消时全部清掉（含最早那个用 taskId 本身做 key 的，
+    // 以及「稍后」用的 snooze: 前缀）。
+    for (final key in [
+      taskId,
+      'snooze:$taskId',
+      for (var i = 0; i < maxReminders; i++) '$taskId#$i',
+    ]) {
       try {
         await _native.invokeMethod<void>('cancelStrong', {
           'taskId': taskId,
@@ -1002,23 +991,50 @@ class ReminderService {
     }
   }
 
+  /// 锁屏提醒页上按过的「完成 / 稍后」，取一次就清空。
+  ///
+  /// 那一页是原生 Activity，应用被杀掉时它也能弹出来；按钮的动作没法直接改
+  /// 数据库，所以先记在文件里，等应用启动 / 回到前台时由这里取走执行。
+  static Future<List<StrongReminderAction>> popStrongActions() async {
+    if (!_isAndroid) return const [];
+    try {
+      final raw = await _native.invokeMethod<String>('popStrongActions');
+      if (raw == null || raw.trim().isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            StrongReminderAction(
+              taskId: item['taskId'] as String? ?? '',
+              action: item['action'] as String? ?? '',
+              minutes: (item['minutes'] as num?)?.toInt() ?? 5,
+            ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 稍后提醒：把这条任务在 [minutes] 分钟后再弹一次。
   ///
-  /// 走的是普通通知（不占任务原本的提醒 id），关掉应用也照样会响。
+  /// 普通提醒走通知插件；强提醒走原生全屏通知（和正点那一条同一条路），
+  /// 否则「稍后」只会躺在通知栏里，不会亮屏。
   static Future<void> snooze(TaskItem task, int minutes) async {
     await initialize();
     final when = DateTime.now().add(Duration(minutes: minutes));
-    // 强提醒「稍后」也要是强提醒：以前一律按普通通知排，于是点了 5 分钟后
-    // 只在通知栏出现，不会亮屏全屏——和用户点的那颗按钮不符。
-    // 未激活时和正点提醒一样降级：照常响，但不亮屏。
+    final title = task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim();
+    final body = tr('{n} 分钟后再提醒你', args: {'n': '$minutes'});
     final strong = strongEnabledFor(task.strongReminder);
     if (strong) {
-      await scheduleStrongAlarm(task.id, when);
+      await scheduleStrongAlarm(task.id, when, key: 'snooze:${task.id}',
+          title: title, body: body);
+      return;
     }
     await _scheduleAt(
       id: snoozeNotificationId,
-      title: task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
-      body: tr('{n} 分钟后再提醒你', args: {'n': '$minutes'}),
+      title: title,
+      body: body,
       when: when,
       payload: task.id,
       details: detailsFor(strong: task.strongReminder),
@@ -1043,12 +1059,36 @@ class ReminderService {
   }
 
   /// 立刻弹一条**强**通知：亮屏、全屏弹出、走高优先级渠道。
+  ///
+  /// 走原生那条全屏通知（和真正到点的强提醒同一条路），全屏页是
+  /// [StrongReminderActivity]；这样「测试强提醒」验证的就是锁屏上真正会看到的
+  /// 那一个页面，而不是应用主界面。
   static Future<String?> showTestStrong() async {
     await initialize();
+    final title = tr('强提醒测试');
+    final body = tr('这条会亮屏并全屏弹出。没弹出来多半是全屏通知权限或电池优化在拦。');
+    if (_isAndroid) {
+      try {
+        await _native.invokeMethod<void>('showStrongTest', {
+          'title': title,
+          'body': body,
+        });
+        return null;
+      } on PlatformException catch (error) {
+        return tr('发送失败：{msg}', args: {'msg': error.message ?? error.code});
+      } on MissingPluginException {
+        return _showNow(
+          id: testNotificationId + 1,
+          title: title,
+          body: body,
+          strong: true,
+        );
+      }
+    }
     return _showNow(
       id: testNotificationId + 1,
-      title: tr('强提醒测试'),
-      body: tr('这条会亮屏并全屏弹出。没弹出来多半是全屏通知权限或电池优化在拦。'),
+      title: title,
+      body: body,
       strong: true,
     );
   }
@@ -1225,4 +1265,27 @@ class ReminderService {
       // 忽略：设置页只是引导，打不开不应影响应用。
     }
   }
+}
+
+/// 锁屏提醒页上按下的一个动作。
+///
+/// 那一页是原生 Activity（应用被杀掉时也能弹出来），所以它只能把「完成 /
+/// 稍后」写进文件；等 Dart 侧启动或回到前台再取走执行。
+class StrongReminderAction {
+  const StrongReminderAction({
+    required this.taskId,
+    required this.action,
+    this.minutes = 5,
+  });
+
+  final String taskId;
+
+  /// `done` = 完成，`snooze` = 稍后 [minutes] 分钟。
+  final String action;
+
+  final int minutes;
+
+  bool get isDone => action == 'done';
+
+  bool get isSnooze => action == 'snooze';
 }

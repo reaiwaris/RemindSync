@@ -183,6 +183,9 @@ class QuickBootReceiver : BroadcastReceiver() {
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             QuickReminder.restore(context)
+            // 强提醒用的是 AlarmManager 的闹钟，重启后同样会丢；不重排的话
+            // 「明天早上的强提醒」开机后就不会响了。
+            StrongAlarm.restore(context)
         }
     }
 }

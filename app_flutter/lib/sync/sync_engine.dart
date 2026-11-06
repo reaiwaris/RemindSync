@@ -4,6 +4,7 @@ import '../l10n/app_locale.dart';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart' show Sha256;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,6 +12,7 @@ import '../crdt/hlc.dart';
 import '../crdt/merge.dart';
 import '../crypto/envelope.dart';
 import '../crypto/key_derivation.dart';
+import 'manifest_mark.dart';
 import 'sync_store.dart';
 import 'task_document.dart';
 
@@ -271,6 +273,13 @@ class SyncEngine {
   ///
   /// Reset at the start of every pass; the UI shows it next to the counts.
   String? lastWarning;
+
+  /// 这一轮同步最后写下去的那份 `manifest.bin` 的指纹。
+  ///
+  /// 「轻量检查」拿它当基线：下一次 `GET manifest.bin` 得到同样的指纹，就说明
+  /// 这一轮之后没人动过索引，不需要再同步。同步没有真正写过 manifest（例如
+  /// 配置不全提前返回）时保持 null。
+  ManifestMark? lastWrittenManifestMark;
 
   http.Client get _http => client ?? http.Client();
 
@@ -584,6 +593,40 @@ class SyncEngine {
     etag: null,
   );
 
+  /// 轻量检查：只 `GET` 一次 `manifest.bin`，返回它的内容指纹。
+  ///
+  /// 「别的设备动过数据没有」只需要这一个请求：不解锁、不读 `vault.bin`、不发
+  /// `PROPFIND`、不碰 presence。网盘上还没有索引（404）时返回 null。
+  ///
+  /// 每次检查都会重新读，不复用 [_manifest]：要的正是「网盘上现在是什么样」，
+  /// 用上次同步时缓存的那一份就永远看不到变化。
+  Future<ManifestMark?> readManifestMark() async {
+    final http.Response response;
+    try {
+      response = await _http
+          .get(_uri(manifestPath), headers: _auth)
+          .timeout(const Duration(seconds: 20));
+    } on Object catch (error) {
+      throw StateError(tr('无法读取网盘索引：{msg}',
+          args: {'msg': describeNetworkError(error)}));
+    }
+    if (response.statusCode == 404) return null;
+    if (response.statusCode == 401) {
+      throw StateError(tr('网盘账号或应用密码不正确（401）'));
+    }
+    if (response.statusCode != 200) {
+      throw StateError(tr('读取 manifest 失败：HTTP {code}',
+          args: {'code': '${response.statusCode}'}));
+    }
+    return ManifestMark(await manifestDigest(response.bodyBytes));
+  }
+
+  /// manifest 内容的摘要。写下去和读回来算的是同一个函数，两边才对得上。
+  static Future<String> manifestDigest(List<int> bytes) async {
+    final hash = await Sha256().hash(bytes);
+    return base64Url.encode(hash.bytes);
+  }
+
   Future<Map<String, dynamic>?> _readManifest() async {
     final response = await _http.get(_uri(manifestPath), headers: _auth);
     if (response.statusCode == 404) {
@@ -637,6 +680,9 @@ class SyncEngine {
     if (response.statusCode >= 300) {
       throw StateError(tr('写入 manifest 失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
     }
+    // 服务器上存的就是这串字节：记住它的指纹，下一次轻量检查读回同样的内容
+    // 就知道「这一轮之后没人动过」，不会刚同步完又立刻同步一遍。
+    lastWrittenManifestMark = ManifestMark(await manifestDigest(sealed));
   }
 
   /// Write the manifest, merging with whatever the drive holds.

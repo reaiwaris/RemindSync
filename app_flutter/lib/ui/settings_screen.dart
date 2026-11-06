@@ -58,10 +58,8 @@ class SettingsScreen extends StatefulWidget {
     this.onClearTasks,
     this.lastSyncLabel,
     this.syncCooldownLabel,
-    this.lanEnabled = false,
-    this.lanStatus,
-    this.onLanEnabledChanged,
-    this.onPairLan,
+    this.timelySync = true,
+    this.onTimelySyncChanged,
     this.initialThemeLabel,
     this.initialLanguage,
     this.initialSettings = const SyncSettings(),
@@ -177,16 +175,13 @@ class SettingsScreen extends StatefulWidget {
   /// 不动」的，这里要回答「还要等多久」，而不是把 503 原文糊在脸上。
   final String? syncCooldownLabel;
 
-  /// 局域网优先的总开关（默认关）。
-  final bool lanEnabled;
+  /// 「及时同步」开关：开着就每 8 分钟只看一眼网盘索引，前后台都生效。
+  ///
+  /// 默认开。关掉 = 纯事件驱动：只有本机改动、回到前台、下拉刷新 / 立即同步
+  /// 才会发请求。
+  final bool timelySync;
 
-  /// 开关下面那行状态：配对码、已配对设备、共享服务是否起来。
-  final String? lanStatus;
-
-  final ValueChanged<bool>? onLanEnabledChanged;
-
-  /// 打开「配对局域网设备」对话框（填对方 IP + 6 位码）。
-  final VoidCallback? onPairLan;
+  final ValueChanged<bool>? onTimelySyncChanged;
 
   /// 打开页面时主题/语言卡片应该显示的当前值。
   ///
@@ -316,6 +311,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 设备名：同步时写进文档，用来分辨是哪台设备改的。
   final TextEditingController _deviceName = TextEditingController();
+
+  /// 「及时同步」开关的本页状态：点一下立刻变，同时交给外层落盘和调整节奏。
+  late bool _timelySync = widget.timelySync;
 
   /// 权限状态是本页自己的可变状态：从系统设置里回来之后要就地刷新，
   /// 只读 widget 的入参会让用户看到过期的「未允许」。
@@ -1112,41 +1110,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         const SizedBox(height: 10),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          value: widget.lanEnabled,
-          onChanged: widget.onLanEnabledChanged,
-          title: Text(
-            tr('优先局域网'),
-            style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.ink),
-          ),
-          subtitle: Text(
-            tr('同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。'),
-            style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
-          ),
-        ),
-        if (widget.lanEnabled && widget.lanStatus != null)
-          Text(
-            widget.lanStatus!,
-            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
-          ),
-        if (widget.lanEnabled && widget.onPairLan != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: widget.onPairLan,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                foregroundColor: AppColors.ink,
-              ),
-              child: Text(tr('配对局域网设备…'),
-                  style: const TextStyle(fontSize: 13)),
+        // 前后台都生效：每 8 分钟只看一眼网盘索引，变了才跑完整同步。
+        //
+        // 外面这层 Material 是必须的：这个开关的父级是一块有底色的 DecoratedBox，
+        // ListTile 的水波纹要画在最近的 Material 上，否则 Flutter 会报
+        // 「ink splashes may be invisible」。
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: _timelySync,
+            onChanged: (value) {
+              setState(() => _timelySync = value);
+              widget.onTimelySyncChanged?.call(value);
+            },
+            title: Text(
+              tr('及时同步（每 8 分钟检查一次）'),
+              style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink),
+            ),
+            subtitle: Text(
+              tr('前台、后台和锁屏时都每 8 分钟看一眼网盘上的索引：变了才同步，没变就只发这一个请求。关掉后只在改数据、回到前台时同步。'),
+              style: TextStyle(
+                  fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
             ),
           ),
+        ),
       ],
     );
   }

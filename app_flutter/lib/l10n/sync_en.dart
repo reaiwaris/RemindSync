@@ -207,6 +207,7 @@ const Map<String, String> syncEn = {
   '新密钥没传上网盘：HTTP {code}': 'The new key was not uploaded: HTTP {code}',
   '无法访问网盘：{msg}': 'Cannot reach the drive: {msg}',
   '无法读取网盘：{msg}': 'Cannot read the drive: {msg}',
+  '无法读取网盘索引：{msg}': 'Cannot read the drive index: {msg}',
   '无法连接到网盘：{msg}': 'Cannot connect to the drive: {msg}',
   '明天 {clock}': 'Tomorrow {clock}',
   '最近 {range}': 'Last {range}',

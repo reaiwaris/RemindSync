@@ -116,6 +116,9 @@ class _BootstrapState extends State<_Bootstrap> {
         (await PrefsBackend.read('motion_enabled')) != '0';
     AppPrefs.hapticsEnabled =
         (await PrefsBackend.read('haptics_enabled')) != '0';
+    // 「及时同步」：默认开（读不到就是开）。调度器读这个值决定要不要每 8 分钟
+    // 看一眼网盘索引。
+    AppPrefs.timelySync = (await PrefsBackend.read('timely_sync')) != '0';
     AppPrefs.weekStartsOnMonday =
         (await PrefsBackend.read('week_starts_monday')) != '0';
     final theme = await PrefsBackend.read('theme_mode');
