@@ -13,7 +13,7 @@
 /// * 图标固定 22×22，左内边距 16，图标与文字间距 12；
 /// * 行高固定 56，标题与右侧的值/箭头垂直居中；
 /// * 右侧箭头固定 16×16，距右内边距 16；
-/// * 卡片之间间距固定 12，卡片圆角统一用 `AppRadius.card`（与清单卡片一致）；
+/// * 卡片之间间距固定 10，卡片圆角统一用 `AppRadius.card`（与清单卡片一致）；
 /// * 展开后的内容左边缘 = 图标左边缘（16），不会缩到图标里面去。
 ///
 /// 这些常量是公开的：布局测试直接断言它们，避免以后有人又在某个行里写死
@@ -37,14 +37,11 @@ class SettingsMetrics {
   static const double trailingIconSize = 16;
 
   /// 卡片与卡片之间的距离。
-  static const double cardGap = 12;
+  ///
+  /// 用户反馈原来的 12 + 分组标题上下留白显得「分得太开」；去掉分组标题后
+  /// 统一收到 10，卡片之间只靠这一点缝和圆角区分。
+  static const double cardGap = 10;
 
   /// 展开内容的下内边距。
   static const double contentBottom = 16;
-
-  /// 分组标题和上一张卡片之间的距离（分组靠这段留白区分）。
-  static const double groupLabelTop = 20;
-
-  /// 分组标题和它自己的卡片之间的距离。
-  static const double groupLabelBottom = 8;
 }

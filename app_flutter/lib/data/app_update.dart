@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 
 import 'app_version.dart';
 
+/// Gitee release 里可以下载的安装包后缀。
+const String apkAssetSuffix = '.apk';
+
 /// Gitee 上这个仓库的最新 release 接口。
 const String latestReleaseApi =
     'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases/latest';
@@ -23,6 +26,7 @@ class ReleaseInfo {
     required this.tagName,
     required this.version,
     required this.htmlUrl,
+    this.apkUrl,
   });
 
   /// 原始 tag，例如 `v1.85.15`。
@@ -33,6 +37,11 @@ class ReleaseInfo {
 
   /// 这个 release 的网页地址，供「打开下载页」使用。
   final String htmlUrl;
+
+  /// release 附件里 `.apk` 的直链；没有 APK 资产时为 null。
+  ///
+  /// 有它才能应用内下载；为 null 时界面只剩「打开下载页」这条老路。
+  final String? apkUrl;
 }
 
 /// 手动检查更新的结果。
@@ -45,6 +54,7 @@ class UpdateCheckResult {
     required this.currentVersion,
     this.latestVersion,
     this.downloadUrl,
+    this.apkUrl,
   });
 
   const UpdateCheckResult.upToDate({
@@ -60,11 +70,13 @@ class UpdateCheckResult {
     required String currentVersion,
     required String latestVersion,
     required String downloadUrl,
+    String? apkUrl,
   }) : this._(
           status: UpdateStatus.updateAvailable,
           currentVersion: currentVersion,
           latestVersion: latestVersion,
           downloadUrl: downloadUrl,
+          apkUrl: apkUrl,
         );
 
   const UpdateCheckResult.failed({required String currentVersion})
@@ -80,6 +92,9 @@ class UpdateCheckResult {
 
   /// 「打开下载页」要打开的地址；只有 [UpdateStatus.updateAvailable] 时非空。
   final String? downloadUrl;
+
+  /// 应用内下载用的 APK 直链；release 里没有 APK 资产时为 null。
+  final String? apkUrl;
 }
 
 /// 把 `v1.85.15`、`1.85.15+1864`、` 1.85.15 ` 统一成 `1.85.15`。
@@ -138,10 +153,34 @@ ReleaseInfo? parseLatestRelease(String body) {
       tagName: tag,
       version: version,
       htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : releasePageFallback,
+      apkUrl: pickApkAssetUrl(decoded['assets']),
     );
   } on Object {
     return null;
   }
+}
+
+/// 从 Gitee release 的 `assets[]` 里挑出 APK 的下载直链。
+///
+/// 规则只有一条：`name` 以 `.apk` 结尾（大小写不敏感）就用它的
+/// `browser_download_url`。别的资产（zip、txt、sha256…）一律跳过；地址不是
+/// http/https 的也跳过——别让接口返回值把用户带进 `intent://` 之类的地址。
+///
+/// 没有 APK 资产时返回 null，调用方据此回退到「打开下载页」。
+String? pickApkAssetUrl(Object? assets) {
+  if (assets is! List) return null;
+  for (final asset in assets) {
+    if (asset is! Map) continue;
+    final name = asset['name'];
+    if (name is! String || !name.trim().toLowerCase().endsWith(apkAssetSuffix)) {
+      continue;
+    }
+    final rawUrl = asset['browser_download_url'];
+    if (rawUrl is! String) continue;
+    final url = rawUrl.trim();
+    if (_isHttpUrl(url)) return url;
+  }
+  return null;
 }
 
 bool _isHttpUrl(String value) {
@@ -178,6 +217,7 @@ Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
         currentVersion: currentVersion,
         latestVersion: release.version,
         downloadUrl: release.htmlUrl,
+        apkUrl: release.apkUrl,
       );
     }
     return UpdateCheckResult.upToDate(

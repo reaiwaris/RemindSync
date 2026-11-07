@@ -73,24 +73,24 @@ void main() {
     expect(calls.single.arguments, 2);
   });
 
-  test('没有逾期：0 不发通知，改为 cancel', () async {
+  test('没有逾期：0 不写数字，改为 clear 清除角标', () async {
     await TaskBadge.apply([
       task('x', dueIn: const Duration(hours: 3)),
       task('y', dueIn: const Duration(days: -1), done: true),
     ]);
 
     expect(calls, hasLength(1));
-    expect(calls.single.method, 'cancel');
+    expect(calls.single.method, 'clear');
     expect(calls.any((call) => call.method == 'set'), isFalse,
-        reason: 'count = 0 时不该发角标通知');
+        reason: 'count = 0 时不该写角标数字');
   });
 
-  test('开关关掉：不发 set，直接把角标撤掉', () async {
+  test('开关关掉：不发 set，直接 clear 掉角标', () async {
     await TaskBadge.setEnabled(false, sample());
 
     expect(AppPrefs.badgeOverdue, isFalse);
     expect(calls.any((call) => call.method == 'set'), isFalse);
-    expect(calls.last.method, 'cancel');
+    expect(calls.last.method, 'clear');
   });
 
   test('通道不存在时静默失败，不抛异常', () async {
@@ -115,7 +115,7 @@ void main() {
     await tester.ensureVisible(label);
     await tester.pumpAndSettle();
     expect(label, findsOneWidget);
-    expect(find.textContaining('桌面启动器支持'), findsOneWidget);
+    expect(find.textContaining('支持的桌面'), findsOneWidget);
 
     expect(find.byType(Switch), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
@@ -124,8 +124,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(AppPrefs.badgeOverdue, isFalse);
-    expect(calls.any((call) => call.method == 'cancel'), isTrue,
-        reason: '关掉开关要立刻撤掉角标通知');
+    expect(calls.any((call) => call.method == 'clear'), isTrue,
+        reason: '关掉开关要立刻清掉角标');
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 }

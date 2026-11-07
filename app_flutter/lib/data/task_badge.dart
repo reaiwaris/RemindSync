@@ -6,11 +6,12 @@ import 'preferences.dart';
 
 /// 桌面图标角标：今天还有多少条逾期的任务。
 ///
-/// 原生侧（Kotlin 的 `TaskBadge`）建一条**静默、低优先级**的通知渠道
-/// `badge_only`，再用 `NotificationCompat.Builder.setNumber(count)` +
-/// `setBadgeIconType(BADGE_ICON_SMALL)` 发一条常驻通知；桌面启动器支持的话，
-/// 图标右下角就会出现这个数字。这是 ShortcutBadger 那一类的做法，不需要
-/// 第三方库，也不需要启动器专属的 ContentProvider。
+/// 原生侧（Kotlin 的 `TaskBadge` + `ShortcutBadgerCompat`）**先写启动器自己的
+/// 角标接口**（小米 / OPPO / vivo / 华为 / 三星等，ShortcutBadger 那一套，不需要
+/// 第三方库）；写成功就不发通知，通知栏里什么都不会多出来。
+///
+/// 桌面不支持时才回退到标准通知角标：一条 `IMPORTANCE_MIN` 的静默通知 +
+/// `setNumber(count)` + `setShowBadge(true)`，且发完几秒就撤掉，不常驻。
 ///
 /// 这里只做两件事：算出数字、把数字交给原生。开关在「我的数据」页。
 class TaskBadge {
@@ -32,10 +33,10 @@ class TaskBadge {
     return count;
   }
 
-  /// 按当前任务列表刷新角标。开关关着时等于清零（把通知撤掉）。
+  /// 按当前任务列表刷新角标。开关关着时等于清零（清除角标）。
   ///
   /// 任务增删改、勾选完成、逾期计算（回到前台）之后调用一次即可；重复调用
-  /// 没有副作用——数字没变时原生只是把同一条通知再发一遍。
+  /// 没有副作用——数字没变时原生只是把同一个数字再写一遍。
   static Future<void> apply(Iterable<TaskItem> tasks) async {
     final count = AppPrefs.badgeOverdue ? countOverdue(tasks) : 0;
     await _push(count);
@@ -50,14 +51,14 @@ class TaskBadge {
     await apply(tasks);
   }
 
-  /// 把数字推给原生；0 表示「撤掉这条角标通知」。
+  /// 把数字推给原生；0 表示「清除角标」（连同可能存在的回退通知）。
   ///
   /// 原生通道不存在时（测试 / 桌面）静默失败：角标是锦上添花，不能让它
   /// 影响任务本身的读写。
   static Future<void> _push(int count) async {
     try {
       if (count <= 0) {
-        await channel.invokeMethod<bool>('cancel');
+        await channel.invokeMethod<bool>('clear');
       } else {
         await channel.invokeMethod<bool>('set', count);
       }

@@ -48,6 +48,19 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- 应用内更新：把下载好的 APK 用 content:// 交给系统安装器。
+             authorities 与 Kotlin 里 ApkInstaller 的 "${context.packageName}.fileprovider"
+             必须一致；目录白名单见 res/xml/file_paths.xml。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Receivers for flutter_local_notifications:
              ScheduledNotificationReceiver handles timed notifications,
              ScheduledNotificationBootReceiver reschedules on device reboot.
@@ -165,6 +178,11 @@
          address rather than a missing permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- 应用内更新：允许本应用拉起系统安装器安装自己下载的 APK。Android 8+
+         还需要用户在系统里单独允许「安装未知应用」，代码里会先查
+         canRequestPackageInstalls() 并跳转设置页。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Notifications, exact alarms and voice input. Without these the scheduling
          calls succeed in Dart and do nothing on the device. -->

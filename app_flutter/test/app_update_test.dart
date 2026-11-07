@@ -62,11 +62,94 @@ void main() {
     });
   });
 
+  group('从 assets 里挑 APK 下载地址', () {
+    const apkUrl =
+        'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0.apk';
+
+    test('只认 .apk 资产，跳过 zip / 校验文件', () {
+      final release = parseLatestRelease(jsonEncode({
+        'tag_name': 'v1.99.0',
+        'html_url':
+            'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0',
+        'assets': [
+          {
+            'name': 'RemindSync-1.99.0.zip',
+            'browser_download_url': 'https://gitee.com/x/RemindSync.zip',
+          },
+          {
+            'name': 'sha256sum.txt',
+            'browser_download_url': 'https://gitee.com/x/sha256sum.txt',
+          },
+          {
+            'name': 'RemindSync-1.99.0.apk',
+            'browser_download_url': apkUrl,
+          },
+        ],
+      }));
+
+      expect(release, isNotNull);
+      expect(release!.apkUrl, apkUrl);
+      // 下载页仍然是 release 的网页地址，两个用途互不覆盖。
+      expect(release.htmlUrl,
+          'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0');
+    });
+
+    test('后缀大小写不敏感', () {
+      final release = parseLatestRelease(jsonEncode({
+        'tag_name': 'v2.0.0',
+        'assets': [
+          {
+            'name': 'RemindSync-2.0.0.APK',
+            'browser_download_url': apkUrl,
+          },
+        ],
+      }));
+      expect(release!.apkUrl, apkUrl);
+    });
+
+    test('没有 apk 资产时 apkUrl 为 null，回退到下载页', () {
+      final release = parseLatestRelease(jsonEncode({
+        'tag_name': 'v1.99.0',
+        'html_url':
+            'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0',
+        'assets': [
+          {
+            'name': 'RemindSync-1.99.0.zip',
+            'browser_download_url': 'https://gitee.com/x/RemindSync.zip',
+          },
+        ],
+      }));
+
+      expect(release, isNotNull);
+      expect(release!.apkUrl, isNull);
+      expect(release.htmlUrl,
+          'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0');
+    });
+
+    test('assets 缺失 / 不是数组 / 地址不合法时都不抛异常', () {
+      expect(pickApkAssetUrl(null), isNull);
+      expect(pickApkAssetUrl('not-a-list'), isNull);
+      expect(pickApkAssetUrl(const []), isNull);
+      // .apk 资产但地址是 intent://：跳过，不能把用户带出浏览器。
+      expect(
+        pickApkAssetUrl(const [
+          {
+            'name': 'RemindSync.apk',
+            'browser_download_url': 'intent://evil',
+          },
+        ]),
+        isNull,
+      );
+    });
+  });
+
   group('checkForUpdate', () {
     Future<UpdateCheckResult> run(MockClient client) =>
         checkForUpdate(httpClient: client);
 
-    test('远端更新时给出最新版本与下载页', () async {
+    test('远端更新时给出最新版本、下载页和 APK 直链', () async {
+      const apkUrl =
+          'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0.apk';
       final result = await run(MockClient((request) async {
         expect(request.url.toString(), latestReleaseApi);
         return http.Response(
@@ -74,6 +157,12 @@ void main() {
             'tag_name': 'v1.99.0',
             'html_url':
                 'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0',
+            'assets': [
+              {
+                'name': 'RemindSync-1.99.0.apk',
+                'browser_download_url': apkUrl,
+              },
+            ],
           }),
           200,
         );
@@ -83,6 +172,7 @@ void main() {
       expect(result.latestVersion, '1.99.0');
       expect(result.downloadUrl,
           'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0');
+      expect(result.apkUrl, apkUrl);
     });
 
     test('同版本 / 本地更新时都是已是最新', () async {

@@ -136,6 +136,41 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // 应用内更新：下载路径与安装器。Dart 侧负责下载和进度，这里只回答
+        // 「文件写哪里」和「怎么把系统安装界面拉起来」。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ApkInstaller.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "downloadPath" -> {
+                        val name = call.argument<String>("fileName") ?: "RemindSync.apk"
+                        try {
+                            result.success(
+                                ApkInstaller.downloadPath(applicationContext, name),
+                            )
+                        } catch (error: Exception) {
+                            result.error(
+                                "path_unavailable",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
+                    }
+                    "install" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success("invalid")
+                        } else {
+                            try {
+                                result.success(ApkInstaller.install(this, path))
+                            } catch (error: Exception) {
+                                result.success("failed")
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 「权限」页：状态由原生查（官方 API），跳转也由原生发 Intent。
         // Dart 侧只负责画，不猜「有没有权限」。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AppPermissions.CHANNEL)
@@ -182,8 +217,10 @@ class MainActivity : FlutterActivity() {
                         TaskBadge.update(applicationContext, call.arguments as? Int ?: 0)
                         result.success(true)
                     }
-                    "cancel" -> {
-                        TaskBadge.update(applicationContext, 0)
+                    "clear", "cancel" -> {
+                        // clear 是现在的名字（0 = 清除角标）；cancel 是旧版本的
+                        // 方法名，留着兼容还没升级的 Dart 侧。
+                        TaskBadge.clear(applicationContext)
                         result.success(true)
                     }
                     else -> result.notImplemented()

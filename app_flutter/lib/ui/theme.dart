@@ -67,6 +67,18 @@ class AppColors {
               .withValues(alpha: glassCardAlpha.clamp(glassMinAlpha, 1.0)),
         )
       : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+  /// 设置页卡片的底色：**始终不透明**。
+  ///
+  /// 开了自定义背景后 [surface] 会按用户的毛玻璃强度变半透明，文字压在照片
+  /// 上会读不清（用户反馈「设置背景图后字体看不清」）。设置页/权限页以文字为
+  /// 主，卡片固定用这一块实底；背景图仍然从卡片之间的缝隙透出来。
+  static Color get settingsSurface =>
+      _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+
+  /// 设置页顶部返回键那种圆形按钮的实底（比卡片亮一档，浅色下能看出圆）。
+  static Color get settingsSurfaceRaised =>
+      _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+
   static Color get surfaceBorder => _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E));
   static Color get inkMeta => glassEnabled
       ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))

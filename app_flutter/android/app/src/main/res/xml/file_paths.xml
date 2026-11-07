@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider 暴露给系统安装器的目录。
+  应用内更新把 APK 下载到 getExternalFilesDir(null)（外部私有目录），拿不到时
+  退回 cacheDir；两条路径都要在这里登记，否则 content:// 会因为「路径不在白名单」
+  直接抛 IllegalArgumentException。
+
+  path="." 表示该目录本身；不暴露整个外部存储，也不暴露应用其它私有文件。
+-->
+<paths>
+    <external-files-path name="updates" path="." />
+    <cache-path name="update_cache" path="." />
+</paths>

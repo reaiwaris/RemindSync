@@ -2,11 +2,13 @@ import 'app_icons.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/apk_update.dart';
 import '../data/app_update.dart';
 import '../data/app_version.dart';
 import '../data/preferences.dart';
@@ -80,6 +82,8 @@ class SettingsScreen extends StatefulWidget {
     this.onProbeVault,
     this.onCheckUpdate,
     this.onOpenUrl,
+    this.apkBridge,
+    this.apkDownloader,
   });
 
   /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
@@ -106,6 +110,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// 「打开下载页」：默认用系统浏览器打开。测试里注入假实现，不真的拉起浏览器。
   final Future<bool> Function(String url)? onOpenUrl;
+
+  /// 原生桥：落盘路径 + 拉起安装器。null 时用 [ApkBridge]。
+  final ApkBridge? apkBridge;
+
+  /// APK 下载器。null 时用 [ApkDownloader]；测试注入假实现，不真的发网络请求。
+  final ApkDownloader? apkDownloader;
 
   /// 生成一份新的 12 词同步密钥，返回那 12 个词。
   ///
@@ -233,6 +243,9 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+/// 发现新版本后用户选了什么。
+enum _UpdateChoice { installNow, openPage }
+
 class _SettingsScreenState extends State<SettingsScreen> {
   static const _licenseCard = 'license';
   static const _syncCard = 'sync';
@@ -290,6 +303,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 「检查更新」正在请求 Gitee：期间再点不重复发请求。
   bool _checkingUpdate = false;
+
+  /// 应用内下载 / 安装正在进行：期间再次触发「立即更新」直接忽略。
+  bool _updatingInApp = false;
 
   /// 这一页里刚把第一份 vault 建出来。
   ///
@@ -678,7 +694,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: AppColors.insetCard,
+                      color: AppColors.settingsSurface,
                       borderRadius: AppRadius.card,
                     ),
                     child: Text(
@@ -693,11 +709,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // —— 分组 ——
                 //
                 // 以前每一行都是一张独立卡片：十四张卡片叠在一起，间距靠每个
-                // 组件自己写 5/8/10/12，看起来忽大忽小。现在按语义分成五组，
-                // 组内共用一张卡片、行间用 1px 分隔线，组与组之间靠分组标题和
-                // 留白区分；组内每一行的高度/图标/内边距都来自 [SettingsMetrics]。
+                // 组件自己写 5/8/10/12，看起来忽大忽小。现在按语义分块，
+                // 块内共用一张卡片、行间用 1px 分隔线；块与块之间只留统一的
+                // [SettingsMetrics.cardGap]（10px），不再写分组标题。
+                // 组内每一行的高度/图标/内边距都来自 [SettingsMetrics]。
                 if (syncUiVisible) ...[
-                  _GroupLabel(tr('数据与同步')),
                   SettingsGroup(
                     children: [
                       SettingsRow(
@@ -712,7 +728,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                 ],
-                _GroupLabel(tr('外观与语言')),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -819,7 +834,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                   ],
                 ),
-                _GroupLabel(tr('提醒与权限')),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -842,7 +856,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-                _GroupLabel(tr('备份与账户')),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -865,7 +878,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-                _GroupLabel(tr('其它')),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -958,7 +970,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               width: backSide,
               height: backSide,
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: AppColors.settingsSurfaceRaised,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -987,7 +999,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           margin: const EdgeInsets.only(bottom: SettingsMetrics.cardGap),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: AppColors.settingsSurface,
             borderRadius: AppRadius.card,
           ),
           child: Column(
@@ -2577,16 +2589,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
         return;
       case UpdateStatus.updateAvailable:
-        final open = await _showUpdateDialog(result);
-        if (open == true && mounted) {
-          await _openDownloadPage(result);
+        final choice = await _showUpdateDialog(result);
+        if (!mounted) return;
+        switch (choice) {
+          case _UpdateChoice.installNow:
+            await _startInAppUpdate(result);
+          case _UpdateChoice.openPage:
+            await _openDownloadPage(result);
+          case null:
+            return;
         }
     }
   }
 
-  /// 有新版时的弹窗：当前版本 → 最新版本，以及「稍后 / 打开下载页」。
-  Future<bool?> _showUpdateDialog(UpdateCheckResult result) {
-    return showDialog<bool>(
+  /// 有新版时的弹窗：当前版本 → 最新版本，以及「稍后 / 打开下载页 / 立即更新」。
+  ///
+  /// release 里没有 APK 资产时 [UpdateCheckResult.apkUrl] 为 null：这时不显示
+  /// 「立即更新」，行为和以前完全一样——只剩浏览器下载页这条老路。
+  Future<_UpdateChoice?> _showUpdateDialog(UpdateCheckResult result) {
+    final apkUrl = result.apkUrl;
+    final canInstallInApp = apkUrl != null && apkUrl.isNotEmpty;
+    return showDialog<_UpdateChoice>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surfaceRaised,
@@ -2596,6 +2619,132 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'current': result.currentVersion,
             'latest': result.latestVersion ?? '',
           }),
+          style: TextStyle(
+              fontSize: 14, height: 1.5, color: AppColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(null),
+            child: Text(tr('稍后')),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_UpdateChoice.openPage),
+            child: Text(tr('打开下载页')),
+          ),
+          if (canInstallInApp)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.ink,
+                foregroundColor: AppColors.page,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.control,
+                ),
+              ),
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_UpdateChoice.installNow),
+              child: Text(tr('立即更新')),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 「立即更新」：应用内下载 → 进度框 → 安装。
+  ///
+  /// 下载中再触发会被 [_updatingInApp] 挡住；取消由进度框里的「取消」按钮
+  /// 驱动 [DownloadCancellation]，下载器自己删掉半截文件。
+  Future<void> _startInAppUpdate(UpdateCheckResult result) async {
+    if (_updatingInApp) return;
+    final apkUrl = result.apkUrl;
+    if (apkUrl == null || apkUrl.isEmpty) {
+      // 没有 APK 资产：回退到原来的「打开下载页」。
+      await _openDownloadPage(result);
+      return;
+    }
+
+    Haptics.select();
+    setState(() => _updatingInApp = true);
+
+    final bridge = widget.apkBridge ?? const ApkBridge();
+    final downloader = widget.apkDownloader ?? ApkDownloader();
+    final progress = ValueNotifier<int>(0);
+    final cancellation = DownloadCancellation();
+    final fileName =
+        bridge.fileNameFor(result.latestVersion ?? result.currentVersion);
+
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => UpdateProgressDialog(
+        progress: progress,
+        onCancel: () {
+          Haptics.select();
+          cancellation.cancel();
+        },
+      ),
+    ));
+
+    ApkDownloadResult download;
+    try {
+      final path = await bridge.downloadPath(fileName);
+      if (path == null || path.isEmpty) {
+        download =
+            const ApkDownloadResult.failed(ApkDownloadFailure.storage);
+      } else {
+        download = await downloader.download(
+          url: Uri.parse(apkUrl),
+          targetPath: path,
+          onProgress: (percent) => progress.value = percent,
+          cancellation: cancellation,
+        );
+      }
+    } on Object catch (error) {
+      // 注入实现 / 未来改动漏抛时也收口：界面只看到「下载失败」。
+      debugPrint('apk update failed: $error');
+      download = const ApkDownloadResult.failed(ApkDownloadFailure.network);
+    } finally {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      progress.dispose();
+      if (mounted) setState(() => _updatingInApp = false);
+    }
+
+    if (!mounted) return;
+    switch (download.status) {
+      case ApkDownloadStatus.cancelled:
+        showToast(context, tr('已取消下载'));
+      case ApkDownloadStatus.failed:
+        await _showUpdateFailureDialog(download.failure, result);
+      case ApkDownloadStatus.completed:
+        await _installDownloadedApk(download.filePath!, result);
+    }
+  }
+
+  /// 下载失败 / 超时：说清楚发生了什么，并给「打开下载页」这条兜底。
+  Future<void> _showUpdateFailureDialog(
+    ApkDownloadFailure? failure,
+    UpdateCheckResult result,
+  ) async {
+    final message = switch (failure) {
+      ApkDownloadFailure.timeout =>
+        tr('下载超时，网络不太稳定。可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.storage =>
+        tr('保存安装包失败，请检查存储空间后重试；也可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.http =>
+        tr('服务器暂时没有返回安装包，请稍后重试；也可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.empty =>
+        tr('下载到的安装包是空的，请稍后重试；也可以打开下载页用浏览器下载。'),
+      _ => tr('下载失败，请检查网络后重试；也可以打开下载页用浏览器下载。'),
+    };
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: Text(tr('下载失败')),
+        content: Text(
+          message,
           style: TextStyle(
               fontSize: 14, height: 1.5, color: AppColors.inkSecondary),
         ),
@@ -2611,6 +2760,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+    if (open == true && mounted) await _openDownloadPage(result);
+  }
+
+  /// 把下载好的 APK 交给系统安装器。
+  ///
+  /// Android 8+ 第一次会跳到「安装未知应用」设置页：用户回来后自动再试一次，
+  /// 第二次仍然拉不起来安装界面，就退回浏览器下载页。
+  Future<void> _installDownloadedApk(
+    String path,
+    UpdateCheckResult result,
+  ) async {
+    final bridge = widget.apkBridge ?? const ApkBridge();
+    var outcome = await bridge.install(path);
+
+    if (outcome == ApkInstallOutcome.needsPermission) {
+      if (!mounted) return;
+      showToast(context, tr('请允许「安装未知应用」，返回后会自动继续安装'));
+      final resumed = await waitForAppResume();
+      if (!mounted) return;
+      if (resumed) outcome = await bridge.install(path);
+    }
+
+    if (!mounted || outcome == ApkInstallOutcome.opened) return;
+
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: Text(tr('无法启动安装')),
+        content: Text(
+          tr('安装包已经下载好，但系统没能打开安装界面。可以打开下载页用浏览器重新下载。'),
+          style: TextStyle(
+              fontSize: 14, height: 1.5, color: AppColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('稍后')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('打开下载页')),
+          ),
+        ],
+      ),
+    );
+    if (open == true && mounted) await _openDownloadPage(result);
   }
 
   /// 交给系统浏览器；打不开就 toast 出地址，用户还能手动复制访问。
@@ -3149,34 +3345,52 @@ class _MiniButton extends StatelessWidget {
   }
 }
 
-/// 分组标题。
+/// 应用内下载进度框：`正在下载 43%` + 进度条 + 「取消」。
 ///
-/// 设置页分成 5 组，组与组之间不再用「每行一张卡片」区分，而是用这行小字
-/// 加上下留白：组内共用一张卡片，组间一眼能分开。
-class _GroupLabel extends StatelessWidget {
-  const _GroupLabel(this.label);
+/// 用 [ValueListenable] 而不是 `setState` 驱动：下载器每收到一段数据就更新
+/// 一次百分比，重建范围只在这张弹窗里，不会把整个设置页跟着刷一遍。
+///
+/// 下载期间禁止返回键关闭（[PopScope]）：关闭弹窗的唯一方式是点「取消」，
+/// 这样不会出现「框没了但文件还在后台写」的状态。
+class UpdateProgressDialog extends StatelessWidget {
+  const UpdateProgressDialog({
+    super.key,
+    required this.progress,
+    required this.onCancel,
+  });
 
-  final String label;
+  /// 0–100 的百分比。
+  final ValueListenable<int> progress;
+
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        4,
-        SettingsMetrics.groupLabelTop,
-        4,
-        SettingsMetrics.groupLabelBottom,
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          height: 1.2,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
-          // 用次级墨色而不是三级：分组标题在深色下如果太淡，就看不出「这里分组了」。
-          color: AppColors.inkSecondary,
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: ValueListenableBuilder<int>(
+          valueListenable: progress,
+          builder: (context, percent, _) => Text(
+            tr('正在下载 {percent}%', args: {'percent': '$percent'}),
+          ),
         ),
+        content: ValueListenableBuilder<int>(
+          valueListenable: progress,
+          builder: (context, percent, _) => ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: percent.clamp(0, 100) / 100,
+              minHeight: 6,
+              backgroundColor: AppColors.divider,
+              valueColor: AlwaysStoppedAnimation<Color>(AppColors.ink),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: onCancel, child: Text(tr('取消'))),
+        ],
       ),
     );
   }
@@ -3186,6 +3400,9 @@ class _GroupLabel extends StatelessWidget {
 ///
 /// 圆角和「清单卡片」用的是同一个 [AppRadius.card]；卡片之间的距离固定
 /// [SettingsMetrics.cardGap]，不再由每个调用方各写一个 5/8/10/12。
+///
+/// 底色用 [AppColors.settingsSurface]（始终不透明）：开了自定义背景后，半透明
+/// 卡片会让文字压在照片上读不清；这里宁可牺牲一点通透感，也要保证可读性。
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({
     super.key,
@@ -3202,7 +3419,7 @@ class SettingsGroup extends StatelessWidget {
       margin: margin,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.settingsSurface,
         borderRadius: AppRadius.card,
       ),
       child: Column(

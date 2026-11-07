@@ -332,7 +332,7 @@ class _BadgeRowState extends State<BadgeRow> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  tr('需要桌面启动器支持；部分 ROM 不支持，这种情况下图标上不会出现数字。'),
+                  tr('支持的桌面（小米 / OPPO / vivo / 华为 / 三星等）直接把数字显示在图标右上角，通知栏不会多一条；其它桌面自动退回标准通知角标。'),
                   style: TextStyle(
                       fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
                 ),

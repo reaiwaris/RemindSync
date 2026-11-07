@@ -1,9 +1,66 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remindsync/data/apk_update.dart';
 import 'package:remindsync/data/app_update.dart';
 import 'package:remindsync/l10n/app_locale.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 假原生桥：不碰 MethodChannel，只记住安装过哪些路径。
+class _FakeBridge extends ApkBridge {
+  _FakeBridge({this.installOutcome = ApkInstallOutcome.opened});
+
+  final ApkInstallOutcome installOutcome;
+  final List<String> installed = <String>[];
+  var pathCalls = 0;
+
+  @override
+  Future<String?> downloadPath(String fileName) async {
+    pathCalls++;
+    return '/fake/$fileName';
+  }
+
+  @override
+  Future<ApkInstallOutcome> install(String path) async {
+    installed.add(path);
+    return installOutcome;
+  }
+}
+
+/// 假下载器：`immediate` 直接返回结果；否则挂起，由测试推进进度 / 取消。
+class _FakeDownloader extends ApkDownloader {
+  _FakeDownloader({this.immediate, this.progress = const []});
+
+  final ApkDownloadResult? immediate;
+  final List<int> progress;
+
+  final Completer<ApkDownloadResult> _done = Completer<ApkDownloadResult>();
+  DownloadCancellation? cancellation;
+
+  @override
+  Future<ApkDownloadResult> download({
+    required Uri url,
+    required String targetPath,
+    required void Function(int percent) onProgress,
+    required DownloadCancellation cancellation,
+  }) {
+    this.cancellation = cancellation;
+    for (final percent in progress) {
+      onProgress(percent);
+    }
+    if (immediate != null) {
+      return Future<ApkDownloadResult>.value(immediate);
+    }
+    cancellation.whenCancelled.then((_) {
+      if (!_done.isCompleted) {
+        _done.complete(const ApkDownloadResult.cancelled());
+      }
+    });
+    return _done.future;
+  }
+}
 
 void main() {
   setUp(() {
@@ -20,6 +77,8 @@ void main() {
   SettingsScreen buildScreen({
     Future<UpdateCheckResult> Function()? onCheckUpdate,
     Future<bool> Function(String url)? onOpenUrl,
+    ApkBridge? apkBridge,
+    ApkDownloader? apkDownloader,
   }) {
     return SettingsScreen(
       onOpenData: () {},
@@ -30,8 +89,22 @@ void main() {
       exactAlarmAllowed: true,
       onCheckUpdate: onCheckUpdate,
       onOpenUrl: onOpenUrl,
+      apkBridge: apkBridge,
+      apkDownloader: apkDownloader,
     );
   }
+
+  const releaseUrl =
+      'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.85.15';
+  const apkUrl =
+      'https://gitee.com/warisablimit/RemindSync/releases/download/v1.85.15/RemindSync-1.85.15.apk';
+
+  UpdateCheckResult releaseWithApk() => const UpdateCheckResult.updateAvailable(
+        currentVersion: '1.85.14',
+        latestVersion: '1.85.15',
+        downloadUrl: releaseUrl,
+        apkUrl: apkUrl,
+      );
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -68,18 +141,12 @@ void main() {
     expect(find.text('已是最新版本（当前 1.85.14）'), findsOneWidget);
   });
 
-  testWidgets('有新版时弹出「当前 → 最新」和两个按钮，「打开下载页」传对地址', (tester) async {
+  testWidgets('有新版且带 APK 资产：三个按钮，「打开下载页」传对地址', (tester) async {
     usePhoneViewport(tester);
     String? opened;
-    const releaseUrl =
-        'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.85.15';
     await tester.pumpWidget(MaterialApp(
       home: buildScreen(
-        onCheckUpdate: () async => const UpdateCheckResult.updateAvailable(
-          currentVersion: '1.85.14',
-          latestVersion: '1.85.15',
-          downloadUrl: releaseUrl,
-        ),
+        onCheckUpdate: () async => releaseWithApk(),
         onOpenUrl: (url) async {
           opened = url;
           return true;
@@ -93,6 +160,7 @@ void main() {
 
     expect(find.text('发现新版本'), findsOneWidget);
     expect(find.text('当前 1.85.14 → 最新 1.85.15'), findsOneWidget);
+    expect(find.text('立即更新'), findsOneWidget);
     expect(find.text('打开下载页'), findsOneWidget);
     expect(find.text('稍后'), findsOneWidget);
 
@@ -101,6 +169,138 @@ void main() {
 
     expect(opened, releaseUrl);
     expect(find.text('发现新版本'), findsNothing);
+  });
+
+  testWidgets('release 里没有 APK 资产：不出现「立即更新」，回退下载页', (tester) async {
+    usePhoneViewport(tester);
+    String? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.updateAvailable(
+          currentVersion: '1.85.14',
+          latestVersion: '1.85.15',
+          downloadUrl: releaseUrl,
+          // 故意不带 apkUrl。
+        ),
+        onOpenUrl: (url) async {
+          opened = url;
+          return true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+
+    expect(find.text('立即更新'), findsNothing);
+    expect(find.text('打开下载页'), findsOneWidget);
+    expect(find.text('稍后'), findsOneWidget);
+
+    await tester.tap(find.text('打开下载页'));
+    await tester.pumpAndSettle();
+    expect(opened, releaseUrl);
+  });
+
+  testWidgets('「立即更新」：进度框显示百分比，取消后中止并提示', (tester) async {
+    usePhoneViewport(tester);
+    final downloader = _FakeDownloader(progress: const [43]);
+    final bridge = _FakeBridge();
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => releaseWithApk(),
+        apkBridge: bridge,
+        apkDownloader: downloader,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+    await tester.tap(find.text('立即更新'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('正在下载 43%'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(downloader.cancellation, isNotNull);
+    expect(downloader.cancellation!.isCancelled, isFalse);
+    expect(bridge.pathCalls, 1);
+
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    expect(downloader.cancellation!.isCancelled, isTrue);
+    expect(find.text('正在下载 43%'), findsNothing);
+    expect(find.text('已取消下载'), findsOneWidget);
+  });
+
+  testWidgets('下载失败：人话提示 + 「打开下载页」兜底', (tester) async {
+    usePhoneViewport(tester);
+    String? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => releaseWithApk(),
+        apkBridge: _FakeBridge(),
+        apkDownloader: _FakeDownloader(
+          immediate: const ApkDownloadResult.failed(ApkDownloadFailure.timeout),
+        ),
+        onOpenUrl: (url) async {
+          opened = url;
+          return true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('下载失败'), findsOneWidget);
+    expect(find.textContaining('下载超时'), findsOneWidget);
+    expect(find.text('打开下载页'), findsOneWidget);
+
+    await tester.tap(find.text('打开下载页'));
+    await tester.pumpAndSettle();
+
+    expect(opened, releaseUrl);
+    expect(find.text('下载失败'), findsNothing);
+  });
+
+  testWidgets('下载完成会交给安装桥；安装界面拉不起来时回退下载页', (tester) async {
+    usePhoneViewport(tester);
+    String? opened;
+    final bridge = _FakeBridge(installOutcome: ApkInstallOutcome.unavailable);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => releaseWithApk(),
+        apkBridge: bridge,
+        apkDownloader: _FakeDownloader(
+          immediate:
+              const ApkDownloadResult.completed('/fake/RemindSync-1.85.15.apk', 10),
+        ),
+        onOpenUrl: (url) async {
+          opened = url;
+          return true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+
+    expect(bridge.installed, ['/fake/RemindSync-1.85.15.apk']);
+    expect(find.text('无法启动安装'), findsOneWidget);
+    expect(find.text('打开下载页'), findsOneWidget);
+
+    await tester.tap(find.text('打开下载页'));
+    await tester.pumpAndSettle();
+    expect(opened, releaseUrl);
   });
 
   testWidgets('有新版时点「稍后」只关弹窗，不打开浏览器', (tester) async {

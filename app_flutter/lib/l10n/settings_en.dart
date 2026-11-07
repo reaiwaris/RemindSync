@@ -71,8 +71,29 @@ final Map<String, String> settingsEn = {
   '当前 {current} → 最新 {latest}': 'Current {current} → Latest {latest}',
   '打开下载页': 'Open download page',
   '稍后': 'Later',
+  '立即更新': 'Update now',
+  '正在下载 {percent}%': 'Downloading {percent}%',
+  '已取消下载': 'Download cancelled',
+  '下载失败': 'Download failed',
+  '下载超时，网络不太稳定。可以打开下载页用浏览器下载。':
+      'The download timed out — the network looks unstable. Open the download page to get it in a browser instead.',
+  '下载失败，请检查网络后重试；也可以打开下载页用浏览器下载。':
+      'Download failed. Check your connection and try again, or open the download page to get it in a browser.',
+  '保存安装包失败，请检查存储空间后重试；也可以打开下载页用浏览器下载。':
+      'Couldn’t save the installer. Check free storage and try again, or open the download page to get it in a browser.',
+  '服务器暂时没有返回安装包，请稍后重试；也可以打开下载页用浏览器下载。':
+      'The server didn’t return the installer. Try again later, or open the download page to get it in a browser.',
+  '下载到的安装包是空的，请稍后重试；也可以打开下载页用浏览器下载。':
+      'The downloaded installer is empty. Try again later, or open the download page to get it in a browser.',
+  '请允许「安装未知应用」，返回后会自动继续安装':
+      'Allow “Install unknown apps”, then come back — installation will continue automatically.',
+  '无法启动安装': 'Couldn’t start the installer',
+  '安装包已经下载好，但系统没能打开安装界面。可以打开下载页用浏览器重新下载。':
+      'The installer is downloaded, but the system couldn’t open its install screen. Open the download page to get it in a browser instead.',
   '没能打开浏览器，请手动访问 {url}':
       'Couldn’t open a browser. Please visit {url} manually.',
+  '支持的桌面（小米 / OPPO / vivo / 华为 / 三星等）直接把数字显示在图标右上角，通知栏不会多一条；其它桌面自动退回标准通知角标。':
+      'Supported launchers (Xiaomi, OPPO, vivo, Huawei, Samsung and others) show the number on the app icon itself — no extra notification. Other launchers fall back to the standard notification badge.',
   '另有 {n} 条会一起添加': 'Plus {n} more will be added',
   '已添加 {n} 条': 'Added {n}',
   '加密提醒 · 同步到自己的网盘': 'Encrypted reminders · synced to your own drive',

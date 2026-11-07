@@ -1,5 +1,5 @@
 /// 设置页的行尺寸：图标 22、左内边距 16、图标间距 12、行高 56、
-/// 右箭头 16 且距右 16、卡片间距 12、展开内容和图标左边缘对齐。
+/// 右箭头 16 且距右 16、卡片间距 10、展开内容和图标左边缘对齐。
 ///
 /// 这些断言故意量「渲染出来的像素」，而不是只读常量：以前每个组件各写各的
 /// 数字（18/16/14、5/8/12），常量对得上、界面对不上，用户一眼就看出参差。
@@ -52,13 +52,13 @@ void main() {
       )
       .first;
 
-  test('尺寸常量：22 / 16 / 12 / 56 / 12', () {
+  test('尺寸常量：22 / 16 / 12 / 56 / 10', () {
     expect(SettingsMetrics.iconSize, 22);
     expect(SettingsMetrics.rowPadding, 16);
     expect(SettingsMetrics.iconGap, 12);
     expect(SettingsMetrics.rowHeight, 56);
     expect(SettingsMetrics.trailingIconSize, 16);
-    expect(SettingsMetrics.cardGap, 12);
+    expect(SettingsMetrics.cardGap, 10);
   });
 
   testWidgets('每一行都是 56 高（收起状态）', (tester) async {
@@ -85,7 +85,7 @@ void main() {
     }
   });
 
-  testWidgets('图标 22、图标到标题 12、左内边距 16、卡片间距 12',
+  testWidgets('图标 22、图标到标题 12、左内边距 16、卡片间距 10',
       (tester) async {
     await pumpAt(tester, const Size(390, 844));
 
@@ -108,7 +108,7 @@ void main() {
     expect(titleRect.left - iconRect.right, closeTo(12, 0.01),
         reason: '图标和标题之间应该是 12');
 
-    // 卡片之间统一 12：每张卡片自己的下边距就是这个数。
+    // 卡片之间统一 10：每张卡片自己的下边距就是这个数。
     for (final group in tester.widgetList<SettingsGroup>(
       find.byType(SettingsGroup),
     )) {
@@ -205,6 +205,29 @@ void main() {
       expect(tester.getSize(row).height, SettingsMetrics.rowHeight,
           reason: '${entry.key} 行高不是 56');
       expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('不再有分组标题，卡片之间只留统一 10px', (tester) async {
+    await pumpAt(tester, const Size(390, 844));
+
+    // 用户要求去掉「数据与同步 / 外观与语言 / 提醒与权限 / 备份与账户 / 其它」
+    // 这些分类标题：卡片自己已经能分块，标题只增加了视觉噪音和上下留白。
+    for (final label in [
+      '数据与同步',
+      '外观与语言',
+      '提醒与权限',
+      '备份与账户',
+      '其它',
+    ]) {
+      expect(find.text(label), findsNothing, reason: '分组标题「$label」还在');
+    }
+
+    // 每张卡片的下边距就是卡片之间的距离，统一 10，不再用大留白分组。
+    for (final group in tester.widgetList<SettingsGroup>(
+      find.byType(SettingsGroup),
+    )) {
+      expect(group.margin.bottom, 10);
     }
   });
 }
