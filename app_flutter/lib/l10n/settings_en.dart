@@ -96,8 +96,6 @@ final Map<String, String> settingsEn = {
       'The installer is downloaded, but the system couldn’t open its install screen. Open the download page to get it in a browser instead.',
   '没能打开浏览器，请手动访问 {url}':
       'Couldn’t open a browser. Please visit {url} manually.',
-  '在支持的桌面（小米 / OPPO / vivo / 华为 / 荣耀 / 三星等）上显示今日逾期数；不支持的桌面不会显示，也不会出现在通知栏。':
-      'Shows today’s overdue count on supported launchers (Xiaomi, OPPO, vivo, Huawei, Honor, Samsung and others). Unsupported launchers show no badge — and nothing appears in the notification shade.',
   '另有 {n} 条会一起添加': 'Plus {n} more will be added',
   '已添加 {n} 条': 'Added {n}',
   '加密提醒 · 同步到自己的网盘': 'Encrypted reminders · synced to your own drive',
@@ -434,9 +432,4 @@ final Map<String, String> settingsEn = {
   '读取系统权限时出错了；不影响任务的增删改和提醒的其它功能。':
       'Reading the system permissions failed. Adding and editing tasks still works.',
   '重试': 'Retry',
-
-  // —— 我的数据 → 桌面角标 ——
-  '桌面角标显示逾期数': 'Show overdue count on the app icon',
-  '需要桌面启动器支持；部分 ROM 不支持，这种情况下图标上不会出现数字。':
-      'Requires launcher support; some ROMs do not show a badge at all.',
 };

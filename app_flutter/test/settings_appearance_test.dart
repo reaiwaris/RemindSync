@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:remindsync/ui/round_back_button.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:remindsync/ui/theme.dart';
 
@@ -87,7 +88,8 @@ void main() {
     }
   });
 
-  testWidgets('返回钮：异于卡片的表面 + 1px 描边 + 阴影', (tester) async {
+  testWidgets('返回钮和「我的数据」页一致：实心圆、无描边、无阴影',
+      (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -106,16 +108,21 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final back = tester.widget<Container>(
-      find.byKey(const ValueKey('settings_back')),
+    // 设置页现在复用「我的数据」页那颗组件，不再自己画。
+    expect(find.byType(RoundBackButton), findsOneWidget);
+    final container = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('settings_back')),
+            matching: find.byType(Container),
+          )
+          .first,
     );
-    final decoration = back.decoration! as BoxDecoration;
+    final decoration = container.decoration! as BoxDecoration;
 
-    expect(decoration.color, AppColors.settingsSurfaceRaised);
-    expect(decoration.color, isNot(AppColors.settingsSurface));
-    expect(decoration.border, isA<Border>());
-    expect((decoration.border! as Border).top.width, 1);
-    expect(decoration.boxShadow, isNotEmpty,
-        reason: '背景图上只靠颜色分不开，需要阴影把它托起来');
+    expect(decoration.shape, BoxShape.circle);
+    expect(decoration.color, AppColors.surface);
+    expect(decoration.border, isNull, reason: '用户要求不要加边缘/描边');
+    expect(decoration.boxShadow, isNull, reason: '用户要求不要加阴影');
   });
 }

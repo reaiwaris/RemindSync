@@ -1,5 +1,4 @@
 import 'app_icons.dart';
-import 'adaptive.dart';
 import 'background.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -26,6 +25,7 @@ import 'theme.dart';
 import 'toast_overlay.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
+import 'round_back_button.dart';
 import 'settings_metrics.dart';
 
 /// 购买二维码。`assets/images/` 已经在 pubspec 里整目录注册。
@@ -158,7 +158,7 @@ class SettingsScreen extends StatefulWidget {
   /// 「立即同步」：外层用给出的设置跑一轮同步并回报结果。
   final Future<void> Function(SyncSettings)? onSync;
 
-  /// 「关于 → 重新观看引导」：外层收掉设置页，回到首页重新播一遍聚光灯引导。
+  /// 「关于 → 重新观看引导」：外层收掉设置页，回到首页重新播一遍新手引导。
   ///
   /// 为 null 时这一行不出现（测试里直接 new 设置页时不用再管它）。
   final VoidCallback? onReplayGuide;
@@ -441,11 +441,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _openData() {
     Haptics.select();
     widget.onOpenData();
-  }
-
-  void _back() {
-    Haptics.select();
-    Navigator.of(context).maybePop();
   }
 
   /// 打开「设置 → 权限」。
@@ -892,7 +887,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildAboutBody(),
-                          // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
+                          // 新手引导重看入口：看一遍就关掉之后再想找，只能从这里进。
                           // 和上面的「检查更新 / 使用手册 / 隐私说明」同一套行：
                           // 图标 22、行高 56、右侧箭头 16，只是点下去是重播而不是翻页。
                           if (widget.onReplayGuide != null)
@@ -956,40 +951,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildHeader() {
-    // 平板上返回键按 44dp 的最小触摸目标给；手机保持原来 42 的圆。
-    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          button: true,
-          label: tr('返回'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _back,
-            child: Container(
-              key: const ValueKey('settings_back'),
-              width: backSide,
-              height: backSide,
-              decoration: BoxDecoration(
-                // 返回钮和卡片用**不同的层级**：更亮一档的表面 + 1px 描边 +
-                // 阴影。以前它和卡片同色，压在背景图上等于隐形。
-                color: AppColors.settingsSurfaceRaised,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.settingsBackBorder,
-                  width: 1,
-                ),
-                boxShadow: AppColors.settingsBackShadow,
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 17,
-                color: AppColors.settingsInk,
-              ),
-            ),
-          ),
-        ),
+        // 和「我的数据」页同一颗圆底返回键：无描边、无阴影。
+        const RoundBackButton(key: ValueKey('settings_back')),
         const SizedBox(height: AppGap.gapLg),
         Text(
           tr('设置'),

@@ -124,7 +124,7 @@ void main() {
       reason: '右侧要有统一的 16×16 箭头',
     );
 
-    // 点击行为不变：重放聚光灯引导。
+    // 点击行为不变：重放新手引导。
     await tester.tap(label);
     await tester.pumpAndSettle();
     expect(taps, 1);

@@ -145,19 +145,6 @@ const Map<String, String> uiEn = {
   '已经等了 {seconds} 秒，屏幕上没反应':
       'Waited {seconds}s and the screen has not moved',
   '已添加 {n} 条': 'Added {n}',
-  '这里是「今日」：今天到期的任务都排在这一页，下拉可以立刻去网盘取一次。':
-      'This is Today: everything due today lives here. Pull down to fetch from the drive immediately.',
-  '快速添加': 'Quick add',
-  '点这个加号就能加任务。直接打「明天九点交房租」也行，时间和标题会被认出来。':
-      'Tap + to add a task. You can just type “pay rent tomorrow at nine” — the time and title are recognised.',
-  '「清单」按标签把任务分组：长期要做的事情放在这一页翻。':
-      'Lists groups tasks by tag: keep longer-term work here.',
-  '日历': 'Calendar',
-  '「日历」按月看安排，点某一天就能看那天的任务。':
-      'Calendar: see the month at a glance; tap a day for its tasks.',
-  '设置 → 同步': 'Settings → Sync',
-  '想让手机和电脑共用一份清单？进设置填好网盘地址和应用密码，就能多设备同步。':
-      'Want the same list on your phone and computer? Fill in the drive address and app password in Settings to sync across devices.',
   '共享目录还没有同步密钥：先成功同步一次网盘':
       'The shared folder has no sync key yet — sync to the drive successfully first',
   '共享服务没起来：{msg}': 'The sharing service did not start: {msg}',
@@ -209,4 +196,53 @@ const Map<String, String> uiEn = {
   '清空最近删除？': 'Empty Recently deleted?',
   '这 {n} 条会被彻底删除，无法恢复。':
       'These {n} items will be permanently deleted.',
+  // 新手引导（六页）：标题 + 每页三条具体操作说明
+  '离线优先的待办，数据在你自己手里':
+      'An offline-first to-do list that stays in your hands',
+  '所有任务先存在这台设备上：没有网络也能新建、勾选和查看。':
+      'Every task is stored on this device first: add, tick and browse with no connection.',
+  '不需要登录或注册，应用不会把你的清单传到任何服务器。':
+      'No sign-up or login, and the app never uploads your lists to a server.',
+  '桌面小组件和锁屏强提醒都读这份本地数据，只有这一份。':
+      'The home-screen widget and lock-screen reminders all read this one local copy.',
+  '一句话就能加任务': 'Add a task in one sentence',
+  '点底部「+」，直接写「明天下午三点提醒我交方案」。':
+      'Tap + at the bottom and type “remind me to send the proposal tomorrow at 3pm”.',
+  '时间和标题会被自动拆开，到点前按你设的提前量提醒。':
+      'The time and title are split automatically, and it reminds you by your chosen lead time.',
+  '写完按回车就进清单，不用再逐项填时间。':
+      'Press enter and it lands in the list — no need to fill in each field.',
+  '今天没做完的，会一直留在「逾期」': 'What you miss today stays in Overdue',
+  '「今日」只放今天到期的任务，做完会自动划掉。':
+      'Today only shows what is due today; finishing a task ticks it off.',
+  '过了截止时间还没完成，任务会进「逾期」，不会自己消失。':
+      'Once the due time passes, an open task moves to Overdue instead of disappearing.',
+  '逾期任务一直排在最前面，直到你完成它或改一个时间。':
+      'Overdue tasks stay pinned to the top until you finish them or pick a new time.',
+  '复制一段文字，切回来就能变成任务':
+      'Copy some text, switch back, get a task',
+  '在微信、浏览器里复制一段带时间的文字，然后切回应用。':
+      'Copy a line with a time on it in WeChat or a browser, then switch back to the app.',
+  '应用会弹一张识别卡，确认后直接加入清单；识别错了可以先改。':
+      'A draft card pops up: confirm it to add the task, or edit it first if the parse was off.',
+  '需要开启无障碍权限：设置 → 权限 → 无障碍服务。':
+      'This needs the accessibility service: Settings → Permissions → Accessibility.',
+  '同步到你自己的网盘，本地加密后才上传':
+      'Sync to your own drive — encrypted here before upload',
+  '在「设置 → 同步」里填 WebDAV 地址、账号和应用密码。':
+      'Fill in the WebDAV address, account and app password under Settings → Sync.',
+  '数据先在本机加密，网盘上只有一份看不懂的密文。':
+      'Data is encrypted on this device first, so the drive only holds unreadable ciphertext.',
+  '换手机时用 12 词恢复码接回同一份数据；同一 Wi-Fi 下优先直连。':
+      'On a new phone, use the 12-word recovery code to reconnect; on the same Wi-Fi it tries a direct link first.',
+  '把权限开齐，提醒才不会被系统掐掉':
+      'Allow the permissions so the system cannot silence reminders',
+  '通知权限决定提醒能不能弹出来；Android 12+ 还要允许精确闹钟。':
+      'Notification access decides whether a reminder can appear; Android 12+ also needs exact alarms.',
+  '忽略电池优化后，后台同步和提醒才不会被系统冻结。':
+      'Ignoring battery optimisation keeps background sync and reminders from being frozen.',
+  '「设置 → 权限」一页就能逐项检查，缺哪项点哪项去开启。':
+      'The Settings → Permissions page lists them all — tap any missing one to enable it.',
+  '开始使用': 'Start using it',
+  '第 {n} 页，共 {total} 页': 'Step {n} of {total}',
 };

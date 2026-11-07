@@ -116,19 +116,6 @@ class AppColors {
         )
       : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
 
-  /// 返回圆钮的 1px 描边：比它自己的底色深/亮一档，和卡片同色时也分得开。
-  static Color get settingsBackBorder =>
-      _pick(const Color(0xFFDCDCD6), const Color(0xFF3C3C42));
-
-  /// 返回圆钮的阴影：背景图上只靠描边还不够，需要一层投影把它托起来。
-  static List<BoxShadow> get settingsBackShadow => <BoxShadow>[
-        BoxShadow(
-          color: _pick(const Color(0x1F000000), const Color(0x99000000)),
-          blurRadius: 10,
-          offset: const Offset(0, 2),
-        ),
-      ];
-
   /// 设置页卡片上的文字颜色。
   ///
   /// 有背景图时用更硬的黑/白（对比度高于平时的灰阶），照片再花也读得清；

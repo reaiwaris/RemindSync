@@ -5,9 +5,9 @@ import 'haptics.dart';
 
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
-import '../data/preferences.dart';
-import '../data/task_badge.dart';
-import 'adaptive.dart';
+import 'app_icons.dart';
+import 'round_back_button.dart';
+import 'settings_metrics.dart';
 import 'settings_screen.dart';
 import 'stats_view.dart';
 import 'theme.dart';
@@ -63,21 +63,8 @@ class _DataScreenState extends State<DataScreen> {
               padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
               child: Row(
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      Haptics.select();
-                      Navigator.of(context).maybePop();
-                    },
-                    child: Container(
-                      width: AppLayout.of(context).isTablet ? 44 : 42,
-                      height: AppLayout.of(context).isTablet ? 44 : 42,
-                      decoration: BoxDecoration(
-                          color: AppColors.surface, shape: BoxShape.circle),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 17, color: AppColors.ink),
-                    ),
-                  ),
+                  // 和设置页共用同一颗圆底返回键：无描边、无阴影。
+                  const RoundBackButton(key: ValueKey('data_back')),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -111,13 +98,20 @@ class _DataScreenState extends State<DataScreen> {
                 ));
               },
               child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: AppRadius.card,
                 ),
                 child: Row(
                   children: [
+                    // 与设置页各行同一规格：22×22 图标、图标与文字间距 12。
+                    AppIcon(
+                      AppIcons.bell,
+                      size: SettingsMetrics.iconSize,
+                      color: AppColors.ink,
+                    ),
+                    const SizedBox(width: SettingsMetrics.iconGap),
                     Expanded(
                       child: Text(
                         tr('已排好的提醒'),
@@ -130,10 +124,6 @@ class _DataScreenState extends State<DataScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            // 桌面图标角标：放这里是因为它属于「数据怎么露在外面」；通知页
-            // 按要求只留「允许通知 / 测试通知」两项，不塞新开关。
-            BadgeRow(tasks: widget.tasks),
             const SizedBox(height: 16),
             // 先给结论：完成率、已完成、逾期三张并排的卡。
             StatsFacts(facts: _facts(stats)),
@@ -285,68 +275,5 @@ class _DataScreenState extends State<DataScreen> {
       case Priority.none:
         return AppColors.priorityNone;
     }
-  }
-}
-
-/// 「桌面角标显示逾期数」开关。
-///
-/// 放「我的数据」页：角标是数据的外显，不属于通知设置（通知页按之前的要求
-/// 只留两项）。默认打开；关掉会立刻把角标写成 0，不用等下一次任务变化。
-class BadgeRow extends StatefulWidget {
-  const BadgeRow({super.key, required this.tasks});
-
-  final List<TaskItem> tasks;
-
-  @override
-  State<BadgeRow> createState() => _BadgeRowState();
-}
-
-class _BadgeRowState extends State<BadgeRow> {
-  late bool _enabled = AppPrefs.badgeOverdue;
-
-  Future<void> _toggle(bool value) async {
-    setState(() => _enabled = value);
-    await TaskBadge.setEnabled(value, widget.tasks);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  tr('桌面角标显示逾期数'),
-                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  tr('在支持的桌面（小米 / OPPO / vivo / 华为 / 荣耀 / 三星等）上显示今日逾期数；不支持的桌面不会显示，也不会出现在通知栏。'),
-                  style: TextStyle(
-                      fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: _enabled,
-            onChanged: (next) {
-              Haptics.select();
-              _toggle(next);
-            },
-          ),
-        ],
-      ),
-    );
   }
 }

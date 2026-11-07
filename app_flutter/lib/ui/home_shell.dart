@@ -16,7 +16,6 @@ import '../l10n/app_locale.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
-import '../data/task_badge.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
 import '../sync/manifest_mark.dart';
@@ -36,7 +35,7 @@ import 'permission_screen.dart';
 import 'quick_add.dart';
 import 'recent_screen.dart';
 import 'settings_screen.dart';
-import 'spotlight_tour.dart';
+import 'onboarding_guide.dart';
 import 'strong_reminder_screen.dart';
 import 'sync_status_dialog.dart';
 import 'task_card.dart';
@@ -185,17 +184,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// The calendar, so that the bar can ask it to go back to today.
   final GlobalKey<CalendarScreenState> _calendarKey =
       GlobalKey<CalendarScreenState>();
-
-  /// 聚光灯引导要指的那几个真实控件。
-  ///
-  /// 每颗 key 只挂一个控件：手机上挂底部栏，平板横屏挂右侧导航，两种布局不会
-  /// 同时存在。引导拿它找到控件的 [RenderBox]，算位置和尺寸；取不到就跳过那
-  /// 一步（见 `SpotlightTour`）。
-  final GlobalKey _guideTodayKey = GlobalKey(debugLabel: 'guide-today');
-  final GlobalKey _guideAddKey = GlobalKey(debugLabel: 'guide-add');
-  final GlobalKey _guideListsKey = GlobalKey(debugLabel: 'guide-lists');
-  final GlobalKey _guideCalendarKey = GlobalKey(debugLabel: 'guide-calendar');
-  final GlobalKey _guideSettingsKey = GlobalKey(debugLabel: 'guide-settings');
 
   /// 引导是不是正开着（别叠两层）。
   bool _guideOpen = false;
@@ -414,8 +402,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(_cadence.enterForeground(reason: 'resume'));
       // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
       unawaited(_checkClipboard());
-      // 回到前台可能是过了零点：逾期数量变了，桌面角标跟着重算一次。
-      unawaited(TaskBadge.apply(_tasks));
       // 锁屏提醒页上按的「完成 / 稍后」，回到前台补执行。
       unawaited(_drainStrongActions());
     } else if (state == AppLifecycleState.paused ||
@@ -516,44 +502,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 原生侧的文件里，这里补执行（顺带把改动同步出去）。
     unawaited(_drainStrongActions());
     // 新用户第一次启动：等首页真的画出来（任务读完了、没有强提醒页盖着）再弹
-    // 聚光灯引导。判断都在 [OnboardingGuide] 里，这里只负责「现在可以弹了」。
+    // 新手引导。判断都在 [OnboardingGuide] 里，这里只负责「现在可以弹了」。
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       unawaited(_maybeStartGuide());
     }
   }
-
-  /// 引导的五步：四个界面入口 + 设置里的同步。
-  ///
-  /// 每一条都指向**真实控件**（底部栏/侧栏上的图标、顶栏齿轮），不是贴图。
-  List<SpotlightStep> _guideSteps() => [
-        SpotlightStep(
-          title: tr('今日'),
-          body: tr('这里是「今日」：今天到期的任务都排在这一页，下拉可以立刻去网盘取一次。'),
-          target: _guideTodayKey,
-        ),
-        SpotlightStep(
-          title: tr('快速添加'),
-          body: tr('点这个加号就能加任务。直接打「明天九点交房租」也行，时间和标题会被认出来。'),
-          target: _guideAddKey,
-          holePadding: 8,
-          circle: true,
-        ),
-        SpotlightStep(
-          title: tr('清单'),
-          body: tr('「清单」按标签把任务分组：长期要做的事情放在这一页翻。'),
-          target: _guideListsKey,
-        ),
-        SpotlightStep(
-          title: tr('日历'),
-          body: tr('「日历」按月看安排，点某一天就能看那天的任务。'),
-          target: _guideCalendarKey,
-        ),
-        SpotlightStep(
-          title: tr('设置 → 同步'),
-          body: tr('想让手机和电脑共用一份清单？进设置填好网盘地址和应用密码，就能多设备同步。'),
-          target: _guideSettingsKey,
-        ),
-      ];
 
   /// 第一次启动时自动弹；[OnboardingGuide.seen] 为 true 就什么也不做。
   ///
@@ -568,7 +521,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (_guideOpen || !mounted) return;
     _guideOpen = true;
     try {
-      await runOnboarding(context, steps: _guideSteps());
+      await runOnboarding(context);
     } finally {
       _guideOpen = false;
     }
@@ -1088,9 +1041,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _lists = [tr('全部'), ...lists];
         _loading = false;
       });
-      // 任务增删改、勾选完成之后都会走到这里：桌面角标跟着重算一次。
-      // 开关关着时 TaskBadge.apply 会把角标写成 0。
-      unawaited(TaskBadge.apply(_tasks));
     } catch (error) {
       debugPrint('load failed: $error');
       if (mounted) setState(() => _loading = false);
@@ -1171,8 +1121,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _schedulePush();
     // 桌面小组件跟着一起更新：它读的是这份快照。
     unawaited(WidgetBridge.sync(_tasks));
-    // 桌面角标也一样：增删改 / 勾选完成都会走到这里。
-    unawaited(TaskBadge.apply(_tasks));
   }
 
   /// 提醒要响，系统得先允许通知。
@@ -1936,7 +1884,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               title: _title,
               subtitle: _dateLabel,
               onSettings: _openSettings,
-              settingsKey: _guideSettingsKey,
               syncIcon: _syncIcon,
               syncing: _syncing,
               onSyncStatus: _openSyncStatus,
@@ -2006,10 +1953,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       setState(() => _tab = index);
                     },
                     onAdd: () => _openEditor(),
-                    todayKey: _guideTodayKey,
-                    listsKey: _guideListsKey,
-                    calendarKey: _guideCalendarKey,
-                    addKey: _guideAddKey,
                   ),
                 ),
               ),
@@ -2079,7 +2022,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           // 日历的日期在下面那条头条里，这里说的是「怎么用」。
           subtitle: _tab == 2 ? tr('点一天看那天的安排') : _dateLabel,
           onSettings: _openSettings,
-          settingsKey: _guideSettingsKey,
           syncIcon: _syncIcon,
           syncing: _syncing,
           onSyncStatus: _openSyncStatus,
@@ -2191,10 +2133,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         setState(() => _tab = index);
       },
       onAdd: () => _openEditor(),
-      todayKey: _guideTodayKey,
-      listsKey: _guideListsKey,
-      calendarKey: _guideCalendarKey,
-      addKey: _guideAddKey,
     );
   }
 
@@ -2337,16 +2275,12 @@ class _Header extends StatelessWidget {
     required this.syncing,
     required this.onSyncStatus,
     required this.showSync,
-    this.settingsKey,
     this.embedded = false,
   });
 
   final String title;
   final String subtitle;
   final VoidCallback onSettings;
-
-  /// 聚光灯引导用来定位齿轮按钮的那颗 key（只有首页会传）。
-  final Key? settingsKey;
 
   /// The cloud that says how the sync is doing.
   final String syncIcon;
@@ -2432,7 +2366,6 @@ class _Header extends StatelessWidget {
           // 「近期完成」不再放顶栏：它挪到 设置 → 我的数据 里，
           // 顶栏只留「同步」和「设置」两枚，顶部更安静。
           IconButton(
-            key: settingsKey,
             onPressed: onSettings,
             icon: AppIcon(AppIcons.hexagon,
                 size: 28, color: AppColors.inkSecondary),
@@ -2636,21 +2569,11 @@ class TabBarRail extends StatelessWidget {
     required this.index,
     required this.onSelect,
     required this.onAdd,
-    this.todayKey,
-    this.listsKey,
-    this.calendarKey,
-    this.addKey,
   });
 
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
-
-  /// 聚光灯引导的定位点（见 `spotlight_tour.dart`）。不传就和以前一样。
-  final Key? todayKey;
-  final Key? listsKey;
-  final Key? calendarKey;
-  final Key? addKey;
 
   @override
   Widget build(BuildContext context) {
@@ -2663,7 +2586,6 @@ class TabBarRail extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _RailIcon(
-              key: todayKey,
               svg: AppIcons.listCheck,
               active: index == 0,
               label: tr('tab.today'),
@@ -2671,7 +2593,6 @@ class TabBarRail extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             _RailIcon(
-              key: listsKey,
               svg: AppIcons.cards,
               active: index == 1,
               label: tr('tab.lists'),
@@ -2679,7 +2600,6 @@ class TabBarRail extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             _RailIcon(
-              key: calendarKey,
               svg: AppIcons.calendar,
               active: index == 2,
               label: tr('tab.calendar'),
@@ -2694,7 +2614,6 @@ class TabBarRail extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Material(
-              key: addKey,
               color: AppColors.ink,
               shape: const CircleBorder(),
               child: InkWell(
@@ -2720,7 +2639,6 @@ class TabBarRail extends StatelessWidget {
 
 class _RailIcon extends StatelessWidget {
   const _RailIcon({
-    super.key,
     required this.svg,
     required this.active,
     required this.label,
@@ -2771,40 +2689,27 @@ class TabBarFloating extends StatelessWidget {
     required this.index,
     required this.onSelect,
     required this.onAdd,
-    this.todayKey,
-    this.listsKey,
-    this.calendarKey,
-    this.addKey,
   });
 
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
 
-  /// 聚光灯引导的定位点（见 `spotlight_tour.dart`）。不传就和以前一样。
-  final Key? todayKey;
-  final Key? listsKey;
-  final Key? calendarKey;
-  final Key? addKey;
-
   @override
   Widget build(BuildContext context) {
     final inset = bottomInset(context);
     final tabs = [
       _TabIcon(
-          key: todayKey,
           svg: AppIcons.listCheck,
           active: index == 0,
           label: tr('tab.today'),
           onTap: () => onSelect(0)),
       _TabIcon(
-          key: listsKey,
           svg: AppIcons.cards,
           active: index == 1,
           label: tr('tab.lists'),
           onTap: () => onSelect(1)),
       _TabIcon(
-          key: calendarKey,
           svg: AppIcons.calendar,
           active: index == 2,
           label: tr('tab.calendar'),
@@ -2819,21 +2724,18 @@ class TabBarFloating extends StatelessWidget {
       // 悬浮胶囊里的图标小一号。
       final compactTabs = [
         _TabIcon(
-            key: todayKey,
             svg: AppIcons.listCheck,
             active: index == 0,
             label: tr('tab.today'),
             size: 26,
             onTap: () => onSelect(0)),
         _TabIcon(
-            key: listsKey,
             svg: AppIcons.cards,
             active: index == 1,
             label: tr('tab.lists'),
             size: 26,
             onTap: () => onSelect(1)),
         _TabIcon(
-            key: calendarKey,
             svg: AppIcons.calendar,
             active: index == 2,
             label: tr('tab.calendar'),
@@ -2860,7 +2762,6 @@ class TabBarFloating extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             GlassSurface(
-              key: addKey,
               radius: radius,
               height: 52,
               color: AppColors.barGlass,
@@ -2899,7 +2800,7 @@ class TabBarFloating extends StatelessWidget {
           child: Row(
             children: [
               ...tabs,
-              _AddButton(key: addKey, onTap: onAdd),
+              _AddButton(onTap: onAdd),
             ],
           ),
         ),
@@ -2912,8 +2813,7 @@ class TabBarFloating extends StatelessWidget {
 /// a 32dp icon is a small target on a 72dp bar.
 class _TabIcon extends StatelessWidget {
   const _TabIcon(
-      {super.key,
-      required this.svg,
+      {required this.svg,
       required this.active,
       required this.label,
       required this.onTap,
@@ -2951,7 +2851,7 @@ class _TabIcon extends StatelessWidget {
 }
 
 class _AddButton extends StatelessWidget {
-  const _AddButton({super.key, required this.onTap});
+  const _AddButton({required this.onTap});
 
   final VoidCallback onTap;
 

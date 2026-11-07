@@ -2,10 +2,13 @@ import 'package:flutter/foundation.dart';
 
 import 'preferences.dart';
 
-/// 聚光灯引导（spotlight onboarding）看没看过。
+/// 新手引导看没看过。
 ///
 /// 只有一件事要存：本地有没有「已经看过」。看过 = 走完或者点了跳过——两种都算，
 /// 否则用户跳过之后每次冷启动都会被同一套引导挡一次，那比不引导还烦。
+///
+/// 存储键沿用旧版聚光灯引导的 `spotlight_guide_seen`：升级上来的用户已经看过
+/// 引导，不该因为换了引导样式又被挡一次。
 ///
 /// 存储走 [PrefsBackend]，和其余偏好同一条路：有些 ROM 上 shared_preferences 的
 /// 原生插件会抛异常，数据库一直是好的。
