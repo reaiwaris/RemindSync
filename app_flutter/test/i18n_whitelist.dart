@@ -129,6 +129,8 @@ const Map<String, Map<String, String>> i18nLiteralWhitelist = {
 const Map<String, Map<String, String>> i18nLiteralPrefixWhitelist = {
   'lib/ui/settings_screen.dart': {
     'RemindSync 使用手册': '整篇使用手册；英文版见 docs_en.dart。',
+  },
+  'lib/ui/privacy_screen.dart': {
     'RemindSync 隐私说明': '整篇隐私说明；英文版见 docs_en.dart。',
   },
 };

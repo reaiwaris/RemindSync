@@ -11,10 +11,17 @@ class TextPage extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
+    this.lead,
   });
 
   final String title;
   final String body;
+
+  /// 正文前面单独一段。
+  ///
+  /// 隐私页用它放「数据存在哪儿」：这是整页最该先看到的一句，和后面那份
+  /// 长文档分开排版，不用去文档里找。
+  final String? lead;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +59,18 @@ class TextPage extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
                 children: [
+                  if (lead != null) ...[
+                    Text(
+                      lead!,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.75,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: AppGap.gapLg),
+                  ],
                   Text(
                     body,
                     style: TextStyle(

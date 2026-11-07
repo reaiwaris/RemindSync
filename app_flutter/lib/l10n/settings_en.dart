@@ -73,6 +73,10 @@ final Map<String, String> settingsEn = {
   '稍后': 'Later',
   '立即更新': 'Update now',
   '正在下载 {percent}%': 'Downloading {percent}%',
+  '下载完成后会打开系统安装界面。':
+      'The system installer opens when the download finishes.',
+  '这个版本没有应用内安装包，会用浏览器打开下载页。':
+      'This release has no in-app installer — the download page opens in your browser.',
   '已取消下载': 'Download cancelled',
   '下载失败': 'Download failed',
   '下载超时，网络不太稳定。可以打开下载页用浏览器下载。':

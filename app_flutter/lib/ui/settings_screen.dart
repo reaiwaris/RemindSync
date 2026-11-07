@@ -25,6 +25,7 @@ import 'text_page.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 import 'permission_screen.dart';
+import 'privacy_screen.dart';
 import 'settings_metrics.dart';
 
 /// 购买二维码。`assets/images/` 已经在 pubspec 里整目录注册。
@@ -892,14 +893,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         children: [
                           _buildAboutBody(),
                           // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
-                          if (widget.onReplayGuide != null) ...[
-                            const SizedBox(height: 6),
-                            _ActionRow(
-                              label: tr('重新观看引导'),
-                              value: tr('再看一遍'),
-                              onTap: widget.onReplayGuide,
+                          // 和上面的「检查更新 / 使用手册 / 隐私说明」同一套行：
+                          // 图标 22、行高 56、右侧箭头 16，只是点下去是重播而不是翻页。
+                          if (widget.onReplayGuide != null)
+                            _AboutLink(
+                              title: tr('重新观看引导'),
+                              icon: AppIcons.repeat,
+                              onTap: widget.onReplayGuide!,
                             ),
-                          ],
                           // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
                           // 细节按需展开。
                           const SizedBox(height: 12),
@@ -2621,7 +2622,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 有新版时的弹窗：当前版本 → 最新版本，以及「稍后 / 打开下载页 / 立即更新」。
+  /// 有新版时的弹窗：当前版本 → 最新版本，以及「立即更新 / 打开下载页 / 稍后」。
+  ///
+  /// 三个按钮纵向排列：主按钮在上、次要按钮在中间、「稍后」是文字按钮垫底。
+  /// 以前是一排横着的 Material actions，和下面的下载进度框一个横一个竖，用户
+  /// 看两次弹窗像两个应用。现在两个弹窗共用 [_UpdateDialogFrame]：内边距 20、
+  /// 标题 17 半粗、正文 14、次要信息 12、按钮统一 48 高。
   ///
   /// release 里没有 APK 资产时 [UpdateCheckResult.apkUrl] 为 null：这时不显示
   /// 「立即更新」，行为和以前完全一样——只剩浏览器下载页这条老路。
@@ -2630,41 +2636,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final canInstallInApp = apkUrl != null && apkUrl.isNotEmpty;
     return showDialog<_UpdateChoice>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.settingsSurfaceRaised,
-        title: Text(tr('发现新版本')),
-        content: Text(
-          tr('当前 {current} → 最新 {latest}', args: {
-            'current': result.currentVersion,
-            'latest': result.latestVersion ?? '',
-          }),
-          style: TextStyle(
-              fontSize: 14, height: 1.5, color: AppColors.inkSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(null),
-            child: Text(tr('稍后')),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_UpdateChoice.openPage),
-            child: Text(tr('打开下载页')),
-          ),
-          if (canInstallInApp)
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.ink,
-                foregroundColor: AppColors.page,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.control,
-                ),
+      builder: (dialogContext) => _UpdateDialogFrame(
+        title: tr('发现新版本'),
+        body: tr('当前 {current} → 最新 {latest}', args: {
+          'current': result.currentVersion,
+          'latest': result.latestVersion ?? '',
+        }),
+        secondary: canInstallInApp
+            ? tr('下载完成后会打开系统安装界面。')
+            : tr('这个版本没有应用内安装包，会用浏览器打开下载页。'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (canInstallInApp) ...[
+              _UpdateDialogAction(
+                label: tr('立即更新'),
+                primary: true,
+                onPressed: () => Navigator.of(dialogContext)
+                    .pop(_UpdateChoice.installNow),
               ),
+              const SizedBox(height: _updateDialogButtonGap),
+            ],
+            _UpdateDialogAction(
+              label: tr('打开下载页'),
               onPressed: () =>
-                  Navigator.of(dialogContext).pop(_UpdateChoice.installNow),
-              child: Text(tr('立即更新')),
+                  Navigator.of(dialogContext).pop(_UpdateChoice.openPage),
             ),
-        ],
+            const SizedBox(height: _updateDialogButtonGap),
+            _UpdateDialogAction(
+              label: tr('稍后'),
+              text: true,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2870,13 +2876,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
 
-        const SizedBox(height: 12),
-        Text(
-          tr('任务保存在这台设备本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-        ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppGap.gapSm),
         // 使用手册 / 隐私说明：和「设备名称 / 安全」同一套行样式，
         // 但箭头朝右——点开的是一整页，不是就地展开。
         _AboutLink(
@@ -2900,14 +2900,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () {
             Haptics.select();
             Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => TextPage(
-                title: tr('隐私说明'),
-                body: switch (resolveLocale(appLocale.value)) {
-                  AppLocale.zhHans => _privacyText,
-                  AppLocale.zhHant => toHant(_privacyText),
-                  _ => privacyEn,
-                },
-              ),
+              builder: (_) => const PrivacyScreen(),
             ));
           },
         ),
@@ -3364,6 +3357,170 @@ class _MiniButton extends StatelessWidget {
   }
 }
 
+/// 更新弹窗的统一内边距：标题、正文、按钮都退到这条线。
+const double _updateDialogPadding = 20;
+
+/// 更新弹窗里按钮的高度。
+const double _updateDialogButtonHeight = 48;
+
+/// 纵向排列的按钮之间留 10。
+const double _updateDialogButtonGap = 10;
+
+/// 「发现新版本」和「正在下载」共用的弹窗骨架。
+///
+/// 一套尺寸只写一次：内边距 20、标题 17 / w600、正文 14、次要信息 12。
+/// 两个弹窗长得一样，用户就不会觉得「检查更新」和「下载」是两个应用。
+class _UpdateDialogFrame extends StatelessWidget {
+  const _UpdateDialogFrame({
+    required this.title,
+    this.body,
+    this.secondary,
+    required this.child,
+  });
+
+  final String title;
+
+  /// 正文：14sp，次级墨色。
+  final String? body;
+
+  /// 次要信息：12sp，再淡一档。
+  final String? secondary;
+
+  /// 按钮区（或进度条 + 按钮）。
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.settingsSurfaceRaised,
+      titlePadding: const EdgeInsets.fromLTRB(
+        _updateDialogPadding,
+        _updateDialogPadding,
+        _updateDialogPadding,
+        0,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(
+        _updateDialogPadding,
+        10,
+        _updateDialogPadding,
+        _updateDialogPadding,
+      ),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+          color: AppColors.ink,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (body != null) ...[
+            Text(
+              body!,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+            if (secondary != null) const SizedBox(height: 6),
+          ],
+          if (secondary != null)
+            Text(
+              secondary!,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: AppColors.inkTertiary,
+              ),
+            ),
+          const SizedBox(height: 18),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// 更新弹窗里的一颗通栏按钮：高 48、圆角 [AppRadius.control]。
+///
+/// * [primary]：黑底白字，主操作（立即更新）；
+/// * [text]：纯文字，最弱的一档（稍后 / 取消）；
+/// * 都不是：白底描边，次操作（打开下载页）。
+class _UpdateDialogAction extends StatelessWidget {
+  const _UpdateDialogAction({
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+    this.text = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool primary;
+  final bool text;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(borderRadius: AppRadius.control);
+    final child = Text(
+      label,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: primary
+            ? AppColors.onInk
+            : text
+                ? AppColors.inkSecondary
+                : AppColors.ink,
+      ),
+    );
+    final Widget button;
+    if (text) {
+      button = TextButton(
+        style: TextButton.styleFrom(
+          shape: shape,
+          padding: EdgeInsets.zero,
+        ),
+        onPressed: onPressed,
+        child: child,
+      );
+    } else if (primary) {
+      button = FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.ink,
+          foregroundColor: AppColors.onInk,
+          shape: shape,
+          padding: EdgeInsets.zero,
+        ),
+        onPressed: onPressed,
+        child: child,
+      );
+    } else {
+      button = OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.ink,
+          backgroundColor: AppColors.settingsSurfaceRaised,
+          side: BorderSide(color: AppColors.divider),
+          shape: shape,
+          padding: EdgeInsets.zero,
+        ),
+        onPressed: onPressed,
+        child: child,
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      height: _updateDialogButtonHeight,
+      child: button,
+    );
+  }
+}
+
 /// 应用内下载进度框：`正在下载 43%` + 进度条 + 「取消」。
 ///
 /// 用 [ValueListenable] 而不是 `setState` 驱动：下载器每收到一段数据就更新
@@ -3371,6 +3528,9 @@ class _MiniButton extends StatelessWidget {
 ///
 /// 下载期间禁止返回键关闭（[PopScope]）：关闭弹窗的唯一方式是点「取消」，
 /// 这样不会出现「框没了但文件还在后台写」的状态。
+///
+/// 尺寸跟「发现新版本」共用 [_UpdateDialogFrame]：内边距 20、标题 17 半粗、
+/// 次要信息 12、按钮 48 高，两张弹窗切换时不会跳一下。
 class UpdateProgressDialog extends StatelessWidget {
   const UpdateProgressDialog({
     super.key,
@@ -3387,29 +3547,33 @@ class UpdateProgressDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      child: AlertDialog(
-        backgroundColor: AppColors.settingsSurfaceRaised,
-        title: ValueListenableBuilder<int>(
-          valueListenable: progress,
-          builder: (context, percent, _) => Text(
-            tr('正在下载 {percent}%', args: {'percent': '$percent'}),
+      child: ValueListenableBuilder<int>(
+        valueListenable: progress,
+        builder: (context, percent, _) => _UpdateDialogFrame(
+          title: tr('正在下载 {percent}%', args: {'percent': '$percent'}),
+          secondary: tr('下载完成后会打开系统安装界面。'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: percent.clamp(0, 100) / 100,
+                  minHeight: 6,
+                  backgroundColor: AppColors.divider,
+                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.ink),
+                ),
+              ),
+              const SizedBox(height: 18),
+              _UpdateDialogAction(
+                label: tr('取消'),
+                text: true,
+                onPressed: onCancel,
+              ),
+            ],
           ),
         ),
-        content: ValueListenableBuilder<int>(
-          valueListenable: progress,
-          builder: (context, percent, _) => ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: percent.clamp(0, 100) / 100,
-              minHeight: 6,
-              backgroundColor: AppColors.divider,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.ink),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: onCancel, child: Text(tr('取消'))),
-        ],
       ),
     );
   }
@@ -4104,48 +4268,6 @@ RemindSync 使用手册
 4. 清单名显示成「收件箱」：另一端只同步了内部 id，等它补齐清单名后会自动变回来。
 """;
 
-/// 隐私说明正文。
-///
-/// 交付版本必须能回答「我的数据去哪了」。这个应用的设计恰好让答案很短：
-/// 数据不经过我们的服务器，因为我们没有服务器。
-const String _privacyText = r"""
-RemindSync 隐私说明
-适用版本：手机 1.8.x / 电脑 1.3.x
-最后更新：2026-10-22
-
-一句话：这个应用没有服务器，你的任务不经过任何第三方。
-
-1. 数据存在哪里
-   - 任务、清单、设置都存在本机的应用私有目录（本地数据库与系统偏好）。
-   - 卸载应用即删除这些数据，没有云端副本。
-
-2. 同步时什么会离开设备
-   - 只有你自己填的那台网盘（例如坚果云）会收到数据文件。
-   - 上传内容在离开设备前已用同步密钥加密：网盘服务商只能看到随机字节，
-     看不到任务标题、备注、清单名。
-   - 同步密钥只保存在你输入的设备上。我们不留存、也无法帮你恢复；
-     忘记密钥等于失去已同步的数据，只能靠仍记得密钥的旧设备重新生成。
-
-3. 会不会收集使用数据
-   - 不会。没有埋点、没有崩溃上报、没有广告 SDK。
-   - 只在你自己使用时联网：同步，以及可选的 AI 解析（如果你填了自己的
-     接口地址，请求直接发往那个地址，不经过我们）。
-
-4. 权限都用来做什么
-   - 通知 / 闹钟和提醒：在设定的时间提醒你。
-   - 全屏通知：强提醒时亮屏弹出。
-   - 开机自启（可选）：重启后补排尚未触发的提醒。
-   - 无障碍服务（可选）：只在 设置 → 权限 里开启后才生效；只从你「复制」的
-     事件里取那段文字，用来建议建任务，不读取其它应用的输入框。
-   - 剪贴板：应用回到前台时读取一次，和上次内容不同才提示。只有点「添加」
-     才会保存，从不发送。
-
-5. 你的控制权
-   - 随时可以断开同步、清除同步密钥、导出全部任务为 JSON。
-   - 删除某台设备的记录只是让它不再出现在列表里，并不撤销钥匙；
-     真正的撤销是重新生成同步密钥（旧设备将无法再解密新数据）。
-""";
-
 /// 一行颜色选择：左边是档位名，右边是八个可选色块 + 当前值。
 class _ColorRow extends StatelessWidget {
   const _ColorRow({
@@ -4198,15 +4320,23 @@ const String _iconReset =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.75 6.75h-12a4 4 0 0 0-4 4v2m16-1v2a4 4 0 0 1-4 4h-12"/><path d="m16.75 9.75l3-3l-3-3m-10 11l-3 3l3 3"/></g></svg>';
 
 /// 「关于」里的一行跳转：和 `_AboutFold` 同样的行高与字重，
-/// 但箭头朝右——点开的是独立页面，不是就地展开。
+/// 但箭头朝右——点开的是独立页面（或触发一次动作），不是就地展开。
+///
+/// 图标、间距、箭头尺寸都取 [SettingsMetrics]；左右内边距由外层展开内容
+/// 统一给出（16），所以这里不再自己加 Padding，否则会缩进到 32。
 class _AboutLink extends StatelessWidget {
   const _AboutLink({
     required this.title,
     required this.onTap,
+    this.icon,
     this.busy = false,
   });
 
   final String title;
+
+  /// 行首图标（Mage 图标集），尺寸固定 [SettingsMetrics.iconSize]。
+  final String? icon;
+
   final VoidCallback onTap;
 
   /// 正在跑（例如检查更新）：用一个小转圈代替右箭头，点了也不会重复触发。
@@ -4222,6 +4352,15 @@ class _AboutLink extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (icon != null) ...[
+              SizedBox(
+                width: SettingsMetrics.iconSize,
+                height: SettingsMetrics.iconSize,
+                child: AppIcon(icon!,
+                    size: SettingsMetrics.iconSize, color: AppColors.ink),
+              ),
+              const SizedBox(width: SettingsMetrics.iconGap),
+            ],
             Expanded(
               child: Text(
                 title,
