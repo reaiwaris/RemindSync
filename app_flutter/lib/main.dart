@@ -133,9 +133,10 @@ class _BootstrapState extends State<_Bootstrap> {
     await QuickAddBridge.syncLabels({
       'add': tr('添加'),
       'title': tr('要加进清单吗'),
+      'batch': tr('另有 {n} 条会一起添加'),
+      'addedCount': tr('已添加 {n} 条'),
     });
-    AppPrefs.motionEnabled =
-        (await PrefsBackend.read('motion_enabled')) != '0';
+    AppPrefs.motionEnabled = (await PrefsBackend.read('motion_enabled')) != '0';
     AppPrefs.hapticsEnabled =
         (await PrefsBackend.read('haptics_enabled')) != '0';
     // 轻量检查的诊断信息（上次检查 / 结果 / 索引指纹）。「及时同步」开关已经
@@ -275,7 +276,8 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 退到后台再落一次盘：切完主题立刻把应用划掉时，那一次异步写入可能还没完成。
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
       // 退到后台时统一落一次盘：主题 + 圆角。
       _persistThemeMode(appThemeMode.value);
       _persistRadius(AppRadius.base);
@@ -403,17 +405,17 @@ class _RemindSyncAppState extends State<RemindSyncApp>
       ),
       home: LocaleScope(
         child: SpringBackground(
-        child: HomeShell(
-        // key 绑在生效的明暗上：切换主题时整棵树重建一次，所有读 AppColors 的
-        // 组件都会用新颜色重画。没有这一步，MaterialApp 变了、子树里那些静态
-        // 取色的组件却可能不重建，看起来就是「点了没反应」。
-        key: ValueKey(effective.name),
-        store: widget.store,
-        initialTasks: demoTasks,
-        themeMode: _mode,
-        onThemeMode: _setThemeMode,
-          onLocaleChange: _setLocale,
-        ),
+          child: HomeShell(
+            // key 绑在生效的明暗上：切换主题时整棵树重建一次，所有读 AppColors 的
+            // 组件都会用新颜色重画。没有这一步，MaterialApp 变了、子树里那些静态
+            // 取色的组件却可能不重建，看起来就是「点了没反应」。
+            key: ValueKey(effective.name),
+            store: widget.store,
+            initialTasks: demoTasks,
+            themeMode: _mode,
+            onThemeMode: _setThemeMode,
+            onLocaleChange: _setLocale,
+          ),
         ),
       ),
     );

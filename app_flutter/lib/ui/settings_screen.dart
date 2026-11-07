@@ -8,8 +8,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/app_update.dart';
+import '../data/app_version.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
+import '../data/url_opener.dart';
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
 import '../l10n/languages.dart';
@@ -75,6 +78,8 @@ class SettingsScreen extends StatefulWidget {
     this.onSetPassphrase,
     this.onCreateVault,
     this.onProbeVault,
+    this.onCheckUpdate,
+    this.onOpenUrl,
   });
 
   /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
@@ -84,14 +89,23 @@ class SettingsScreen extends StatefulWidget {
   ///
   /// 以前手机只能「加入」别人建好的 vault：网盘空着时，填什么都失败。现在
   /// 任何一台设备都能当第一台，由用户自己选。
-  final Future<List<String>> Function(
-      SyncSettings settings, String passphrase)? onCreateVault;
+  final Future<List<String>> Function(SyncSettings settings, String passphrase)?
+      onCreateVault;
 
   /// 探测网盘上有没有 vault.bin（填完地址/账号/密码后调一次）。
   ///
   /// 返回 true 表示已经有数据——界面该显示「填那台的 12 词」；false 表示空网盘，
   /// 显示「创建第一份」。
   final Future<bool> Function(SyncSettings settings)? onProbeVault;
+
+  /// 「关于 → 检查更新」：默认走 Gitee 的 release 接口。
+  ///
+  /// 只为测试注入：[checkForUpdate] 自己会吞掉网络/超时/解析异常，界面
+  /// 最坏只看到一句「检查失败，请稍后重试」。
+  final Future<UpdateCheckResult> Function()? onCheckUpdate;
+
+  /// 「打开下载页」：默认用系统浏览器打开。测试里注入假实现，不真的拉起浏览器。
+  final Future<bool> Function(String url)? onOpenUrl;
 
   /// 生成一份新的 12 词同步密钥，返回那 12 个词。
   ///
@@ -273,6 +287,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 「创建同步密钥」正在跑（Argon2id 两轮，不是瞬间的事）。
   bool _creatingVault = false;
+
+  /// 「检查更新」正在请求 Gitee：期间再点不重复发请求。
+  bool _checkingUpdate = false;
 
   /// 这一页里刚把第一份 vault 建出来。
   ///
@@ -526,8 +543,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _savedLabel = tr('已保存'));
   }
 
-
-
   @override
   void didUpdateWidget(covariant SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -540,7 +555,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// 把翻译后的主题标签翻回中文原值（`_theme` 一直存中文）。
   String _rawThemeLabel(String label) {
-    for (final raw in ['浅色', '深色', '跟随系统']) { // l10n-key
+    for (final raw in ['浅色', '深色', '跟随系统']) {
+      // l10n-key
       if (tr(raw) == label) return raw;
     }
     return label;
@@ -564,7 +580,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final stored = prefsValueForMode(themeModeFromLabel(label));
     await PrefsBackend.write('theme_mode', stored);
   }
-
 
   /// 导出：把 JSON 显示在一个可选中的弹窗里，顺手复制到剪贴板。
   ///
@@ -661,219 +676,219 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(
-              20, topInset(context) + 6, 20, bottomInset(context) + 28),
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 22),
-            _buildDataCard(),
-            // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
-            // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
-            if (!syncUiVisible && widget.initialSettings.isComplete)
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.insetCard,
-                  borderRadius: AppRadius.card,
-                ),
-                child: Text(
-                  tr('本机数据仍在，激活后自动恢复同步。'),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: AppColors.inkSecondary,
-                  ),
-                ),
-              ),
-            // 试用到期且没激活：整张同步卡片都不出现（不是灰掉、不是点了提示），
-            // 本地待办照常。判断只走 syncUiVisible 一处。
-            if (syncUiVisible)
-              _SettingsCard(
-                title: tr('settings.sync'),
-              icon: AppIcons.cloudSync,
-              expanded: _expanded == _syncCard,
-              onTap: () => _toggleCard(_syncCard),
-              child: _buildSyncBody(),
-            ),
-            _SettingsCard(
-              title: tr('settings.theme'),
-              icon: AppIcons.moon,
-              summary: tr(_theme),
-              expanded: _expanded == _themeCard,
-              onTap: () => _toggleCard(_themeCard),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 状态里存中文原值，显示与回传都经过翻译；否则英文下
-                  // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
-                  _SegmentedControl(
-                    options: [tr('浅色'), tr('深色'), tr('跟随系统')],
-                    value: tr(_theme),
-                    onChanged: (label) => _selectTheme(_rawThemeLabel(label)),
-                  ),
-                ],
-              ),
-            ),
-            // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
-            _SettingsCard(
-              title: tr('settings.language'),
-              icon: AppIcons.globe,
-              summary: localeLabel(appLocale.value),
-              expanded: _expanded == _languageCard,
-              onTap: () => _toggleCard(_languageCard),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final option in const [
-                    AppLocale.zhHans,
-                    AppLocale.zhHant,
-                    AppLocale.ja,
-                    AppLocale.es,
-                    AppLocale.fr,
-                    AppLocale.de,
-                    AppLocale.en,
-                    AppLocale.system,
-                  ])
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () async {
-                        Haptics.select();
-                        await setLocale(option);
-                        // 通知通道名也跟着语言走。
-                        await ReminderService.refreshChannels();
-                        if (!mounted) return;
-                        setState(() {});
-                        widget.onLocaleChange?.call(
-                          resolveLocale(option) == AppLocale.en ||
-                                  resolveLocale(option) == AppLocale.es ||
-                                  resolveLocale(option) == AppLocale.fr ||
-                                  resolveLocale(option) == AppLocale.de ||
-                                  resolveLocale(option) == AppLocale.ja
-                              ? const Locale('en')
-                              : resolveLocale(option) == AppLocale.zhHant
-                                  ? const Locale('zh', 'TW')
-                                  : const Locale('zh', 'CN'),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                localeLabel(option),
-                                style: TextStyle(
-                                    fontSize: 15, color: AppColors.ink),
-                              ),
-                            ),
-                            if (option == appLocale.value)
-                              Icon(Icons.check_rounded,
-                                  size: 18, color: AppColors.ink),
-                          ],
-                        ),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                  20, topInset(context) + 6, 20, bottomInset(context) + 28),
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 22),
+                _buildDataCard(),
+                // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
+                // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
+                if (!syncUiVisible && widget.initialSettings.isComplete)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.insetCard,
+                      borderRadius: AppRadius.card,
+                    ),
+                    child: Text(
+                      tr('本机数据仍在，激活后自动恢复同步。'),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: AppColors.inkSecondary,
                       ),
                     ),
-                ],
-              ),
-            ),
-            _SettingsCard(
-              title: tr('settings.notifications'),
-              icon: AppIcons.bell,
-              expanded: _expanded == _notificationsCard,
-              onTap: () => _toggleCard(_notificationsCard),
-              child: _buildNotificationsBody(),
-            ),
-            if (appearanceAllowed)
-              _SettingsCard(
-                title: tr('settings.appearance'),
-              icon: AppIcons.palette,
-
-              expanded: _expanded == _appearanceCard,
-              onTap: () => _toggleCard(_appearanceCard),
-              child: _buildAppearanceBody(),
-            ),
-            _SettingsCard(
-              title: tr('settings.backup'),
-              icon: AppIcons.archiveBox,
-              expanded: _expanded == _backupCard,
-              onTap: () => _toggleCard(_backupCard),
-              child: _buildBackupBody(),
-            ),
-            _SettingsCard(
-              title: tr('许可证'),
-              icon: AppIcons.shieldCheck,
-              summary: _licenseSummary(),
-              expanded: _expanded == _licenseCard,
-              onTap: () => _toggleCard(_licenseCard),
-              child: _buildLicenseBody(),
-            ),
-            // 权限页放在「关于」上面：它是「提醒到点到底会不会响」的最后一公里，
-            // 比「关于」那些纯信息更应该先看到。
-            _buildPermissionsCard(),
-            _SettingsCard(
-              title: tr('settings.about'),
-              icon: AppIcons.info,
-              expanded: _expanded == _aboutCard,
-              onTap: () => _toggleCard(_aboutCard),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildAboutBody(),
-                  // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
-                  if (widget.onReplayGuide != null) ...[
-                    const SizedBox(height: 6),
-                    _ActionRow(
-                      label: tr('重新观看引导'),
-                      value: tr('再看一遍'),
-                      onTap: widget.onReplayGuide,
-                    ),
-                  ],
-                  // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
-                  // 细节按需展开。
-                  const SizedBox(height: 12),
-                  _AboutFold(
-                    title: tr('设备名称'),
-              icon: AppIcons.phone,
-                    expanded: _aboutSection == 'device',
-                    onTap: () => setState(() => _aboutSection =
-                        _aboutSection == 'device' ? '' : 'device'),
-                    child: _buildDeviceBody(),
                   ),
-                  _AboutFold(
-                    title: tr('安全'),
-              icon: AppIcons.shieldCheck,
-                    expanded: _aboutSection == 'security',
-                    onTap: () => setState(() => _aboutSection =
-                        _aboutSection == 'security' ? '' : 'security'),
-                    child: _buildSecurityBody(),
+                // 试用到期且没激活：整张同步卡片都不出现（不是灰掉、不是点了提示），
+                // 本地待办照常。判断只走 syncUiVisible 一处。
+                if (syncUiVisible)
+                  _SettingsCard(
+                    title: tr('settings.sync'),
+                    icon: AppIcons.cloudSync,
+                    expanded: _expanded == _syncCard,
+                    onTap: () => _toggleCard(_syncCard),
+                    child: _buildSyncBody(),
                   ),
-                  _AboutFold(
-                    title: tr('危险操作'),
-              icon: AppIcons.warning,
-                    expanded: _aboutSection == 'danger',
-                    onTap: () => setState(() => _aboutSection =
-                        _aboutSection == 'danger' ? '' : 'danger'),
-                    child: _buildDangerBody(),
+                _SettingsCard(
+                  title: tr('settings.theme'),
+                  icon: AppIcons.moon,
+                  summary: tr(_theme),
+                  expanded: _expanded == _themeCard,
+                  onTap: () => _toggleCard(_themeCard),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 状态里存中文原值，显示与回传都经过翻译；否则英文下
+                      // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
+                      _SegmentedControl(
+                        options: [tr('浅色'), tr('深色'), tr('跟随系统')],
+                        value: tr(_theme),
+                        onChanged: (label) =>
+                            _selectTheme(_rawThemeLabel(label)),
+                      ),
+                    ],
                   ),
-                  // 支持作者：和「危险操作」同级，默认收起。
-                  _AboutFold(
-                    title: tr('支持作者'),
-                    icon: AppIcons.support,
-                    iconSize: 20,
-                    expanded: _aboutSection == 'support',
-                    onTap: () => setState(
-                      () => _aboutSection =
-                          _aboutSection == 'support' ? '' : 'support',
-                    ),
-                    child: const _SupportBody(),
+                ),
+                // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
+                _SettingsCard(
+                  title: tr('settings.language'),
+                  icon: AppIcons.globe,
+                  summary: localeLabel(appLocale.value),
+                  expanded: _expanded == _languageCard,
+                  onTap: () => _toggleCard(_languageCard),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final option in const [
+                        AppLocale.zhHans,
+                        AppLocale.zhHant,
+                        AppLocale.ja,
+                        AppLocale.es,
+                        AppLocale.fr,
+                        AppLocale.de,
+                        AppLocale.en,
+                        AppLocale.system,
+                      ])
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () async {
+                            Haptics.select();
+                            await setLocale(option);
+                            // 通知通道名也跟着语言走。
+                            await ReminderService.refreshChannels();
+                            if (!mounted) return;
+                            setState(() {});
+                            widget.onLocaleChange?.call(
+                              resolveLocale(option) == AppLocale.en ||
+                                      resolveLocale(option) == AppLocale.es ||
+                                      resolveLocale(option) == AppLocale.fr ||
+                                      resolveLocale(option) == AppLocale.de ||
+                                      resolveLocale(option) == AppLocale.ja
+                                  ? const Locale('en')
+                                  : resolveLocale(option) == AppLocale.zhHant
+                                      ? const Locale('zh', 'TW')
+                                      : const Locale('zh', 'CN'),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    localeLabel(option),
+                                    style: TextStyle(
+                                        fontSize: 15, color: AppColors.ink),
+                                  ),
+                                ),
+                                if (option == appLocale.value)
+                                  Icon(Icons.check_rounded,
+                                      size: 18, color: AppColors.ink),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ],
+                ),
+                _SettingsCard(
+                  title: tr('settings.notifications'),
+                  icon: AppIcons.bell,
+                  expanded: _expanded == _notificationsCard,
+                  onTap: () => _toggleCard(_notificationsCard),
+                  child: _buildNotificationsBody(),
+                ),
+                if (appearanceAllowed)
+                  _SettingsCard(
+                    title: tr('settings.appearance'),
+                    icon: AppIcons.palette,
+                    expanded: _expanded == _appearanceCard,
+                    onTap: () => _toggleCard(_appearanceCard),
+                    child: _buildAppearanceBody(),
+                  ),
+                _SettingsCard(
+                  title: tr('settings.backup'),
+                  icon: AppIcons.archiveBox,
+                  expanded: _expanded == _backupCard,
+                  onTap: () => _toggleCard(_backupCard),
+                  child: _buildBackupBody(),
+                ),
+                _SettingsCard(
+                  title: tr('许可证'),
+                  icon: AppIcons.shieldCheck,
+                  summary: _licenseSummary(),
+                  expanded: _expanded == _licenseCard,
+                  onTap: () => _toggleCard(_licenseCard),
+                  child: _buildLicenseBody(),
+                ),
+                // 权限页放在「关于」上面：它是「提醒到点到底会不会响」的最后一公里，
+                // 比「关于」那些纯信息更应该先看到。
+                _buildPermissionsCard(),
+                _SettingsCard(
+                  title: tr('settings.about'),
+                  icon: AppIcons.info,
+                  expanded: _expanded == _aboutCard,
+                  onTap: () => _toggleCard(_aboutCard),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildAboutBody(),
+                      // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
+                      if (widget.onReplayGuide != null) ...[
+                        const SizedBox(height: 6),
+                        _ActionRow(
+                          label: tr('重新观看引导'),
+                          value: tr('再看一遍'),
+                          onTap: widget.onReplayGuide,
+                        ),
+                      ],
+                      // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
+                      // 细节按需展开。
+                      const SizedBox(height: 12),
+                      _AboutFold(
+                        title: tr('设备名称'),
+                        icon: AppIcons.phone,
+                        expanded: _aboutSection == 'device',
+                        onTap: () => setState(() => _aboutSection =
+                            _aboutSection == 'device' ? '' : 'device'),
+                        child: _buildDeviceBody(),
+                      ),
+                      _AboutFold(
+                        title: tr('安全'),
+                        icon: AppIcons.shieldCheck,
+                        expanded: _aboutSection == 'security',
+                        onTap: () => setState(() => _aboutSection =
+                            _aboutSection == 'security' ? '' : 'security'),
+                        child: _buildSecurityBody(),
+                      ),
+                      _AboutFold(
+                        title: tr('危险操作'),
+                        icon: AppIcons.warning,
+                        expanded: _aboutSection == 'danger',
+                        onTap: () => setState(() => _aboutSection =
+                            _aboutSection == 'danger' ? '' : 'danger'),
+                        child: _buildDangerBody(),
+                      ),
+                      // 支持作者：和「危险操作」同级，默认收起。
+                      _AboutFold(
+                        title: tr('支持作者'),
+                        icon: AppIcons.support,
+                        iconSize: 20,
+                        expanded: _aboutSection == 'support',
+                        onTap: () => setState(
+                          () => _aboutSection =
+                              _aboutSection == 'support' ? '' : 'support',
+                        ),
+                        child: const _SupportBody(),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1110,8 +1125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(child: _PrimaryButton(label: tr('保存'), onPressed: _save)),
             const SizedBox(width: 10),
             Expanded(
-                child: _SecondaryButton(
-                    label: tr('立即同步'), onPressed: _sync)),
+                child: _SecondaryButton(label: tr('立即同步'), onPressed: _sync)),
           ],
         ),
         if (_savedLabel != null)
@@ -1207,7 +1221,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         IconButton(
           tooltip: tr('复制'),
           onPressed: _copyRecovery,
-          icon: Icon(Icons.copy_rounded, size: 20, color: AppColors.inkSecondary),
+          icon:
+              Icon(Icons.copy_rounded, size: 20, color: AppColors.inkSecondary),
         ),
       ],
     );
@@ -1326,12 +1341,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text(
               tr('设一个口令（至少 8 个字符）。它和稍后显示的 12 个词都能打开这份数据。'),
-              style: TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
             ),
             const SizedBox(height: 6),
             Text(
               tr('会在 {path}/vault.bin 里创建第一份。', args: {'path': target}),
-              style: TextStyle(fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
+              style: TextStyle(
+                  fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -1480,7 +1497,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () {
             Haptics.select();
             Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => _ScheduledRemindersPage(tasks: widget.upcomingTasks),
+              builder: (_) =>
+                  _ScheduledRemindersPage(tasks: widget.upcomingTasks),
             ));
           },
         ),
@@ -1590,63 +1608,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         if (_clipFoldOpen) ...[
-        const SizedBox(height: 2),
-        _SwitchRow(
-          label: tr('从剪贴板快速添加'),
-          value: AppPrefs.clipboardQuickAdd,
-          onChanged: (value) async {
-            await AppPrefs.setClipboardQuickAdd(value);
-            await QuickAddBridge.setEnabled(value);
-            if (!mounted) return;
-            setState(() {});
-          },
-        ),
-        _SwitchRow(
-          label: tr('识别输入框里打的字'),
-          value: AppPrefs.clipSourceInput,
-          onChanged: (value) async {
-            await AppPrefs.setClipSource('input', value);
-            await _pushClipSources();
-            if (mounted) setState(() {});
-          },
-        ),
-        _SwitchRow(
-          label: tr('识别选中的文字（刚复制的那段）'),
-          value: AppPrefs.clipSourceCopy,
-          onChanged: (value) async {
-            await AppPrefs.setClipSource('copy', value);
-            await _pushClipSources();
-            if (mounted) setState(() {});
-          },
-        ),
-        _SwitchRow(
-          label: tr('识别屏幕上的文字（容易误报，默认关）'),
-          value: AppPrefs.clipSourceScreen,
-          onChanged: (value) async {
-            await AppPrefs.setClipSource('screen', value);
-            await _pushClipSources();
-            if (mounted) setState(() {});
-          },
-        ),
-        const SizedBox(height: 12),
-        _ActionRow(
-          label: tr('不用进应用'),
-          value: _accessibilityOn && _overlayOn ? tr('已就绪') : tr('还差系统授权'),
-          onTap: () async {
-            await QuickAddBridge.openAccessibilitySettings();
-            await _refreshQuickAddGrants();
-          },
-        ),
-        if (_accessibilityOn && _overlayOn)
-          _TestRow(
-            label: tr('试一下悬浮卡'),
-            onTest: () => QuickAddBridge.testOverlay(),
+          const SizedBox(height: 2),
+          _SwitchRow(
+            label: tr('从剪贴板快速添加'),
+            value: AppPrefs.clipboardQuickAdd,
+            onChanged: (value) async {
+              await AppPrefs.setClipboardQuickAdd(value);
+              await QuickAddBridge.setEnabled(value);
+              if (!mounted) return;
+              setState(() {});
+            },
           ),
+          _SwitchRow(
+            label: tr('识别输入框里打的字'),
+            value: AppPrefs.clipSourceInput,
+            onChanged: (value) async {
+              await AppPrefs.setClipSource('input', value);
+              await _pushClipSources();
+              if (mounted) setState(() {});
+            },
+          ),
+          _SwitchRow(
+            label: tr('识别选中的文字（选中后自动识别）'),
+            value: AppPrefs.clipSourceCopy,
+            onChanged: (value) async {
+              await AppPrefs.setClipSource('copy', value);
+              await _pushClipSources();
+              if (mounted) setState(() {});
+            },
+          ),
+          _SwitchRow(
+            label: tr('识别屏幕上的文字（容易误报，默认关）'),
+            value: AppPrefs.clipSourceScreen,
+            onChanged: (value) async {
+              await AppPrefs.setClipSource('screen', value);
+              await _pushClipSources();
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 12),
+          _ActionRow(
+            label: tr('不用进应用'),
+            value: _accessibilityOn && _overlayOn ? tr('已就绪') : tr('还差系统授权'),
+            onTap: () async {
+              await QuickAddBridge.openAccessibilitySettings();
+              await _refreshQuickAddGrants();
+            },
+          ),
+          if (_accessibilityOn && _overlayOn)
+            _TestRow(
+              label: tr('试一下悬浮卡'),
+              onTest: () => QuickAddBridge.testOverlay(),
+            ),
         ],
       ],
     );
   }
-
 
   Widget _buildAppearanceBody() {
     return Column(
@@ -1817,8 +1834,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _iconReset,
                 width: 20,
                 height: 20,
-                colorFilter:
-                    ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+                colorFilter: ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
               ),
             ),
           ],
@@ -1871,11 +1887,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final store = LicenseStore.instance;
     switch (store.entitlement) {
       case Entitlement.licensed:
-        return tr('已激活 · {id}',
-            args: {'id': store.info?.shortId ?? '—'});
+        return tr('已激活 · {id}', args: {'id': store.info?.shortId ?? '—'});
       case Entitlement.trial:
-        return tr('试用中 · 还剩 {n} 天',
-            args: {'n': '${store.trialDaysLeft}'});
+        return tr('试用中 · 还剩 {n} 天', args: {'n': '${store.trialDaysLeft}'});
       case Entitlement.free:
         return tr('未激活 · 试用已结束');
     }
@@ -1923,7 +1937,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   tr('试用期内全功能可用。到期后外观自定义、强提醒、多设备同步会停用，本地待办与提醒照常。'),
                   style: TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.inkTertiary),
                 ),
                 const SizedBox(height: 10),
                 const _LicenseCompare(),
@@ -1950,19 +1966,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   tr('已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。'),
                   style: TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.inkSecondary),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   tr('仍可用：本地待办、提醒、日历、搜索、备份。'),
                   style: TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.inkSecondary),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   tr('输入激活码即可恢复；原来的外观与强提醒设置会自动回来，数据没有丢。'),
                   style: TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: AppColors.inkTertiary),
                 ),
                 const SizedBox(height: 10),
                 const _LicenseCompare(),
@@ -2153,28 +2175,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   minLines: 2,
                   maxLines: 5,
                   style: TextStyle(fontSize: 13, color: AppColors.ink),
-                  decoration:
-                      InputDecoration(hintText: tr('粘贴激活码（RSYNC1.…）')),
+                  decoration: InputDecoration(hintText: tr('粘贴激活码（RSYNC1.…）')),
                 ),
                 if (inlineError != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     inlineError!,
-                    style: const TextStyle(
-                        fontSize: 12, color: Color(0xFFE5484D)),
+                    style:
+                        const TextStyle(fontSize: 12, color: Color(0xFFE5484D)),
                   ),
                 ],
               ],
             ),
             actions: [
               TextButton(
-                onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed:
+                    busy ? null : () => Navigator.of(dialogContext).pop(),
                 child: Text(tr('取消')),
               ),
               TextButton(
-                onPressed: busy
-                    ? null
-                    : () => submit(dialogContext as Element),
+                onPressed: busy ? null : () => submit(dialogContext as Element),
                 child: Text(busy ? tr('激活中…') : tr('激活')),
               ),
             ],
@@ -2292,7 +2312,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-
   bool _settingPassphrase = false;
 
   /// 设置主口令：输入两次，确认后写进网盘的 vault.bin。
@@ -2350,7 +2369,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (error) {
       if (mounted) {
         debugPrint('settings save failed: $error');
-      showToast(context, tr('设置没保存成功，请再试一次'));
+        showToast(context, tr('设置没保存成功，请再试一次'));
       }
     } finally {
       if (mounted) setState(() => _settingPassphrase = false);
@@ -2416,9 +2435,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (raw.contains('403') || raw.contains('不允许访问')) {
       return tr('这个地址不允许访问（403），确认它是 WebDAV 根路径');
     }
-    if (raw.contains('503') ||
-        raw.contains('429') ||
-        raw.contains('请求太频繁')) {
+    if (raw.contains('503') || raw.contains('429') || raw.contains('请求太频繁')) {
       return tr('网盘临时限制访问（请求太频繁），请过几分钟再同步');
     }
     if (raw.contains('已经有数据')) {
@@ -2448,7 +2465,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext, setDialogState) => AlertDialog(
           backgroundColor: AppColors.canvas,
           surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text(title ?? tr('新的同步密钥')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2640,6 +2658,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return result == true;
   }
 
+  /// 「关于 → 检查更新」：只在用户点的时候请求一次，没有后台轮询。
+  ///
+  /// 三种结果都只说人话：已是最新 / 有新版本（弹窗给下载页）/ 检查失败。
+  /// 网络、超时、接口格式这些细节只进日志，不往界面上抛。
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    Haptics.select();
+    setState(() => _checkingUpdate = true);
+
+    var result = UpdateCheckResult.failed(
+      currentVersion: normalizeVersion(appVersion),
+    );
+    try {
+      result = await (widget.onCheckUpdate ?? checkForUpdate)();
+    } on Object catch (error) {
+      // checkForUpdate 自己已经收口；这里再兜一层，防注入实现/未来改动漏抛。
+      debugPrint('update check failed: $error');
+    }
+
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+
+    switch (result.status) {
+      case UpdateStatus.failed:
+        showToast(context, tr('检查失败，请稍后重试'));
+        return;
+      case UpdateStatus.upToDate:
+        showToast(
+          context,
+          tr('已是最新版本（当前 {version}）', args: {'version': result.currentVersion}),
+        );
+        return;
+      case UpdateStatus.updateAvailable:
+        final open = await _showUpdateDialog(result);
+        if (open == true && mounted) {
+          await _openDownloadPage(result);
+        }
+    }
+  }
+
+  /// 有新版时的弹窗：当前版本 → 最新版本，以及「稍后 / 打开下载页」。
+  Future<bool?> _showUpdateDialog(UpdateCheckResult result) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceRaised,
+        title: Text(tr('发现新版本')),
+        content: Text(
+          tr('当前 {current} → 最新 {latest}', args: {
+            'current': result.currentVersion,
+            'latest': result.latestVersion ?? '',
+          }),
+          style: TextStyle(
+              fontSize: 14, height: 1.5, color: AppColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('稍后')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('打开下载页')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 交给系统浏览器；打不开就 toast 出地址，用户还能手动复制访问。
+  Future<void> _openDownloadPage(UpdateCheckResult result) async {
+    final url = result.downloadUrl;
+    if (url == null || url.isEmpty) return;
+    final opened = await (widget.onOpenUrl ?? UrlOpener.openExternal)(url);
+    if (!opened && mounted) {
+      showToast(
+        context,
+        tr('没能打开浏览器，请手动访问 {url}', args: {'url': url}),
+      );
+    }
+  }
+
   /// 关于：版本与这个应用是干什么的。
   Widget _buildAboutBody() {
     return Column(
@@ -2659,7 +2759,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
         ),
         const SizedBox(height: 12),
-        _StatRow(label: tr('版本'), value: '1.82.0'),
+        _StatRow(label: tr('版本'), value: appVersion),
+        Divider(height: 1, thickness: 1, color: AppColors.divider),
+        // 手动检查更新：只有点这一行才请求，启动/进设置页都不碰网络。
+        _AboutLink(
+          title: _checkingUpdate ? tr('正在检查更新…') : tr('检查更新'),
+          busy: _checkingUpdate,
+          onTap: _checkForUpdates,
+        ),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
 
         const SizedBox(height: 12),
@@ -2677,13 +2784,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Haptics.select();
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => TextPage(
-              title: tr('使用手册'),
-              body: switch (resolveLocale(appLocale.value)) {
-                AppLocale.zhHans => _manualText,
-                AppLocale.zhHant => toHant(_manualText),
-                _ => manualEn,
-              },
-            ),
+                title: tr('使用手册'),
+                body: switch (resolveLocale(appLocale.value)) {
+                  AppLocale.zhHans => _manualText,
+                  AppLocale.zhHant => toHant(_manualText),
+                  _ => manualEn,
+                },
+              ),
             ));
           },
         ),
@@ -2693,13 +2800,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Haptics.select();
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => TextPage(
-              title: tr('隐私说明'),
-              body: switch (resolveLocale(appLocale.value)) {
-                AppLocale.zhHans => _privacyText,
-                AppLocale.zhHant => toHant(_privacyText),
-                _ => privacyEn,
-              },
-            ),
+                title: tr('隐私说明'),
+                body: switch (resolveLocale(appLocale.value)) {
+                  AppLocale.zhHans => _privacyText,
+                  AppLocale.zhHant => toHant(_privacyText),
+                  _ => privacyEn,
+                },
+              ),
             ));
           },
         ),
@@ -2707,7 +2814,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
-
 
 /// 「普通 / 激活」对比表：把差别写在用户眼前，比一句「去激活」有用。
 class _LicenseCompare extends StatelessWidget {
@@ -2802,7 +2908,6 @@ class _LicenseCompare extends StatelessWidget {
   }
 }
 
-
 /// 一行「可以点进去」的设置：右侧带一个向右的箭头。
 ///
 /// 和 [_ActionRow] 的区别只在箭头——有箭头就说明点进去是另一页，
@@ -2831,8 +2936,8 @@ class _NavRow extends StatelessWidget {
               ),
               if (value != null)
                 Text(value!,
-                    style: TextStyle(
-                        fontSize: 13, color: AppColors.inkSecondary)),
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.inkSecondary)),
               const SizedBox(width: 4),
               Icon(Icons.chevron_right_rounded,
                   size: 20, color: AppColors.inkTertiary),
@@ -2924,14 +3029,12 @@ class _ScheduledRemindersPage extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              tr('{when} · {offset}',
-                                  args: {
-                                    'when': _whenLabel(at),
-                                    'offset': offsetLabel,
-                                  }),
+                              tr('{when} · {offset}', args: {
+                                'when': _whenLabel(at),
+                                'offset': offsetLabel,
+                              }),
                               style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.inkTertiary),
+                                  fontSize: 12.5, color: AppColors.inkTertiary),
                             ),
                           ],
                         ),
@@ -2964,7 +3067,6 @@ class _ScheduledRemindersPage extends StatelessWidget {
     });
   }
 }
-
 
 /// 「设置背景」：折叠一块，展开后可以选图、调位置、调模糊。
 ///
@@ -3116,8 +3218,8 @@ class _BackgroundSectionState extends State<_BackgroundSection> {
                 ),
                 Text(
                   tr('越小越透：30% 已经能看清背后的照片，90% 只透一点。'),
-                  style: TextStyle(
-                      fontSize: 11.5, color: AppColors.inkTertiary),
+                  style:
+                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -3142,8 +3244,8 @@ class _BackgroundSectionState extends State<_BackgroundSection> {
                 ),
                 Text(
                   tr('大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。'),
-                  style: TextStyle(
-                      fontSize: 11.5, color: AppColors.inkTertiary),
+                  style:
+                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
                 ),
                 const SizedBox(height: 4),
                 _MiniButton(
@@ -3165,7 +3267,8 @@ class _BackgroundSectionState extends State<_BackgroundSection> {
 
 /// 设置页里的小按钮：和 _ActionRow 不同，它是一颗明确的动作。
 class _MiniButton extends StatelessWidget {
-  const _MiniButton({required this.label, required this.onTap, this.busy = false});
+  const _MiniButton(
+      {required this.label, required this.onTap, this.busy = false});
 
   final String label;
   final VoidCallback onTap;
@@ -3373,7 +3476,8 @@ class _WhiteField extends StatelessWidget {
               style: TextStyle(fontSize: 15, color: AppColors.ink),
               decoration: InputDecoration(
                 hintText: hint,
-                hintStyle: TextStyle(fontSize: 15, color: AppColors.inkTertiary),
+                hintStyle:
+                    TextStyle(fontSize: 15, color: AppColors.inkTertiary),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
@@ -3591,8 +3695,6 @@ class _DangerButton extends StatelessWidget {
   }
 }
 
-
-
 /// 自定义分段控件：白色轨道，选中项是黑底白字胶囊。
 class _SegmentedControl extends StatelessWidget {
   const _SegmentedControl({
@@ -3665,8 +3767,6 @@ class _SegmentedControl extends StatelessWidget {
   }
 }
 
-
-
 class _StatusRow extends StatelessWidget {
   const _StatusRow({
     required this.label,
@@ -3719,8 +3819,6 @@ class _StatusRow extends StatelessWidget {
   }
 }
 
-
-
 /// 使用手册正文。
 ///
 /// 按「要做哪件事」分节，而不是按功能名罗列：用户遇到问题时先想的是场景。
@@ -3736,8 +3834,10 @@ RemindSync 使用手册
    说「明天下午三点提醒我交方案」，会自动识别出时间、提醒和标题。
 2. 输入框下方的工具可以细调：清单、提醒、重复、时间、展开编辑。
 3. 电脑：顶栏 ＋ 或快捷键 Ctrl+Shift+K 唤起快速添加。
-4. 从剪贴板识别：复制一段带时间的文字（如「今晚八点拿快递」），
-   打开应用时会询问是否建任务；没有具体时间的文字不会打扰你。
+4. 从剪贴板识别：复制一段文字（如「今晚八点拿快递」或多行聊天记录），
+   打开应用时会询问是否建任务；开了「不用进应用」的无障碍服务后，在别的
+   应用里复制/选中文字也会弹一张快捷卡。多行文字第一行当标题、其余进备注；
+   没有具体时间也能建，提醒默认一小时后，卡片上可改。
 
 二、完成、编辑、删除
 1. 手机：点卡片左侧的圆圈打勾即完成；点卡片正文进入编辑。
@@ -3821,15 +3921,15 @@ RemindSync 隐私说明
    - 通知 / 闹钟和提醒：在设定的时间提醒你。
    - 全屏通知：强提醒时亮屏弹出。
    - 开机自启（可选）：重启后补排尚未触发的提醒。
-   - 剪贴板：只在应用回到前台时读取，且仅当文字里含具体时间才询问是否建任务；
-     从不后台读取，从不发送。
+   - 剪贴板：应用回到前台时读取一次剪贴板；开启「不用进应用」的无障碍服务后，
+     只从你「复制/选中文字」的事件里取那段文字，用来建议建任务。只有点「添加」
+     才会保存，从不发送。
 
 5. 你的控制权
    - 随时可以断开同步、清除同步密钥、导出全部任务为 JSON。
    - 删除某台设备的记录只是让它不再出现在列表里，并不撤销钥匙；
      真正的撤销是重新生成同步密钥（旧设备将无法再解密新数据）。
 """;
-
 
 /// 一行颜色选择：左边是档位名，右边是八个可选色块 + 当前值。
 class _ColorRow extends StatelessWidget {
@@ -3885,16 +3985,23 @@ const String _iconReset =
 /// 「关于」里的一行跳转：和 `_AboutFold` 同样的行高与字重，
 /// 但箭头朝右——点开的是独立页面，不是就地展开。
 class _AboutLink extends StatelessWidget {
-  const _AboutLink({required this.title, required this.onTap});
+  const _AboutLink({
+    required this.title,
+    required this.onTap,
+    this.busy = false,
+  });
 
   final String title;
   final VoidCallback onTap;
+
+  /// 正在跑（例如检查更新）：用一个小转圈代替右箭头，点了也不会重复触发。
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: busy ? null : onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
@@ -3908,8 +4015,18 @@ class _AboutLink extends StatelessWidget {
                     color: AppColors.ink),
               ),
             ),
-            Icon(Icons.chevron_right_rounded,
-                size: 22, color: AppColors.inkSecondary),
+            if (busy)
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.inkSecondary,
+                ),
+              )
+            else
+              Icon(Icons.chevron_right_rounded,
+                  size: 22, color: AppColors.inkSecondary),
           ],
         ),
       ),
@@ -4036,8 +4153,8 @@ class _ActionRow extends StatelessWidget {
               ),
               if (value != null) ...[
                 Text(value!,
-                    style:
-                        TextStyle(fontSize: 13.5, color: AppColors.inkSecondary)),
+                    style: TextStyle(
+                        fontSize: 13.5, color: AppColors.inkSecondary)),
                 const SizedBox(width: 4),
               ],
               if (onTap != null)
@@ -4069,18 +4186,18 @@ class _TestRow extends StatelessWidget {
           onTest();
         },
         child: SizedBox(
-        height: 40,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+          height: 40,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                ),
               ),
-            ),
-            Container(
+              Container(
                 width: 66,
                 height: 32,
                 alignment: Alignment.center,
@@ -4097,9 +4214,9 @@ class _TestRow extends StatelessWidget {
                     color: AppColors.onInk,
                   ),
                 ),
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
         ),
       ),
     );

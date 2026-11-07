@@ -2,8 +2,8 @@ package app.remindsync.remindsync
 
 import java.util.Calendar
 
-/** 悬浮窗要展示的一条任务：标题 + 提醒时刻。 */
-data class QuickTask(val title: String, val at: Long)
+/** 悬浮窗要展示的一条任务：标题 + 提醒时刻（+ 可选备注）。 */
+data class QuickTask(val title: String, val at: Long, val note: String = "")
 
 /**
  * 从一段文字里粗略判断「这像不像一条带时间的任务」。
@@ -95,6 +95,19 @@ object QuickParse {
                     if (prefix == "凌晨" && hour == 12) hour = 0
                     matched = true
                 }
+            }
+        }
+
+        if (!matched) {
+            // 没有钟点、但有日期（明天 / 下周一 / 11月8日）：按当天 9:00 的全天任务。
+            val hasDate = dayWord.containsMatchIn(raw) ||
+                monthDay.containsMatchIn(raw) ||
+                nextMonthDay.containsMatchIn(raw) ||
+                weekend.containsMatchIn(raw)
+            if (hasDate) {
+                hour = 9
+                minute = 0
+                matched = true
             }
         }
 

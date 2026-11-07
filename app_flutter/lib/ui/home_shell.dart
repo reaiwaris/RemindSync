@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'haptics.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
+import '../data/clip_candidate.dart';
 import '../data/license.dart';
 import '../data/onboarding.dart';
 import '../data/preferences.dart';
@@ -23,7 +24,6 @@ import '../sync/sync_scheduler.dart';
 import '../sync/sync_settings.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
-import '../voice/quick_parse.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'app_icons.dart';
@@ -85,8 +85,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell>
-    with WidgetsBindingObserver {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 冷启动那条「从通知/悬浮窗进来」的处理是否已经做过。
   ///
   /// 用 static：切主题会重建 State，实例字段会被重置，就又会弹一次。
@@ -207,6 +206,7 @@ class _HomeShellState extends State<HomeShell>
 
   /// 剪贴板那段文字解析出来的标题与时间，卡片上直接展示、可改。
   String _clipboardTitle = '';
+  String _clipboardNote = '';
   DateTime? _clipboardDue;
   List<int> _clipboardReminders = const [5];
 
@@ -217,6 +217,7 @@ class _HomeShellState extends State<HomeShell>
     final task = TaskItem(
       id: '${now.microsecondsSinceEpoch}',
       title: title,
+      notes: _clipboardNote.isEmpty ? null : _clipboardNote,
       dueAt: due,
       createdAt: now,
       reminderCount: reminders.length,
@@ -224,6 +225,7 @@ class _HomeShellState extends State<HomeShell>
     );
     setState(() {
       _clipboardText = null;
+      _clipboardNote = '';
       _tasks = [..._tasks, task];
     });
     void_apply(_persist(task));
@@ -256,22 +258,26 @@ class _HomeShellState extends State<HomeShell>
       return;
     }
     if (!mounted) return;
-    if (text.length < 2 || text.length > 300) return;
-    // 只推荐「像一条任务」的：里面得有一个能认出来的时间。
-    //
-    // 以前只要有字就弹，复制一个手机号、一段网址、一句聊天记录都会问「要建任务吗」，
-    // 那是骚扰。现在要求解析出一个具体的截止时间，才值得打断用户。
-    final parsed = QuickParse.parse(text);
+    if (text.length < 4 || text.length > 1000) return;
+    // 网址和纯号码不是任务，别拿它们打扰用户。
+    if (RegExp(r'^https?://', caseSensitive: false).hasMatch(text)) return;
+    if (RegExp(r'^[\d\s+\-()（）]+$').hasMatch(text)) return;
+    // 复制来的文字经常是多行（微信聊天）：第一行当标题、其余当备注；
+    // 里面有时间就抽走，没有时间也给一小时后的默认提醒（卡片上能改）。
+    final candidates = parseClipCandidates(text);
+    if (candidates.isEmpty) return;
+    final candidate = candidates.first;
     if (!AppPrefs.clipboardQuickAdd) return;
-    if (parsed.dueAt == null || parsed.title.trim().isEmpty) return;
+    if (candidate.title.trim().isEmpty) return;
     if (text == AppPrefs.dismissedClipboard) return;
     if (text == _clipboardText) return;
     // 已经有添加面板开着的时候不插队。
     if (ModalRoute.of(context)?.isCurrent != true) return;
     setState(() {
       _clipboardText = text;
-      _clipboardTitle = parsed.title.trim();
-      _clipboardDue = parsed.dueAt;
+      _clipboardTitle = candidate.title;
+      _clipboardNote = candidate.note;
+      _clipboardDue = candidate.dueAt;
       _clipboardReminders = const [5];
     });
   }
@@ -279,7 +285,10 @@ class _HomeShellState extends State<HomeShell>
   /// 「忽略」：把这段文字记下来，下次进应用不再问同一个。
   void _dismissClipboard() {
     final text = _clipboardText;
-    setState(() => _clipboardText = null);
+    setState(() {
+      _clipboardText = null;
+      _clipboardNote = '';
+    });
     if (text != null) unawaited(AppPrefs.setDismissedClipboard(text));
   }
 
@@ -420,7 +429,6 @@ class _HomeShellState extends State<HomeShell>
     ));
   }
 
-
   /// 用户点了通知（或在通知里点开应用）时该去哪儿。
   ///
   /// 只有**强提醒**任务才进全屏页——普通提醒只是「提醒一下」，点开应该回到
@@ -560,7 +568,10 @@ class _HomeShellState extends State<HomeShell>
     if (result.failed > 0) {
       showToast(
         context,
-        tr('有 {n} 条提醒没排上：{msg}', args: {'n': '${result.failed}', 'msg': result.error ?? tr('系统拒绝了排程')}),
+        tr('有 {n} 条提醒没排上：{msg}', args: {
+          'n': '${result.failed}',
+          'msg': result.error ?? tr('系统拒绝了排程')
+        }),
       );
     }
   }
@@ -689,9 +700,8 @@ class _HomeShellState extends State<HomeShell>
       }
       // 坚果云在请求过多时回一段 XML（BlockedTemporarily），原文对用户没有
       // 任何意义；统一翻译成一句能照做的提示。
-      final message = throttled
-          ? _cooldownLabel
-          : tr('同步失败：{msg}', args: {'msg': text});
+      final message =
+          throttled ? _cooldownLabel : tr('同步失败：{msg}', args: {'msg': text});
       if (mounted) {
         setState(() {
           _lastSyncAt = DateTime.now();
@@ -876,8 +886,8 @@ class _HomeShellState extends State<HomeShell>
   bool get _rateLimited => _sync?.coolingDown ?? false;
 
   /// 「限流中，约 X 分钟后再试」：设置页和同步面板共用这一句。
-  String get _cooldownLabel => tr('限流中，约 {n} 分钟后再试',
-      args: {'n': '${_sync?.cooldownMinutes ?? 1}'});
+  String get _cooldownLabel =>
+      tr('限流中，约 {n} 分钟后再试', args: {'n': '${_sync?.cooldownMinutes ?? 1}'});
 
   String get _syncServer {
     final raw = _settings.url.trim();
@@ -961,7 +971,8 @@ class _HomeShellState extends State<HomeShell>
           title: Text(tr('同步状态')),
           content: Text(
             tr('还没有许可证 · 同步未启用。\n\n激活后可用：多设备同步、强提醒、外观自定义。'),
-            style: TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.inkSecondary),
+            style: TextStyle(
+                fontSize: 13.5, height: 1.5, color: AppColors.inkSecondary),
           ),
           actions: [
             TextButton(
@@ -1223,7 +1234,9 @@ class _HomeShellState extends State<HomeShell>
     if (base.repeat != RepeatRule.none) {
       final days = [...base.completedDays];
       if (done) {
-        if (!days.any((stamp) => dayOfStamp(stamp) == dayKey(at))) days.add(key);
+        if (!days.any((stamp) => dayOfStamp(stamp) == dayKey(at))) {
+          days.add(key);
+        }
       } else {
         final target = dayKey(at);
         days.removeWhere((stamp) => dayOfStamp(stamp) == target);
@@ -1312,8 +1325,9 @@ class _HomeShellState extends State<HomeShell>
     showToast(
       context,
       message,
-      action:
-          undo == null ? null : SnackBarAction(label: tr('撤回'), onPressed: undo),
+      action: undo == null
+          ? null
+          : SnackBarAction(label: tr('撤回'), onPressed: undo),
     );
   }
 
@@ -1773,7 +1787,8 @@ class _HomeShellState extends State<HomeShell>
               if (!mounted) return;
               // 成功就说「已同步」+ 时间；只有真失败才保留失败原因。
               setState(() => _lastSyncLabel = outcome.ok
-                  ? tr('已同步 · {clock}', args: {'clock': _clockOf(DateTime.now())})
+                  ? tr('已同步 · {clock}',
+                      args: {'clock': _clockOf(DateTime.now())})
                   : outcome.message);
               await _reload();
               // 电脑端带回来的任务也要有人替它们排提醒。
@@ -1906,8 +1921,8 @@ class _HomeShellState extends State<HomeShell>
           Positioned(
             right: 16,
             bottom: contentBottomPadding(context),
-            child:
-                TodayButton(onTap: () => _calendarKey.currentState?.goToToday()),
+            child: TodayButton(
+                onTap: () => _calendarKey.currentState?.goToToday()),
           ),
         // 剪贴板里刚复制的那句话：问一句要不要建成任务，就浮在底部栏上方。
         if (_clipboardText != null)
@@ -1965,8 +1980,8 @@ class _HomeShellState extends State<HomeShell>
           Positioned(
             right: railEdge + 16,
             bottom: 26,
-            child:
-                TodayButton(onTap: () => _calendarKey.currentState?.goToToday()),
+            child: TodayButton(
+                onTap: () => _calendarKey.currentState?.goToToday()),
           ),
         if (_clipboardText != null)
           Positioned(
@@ -2366,7 +2381,6 @@ class TodayList extends StatelessWidget {
   /// 往下拉的时候去网盘上取一次数据。
   final Future<void> Function()? onRefresh;
 
-
   /// 分组排布：手机上一条竖列；平板**这块面板真的够宽**时两列并排。
   ///
   /// 分组标题跟着自己那一列走，所以「今日 3」和「近三日 4」各自成块，
@@ -2562,60 +2576,61 @@ class TabBarRail extends StatelessWidget {
       radius: AppearanceAccess.floatingBarRadius,
       border: Border.all(color: AppColors.surfaceBorder),
       child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _RailIcon(
-            key: todayKey,
-            svg: AppIcons.listCheck,
-            active: index == 0,
-            label: tr('tab.today'),
-            onTap: () => onSelect(0),
-          ),
-          const SizedBox(height: 6),
-          _RailIcon(
-            key: listsKey,
-            svg: AppIcons.cards,
-            active: index == 1,
-            label: tr('tab.lists'),
-            onTap: () => onSelect(1),
-          ),
-          const SizedBox(height: 6),
-          _RailIcon(
-            key: calendarKey,
-            svg: AppIcons.calendar,
-            active: index == 2,
-            label: tr('tab.calendar'),
-            onTap: () => onSelect(2),
-          ),
-          const SizedBox(height: 12),
-          // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
-          Container(
-            width: 26,
-            height: 1,
-            color: AppColors.divider,
-          ),
-          const SizedBox(height: 12),
-          Material(
-            key: addKey,
-            color: AppColors.ink,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () {
-                Haptics.select();
-                onAdd();
-              },
-              child: SizedBox(
-                width: 52,
-                height: 52,
-                child: Icon(Icons.add_rounded, size: 28, color: AppColors.onInk),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _RailIcon(
+              key: todayKey,
+              svg: AppIcons.listCheck,
+              active: index == 0,
+              label: tr('tab.today'),
+              onTap: () => onSelect(0),
+            ),
+            const SizedBox(height: 6),
+            _RailIcon(
+              key: listsKey,
+              svg: AppIcons.cards,
+              active: index == 1,
+              label: tr('tab.lists'),
+              onTap: () => onSelect(1),
+            ),
+            const SizedBox(height: 6),
+            _RailIcon(
+              key: calendarKey,
+              svg: AppIcons.calendar,
+              active: index == 2,
+              label: tr('tab.calendar'),
+              onTap: () => onSelect(2),
+            ),
+            const SizedBox(height: 12),
+            // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
+            Container(
+              width: 26,
+              height: 1,
+              color: AppColors.divider,
+            ),
+            const SizedBox(height: 12),
+            Material(
+              key: addKey,
+              color: AppColors.ink,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  Haptics.select();
+                  onAdd();
+                },
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child:
+                      Icon(Icons.add_rounded, size: 28, color: AppColors.onInk),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -2775,8 +2790,8 @@ class TabBarFloating extends StatelessWidget {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(radius),
                     onTap: onAdd,
-                    child: Icon(Icons.add_rounded,
-                        size: 26, color: AppColors.ink),
+                    child:
+                        Icon(Icons.add_rounded, size: 26, color: AppColors.ink),
                   ),
                 ),
               ),

@@ -2,6 +2,7 @@ package app.remindsync.remindsync
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -107,6 +108,28 @@ class MainActivity : FlutterActivity() {
                         Handler(Looper.getMainLooper()).post {
                             TaskWidgetProvider.refresh(applicationContext)
                             result.success(true)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // 「检查更新」里的「打开下载页」：用系统浏览器打开 Gitee 的 release 页。
+        // 返回 false 表示没有浏览器 / 地址不合法，Dart 侧给 toast 兜底。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/url")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> {
+                        val url = call.arguments as? String
+                        if (url.isNullOrBlank()) {
+                            result.success(false)
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                result.success(true)
+                            } catch (error: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
                     else -> result.notImplemented()

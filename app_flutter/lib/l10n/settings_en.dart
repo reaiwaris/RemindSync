@@ -63,6 +63,18 @@ final Map<String, String> settingsEn = {
   '关于': 'About',
   '我的数据': 'My data',
   '版本': 'Version',
+  '检查更新': 'Check for updates',
+  '正在检查更新…': 'Checking for updates…',
+  '已是最新版本（当前 {version}）': 'You’re up to date (current {version})',
+  '检查失败，请稍后重试': 'Check failed — please try again later',
+  '发现新版本': 'Update available',
+  '当前 {current} → 最新 {latest}': 'Current {current} → Latest {latest}',
+  '打开下载页': 'Open download page',
+  '稍后': 'Later',
+  '没能打开浏览器，请手动访问 {url}':
+      'Couldn’t open a browser. Please visit {url} manually.',
+  '另有 {n} 条会一起添加': 'Plus {n} more will be added',
+  '已添加 {n} 条': 'Added {n}',
   '加密提醒 · 同步到自己的网盘': 'Encrypted reminders · synced to your own drive',
   '任务保存在这台设备本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。':
       'Tasks live on this device. Syncing uploads one encrypted file to your own drive — no server holds anything for you.',
@@ -92,10 +104,8 @@ final Map<String, String> settingsEn = {
       'Clears the drive URL, account and device name. Tasks are untouched.',
   '网盘地址、账号、应用密码和设备名都会清空，任务本身不受影响。':
       'The drive URL, account, app password and device name will be cleared. Your tasks stay.',
-  '已填同步密钥，同步的文件可以被解开。':
-      'A sync key is set, so synced files can be decrypted.',
-  '没填同步密钥时同步只能同步普通任务':
-      'Without a sync key only plain tasks can sync',
+  '已填同步密钥，同步的文件可以被解开。': 'A sync key is set, so synced files can be decrypted.',
+  '没填同步密钥时同步只能同步普通任务': 'Without a sync key only plain tasks can sync',
   '没填同步密钥时，只有普通任务会同步；要和另一台设备互相同步，得填它的 12 个词或主口令。':
       'Without a sync key only plain tasks sync; to share with another device, enter its 12 words or passphrase.',
   '填另一台设备上的 12 个词或主口令；两台设备填一样的，任务就能互相同步。':
@@ -175,7 +185,8 @@ final Map<String, String> settingsEn = {
   '主题': 'Theme',
   '语言': 'Language',
   '底部栏样式': 'Bottom bar style',
-  '圆角 {_radius.toStringAsFixed(0)}': 'Corner radius {_radius.toStringAsFixed(0)}',
+  '圆角 {_radius.toStringAsFixed(0)}':
+      'Corner radius {_radius.toStringAsFixed(0)}',
   '恢复默认圆角': 'Reset corner radius',
   '恢复默认颜色': 'Reset colours',
   '动画效果': 'Animations',
@@ -260,8 +271,7 @@ final Map<String, String> settingsEn = {
   '查看购买二维码大图': 'View the purchase QR code',
   '购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。':
       'The purchase QR code could not load. Search for “RemindSync” on Afdian to buy a code.',
-  '激活成功，强提醒与同步已解锁':
-      'Activated — strong reminders and sync are unlocked',
+  '激活成功，强提醒与同步已解锁': 'Activated — strong reminders and sync are unlocked',
   '激活失败，请稍后再试；多次失败请把激活码发给客服核对。':
       'Activation failed — try again shortly. If it keeps failing, send the code to support to check.',
   '本机数据仍在，激活后自动恢复同步。':
@@ -279,8 +289,7 @@ final Map<String, String> settingsEn = {
   '该激活码版本不受支持，请升级软件或联系客服':
       'This code’s version is not supported — update the app or contact support',
   '该激活码不适用于本软件': 'This code does not belong to RemindSync',
-  '激活码内容损坏，请联系客服':
-      'The code’s contents are damaged — contact support',
+  '激活码内容损坏，请联系客服': 'The code’s contents are damaged — contact support',
   '激活码无效或已被篡改': 'The code is invalid or has been tampered with',
   '订单号对不上：请填购买时的爱发电订单号后 6 位':
       'Order number mismatch — enter the last 6 characters of your Afdian order number',
@@ -316,12 +325,10 @@ final Map<String, String> settingsEn = {
       'So strong reminders can take over the lock screen (Android 14+)',
   '应用切到后台时仍能弹出提醒':
       'So reminders still pop up while the app is in the background',
-  '系统才不会把后台同步冻结':
-      'So the system does not freeze background sync',
+  '系统才不会把后台同步冻结': 'So the system does not freeze background sync',
   '在系统设置 → 应用 → 自启动里打开；开机后能自动运行':
       'Turn it on in Settings → Apps → Autostart; the app then starts after a reboot',
-  '在「系统设置 → 应用 → 自启动」里打开':
-      'Turn it on in “Settings → Apps → Autostart”',
+  '在「系统设置 → 应用 → 自启动」里打开': 'Turn it on in “Settings → Apps → Autostart”',
   '没能打开系统设置，请到「系统设置 → 应用 → 提醒同步」里手动开启':
       'Could not open system settings — enable it manually in “Settings → Apps → RemindSync”',
   '需手动确认': 'Check manually',
@@ -330,8 +337,7 @@ final Map<String, String> settingsEn = {
   '同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。':
       'On the same Wi-Fi it tries the local network first and falls back to the drive if it cannot connect or the keys differ.',
   '配对局域网设备…': 'Pair a local device…',
-  '悬浮窗：不用打开应用也能加清单':
-      'Floating window: add tasks without opening the app',
+  '悬浮窗：不用打开应用也能加清单': 'Floating window: add tasks without opening the app',
   '开会': 'Meeting',
   '悬浮栏圆角 {r}': 'Floating bar radius {r}',
   '导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在手机本地，同步到网盘的是另一份加密文件。':

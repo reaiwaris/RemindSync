@@ -13,8 +13,11 @@ Last updated: 2026-10-23
    in Chinese; in English, set the time with the When field.
 2. The tools under the input refine it: reminders, repeat, time, full editor.
 3. Desktop: the + in the header, or Ctrl+Shift+K for quick add.
-4. Clipboard: copy a line containing a time and the app offers to turn it into a
-   task the next time you open it. Text without a time is ignored.
+4. Clipboard: copy a line (or a multi-line chat excerpt) and the app offers to
+   turn it into a task the next time you open it. With the accessibility helper
+   on, copying or selecting text in other apps also pops a quick-add card. The
+   first line becomes the title, the rest the note; no time is fine (defaults to
+   one hour later).
 
 2. Completing, editing, deleting
 1. Phone: tap the circle on the left of a card to complete; tap the body to edit.
@@ -113,8 +116,9 @@ party.
 - Vibration: reminder and haptic feedback (the latter can be turned off).
 - Microphone (voice input, if you use it): recognised on the device by the system
   speech service; no audio is uploaded by the app.
-- Clipboard: read only when the app comes to the foreground, and only to offer a
-  task if the text contains a time. Never read in the background, never sent.
+- Clipboard: read once when the app comes to the foreground; with the
+  accessibility helper on, only the text you copy/select is taken from the
+  accessibility event to suggest a task. Saved only when you tap Add, never sent.
 
 4. Your control
 - Disconnect sync, clear the sync key, or export everything as JSON at any time.

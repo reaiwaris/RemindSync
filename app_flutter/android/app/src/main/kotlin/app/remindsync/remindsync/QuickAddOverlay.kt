@@ -34,6 +34,9 @@ object QuickAddOverlay {
     private var view: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var task: QuickTask? = null
+
+    /** 一次识别可能拆出多条候选：点「添加」会一起收下。 */
+    private var batch: List<QuickTask> = emptyList()
     private var due: Calendar = Calendar.getInstance()
     private var remindMinutes: Int = 5
 
@@ -48,6 +51,13 @@ object QuickAddOverlay {
     }
 
     fun show(context: Context, parsed: QuickTask) {
+        showCandidates(context, listOf(parsed))
+    }
+
+    /** 一张卡最多收下一批候选（多行文字拆出来的多条任务）。 */
+    fun showCandidates(context: Context, tasks: List<QuickTask>) {
+        if (tasks.isEmpty()) return
+        val firstTask = tasks.first()
         if (!Settings.canDrawOverlays(context)) {
             Toast.makeText(
                 context,
@@ -65,14 +75,32 @@ object QuickAddOverlay {
             return
         }
         dismiss()
-        task = parsed
-        due = Calendar.getInstance().apply { timeInMillis = parsed.at }
+        batch = tasks
+        task = firstTask
+        due = Calendar.getInstance().apply { timeInMillis = firstTask.at }
 
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val v = LayoutInflater.from(context).inflate(R.layout.overlay_quick_add, null)
 
         val title = v.findViewById<TextView>(R.id.oa_title)
-        title.setText(parsed.title)
+        title.setText(firstTask.title)
+
+        val noteView = v.findViewById<TextView>(R.id.oa_note)
+        val more = tasks.size - 1
+        val noteText = buildString {
+            if (firstTask.note.isNotBlank()) append(firstTask.note)
+            if (more > 0) {
+                if (isNotEmpty()) append(" · ")
+                append(
+                    label(context, "batch", "另有 {n} 条会一起添加")
+                        .replace("{n}", more.toString()),
+                )
+            }
+        }
+        if (noteText.isNotBlank()) {
+            noteView.text = noteText
+            noteView.visibility = View.VISIBLE
+        }
 
         val timeButton = v.findViewById<TextView>(R.id.oa_time)
         val bellButton = v.findViewById<TextView>(R.id.oa_remind)
@@ -128,16 +156,29 @@ object QuickAddOverlay {
                 Toast.makeText(context, "标题不能为空", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            save(context, text, due.timeInMillis, remindMinutes)
-            // 立刻把提醒排上：用户可能不会再打开应用。
-            QuickReminder.schedule(
-                context,
-                System.currentTimeMillis().toInt(),
-                text,
-                due.timeInMillis,
-                remindMinutes,
-            )
-            Toast.makeText(context, "已添加：$text", Toast.LENGTH_SHORT).show()
+            val items = batch.toMutableList()
+            if (items.isEmpty()) items.add(QuickTask(text, due.timeInMillis))
+            // 卡片上改的标题/时间只作用于第一条；其余候选保留各自识别出的时间。
+            items[0] = items[0].copy(title = text, at = due.timeInMillis)
+            val base = System.currentTimeMillis().toInt()
+            for ((index, item) in items.withIndex()) {
+                save(context, item.title, item.at, remindMinutes, item.note)
+                // 立刻把提醒排上：用户可能不会再打开应用。
+                QuickReminder.schedule(
+                    context,
+                    base + index,
+                    item.title,
+                    item.at,
+                    remindMinutes,
+                )
+            }
+            val message = if (items.size == 1) {
+                "已添加：$text"
+            } else {
+                label(context, "addedCount", "已添加 {n} 条")
+                    .replace("{n}", items.size.toString())
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             dismiss()
         }
 
@@ -195,13 +236,15 @@ object QuickAddOverlay {
         }
         view = null
         params = null
+        batch = emptyList()
     }
 
     /** 追加到队列文件；Flutter 端读完会清空。 */
-    private fun save(context: Context, title: String, at: Long, remind: Int) {
+    private fun save(context: Context, title: String, at: Long, remind: Int, note: String) {
         val file = File(context.filesDir, "pending_clip_tasks.json")
         val entry = org.json.JSONObject()
             .put("title", title)
+            .put("note", note)
             .put("dueAt", at)
             .put("remindMinutes", remind)
             .put("createdAt", System.currentTimeMillis())

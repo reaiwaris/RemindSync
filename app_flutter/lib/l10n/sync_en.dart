@@ -72,8 +72,7 @@ const Map<String, String> syncEn = {
       'DNS lookup failed: the phone may be offline, or the system blocks this app’s network access.',
   '系统拒绝了网络访问（缺少联网权限）。':
       'The system refused network access (missing internet permission).',
-  '连接超时，网盘没有在预期时间内响应。':
-      'Timed out: the drive did not answer in time.',
+  '连接超时，网盘没有在预期时间内响应。': 'Timed out: the drive did not answer in time.',
   '服务器拒绝了连接，检查地址的协议和端口。':
       'The server refused the connection — check the scheme and port of the URL.',
   'HTTPS 握手失败，证书或网络中间设备有问题。':
@@ -199,8 +198,10 @@ const Map<String, String> syncEn = {
   '基于 {n} 条任务': 'Based on {n} tasks',
   '完成 {done} / 该完成 {due}': '{done} done / {due} due',
   '打开应用设置失败:{msg}': 'Could not open the app settings: {msg}',
-  '打开精确闹钟设置失败，回退到应用详情页:{msg}': 'Could not open the exact-alarm settings; fell back to app details: {msg}',
-  '打开通知设置失败，回退到应用详情页:{msg}': 'Could not open the notification settings; fell back to app details: {msg}',
+  '打开精确闹钟设置失败，回退到应用详情页:{msg}':
+      'Could not open the exact-alarm settings; fell back to app details: {msg}',
+  '打开通知设置失败，回退到应用详情页:{msg}':
+      'Could not open the notification settings; fell back to app details: {msg}',
   '排程提醒失败:{msg}': 'Scheduling the reminder failed: {msg}',
   '提前 {n} 分钟 · ': '{n} min before · ',
   '提醒没排上：{msg}': 'Reminder not scheduled: {msg}',
@@ -239,7 +240,8 @@ const Map<String, String> syncEn = {
   '删除失败：\$error': 'Delete failed: \$error',
   '打开应用设置失败: \$error': 'Could not open the app settings: \$error',
   '申请通知权限失败: \$error': 'Requesting the notification permission failed: \$error',
-  '数据库打不开，先用内存库: \$error': 'Cannot open the database; using memory storage: \$error',
+  '数据库打不开，先用内存库: \$error':
+      'Cannot open the database; using memory storage: \$error',
   '提醒：\${_reminderLabel}': 'Reminders: \${_reminderLabel}',
   '重复：\$_repeat': 'Repeat: \$_repeat',
   '要加进清单吗': 'Add this to your tasks?',
@@ -249,7 +251,7 @@ const Map<String, String> syncEn = {
   '提前 {n} 分钟': '{n} min before',
   '从哪些地方识别': 'Where to look for tasks',
   '识别输入框里打的字': 'Text you type in input fields',
-  '识别选中的文字（刚复制的那段）': 'Text you select (just copied)',
+  '识别选中的文字（选中后自动识别）': 'Selected text (recognised automatically)',
   '识别屏幕上的文字（容易误报，默认关）': 'Text on screen (noisy, off by default)',
   '测试普通通知': 'Test normal notification',
   '测试强提醒': 'Test strong reminder',
@@ -294,8 +296,7 @@ const Map<String, String> syncEn = {
       'Each layout renders real cards and navigation, using the same breakpoints as the device.',
   // 同步错误与自检
   '请先填写网盘信息': 'Fill in the drive details first',
-  '请先填写服务器地址、账号和应用密码':
-      'Fill in the server URL, account and app password first',
+  '请先填写服务器地址、账号和应用密码': 'Fill in the server URL, account and app password first',
   '请填写同步密钥': 'Enter the sync key',
   '请填写同步密钥：另一台设备上的 12 个词，或你当初设置的主口令':
       'Enter the sync key: the 12 words from another device, or the passphrase you chose',
@@ -303,8 +304,7 @@ const Map<String, String> syncEn = {
   '还没读取': 'Not read yet',
   '未命名': 'Untitled',
   '网盘没有响应，稍后再试': 'The drive did not respond — try again later',
-  '连不上网盘，检查一下网络或同步地址':
-      'Cannot reach the drive — check the network or the URL',
+  '连不上网盘，检查一下网络或同步地址': 'Cannot reach the drive — check the network or the URL',
   '网盘账号或应用密码不正确（401）': 'Wrong account or app password (401)',
   '网盘临时限制访问（请求太频繁），请过几分钟再同步':
       'The drive is rate limiting us — try again in a few minutes',
@@ -402,8 +402,7 @@ const Map<String, String> syncEn = {
   '已创建 · {clock}': 'Created · {clock}',
   '已创建，但任务还没上传：{msg}': 'Created, but tasks were not uploaded yet: {msg}',
   // 局域网配对与数据层报错
-  '同步密钥不正确，或数据已损坏':
-      'The sync key is wrong, or the data is damaged',
+  '同步密钥不正确，或数据已损坏': 'The sync key is wrong, or the data is damaged',
   'AES-KW 明文长度不合法': 'Invalid AES-KW plaintext length',
   '局域网端口 {port} 被占用，或系统不允许监听：{error}':
       'Port {port} is in use, or the system will not let the app listen: {error}',
@@ -415,10 +414,8 @@ const Map<String, String> syncEn = {
       'Wrong pairing code, or the other device has stopped pairing',
   '对方还没准备好同步密钥：先在对方设备上成功同步一次':
       'The other device has no sync key yet — sync it once successfully first',
-  '对方没有答应配对（HTTP {status}）':
-      'The other device refused to pair (HTTP {status})',
-  '对方返回的内容看不懂':
-      'Could not make sense of the other device’s reply',
+  '对方没有答应配对（HTTP {status}）': 'The other device refused to pair (HTTP {status})',
+  '对方返回的内容看不懂': 'Could not make sense of the other device’s reply',
   '对方的同步密钥和你不一致，换设备前先对一下 12 个词':
       'The other device has a different sync key — compare the 12 words before switching devices',
   '对方没有发共享密钥': 'The other device did not send a shared secret',
@@ -428,10 +425,8 @@ const Map<String, String> syncEn = {
       'The other device rejected this key (the sync key may have changed)',
   '局域网设备没有响应（HTTP {status}）':
       'The local device did not respond (HTTP {status})',
-  '对方的同步密钥和你不一致':
-      'The other device’s sync key differs from yours',
-  '局域网连不上：{error}':
-      'Could not connect over the local network: {error}',
+  '对方的同步密钥和你不一致': 'The other device’s sync key differs from yours',
+  '局域网连不上：{error}': 'Could not connect over the local network: {error}',
   '{path}/vault.bin 不存在 —— 请先在另一台设备上同步一次，或者在「同步目录」里填上那台设备用的文件夹':
       '{path}/vault.bin is missing — sync once on the other device first, or set the sync folder to the one that device uses',
   '{msg} · 如果同步密钥没有配错，那这份密钥文件八成是旧的：先在另一台设备上「同步」一次，再回来试试。':

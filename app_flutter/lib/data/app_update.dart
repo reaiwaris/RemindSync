@@ -1,0 +1,194 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'app_version.dart';
+
+/// Gitee 上这个仓库的最新 release 接口。
+const String latestReleaseApi =
+    'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases/latest';
+
+/// 用户点「检查更新」后最多等 8 秒：超时就当失败，界面给一句人话提示。
+const Duration updateCheckTimeout = Duration(seconds: 8);
+
+/// 接口没给 `html_url` 时的兜底下载页（Gitee 的 release 列表）。
+const String releasePageFallback =
+    'https://gitee.com/warisablimit/RemindSync/releases';
+
+/// Gitee release 接口里我们用到的两个字段。
+@immutable
+class ReleaseInfo {
+  const ReleaseInfo({
+    required this.tagName,
+    required this.version,
+    required this.htmlUrl,
+  });
+
+  /// 原始 tag，例如 `v1.85.15`。
+  final String tagName;
+
+  /// 去掉 `v` 前缀（以及 `+构建号`）后的版本，例如 `1.85.15`。
+  final String version;
+
+  /// 这个 release 的网页地址，供「打开下载页」使用。
+  final String htmlUrl;
+}
+
+/// 手动检查更新的结果。
+enum UpdateStatus { upToDate, updateAvailable, failed }
+
+@immutable
+class UpdateCheckResult {
+  const UpdateCheckResult._({
+    required this.status,
+    required this.currentVersion,
+    this.latestVersion,
+    this.downloadUrl,
+  });
+
+  const UpdateCheckResult.upToDate({
+    required String currentVersion,
+    String? latestVersion,
+  }) : this._(
+          status: UpdateStatus.upToDate,
+          currentVersion: currentVersion,
+          latestVersion: latestVersion,
+        );
+
+  const UpdateCheckResult.updateAvailable({
+    required String currentVersion,
+    required String latestVersion,
+    required String downloadUrl,
+  }) : this._(
+          status: UpdateStatus.updateAvailable,
+          currentVersion: currentVersion,
+          latestVersion: latestVersion,
+          downloadUrl: downloadUrl,
+        );
+
+  const UpdateCheckResult.failed({required String currentVersion})
+      : this._(status: UpdateStatus.failed, currentVersion: currentVersion);
+
+  final UpdateStatus status;
+
+  /// 本机版本（已去掉 `+构建号`）。
+  final String currentVersion;
+
+  /// 远端最新版本；失败时为 null。
+  final String? latestVersion;
+
+  /// 「打开下载页」要打开的地址；只有 [UpdateStatus.updateAvailable] 时非空。
+  final String? downloadUrl;
+}
+
+/// 把 `v1.85.15`、`1.85.15+1864`、` 1.85.15 ` 统一成 `1.85.15`。
+String normalizeVersion(String raw) {
+  var text = raw.trim();
+  if (text.startsWith('v') || text.startsWith('V')) {
+    text = text.substring(1).trim();
+  }
+  final plus = text.indexOf('+');
+  if (plus >= 0) text = text.substring(0, plus);
+  return text.trim();
+}
+
+/// 按**数字**逐段比较两个版本号：`1.85.9 < 1.85.14`，不是字符串比较。
+///
+/// 返回 -1 / 0 / 1；缺的段按 0 补（`1.85` 等于 `1.85.0`）。
+int compareVersions(String a, String b) {
+  final left = normalizeVersion(a).split('.');
+  final right = normalizeVersion(b).split('.');
+  final length = left.length > right.length ? left.length : right.length;
+  for (var i = 0; i < length; i++) {
+    final l = i < left.length ? _numberPrefix(left[i]) : 0;
+    final r = i < right.length ? _numberPrefix(right[i]) : 0;
+    if (l != r) return l < r ? -1 : 1;
+  }
+  return 0;
+}
+
+/// [candidate] 是否比 [current] 新。
+bool isNewerVersion(String candidate, String current) =>
+    compareVersions(candidate, current) > 0;
+
+/// 取一段版本号开头的数字；`15-beta` 记作 15，非数字记 0。
+int _numberPrefix(String raw) {
+  final match = RegExp(r'^\d+').firstMatch(raw.trim());
+  if (match == null) return 0;
+  return int.tryParse(match.group(0)!) ?? 0;
+}
+
+/// 解析 Gitee 的 release JSON。
+///
+/// 只返回界面真正需要的字段；字段缺失或格式不对时返回 null，由调用方当作
+/// 「检查失败」，绝不把异常抛到界面上。
+ReleaseInfo? parseLatestRelease(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map) return null;
+    final tag = decoded['tag_name'];
+    if (tag is! String || tag.trim().isEmpty) return null;
+    final version = normalizeVersion(tag);
+    if (version.isEmpty) return null;
+
+    final rawUrl = decoded['html_url'];
+    final htmlUrl = rawUrl is String ? rawUrl.trim() : '';
+    return ReleaseInfo(
+      tagName: tag,
+      version: version,
+      htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : releasePageFallback,
+    );
+  } on Object {
+    return null;
+  }
+}
+
+bool _isHttpUrl(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
+}
+
+/// 请求 Gitee 最新 release，和本机版本比较。
+///
+/// 任何失败（无网、超时、非 200、JSON 不对）都返回 [UpdateStatus.failed]，
+/// 不抛异常——按钮点下去界面最坏也只是弹一句「检查失败，请稍后重试」。
+///
+/// [httpClient] 只给测试注入用；传 null 时自己建一个，并在结束时关掉。
+Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
+  final currentVersion = normalizeVersion(appVersion);
+  final client = httpClient ?? http.Client();
+  try {
+    final response = await client.get(
+      Uri.parse(latestReleaseApi),
+      headers: const {'Accept': 'application/json'},
+    ).timeout(updateCheckTimeout);
+
+    if (response.statusCode != 200) {
+      return UpdateCheckResult.failed(currentVersion: currentVersion);
+    }
+    final release = parseLatestRelease(response.body);
+    if (release == null) {
+      return UpdateCheckResult.failed(currentVersion: currentVersion);
+    }
+    if (isNewerVersion(release.version, currentVersion)) {
+      return UpdateCheckResult.updateAvailable(
+        currentVersion: currentVersion,
+        latestVersion: release.version,
+        downloadUrl: release.htmlUrl,
+      );
+    }
+    return UpdateCheckResult.upToDate(
+      currentVersion: currentVersion,
+      latestVersion: release.version,
+    );
+  } on Object catch (error) {
+    // TimeoutException / SocketException / FormatException 都在这里收口。
+    debugPrint('update check failed: $error');
+    return UpdateCheckResult.failed(currentVersion: currentVersion);
+  } finally {
+    if (httpClient == null) client.close();
+  }
+}

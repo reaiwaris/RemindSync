@@ -35,6 +35,13 @@ class ClipWatchService : AccessibilityService() {
     private var pickedText: String = ""
     private var pickedAt: Long = 0L
 
+    // 拖选择柄会连续发事件：等 350ms 没新事件，再把停下来的选区当成一次复制。
+    private var pendingSelection: Runnable? = null
+
+    // Android 10+ 后台应用读不到剪贴板，所以复制内容主要靠无障碍事件取文字；
+    // 同一段文字 5 秒内只弹一次卡。
+    private val copiedDeduper = ClipTextDeduper()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -52,9 +59,13 @@ class ClipWatchService : AccessibilityService() {
         if (!enabled(this)) return
 
         val type = e.eventType
-        val fromInput = type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
-            type == AccessibilityEvent.TYPE_VIEW_FOCUSED
-        val fromCopy = type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
+        // 有些应用在文本变化事件里带上 ACTION_COPY：这是最直接的「刚复制」信号。
+        val isCopyAction = type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+            e.action == ACTION_COPY
+        val fromInput = type == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+            (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && !isCopyAction)
+        val fromCopy = type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
+            isCopyAction
         val fromScreen = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         if (!fromInput && !fromCopy && !fromScreen) return
@@ -68,6 +79,7 @@ class ClipWatchService : AccessibilityService() {
         if (e.packageName == packageName) return
 
         val now = System.currentTimeMillis()
+        val node: AccessibilityNodeInfo? = e.source
 
         // 「屏幕内容」：扫当前窗口所有文字，节流 6 秒。
         if (fromScreen) {
@@ -81,45 +93,51 @@ class ClipWatchService : AccessibilityService() {
             return
         }
 
-        val node: AccessibilityNodeInfo? = e.source
+        // 「复制」动作：直接取节点全文/事件文本，不再依赖被系统拒绝的剪贴板。
+        if (isCopyAction) {
+            val copied = node?.text?.toString()?.trim().orEmpty()
+                .ifEmpty { e.text.joinToString(" ").trim() }
+            if (copied.length >= 2) handleCopied(copied, now)
+            return
+        }
 
-        // 「复制内容」：Android 10+ 读不到剪贴板，于是跟踪选区——
-        //   · 拖选择柄时记下选中的那段字；
-        //   · 选区被收起（点「复制」之后系统会清空选区）就算一次复制。
+        // 「复制内容」：Android 10+ 后台读不到剪贴板，于是从无障碍事件取文字——
+        //   · 拖选择柄时记下选中的那段字，停手 350ms 就当作一次复制；
+        //   · 选区被收起（点「复制」之后系统可能清空选区）也交出去。
+        // 以前要等「选区被收起」才处理，很多应用点「复制」并不收起选区，
+        // 于是微信里复制了也永远不弹卡。
         if (fromCopy) {
             val full = node?.text?.toString().orEmpty()
             val start = e.fromIndex
             val end = e.toIndex
+            // 有些应用（含部分微信版本）不给 source 节点，但事件里带着选中文字。
+            val eventText = e.text.joinToString(" ").trim()
             val selected = if (start >= 0 && end > start && end <= full.length) {
                 full.substring(start, end).trim()
             } else {
-                ""
+                eventText
             }
 
-            if (selected.length >= 4) {
-                // 还在选：先记下来，等它被收起。
+            if (selected.length >= 2) {
                 pickedText = selected
                 pickedAt = now
+                pendingSelection?.let { main.removeCallbacks(it) }
+                val runnable = Runnable {
+                    pendingSelection = null
+                    handleCopied(selected, System.currentTimeMillis())
+                }
+                pendingSelection = runnable
+                main.postDelayed(runnable, 350)
                 return
             }
 
-            // 选区收起了：如果刚刚选过东西，视作复制。
-            var copied = pickedText
-            val fresh = now - pickedAt in 1..20000
+            val picked = pickedText
             pickedText = ""
-            // 选区没记到（有些应用不发选择事件）：再试一次剪贴板。
-            // Android 10+ 常被系统拒绝，所以只是「能读到就用」的兜底。
-            if (copied.length < 4 && !fresh) {
-                copied = clipboardText().orEmpty()
+            if (picked.length >= 2 && now - pickedAt in 1..1500) {
+                handleCopied(picked, now)
             }
-            if (copied.length < 4) return
-            if (copied == lastText) return
-            if (now - lastAt < 2000) return
-            val parsed = QuickParse.parse(copied) ?: return
-            lastText = copied
-            lastAt = now
-            RecentTexts.remember(this, copied)
-            main.post { QuickAddOverlay.show(this, parsed) }
+            // 光标移动（没选中任何字）也会发这个事件：不读剪贴板，避免把上次
+            // 复制的东西反复弹出来。Android 10+ 后台本来也读不到剪贴板。
             return
         }
 
@@ -144,20 +162,25 @@ class ClipWatchService : AccessibilityService() {
         main.post { QuickAddOverlay.show(this, parsed) }
     }
 
-    /** 扫当前窗口里的文字（最多三层，避免在长列表里卡住）。 */
-    /** 读剪贴板（可能被系统拒绝，读不到就返回 null）。 */
-    private fun clipboardText(): String? {
-        return try {
-            val manager =
-                getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val clip = manager.primaryClip ?: return null
-            if (clip.itemCount == 0) return null
-            clip.getItemAt(0).coerceToText(this)?.toString()?.trim()
-        } catch (_: Throwable) {
-            null
-        }
+    /**
+     * 复制/选中得到一段文字：拆成候选任务，弹悬浮卡。
+     *
+     * 同一条文字 5 秒内只弹一次（选择事件 + 复制动作常常同一条文字连发）。
+     */
+    private fun handleCopied(text: String, now: Long) {
+        val normalized = text.trim()
+        if (normalized.length < 2 || normalized.length > 1000) return
+        if (!copiedDeduper.accept(normalized, now)) return
+        val candidates = ClipText.candidates(normalized, now)
+        if (candidates.isEmpty()) return
+        lastText = normalized
+        lastAt = now
+        RecentTexts.remember(this, normalized)
+        val tasks = candidates.map { QuickTask(it.title, it.at, it.note) }
+        main.post { QuickAddOverlay.showCandidates(this, tasks) }
     }
 
+    /** 扫当前窗口里的文字（最多三层，避免在长列表里卡住）。 */
     private fun screenText(): String? {
         val root = rootInActiveWindow ?: return null
         val builder = StringBuilder()
@@ -172,6 +195,9 @@ class ClipWatchService : AccessibilityService() {
     }
 
     companion object {
+        /** AccessibilityNodeInfo.ACTION_COPY：部分应用在文本变化事件里带上「复制」动作。 */
+        const val ACTION_COPY = 0x00004000
+
         /** 当前活着的服务实例。 */
         var instance: ClipWatchService? = null
 

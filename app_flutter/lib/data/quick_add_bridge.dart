@@ -32,11 +32,13 @@ class QuickAddBridge {
         if (entry is! Map) continue;
         final title = (entry['title'] as String?)?.trim() ?? '';
         if (title.isEmpty) continue;
+        final note = (entry['note'] as String?)?.trim() ?? '';
         final at = (entry['dueAt'] as num?)?.toInt() ?? 0;
         final remind = (entry['remindMinutes'] as num?)?.toInt() ?? 5;
         tasks.add(TaskItem(
           id: 'qa${at}_${tasks.length}',
           title: title,
+          notes: note.isEmpty ? null : note,
           dueAt: DateTime.fromMillisecondsSinceEpoch(at),
           createdAt: now,
           reminderCount: 1,
