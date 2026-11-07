@@ -59,10 +59,10 @@ class AppPrefs {
 
   /// 桌面图标角标显示今日逾期数。默认开。
   ///
-  /// 优先写启动器自己的角标接口（见 `data/task_badge.dart` 与 Kotlin 的
+  /// 只写启动器自己的角标接口（见 `data/task_badge.dart` 与 Kotlin 的
   /// `ShortcutBadgerCompat`）：数字直接挂在桌面图标右上角，通知栏里不会多
-  /// 一条。只有桌面不支持时才回退到标准通知角标，几秒后自动撤掉。
-  /// 少数桌面两种都不支持，这种情况下开关开着也不显示——所以界面上要写清楚。
+  /// 一条。桌面不支持就不显示，**不会用通知兜底**。
+  /// 所以界面上要写清楚：支持的桌面才有数字。
   static bool badgeOverdue = true;
 
   static Future<void> setBadgeOverdue(bool value) async {

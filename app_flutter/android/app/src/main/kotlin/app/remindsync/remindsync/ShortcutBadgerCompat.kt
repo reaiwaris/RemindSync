@@ -12,7 +12,8 @@ import android.os.Bundle
  *
  * 国内 ROM 没有统一的角标 API：每家启动器各有一组私有广播 / ContentProvider。
  * 这里按当前**默认桌面**的包名挑一种写法，写进去就返回 true；认不出桌面或写
- * 失败返回 false，由 `TaskBadge` 回退到「通知角标」。
+ * 失败返回 false——调用方（`TaskBadge`）只记日志、什么都不显示，不会用通知
+ * 去凑一个角标。
  *
  * 支持：小米/Redmi/Poco（MIUI/HyperOS）、OPPO/ColorOS/realme/OnePlus、vivo/iQOO、
  * 华为/荣耀、三星、Sony、HTC、ADW、Apex、Nova、华硕。
@@ -78,7 +79,7 @@ object ShortcutBadgerCompat {
      * 把 [count] 写到当前桌面的角标上。
      *
      * @return true 表示桌面认识我们这一套接口（写完不抛异常）；false 表示这个
-     *   桌面不在支持列表里，调用方应该回退到通知角标。
+     *   桌面不在支持列表里，图标右上角不会出现数字（不会发通知兜底）。
      */
     fun setBadge(context: Context, count: Int): Boolean {
         val launcher = launcherPackage(context) ?: return false

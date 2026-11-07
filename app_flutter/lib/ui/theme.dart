@@ -30,6 +30,20 @@ class AppColors {
 
   static Color _pick(Color light, Color dark) => _dark ? dark : light;
 
+  /// 把一块底色按「玻璃强度」算成半透明。
+  ///
+  /// **所有**会透出背景的面（卡片、底部栏、弹窗、输入框、设置页）都走这一个
+  /// 函数，别处不要再自己写 `withValues(alpha: …)`：否则同一个「毛玻璃强度」
+  /// 在不同页面上会算出不同的下限，用户调透明度时有的面动了、有的没动。
+  static Color glassFill(
+    Color base,
+    double alpha, {
+    double minAlpha = 0.20,
+  }) {
+    final value = alpha.clamp(minAlpha, 1.0).toDouble();
+    return base.withValues(alpha: value);
+  }
+
   /// Near-black rather than pure black: pure black on white is harsh, and it makes
   /// the grey secondary text look broken.
   static Color get ink => _pick(const Color(0xFF0A0A0A), const Color(0xFFF2F2F2));
@@ -59,25 +73,74 @@ class AppColors {
   /// 可读性交给压层和卡片底色去保证，而不是偷偷抬高透明度。
   static double get glassMinAlpha => 0.20;
 
+  /// 设置页卡片的不透明度下限。
+  ///
+  /// 设置页以文字为主：用户把「背景透明度」调到很高（数值很小）时，如果卡片
+  /// 也跟任务卡一样透，字就直接压照片上了。这里给一个 0.82 的底板——透明度
+  /// 设置仍然生效（0.82–1.0 之间变化），但绝不会低到读不清。
+  static const double settingsMinAlpha = 0.82;
+
+  /// 设置页里「抬高一层」的面（返回钮、输入框、分段控件）的下限。
+  ///
+  /// 它们叠在卡片之上，还要靠描边和阴影立起来，所以比卡片更实一档。
+  static const double settingsRaisedMinAlpha = 0.92;
+
   static Color get surface => glassEnabled
-      ? _pick(
-          const Color(0xFFF7F7F5)
-              .withValues(alpha: glassCardAlpha.clamp(glassMinAlpha, 1.0)),
-          const Color(0xFF17171A)
-              .withValues(alpha: glassCardAlpha.clamp(glassMinAlpha, 1.0)),
+      ? glassFill(
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
+          glassCardAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
-  /// 设置页卡片的底色：**始终不透明**。
-  ///
-  /// 开了自定义背景后 [surface] 会按用户的毛玻璃强度变半透明，文字压在照片
-  /// 上会读不清（用户反馈「设置背景图后字体看不清」）。设置页/权限页以文字为
-  /// 主，卡片固定用这一块实底；背景图仍然从卡片之间的缝隙透出来。
-  static Color get settingsSurface =>
-      _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
 
-  /// 设置页顶部返回键那种圆形按钮的实底（比卡片亮一档，浅色下能看出圆）。
-  static Color get settingsSurfaceRaised =>
-      _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+  /// 设置页卡片的底色：跟随「背景透明度」设置，但有 [settingsMinAlpha] 的地板。
+  ///
+  /// 以前这里写死成不透明，用户调完背景透明度进设置页发现「设置页不遵循
+  /// 设置」；现在和 [surface] 走同一个 [glassFill]，只是下限不同。
+  static Color get settingsSurface => glassEnabled
+      ? glassFill(
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
+          glassCardAlpha,
+          minAlpha: settingsMinAlpha,
+        )
+      : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+
+  /// 设置页顶部返回键那种圆形按钮的底色（比卡片亮一档，浅色下能看出圆）。
+  ///
+  /// 同样跟随背景透明度，但下限更高，保证按钮压在照片上也还是一个实心圆。
+  static Color get settingsSurfaceRaised => glassEnabled
+      ? glassFill(
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
+          glassLargeAlpha,
+          minAlpha: settingsRaisedMinAlpha,
+        )
+      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+
+  /// 返回圆钮的 1px 描边：比它自己的底色深/亮一档，和卡片同色时也分得开。
+  static Color get settingsBackBorder =>
+      _pick(const Color(0xFFDCDCD6), const Color(0xFF3C3C42));
+
+  /// 返回圆钮的阴影：背景图上只靠描边还不够，需要一层投影把它托起来。
+  static List<BoxShadow> get settingsBackShadow => <BoxShadow>[
+        BoxShadow(
+          color: _pick(const Color(0x1F000000), const Color(0x99000000)),
+          blurRadius: 10,
+          offset: const Offset(0, 2),
+        ),
+      ];
+
+  /// 设置页卡片上的文字颜色。
+  ///
+  /// 有背景图时用更硬的黑/白（对比度高于平时的灰阶），照片再花也读得清；
+  /// 没有背景图时保持原来的 [ink]。
+  static Color get settingsInk => glassEnabled
+      ? _pick(const Color(0xFF000000), const Color(0xFFFFFFFF))
+      : ink;
+
+  /// 设置页卡片上的次级文字颜色（有背景图时同样压深/提亮一档）。
+  static Color get settingsInkSecondary => glassEnabled
+      ? _pick(const Color(0xFF3D3D3D), const Color(0xFFE6E6E6))
+      : inkSecondary;
 
   static Color get surfaceBorder => _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E));
   static Color get inkMeta => glassEnabled
@@ -85,18 +148,18 @@ class AppColors {
       : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93));
   /// 底部栏/侧栏的底色：比卡片再透一档，磨砂才看得出来。
   static Color get barGlass => glassEnabled
-      ? _pick(
-          const Color(0xFFFFFFFF)
-              .withValues(alpha: glassLargeAlpha.clamp(glassMinAlpha, 1.0)),
-          const Color(0xFF1E1E22)
-              .withValues(alpha: glassLargeAlpha.clamp(glassMinAlpha, 1.0)),
+      ? glassFill(
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
 
   static Color get surfaceRaised => glassEnabled
-      ? _pick(
-          const Color(0xFFFFFFFF).withValues(alpha: glassLargeAlpha),
-          const Color(0xFF1E1E22).withValues(alpha: glassLargeAlpha),
+      ? glassFill(
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
   static Color get divider => _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30));
@@ -117,18 +180,20 @@ class AppColors {
   /// 弹窗内部的小块（输入框、下拉）底色：比弹窗本身深（深色）/浅（浅色）一档，
   /// 这样标题、备注、时间看起来是同一套控件。
   static Color get fieldFill => glassEnabled
-      ? _pick(
-          const Color(0xFFDEDEDE).withValues(alpha: glassLargeAlpha),
-          const Color(0xFF141417).withValues(alpha: glassLargeAlpha),
+      ? glassFill(
+          _pick(const Color(0xFFDEDEDE), const Color(0xFF141417)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFDEDEDE), const Color(0xFF141417));
 
   /// 弹窗内部「板块」的底色：比弹窗本身明显一档，
   /// 用来区分「基本信息 / 最近的问题 / 设备列表」这些区块。
   static Color get insetCard => glassEnabled
-      ? _pick(
-          const Color(0xFFE4E4E4).withValues(alpha: glassLargeAlpha),
-          const Color(0xFF2A2A30).withValues(alpha: glassLargeAlpha),
+      ? glassFill(
+          _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
 
@@ -142,9 +207,10 @@ class AppColors {
   /// 现在只在这里定义一次，深色统一到 2A2A30（比弹窗底色亮一档，看起来是
   /// 「能操作的区域」）；浅色沿用输入框原来那块 E4E4E4，不改变已经统一过的观感。
   static Color get controlFill => glassEnabled
-      ? _pick(
-          const Color(0xFFE4E4E4).withValues(alpha: glassLargeAlpha),
-          const Color(0xFF2A2A30).withValues(alpha: glassLargeAlpha),
+      ? glassFill(
+          _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
 
@@ -153,9 +219,10 @@ class AppColors {
   /// 之前弹窗里同时出现近黑和深灰两种底（页面色 + 面板色），看起来像拼起来的。
   /// 现在所有弹窗都用这一种：浅色 = 白，深色 = 深灰。
   static Color get sheetCard => glassEnabled
-      ? _pick(
-          const Color(0xFFFFFFFF).withValues(alpha: glassLargeAlpha),
-          const Color(0xFF1E1E22).withValues(alpha: glassLargeAlpha),
+      ? glassFill(
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
+          glassLargeAlpha,
+          minAlpha: glassMinAlpha,
         )
       : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
 
@@ -296,6 +363,15 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     dividerColor: AppColors.divider,
+    // 弹窗统一内外边距：左右 24 让卡片不贴屏幕边；动作区单独留 12，主按钮
+    // 高度由各按钮自己固定 48（见设置页的 _PrimaryButton/_SecondaryButton）。
+    dialogTheme: DialogThemeData(
+      // 弹窗是压在最上面的一层：透明度可以跟随设置，但地板要比卡片高，
+      // 否则背景图会从字底下透上来。
+      backgroundColor: AppColors.settingsSurfaceRaised,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    ),
     textTheme: base.textTheme.apply(
       bodyColor: AppColors.ink,
       displayColor: AppColors.ink,
@@ -323,10 +399,32 @@ double contentBottomPadding(BuildContext context) {
   final rail = size.shortestSide >= 600 &&
       MediaQuery.of(context).orientation == Orientation.landscape;
   // 正好让最后一行停在导航栏上沿：多留 20dp 会让「已经全部显示」的列表
-  // 还能再往下拖一截，看起来像没加载完。
-  return rail ? 16 : bottomBarHeight(context) + 6;
+  // 还能再往下拖一截，看起来像没加载完。这一小缝走统一的 [AppGap.gapSm]。
+  return rail ? AppGap.gapLg : bottomBarHeight(context) + AppGap.gapSm;
 }
 
+
+/// 全应用的间距刻度。
+///
+/// 所有 `SizedBox(height: …)`、`padding` 里的空隙都从这四档里取，不要再写
+/// 3/5/6/7/9/14 这种一次性数字：同一种「一行里的小缝」在不同页面上必须
+/// 是同一个值。设置页卡片之间的距离是特例，固定
+/// `SettingsMetrics.cardGap`（10）。
+class AppGap {
+  AppGap._();
+
+  /// 紧贴的一小缝：标题与副标题、图标与文字。
+  static const double gapXs = 4;
+
+  /// 一组控件之间：两行文字、两个并排的标签。
+  static const double gapSm = 8;
+
+  /// 同一块内容里的段间距：输入框之间、按钮与说明之间。
+  static const double gapMd = 12;
+
+  /// 块与块之间：卡片与列表、标题区与正文、页面左右留白。
+  static const double gapLg = 16;
+}
 
 /// 圆角。
 ///

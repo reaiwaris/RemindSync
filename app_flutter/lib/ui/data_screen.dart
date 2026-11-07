@@ -291,8 +291,7 @@ class _DataScreenState extends State<DataScreen> {
 /// 「桌面角标显示逾期数」开关。
 ///
 /// 放「我的数据」页：角标是数据的外显，不属于通知设置（通知页按之前的要求
-/// 只留两项）。默认打开；关掉会立刻把那条静默的角标通知撤掉，不用等下一次
-/// 任务变化。
+/// 只留两项）。默认打开；关掉会立刻把角标写成 0，不用等下一次任务变化。
 class BadgeRow extends StatefulWidget {
   const BadgeRow({super.key, required this.tasks});
 
@@ -332,7 +331,7 @@ class _BadgeRowState extends State<BadgeRow> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  tr('支持的桌面（小米 / OPPO / vivo / 华为 / 三星等）直接把数字显示在图标右上角，通知栏不会多一条；其它桌面自动退回标准通知角标。'),
+                  tr('在支持的桌面（小米 / OPPO / vivo / 华为 / 荣耀 / 三星等）上显示今日逾期数；不支持的桌面不会显示，也不会出现在通知栏。'),
                   style: TextStyle(
                       fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
                 ),

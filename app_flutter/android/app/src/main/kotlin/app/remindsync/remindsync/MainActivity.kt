@@ -208,8 +208,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        // 桌面图标角标：Dart 侧算出「今日逾期数」，这里用一条静默通知把数字
-        // 挂到桌面图标上。count = 0 时撤掉，不留一个 0。
+        // 桌面图标角标：Dart 侧算出「今日逾期数」，这里写启动器自己的角标
+        // 接口。写不进去就不显示——不再发任何通知。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TaskBadge.CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -305,6 +305,10 @@ class MainActivity : FlutterActivity() {
         // 冷启动时先记下意图里带的强提醒任务。
         pendingStrongTaskId = intent?.getStringExtra(StrongAlarm.EXTRA_TASK_ID)
         super.onCreate(savedInstanceState)
+        // 旧版本在桌面不支持角标时会挂一条 `badge_only` 通知。升级后它不会
+        // 自己消失，所以每次启动都撤一次、并删掉那个渠道——用户的通知栏和
+        // 通知设置里都不该再看到它。
+        TaskBadge.cleanupLegacy(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -92,8 +92,8 @@ final Map<String, String> settingsEn = {
       'The installer is downloaded, but the system couldn’t open its install screen. Open the download page to get it in a browser instead.',
   '没能打开浏览器，请手动访问 {url}':
       'Couldn’t open a browser. Please visit {url} manually.',
-  '支持的桌面（小米 / OPPO / vivo / 华为 / 三星等）直接把数字显示在图标右上角，通知栏不会多一条；其它桌面自动退回标准通知角标。':
-      'Supported launchers (Xiaomi, OPPO, vivo, Huawei, Samsung and others) show the number on the app icon itself — no extra notification. Other launchers fall back to the standard notification badge.',
+  '在支持的桌面（小米 / OPPO / vivo / 华为 / 荣耀 / 三星等）上显示今日逾期数；不支持的桌面不会显示，也不会出现在通知栏。':
+      'Shows today’s overdue count on supported launchers (Xiaomi, OPPO, vivo, Huawei, Honor, Samsung and others). Unsupported launchers show no badge — and nothing appears in the notification shade.',
   '另有 {n} 条会一起添加': 'Plus {n} more will be added',
   '已添加 {n} 条': 'Added {n}',
   '加密提醒 · 同步到自己的网盘': 'Encrypted reminders · synced to your own drive',

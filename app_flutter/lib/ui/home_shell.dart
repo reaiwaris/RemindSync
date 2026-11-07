@@ -1089,7 +1089,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _loading = false;
       });
       // 任务增删改、勾选完成之后都会走到这里：桌面角标跟着重算一次。
-      // 开关关着时 TaskBadge.apply 会直接撤掉那条角标通知。
+      // 开关关着时 TaskBadge.apply 会把角标写成 0。
       unawaited(TaskBadge.apply(_tasks));
     } catch (error) {
       debugPrint('load failed: $error');
@@ -2383,8 +2383,9 @@ class _Header extends StatelessWidget {
         embedded ? 8 : (compact ? 6 : 12),
       ),
       child: Row(
-        crossAxisAlignment:
-            compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        // 标题/副标题整块与右侧的同步/设置按钮垂直居中：以前顶部对齐，
+        // 按钮顶端和标题顶端齐平，视觉上像按钮「掉」在标题旁边。
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: compact

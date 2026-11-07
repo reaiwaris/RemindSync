@@ -702,7 +702,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.5,
-                        color: AppColors.inkSecondary,
+                        color: AppColors.settingsInkSecondary,
                       ),
                     ),
                   ),
@@ -967,24 +967,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: _back,
             child: Container(
+              key: const ValueKey('settings_back'),
               width: backSide,
               height: backSide,
               decoration: BoxDecoration(
+                // 返回钮和卡片用**不同的层级**：更亮一档的表面 + 1px 描边 +
+                // 阴影。以前它和卡片同色，压在背景图上等于隐形。
                 color: AppColors.settingsSurfaceRaised,
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.settingsBackBorder,
+                  width: 1,
+                ),
+                boxShadow: AppColors.settingsBackShadow,
               ),
               child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 17,
-                color: AppColors.ink,
+                color: AppColors.settingsInk,
               ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        Text(tr('设置'), style: AppText.pageTitle),
-        const SizedBox(height: 3),
-        Text(_dateLabel, style: AppText.pageSubtitle),
+        const SizedBox(height: AppGap.gapLg),
+        Text(
+          tr('设置'),
+          style: AppText.pageTitle.copyWith(color: AppColors.settingsInk),
+        ),
+        const SizedBox(height: AppGap.gapXs),
+        Text(
+          _dateLabel,
+          style: AppText.pageSubtitle.copyWith(color: AppColors.settingsInk),
+        ),
       ],
     );
   }
@@ -1022,8 +1036,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(width: SettingsMetrics.iconGap),
                       Expanded(
-                          child:
-                              Text(tr('我的数据'), style: AppText.cardTitle)),
+                          child: Text(
+                        tr('我的数据'),
+                        style: AppText.cardTitle
+                            .copyWith(color: AppColors.settingsInk),
+                      )),
                       SizedBox(
                         width: SettingsMetrics.trailingIconSize,
                         height: SettingsMetrics.trailingIconSize,
@@ -1115,12 +1132,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: SettingsMetrics.iconGap),
               Expanded(
                 child: Text(label,
-                    style: TextStyle(fontSize: 15, color: AppColors.ink)),
+                    style: TextStyle(
+                        fontSize: 15, color: AppColors.settingsInk)),
               ),
               if (value != null) ...[
                 Text(value,
-                    style:
-                        TextStyle(fontSize: 13, color: AppColors.inkTertiary)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.settingsInkSecondary)),
                 const SizedBox(width: 8),
               ],
               SizedBox(
@@ -2060,7 +2079,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // StatefulBuilder 的 setState 才是这里的正主；上面用 markNeedsBuild
           // 只是为了让 submit() 不依赖闭包捕获。
           return AlertDialog(
-            backgroundColor: AppColors.surfaceRaised,
+            backgroundColor: AppColors.settingsSurfaceRaised,
             title: Text(tr('输入激活码')),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2612,7 +2631,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return showDialog<_UpdateChoice>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceRaised,
+        backgroundColor: AppColors.settingsSurfaceRaised,
         title: Text(tr('发现新版本')),
         content: Text(
           tr('当前 {current} → 最新 {latest}', args: {
@@ -2741,7 +2760,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final open = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceRaised,
+        backgroundColor: AppColors.settingsSurfaceRaised,
         title: Text(tr('下载失败')),
         content: Text(
           message,
@@ -2787,7 +2806,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final open = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceRaised,
+        backgroundColor: AppColors.settingsSurfaceRaised,
         title: Text(tr('无法启动安装')),
         content: Text(
           tr('安装包已经下载好，但系统没能打开安装界面。可以打开下载页用浏览器重新下载。'),
@@ -3321,7 +3340,7 @@ class _MiniButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surfaceRaised,
+      color: AppColors.settingsSurfaceRaised,
       borderRadius: BorderRadius.circular(AppRadius.base),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.base),
@@ -3369,7 +3388,7 @@ class UpdateProgressDialog extends StatelessWidget {
     return PopScope(
       canPop: false,
       child: AlertDialog(
-        backgroundColor: AppColors.surfaceRaised,
+        backgroundColor: AppColors.settingsSurfaceRaised,
         title: ValueListenableBuilder<int>(
           valueListenable: progress,
           builder: (context, percent, _) => Text(
@@ -3401,8 +3420,11 @@ class UpdateProgressDialog extends StatelessWidget {
 /// 圆角和「清单卡片」用的是同一个 [AppRadius.card]；卡片之间的距离固定
 /// [SettingsMetrics.cardGap]，不再由每个调用方各写一个 5/8/10/12。
 ///
-/// 底色用 [AppColors.settingsSurface]（始终不透明）：开了自定义背景后，半透明
-/// 卡片会让文字压在照片上读不清；这里宁可牺牲一点通透感，也要保证可读性。
+/// 底色用 [AppColors.settingsSurface]：跟随用户的「背景透明度」设置，
+/// 但不会低于 [AppColors.settingsMinAlpha]（0.82）——设置页以文字为主，
+/// 再透下去字就压在照片上了。卡片里的正文颜色同时走
+/// [AppColors.settingsInk] / [AppColors.settingsInkSecondary]，有背景图时
+/// 对比度更高。
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({
     super.key,
@@ -3511,13 +3533,14 @@ class SettingsRow extends StatelessWidget {
                           Flexible(
                             child: Text(
                               title,
-                              style: AppText.cardTitle,
+                              style: AppText.cardTitle
+                                  .copyWith(color: AppColors.settingsInk),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           if (summary != null) ...[
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppGap.gapSm),
                             // 摘要也得能缩：英文下「Recognise after copying」比
                             // 中文长一倍，不给 Flexible 就会撑爆这一行。
                             Flexible(
@@ -3525,7 +3548,8 @@ class SettingsRow extends StatelessWidget {
                                 summary!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppText.cardMeta,
+                                style: AppText.cardMeta.copyWith(
+                                    color: AppColors.settingsInkSecondary),
                               ),
                             ),
                           ],
@@ -3608,14 +3632,16 @@ class _StatRow extends StatelessWidget {
       height: 36,
       child: Row(
         children: [
-          Text(label, style: AppText.cardMeta),
+          Text(label,
+              style: AppText.cardMeta
+                  .copyWith(color: AppColors.settingsInkSecondary)),
           const Spacer(),
           Text(
             '$value',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+              color: AppColors.settingsInk,
             ),
           ),
         ],
@@ -3651,7 +3677,7 @@ class _WhiteField extends StatelessWidget {
       padding: EdgeInsets.only(left: 14, right: trailing.isEmpty ? 14 : 4),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
+        color: AppColors.settingsSurfaceRaised,
         borderRadius: AppRadius.card,
       ),
       child: Row(
@@ -3714,7 +3740,9 @@ class _PrimaryButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: AppColors.surfaceRaised,
+              // 黑底上的字必须是实色：以前用 surfaceRaised，开了背景图后
+              // 它带透明度，主按钮的字会跟着变淡。
+              color: AppColors.onInk,
             ),
           ),
         ),
@@ -3753,7 +3781,7 @@ class _SecondaryButton extends StatelessWidget {
           height: 48,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.surfaceRaised,
+            color: AppColors.settingsSurfaceRaised,
             borderRadius: AppRadius.card,
             border: Border.all(color: AppColors.divider),
           ),
@@ -3831,7 +3859,7 @@ class _DangerButton extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
+        color: AppColors.settingsSurfaceRaised,
         borderRadius: AppRadius.card,
         border:
             Border.all(color: AppColors.overdueMark.withValues(alpha: 0.35)),
@@ -3897,7 +3925,7 @@ class _SegmentedControl extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
+        color: AppColors.settingsSurfaceRaised,
         // 分段控件跟卡片/底栏用同一套系统圆角，不再写死 999。
         borderRadius: AppRadius.control,
       ),
@@ -3971,7 +3999,7 @@ class _StatusRow extends StatelessWidget {
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
+        color: AppColors.settingsSurfaceRaised,
         borderRadius: AppRadius.card,
       ),
       child: Row(
@@ -4458,7 +4486,7 @@ class _SupportBody extends StatelessWidget {
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: AppColors.isDark
-                ? AppColors.surfaceRaised
+                ? AppColors.settingsSurfaceRaised
                 : const Color(0xFFFFFFFF),
             borderRadius: AppRadius.card,
             border: Border.all(color: AppColors.surfaceBorder),
