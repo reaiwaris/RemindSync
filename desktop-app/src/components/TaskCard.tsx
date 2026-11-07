@@ -83,7 +83,8 @@ export function TaskCard({
 }: {
   task: Task;
   selected?: boolean;
-  onOpen: (id: string) => void;
+  /** 打开详情：带上这张卡代表的那一天，编辑面板里的「只删这一次」才落在同一天。 */
+  onOpen: (id: string, dayAt?: number) => void;
   showList?: boolean;
   dayAt?: number;
 }) {
@@ -142,11 +143,11 @@ export function TaskCard({
         data-leaving={leaving ?? 'false'}
         role="button"
         tabIndex={0}
-        onClick={() => onOpen(task.id)}
+        onClick={() => onOpen(task.id, dayAt)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onOpen(task.id);
+            onOpen(task.id, dayAt);
           }
         }}
       >
@@ -201,7 +202,7 @@ export function TaskCard({
             type="button"
             className="task__action"
             aria-label={t('task.action.edit')}
-            onClick={() => onOpen(task.id)}
+            onClick={() => onOpen(task.id, dayAt)}
           >
             <Pencil size={16} />
           </button>

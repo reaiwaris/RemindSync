@@ -14,7 +14,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { TaskCard } from '../src/components/TaskCard';
+import { TaskCard, isOverdue } from '../src/components/TaskCard';
 import { groupTaskWindows } from '../src/views/TasksViews';
 import { occurrenceMap } from '../src/core/stats';
 import { isSkippedOn, needsDeleteScopeChoice, planDelete } from '../src/core/delete';
@@ -235,6 +235,8 @@ describe('视图过滤：跳过的那天不出现，别的天照旧', () => {
     expect(onTheDay.overdue).toHaveLength(0);
     expect(onTheDay.today).toHaveLength(0);
     expect(onTheDay.completed).toHaveLength(0);
+    // 这一天被跳过了，但整串还在：下一次（明天）照旧出现在「近三日」。
+    expect(onTheDay.next3.map((entry) => dayKey(entry.due!.at))).toEqual([KEY2]);
 
     // 第二天再看：重复规则没动过，所以它照旧出现在列表里。
     const nextDay = groupTaskWindows([skippedToday], LATER_NEXT_DAY, true);
@@ -244,7 +246,12 @@ describe('视图过滤：跳过的那天不出现，别的天照旧', () => {
 
   it('没有跳过记录的日子完全不受影响（对照组）', () => {
     const normal = task();
-    expect(groupTaskWindows([normal], LATER_SAME_DAY, true).overdue).toHaveLength(1);
+    // 重复任务按「发生的那一天」进组：今天这一次在「今日」，即使已经过了
+    // 时刻也是这天的任务（卡片自己会标逾期），不会因为过点就换组。
+    const windows = groupTaskWindows([normal], LATER_SAME_DAY, true);
+    expect(windows.today.map((entry) => entry.id)).toEqual([TASK_ID]);
+    expect(windows.overdue).toHaveLength(0);
+    expect(isOverdue(normal, LATER_SAME_DAY)).toBe(true);
     expect(occurrenceMap([normal], DAY1, addDays(DAY1, 1)).has(KEY1)).toBe(true);
   });
 });
@@ -255,7 +262,8 @@ describe('删除入口（store 集成）', () => {
     await store.init();
     try {
       await store.createVault('repeat-delete-test', KDF_TEST);
-      const due = Date.now();
+      // 固定的一天：避免测试在午夜前后跨天，`laterToday` 变成明天。
+      const due = new Date(2026, 10, 6, 9, 0).getTime();
       const id = await store.addTask({
         title: '起床',
         due: { at: due, isAllDay: false, tz: 'Asia/Shanghai' },
@@ -277,9 +285,14 @@ describe('删除入口（store 集成）', () => {
       const trashed = store.getState().tasks.filter((t) => t.deleted && t.deletedAt);
       expect(trashed).toHaveLength(0);
 
-      // 今天不显示，明天仍然显示。
-      expect(groupTaskWindows(store.getState().tasks, laterToday, true).overdue).toHaveLength(0);
-      expect(groupTaskWindows(store.getState().tasks, tomorrow, true).overdue).toHaveLength(1);
+      // 今天不显示；明天那一次照旧进「近三日」，明天当天再看就在「今日」。
+      const onTheDay = groupTaskWindows(store.getState().tasks, laterToday, true);
+      expect(onTheDay.today).toHaveLength(0);
+      expect(onTheDay.overdue).toHaveLength(0);
+      expect(onTheDay.next3.map((entry) => dayKey(entry.due!.at))).toEqual([dayKey(tomorrow)]);
+      const nextDay = groupTaskWindows(store.getState().tasks, tomorrow, true);
+      expect(nextDay.today.map((entry) => entry.id)).toContain(id);
+      expect(nextDay.overdue).toHaveLength(0);
 
       // 2) 再删整个重复任务：整串消失、进回收站。
       await store.deleteTaskScoped(id, 'series', tomorrow);
@@ -294,7 +307,7 @@ describe('删除入口（store 集成）', () => {
       saved = store.getState().tasks.find((t) => t.id === id)!;
       expect(saved.deleted).toBe(false);
       expect(saved.skippedDays).toEqual([keyToday]);
-      expect(groupTaskWindows(store.getState().tasks, tomorrow, true).overdue).toHaveLength(1);
+      expect(groupTaskWindows(store.getState().tasks, tomorrow, true).today.map((entry) => entry.id)).toContain(id);
     } finally {
       clearInterval((store as unknown as { tickTimer?: ReturnType<typeof setInterval> }).tickTimer);
     }
@@ -305,7 +318,7 @@ describe('删除入口（store 集成）', () => {
     await store.init();
     try {
       await store.createVault('repeat-unskip-test', KDF_TEST);
-      const due = Date.now();
+      const due = new Date(2026, 10, 6, 9, 0).getTime();
       const id = await store.addTask({
         title: '起床',
         due: { at: due, isAllDay: false, tz: 'Asia/Shanghai' },
@@ -317,7 +330,8 @@ describe('删除入口（store 集成）', () => {
 
       await store.unskipTaskDay(id, due);
       expect(store.getState().tasks.find((t) => t.id === id)!.skippedDays).toEqual([]);
-      expect(groupTaskWindows(store.getState().tasks, due + 3_600_000, true).overdue).toHaveLength(1);
+      // 撤销之后，今天这一次回到「今日」。
+      expect(groupTaskWindows(store.getState().tasks, due + 3_600_000, true).today.map((entry) => entry.id)).toEqual([id]);
     } finally {
       clearInterval((store as unknown as { tickTimer?: ReturnType<typeof setInterval> }).tickTimer);
     }

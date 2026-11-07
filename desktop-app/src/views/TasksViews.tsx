@@ -9,11 +9,11 @@ import { useMemo } from 'react';
 import { CalendarCheck, CheckCircle, Plus } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { TaskCard, isDoneOn } from '../components/TaskCard';
+import { TaskCard } from '../components/TaskCard';
 import { Button, EmptyState } from '../components/primitives';
 import { QuickAdd } from '../components/QuickAdd';
 import { addDays, startOfDay } from '../core/time';
-import { sortTasks } from '../core/crdt';
+import { expandOccurrences, sortTasks } from '../core/crdt';
 import { isSkippedOn } from '../core/delete';
 import type { Task } from '../core/types';
 
@@ -24,6 +24,63 @@ export interface TaskWindows {
   next7: Task[];
   next15: Task[];
   completed: Task[];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 把卡片代表的「那一天」写回 due.at：显示、勾选、删「这一次」都落在那天。 */
+function asOccurrence(task: Task, at: number): Task {
+  return { ...task, due: { ...(task.due as NonNullable<Task['due']>), at } };
+}
+
+/** 两个本地日零点差几天（用日期算，避开夏令时的 23/25 小时）。 */
+function dayGap(start: number, at: number): number {
+  return Math.round((startOfDay(at) - start) / DAY_MS);
+}
+
+/**
+ * 重复任务按**发生的那一天**进组。
+ *
+ * 以前这里拿 `task.due.at`（建任务时第一次的日期）去分组，于是：
+ *  - 「每天」的任务第二天还在用第一天的时刻，永远落在「逾期」，七天后直接掉出
+ *    所有分组——日历上天天有，今日/清单里却没有；
+ *  - 今天勾掉后又把整条任务塞进 `completed`，而今日/清单两页根本不渲染这一组，
+ *    于是「今天完成 → 明天那次不出现」。
+ *
+ * 现在和日历走同一套展开（`expandOccurrences`，`skippedDays` 也在里面过滤）：
+ *  - 今天这一次进「今天」，**已完成也留着**（勾选状态可见）；
+ *  - 之前漏掉的那一次（最近的一次）进「逾期」，更早的算历史；
+ *  - 未来最近的那一次按它落在哪一天进「近三日 / 近七日 / 近十五日」。
+ */
+function placeRecurring(
+  task: Task,
+  start: number,
+  in15: number,
+  windows: Pick<TaskWindows, 'overdue' | 'today' | 'next3' | 'next7' | 'next15'>,
+): void {
+  const occurrences = expandOccurrences(task, addDays(start, -7), in15);
+  let todayAt: number | null = null;
+  let futureAt: number | null = null;
+  let missedAt: number | null = null;
+  for (const at of occurrences) {
+    const gap = dayGap(start, at);
+    if (gap < 0) {
+      // 之前漏掉的几次里只留最近一次：一条「每天」不该在逾期里堆七行。
+      if (missedAt === null || at > missedAt) missedAt = at;
+    } else if (gap === 0) {
+      todayAt = at;
+    } else if (gap <= 14 && futureAt === null) {
+      futureAt = at;
+    }
+  }
+  if (todayAt !== null) windows.today.push(asOccurrence(task, todayAt));
+  if (missedAt !== null) windows.overdue.push(asOccurrence(task, missedAt));
+  if (futureAt !== null) {
+    const gap = dayGap(start, futureAt);
+    if (gap <= 2) windows.next3.push(asOccurrence(task, futureAt));
+    else if (gap <= 6) windows.next7.push(asOccurrence(task, futureAt));
+    else if (gap <= 14) windows.next15.push(asOccurrence(task, futureAt));
+  }
 }
 
 /**
@@ -47,16 +104,19 @@ export function groupTaskWindows(tasks: Task[], now: number, weekStartMonday: bo
   const completed: Task[] = [];
   for (const task of alive) {
     if (!task.due) continue;
+    if (task.recurrence) {
+      // 旧数据里整串被标成 done 的重复任务：仍然当作「已完成」处理。
+      if (task.status === 'done') {
+        completed.push(task);
+        continue;
+      }
+      placeRecurring(task, start, in15, { overdue, today, next3, next7, next15 });
+      continue;
+    }
+    // 一次性任务的口径完全不变（逾期按时刻算）。
     // 「只删这一次」：那一天被跳过，当天就不该出现在今日/清单里。
     // 只影响这一天——明天再算时它自然又回到列表上（重复规则没动过）。
     if (isSkippedOn(task, now)) continue;
-    const at = task.due.at;
-    // 重复任务只看「今天」这一次：昨天的 key 不能代表今天，否则勾过一次
-    // 之后这个任务会永远停在已完成里，第二天再也不出现。
-    if (task.recurrence && isDoneOn(task, start)) {
-      completed.push(task);
-      continue;
-    }
     if (task.status === 'done') {
       completed.push(task);
       continue;
@@ -64,6 +124,7 @@ export function groupTaskWindows(tasks: Task[], now: number, weekStartMonday: bo
     // 逾期按**时刻**算：今天 21:25 的任务，22:00 看它就已经逾期，
     // 不能因为还属于「今天」就藏进今日段——清单页没有今日段，它会整条消失。
     // 更早的历史（超过七天）不再堆上来。
+    const at = task.due.at;
     if (at < now) {
       if (at >= addDays(start, -7)) overdue.push(task);
     } else if (at < todayEnd) today.push(task);
@@ -97,7 +158,8 @@ function Section({
 }: {
   title: string;
   tasks: Task[];
-  onOpen: (id: string) => void;
+  /** 打开详情时带上这一行代表的那一天：勾选 / 删「这一次」都只动那天。 */
+  onOpen: (id: string, dayAt?: number) => void;
   showList?: boolean;
   /** 已完成列表按天展开，同一任务会有多行：每行要知道自己代表哪一天。 */
   dayAtFor?: (task: Task) => number | undefined;
@@ -111,17 +173,21 @@ function Section({
       </div>
       <div className="list-panel">
         <div className="tasklist stagger">
-          {tasks.map((task) => (
-            <TaskCard
-              // 重复任务同一天只出现一次，但不同天会出现多行，key 要带上那一天。
-              key={`${task.id}:${task.completedAt ?? task.due?.at ?? ''}`}
-              task={task}
-              selected={false}
-              onOpen={onOpen}
-              showList={showList}
-              dayAt={dayAtFor?.(task)}
-            />
-          ))}
+          {tasks.map((task) => {
+            // 重复任务的每一行代表展开后的那一次；一次性任务就是它自己的日期。
+            const dayAt = dayAtFor?.(task) ?? task.due?.at;
+            return (
+              <TaskCard
+                // 重复任务同一天只出现一次，但不同天会出现多行，key 要带上那一天。
+                key={`${task.id}:${task.completedAt ?? task.due?.at ?? ''}`}
+                task={task}
+                selected={false}
+                onOpen={(id) => onOpen(id, dayAt)}
+                showList={showList}
+                dayAt={dayAt}
+              />
+            );
+          })}
         </div>
       </div>
     </section>
@@ -132,7 +198,7 @@ function Section({
 export function TodayView() {
   const t = useT();
   const groups = useWindows();
-  const openEditor = (id: string) => appStore.setEditingTask(id);
+  const openEditor = (id: string, dayAt?: number) => appStore.setEditingTask(id, dayAt ?? null);
   const activeListId = useApp((s) => s.activeListId);
 
   const openCount =
@@ -171,7 +237,7 @@ export function TodayView() {
 
 export function ListsView() {
   const t = useT();
-  const openEditor = (id: string) => appStore.setEditingTask(id);
+  const openEditor = (id: string, dayAt?: number) => appStore.setEditingTask(id, dayAt ?? null);
   const windows = useWindows();
 
   const total =
@@ -215,7 +281,7 @@ export function CompletedView() {
   const t = useT();
   const tasks = useApp((s) => s.tasks);
   const weekStartMonday = useApp((s) => s.weekStartMonday);
-  const openEditor = (id: string) => appStore.setEditingTask(id);
+  const openEditor = (id: string, dayAt?: number) => appStore.setEditingTask(id, dayAt ?? null);
 
   const groups = useMemo(() => {
     // 完成记录有两个来源：一次性任务的 status/completedAt，以及重复任务的
