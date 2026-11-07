@@ -282,12 +282,5 @@ class MainActivity : FlutterActivity() {
     }
 
     /** 本应用的无障碍服务是否已经在系统里打开。 */
-    private fun isAccessibilityOn(): Boolean {
-        val expected = "$packageName/${ClipWatchService::class.java.name}"
-        val enabled = android.provider.Settings.Secure.getString(
-            contentResolver,
-            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
-    }
+    private fun isAccessibilityOn(): Boolean = AppPermissions.accessibilityEnabled(this)
 }

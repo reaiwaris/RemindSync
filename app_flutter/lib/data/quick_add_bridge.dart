@@ -58,17 +58,14 @@ class QuickAddBridge {
     } catch (_) {}
   }
 
-  /// 同步「识别来源」的三个开关给原生。
-  static Future<void> setSources({
-    required bool input,
-    required bool copy,
-    required bool screen,
-  }) async {
+  /// 同步「根据用户复制来添加」这一个开关给原生。
+  ///
+  /// 以前这里是三个参数（`src_input` / `src_copy` / `src_screen`）。输入框和
+  /// 屏幕那两条已经删掉——原生侧不再读那两个 key，这里也就不再传。
+  static Future<void> setSources({required bool copy}) async {
     try {
       await _channel.invokeMethod<bool>('setSources', {
-        'src_input': input,
         'src_copy': copy,
-        'src_screen': screen,
       });
     } catch (_) {}
   }

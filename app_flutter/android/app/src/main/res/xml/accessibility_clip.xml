@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 三种来源：输入框文字、选中的文字、窗口内容。
-     具体用哪几种由应用内开关决定（原生每次事件都会再查一遍开关）。 -->
+<!-- 只做一件事：识别「复制」。
+     · accessibilityEventTypes 必须同时包含文本选择变化（0x2000）和文本变化
+       （0x10）：微信在长按菜单里点「复制」时，不同版本只发其中一个。
+       clicked / longClicked 用来捕获自绘菜单里的「复制」项；
+       windowState/contentChanged 作兜底。
+     · **不写 android:packageNames**：一旦限定包名，白名单之外的应用（微信、
+       QQ、浏览器）复制的东西全部收不到——这是「复制后不弹」最常见的配置错误。
+     · flagIncludeNotImportantViews 必须有：微信聊天里的节点大多没被标成
+       「对无障碍重要」，不开它事件根本不会送过来。
+     · notificationTimeout 从 300 降到 100：拖选择柄会连发事件，攒 300ms 会把
+       「选中 → 点复制 → 选区收起」这一串合成一个，中间的选中文字就丢了。 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewTextChanged|typeViewFocused|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityEventTypes="typeViewTextSelectionChanged|typeViewTextChanged|typeViewClicked|typeViewLongClicked|typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagDefault|flagIncludeNotImportantViews|flagReportViewIds|flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
+    android:canRequestEnhancedWebAccessibility="true"
     android:description="@string/clip_service_description"
-    android:notificationTimeout="300"
+    android:notificationTimeout="100"
     android:settingsActivity="app.remindsync.remindsync.MainActivity" />

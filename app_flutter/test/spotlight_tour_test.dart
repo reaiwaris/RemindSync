@@ -140,6 +140,13 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    // 设置页比一屏长（「权限」「关于」都在下面），先把「关于」滚进来再点。
+    await tester.scrollUntilVisible(
+      find.text('关于'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('关于'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('重新观看引导'));

@@ -7,19 +7,26 @@ import 'haptics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
-/// 「权限」页：提醒到点到底会不会响，取决于这六项。
+/// 「权限」页：后台同步与提醒稳不稳，取决于这九项。
 ///
 /// 每一行都是**实时问系统**得到的状态，不是一拍脑袋写死的 `true`：
 ///
-///  * 通知 —— 到点才有东西弹出来；
-///  * 精确闹钟 —— Android 12+ 没有它就是「大概那个时候」；
-///  * 全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
-///  * 悬浮窗 —— 应用在后台时还能不能盖住屏幕；
-///  * 忽略电池优化 —— 系统会不会把后台同步冻住；
-///  * 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到，写「需手动确认」。
+///  1. 通知 —— 到点才有东西弹出来；
+///  2. 精确闹钟 —— Android 12+ 没有它就是「大概那个时候」；
+///  3. 全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
+///  4. 悬浮窗 —— 应用在后台时还能不能盖住屏幕；
+///  5. 忽略电池优化 —— 系统会不会把后台同步冻住；
+///  6. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
+///     还有一档「无限制」，查不到就写「需手动确认」；
+///  7. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
+///  8. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
+///  9. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
 ///
 /// 状态和跳转都在原生侧（见 `data/permission_bridge.dart` 与 Kotlin 的
 /// `AppPermissions`），这一页只负责画：图标 + 名称 + 状态 + 一行灰字 + 箭头。
+///
+/// 设置 → 通知 里**不再有任何权限入口**：全部集中到这里，用户只在一个地方
+/// 核对「到底放开了没有」。
 class PermissionScreen extends StatefulWidget {
   const PermissionScreen({super.key});
 
@@ -29,10 +36,10 @@ class PermissionScreen extends StatefulWidget {
 
 class _PermissionScreenState extends State<PermissionScreen>
     with WidgetsBindingObserver {
-  /// 六项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
+  /// 九项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
   ///
   /// null 值在加载完成前表示「还没问到」——这时不画「未开启」（会吓人），
-  /// 画一个「—」。
+  /// 画一个「…」。
   Map<String, bool?> _statuses = const <String, bool?>{};
   bool _loading = true;
 
@@ -67,11 +74,19 @@ class _PermissionScreenState extends State<PermissionScreen>
   /// 点一行：跳系统设置；跳不过去就 toast 兜底。
   Future<void> _open(String key) async {
     Haptics.select();
+    // 无障碍先说清楚「读什么、不读什么」，再让用户决定去开还是去关。
+    if (key == PermissionBridge.accessibility) {
+      await _explainAccessibility();
+      return;
+    }
     final opened = await PermissionBridge.open(key);
     if (!mounted) return;
     if (key == PermissionBridge.autostart) {
       // 自启动没有统一的系统页面：直接告诉用户去哪儿点。
       showToast(context, tr('在「系统设置 → 应用 → 自启动」里打开'));
+    } else if (key == PermissionBridge.backgroundLock) {
+      // 后台锁定也没有接口，只能告诉用户那个手势在哪儿。
+      showToast(context, tr('在任务列表里下拉这张卡片，点「锁定」'));
     } else if (!opened) {
       showToast(
         context,
@@ -79,6 +94,54 @@ class _PermissionScreenState extends State<PermissionScreen>
       );
     }
     // 用户可能已经在系统页里改过了（有的 ROM 返回时不重建页面）。
+    await _reload();
+  }
+
+  /// 无障碍服务的说明 + 去开/去关。
+  ///
+  /// 这是唯一一项「能读到真实状态、又和复制识别直接相关」的权限：用户点它
+  /// 通常是问「开了会不会偷看我的东西」。答案写在对话框里，不藏着。
+  Future<void> _explainAccessibility() async {
+    final enabled = _statuses[PermissionBridge.accessibility];
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.sheetCard,
+        title: Text(tr('无障碍服务'), style: AppText.bodyStrong),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。'),
+              style: TextStyle(
+                  fontSize: 13.5, height: 1.5, color: AppColors.inkSecondary),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              enabled == true
+                  ? tr('关闭后将无法自动识别复制内容。')
+                  : tr('开启后，在别的应用里复制文字就会自动识别。'),
+              style: TextStyle(
+                  fontSize: 13.5, height: 1.5, color: AppColors.inkTertiary),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('知道了')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(enabled == true ? tr('去关闭') : tr('去开启')),
+          ),
+        ],
+      ),
+    );
+    if (go == true) {
+      await PermissionBridge.open(PermissionBridge.accessibility);
+    }
     await _reload();
   }
 
@@ -99,20 +162,31 @@ class _PermissionScreenState extends State<PermissionScreen>
                   20, topInset(context) + 6, 20, bottomInset(context) + 28),
               children: [
                 _header(),
-                const SizedBox(height: 8),
-                Text(
-                  tr('这些是「提醒到点会不会响、后台会不会被冻结」的开关。点一行就能去系统设置里改，回来这里会重新读一次。'),
-                  style: TextStyle(
-                      fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+                const SizedBox(height: 10),
+                // 页首总说明：这一页存在的唯一理由。
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: AppRadius.card,
+                  ),
+                  child: Text(
+                    tr('这些权限全部放开，后台同步与提醒才最稳。'),
+                    style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink),
+                  ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 for (final key in PermissionBridge.all) ...[
                   _PermissionRow(
                     icon: _iconFor(key),
                     name: _nameFor(key),
                     description: _descriptionFor(key),
-                    // 还在问状态时用「—」，不画「未开启」；问完了查不到（自启动，
-                    // 或者原生通道不可用）就写「需手动确认」。
+                    // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全后台
+                    // 行为 / 后台锁定 / 自启动，或者原生通道不可用）就写「需手动确认」。
                     enabled: _statuses[key],
                     known: !_loading,
                     onTap: () => _open(key),
@@ -182,6 +256,12 @@ class _PermissionScreenState extends State<PermissionScreen>
         return Icons.layers_rounded;
       case PermissionBridge.battery:
         return Icons.battery_saver_rounded;
+      case PermissionBridge.backgroundUnrestricted:
+        return Icons.bolt_rounded;
+      case PermissionBridge.backgroundLock:
+        return Icons.lock_outline_rounded;
+      case PermissionBridge.accessibility:
+        return Icons.accessibility_new_rounded;
       case PermissionBridge.autostart:
         return Icons.restart_alt_rounded;
       default:
@@ -192,7 +272,7 @@ class _PermissionScreenState extends State<PermissionScreen>
   static String _nameFor(String key) {
     switch (key) {
       case PermissionBridge.notifications:
-        return tr('通知权限');
+        return tr('通知');
       case PermissionBridge.exactAlarm:
         return tr('精确闹钟');
       case PermissionBridge.fullScreen:
@@ -201,6 +281,12 @@ class _PermissionScreenState extends State<PermissionScreen>
         return tr('悬浮窗');
       case PermissionBridge.battery:
         return tr('忽略电池优化');
+      case PermissionBridge.backgroundUnrestricted:
+        return tr('完全后台行为');
+      case PermissionBridge.backgroundLock:
+        return tr('后台锁定');
+      case PermissionBridge.accessibility:
+        return tr('无障碍服务');
       case PermissionBridge.autostart:
         return tr('自启动（部分国产 ROM）');
       default:
@@ -215,11 +301,17 @@ class _PermissionScreenState extends State<PermissionScreen>
       case PermissionBridge.exactAlarm:
         return tr('提醒才能准点（Android 12+）');
       case PermissionBridge.fullScreen:
-        return tr('锁屏上才能全屏弹出强提醒（Android 14+）');
+        return tr('允许全屏提醒：锁屏上才能全屏弹出强提醒（Android 14+）');
       case PermissionBridge.overlay:
         return tr('应用切到后台时仍能弹出提醒');
       case PermissionBridge.battery:
         return tr('系统才不会把后台同步冻结');
+      case PermissionBridge.backgroundUnrestricted:
+        return tr('应用 → 电池 → 无限制；部分 ROM 才有这一档，查不到就手动确认');
+      case PermissionBridge.backgroundLock:
+        return tr('在任务列表里下拉这张卡片，点「锁定」；各 ROM 手势不同，查不到');
+      case PermissionBridge.accessibility:
+        return tr('用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。');
       case PermissionBridge.autostart:
         return tr('在系统设置 → 应用 → 自启动里打开；开机后能自动运行');
       default:
@@ -243,7 +335,7 @@ class _PermissionRow extends StatelessWidget {
   final String name;
   final String description;
 
-  /// true = 已开启，false = 未开启，null = 这一项查不到（自启动）。
+  /// true = 已开启，false = 未开启，null = 这一项查不到（自启动等）。
   final bool? enabled;
 
   /// 状态有没有读回来。没读回来之前不画「未开启」。

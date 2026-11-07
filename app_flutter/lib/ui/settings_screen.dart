@@ -1,7 +1,6 @@
 import 'app_icons.dart';
 import 'adaptive.dart';
 import 'background.dart';
-import 'strong_reminder_screen.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -239,6 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _themeCard = 'theme';
   static const _languageCard = 'language';
   static const _notificationsCard = 'notifications';
+  static const _clipCard = 'clip';
   static const _appearanceCard = 'appearance';
   static const _backupCard = 'backup';
   // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
@@ -333,20 +333,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ///
   /// 权限状态是本页自己的可变状态：从系统设置里回来之后要就地刷新，
   /// 只读 widget 的入参会让用户看到过期的「未允许」。
-  late bool _notificationsAllowed = widget.notificationsAllowed;
-  late bool _exactAlarmAllowed = widget.exactAlarmAllowed;
-
-  /// 系统里已经排好、等着触发的通知条数。
   ///
-  /// 排程调用成功不代表系统真的收下了，所以这里直接问系统还有多少条待触发：
-  /// 一条都没有，说明提醒根本没排上，任务到点也不会响。
-  int? _pendingNotifications;
-
-  /// 全屏通知权限（强提醒能不能盖住屏幕）。未知时按「未允许」显示。
-  bool _fullScreenOn = false;
-
-  /// 「从哪些地方识别」这一段默认折起来。
-  bool _clipFoldOpen = false;
+  /// 「通知」卡片里**只**保留这一项权限状态：其余权限（精确闹钟、全屏通知、
+  /// 悬浮窗、电池优化、完全后台行为、后台锁定、无障碍、自启动）全部集中到
+  /// 「设置 → 权限」页，一页看全，不再散落在两个地方。
+  late bool _notificationsAllowed = widget.notificationsAllowed;
 
   /// 保存后的回执，用来在按钮下方显示一行小字。
   String? _savedLabel;
@@ -372,10 +363,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     // 打开时如果设置已经填全，先探一次（不重复发：缓存按参数指纹去重）。
     _scheduleProbe();
-    // 通知分类要问系统要，问自己没用。
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _refreshSystemChannels());
-    _refreshQuickAddGrants();
     // 在设置页里激活成功之后，「同步」和「外观」两张卡片要立刻出现 /
     // 恢复可编辑；退出激活则立刻收起。不监听就只能关掉页面再进。
     LicenseStore.instance.addListener(_onLicenseChanged);
@@ -383,27 +370,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _onLicenseChanged() {
     if (mounted) setState(() {});
-  }
-
-  /// 重新问系统：现在排着几条待触发的提醒。
-  Future<void> _refreshSystemChannels() async {
-    final pending = await ReminderService.pendingCount();
-    if (!mounted) return;
-    setState(() => _pendingNotifications = pending);
-  }
-
-  /// 申请「全屏通知」权限。
-  ///
-  /// Android 14 及以上要单独给这个权限，没有它强提醒只会退化成普通的悬浮通知，
-  /// 不会亮屏。
-  Future<void> _requestFullScreenIntent() async {
-    final granted = await ReminderService.requestFullScreenIntent();
-    if (!mounted) return;
-    setState(() => _fullScreenOn = granted);
-    showToast(
-      context,
-      granted ? tr('已允许全屏提醒') : tr('没有拿到全屏通知权限，强提醒会退化成普通提醒'),
-    );
   }
 
   @override
@@ -447,7 +413,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 展开通知卡片时补登记一次分类：系统里没有登记过的分类，
     // 通知设置页只会显示「此应用未发布任何通知」。
     if (card == _notificationsCard && _expanded == _notificationsCard) {
-      ReminderService.ensureChannels().then((_) => _refreshSystemChannels());
+      ReminderService.ensureChannels();
     }
     // 展开同步卡片时立刻探一次：用户多半就是来问「为什么同步不动」的。
     if (card == _syncCard && _expanded == _syncCard) {
@@ -801,6 +767,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   expanded: _expanded == _notificationsCard,
                   onTap: () => _toggleCard(_notificationsCard),
                   child: _buildNotificationsBody(),
+                ),
+                _SettingsCard(
+                  title: tr('识别来源'),
+                  icon: AppIcons.search,
+                  summary: tr('复制后自动识别'),
+                  expanded: _expanded == _clipCard,
+                  onTap: () => _toggleCard(_clipCard),
+                  child: _buildClipSourcesBody(),
                 ),
                 if (appearanceAllowed)
                   _SettingsCard(
@@ -1421,48 +1395,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _requestNotifications() async {
+  /// 申请通知权限（Android 13+ 的运行时权限）。返回申请之后的状态。
+  Future<bool> _requestNotifications() async {
     final callback = widget.onRequestNotifications;
-    if (callback == null) return;
+    if (callback == null) return _notificationsAllowed;
     final allowed = await callback();
-    if (!mounted) return;
+    if (!mounted) return allowed;
     setState(() => _notificationsAllowed = allowed);
-    await _refreshSystemChannels();
+    return allowed;
   }
 
-  Future<void> _openExactAlarm() async {
-    final callback = widget.onOpenExactAlarm;
-    if (callback == null) return;
-    final allowed = await callback();
+  /// 「允许通知」这一行：先补运行时权限，再跳系统通知设置。
+  ///
+  /// 权限页管「有没有开」，这里管「去系统里开」——通知页只留这一个入口，
+  /// 其余权限都在「设置 → 权限」。
+  Future<void> _openNotificationSettings() async {
+    if (!_notificationsAllowed) {
+      // 13+ 第一次要弹系统对话框；拿到之后才有必要去设置页。
+      await _requestNotifications();
+    }
     if (!mounted) return;
-    setState(() => _exactAlarmAllowed = allowed);
+    final open = widget.onOpenNotificationSettings;
+    if (open != null) {
+      open();
+    } else {
+      await ReminderService.openNotificationSettings();
+    }
   }
 
-  /// 备份与恢复：导出、导入与自动备份的说明。
-  /// 通知：权限入口 + 测试按钮 + 后台运行引导。
-  /// 把三个来源开关推给原生。
-  Future<void> _pushClipSources() async {
-    await QuickAddBridge.setSources(
-      input: AppPrefs.clipSourceInput,
-      copy: AppPrefs.clipSourceCopy,
-      screen: AppPrefs.clipSourceScreen,
-    );
-  }
-
-  /// 无障碍服务是否已授权（「不用进应用」的前提之一）。
-  bool _accessibilityOn = false;
-
-  /// 悬浮窗权限（悬浮卡要靠它显示）。
-  bool _overlayOn = false;
-
-  Future<void> _refreshQuickAddGrants() async {
-    final accessibility = await QuickAddBridge.accessibilityEnabled();
-    final overlay = await QuickAddBridge.canOverlay();
-    if (!mounted) return;
-    setState(() {
-      _accessibilityOn = accessibility;
-      _overlayOn = overlay;
-    });
+  /// 把「根据用户复制来添加」这一个开关推给原生。
+  Future<void> _pushClipCopySource() async {
+    await QuickAddBridge.setSources(copy: AppPrefs.clipSourceCopy);
   }
 
   /// 发一条测试通知，并把结果说清楚：成功、失败原因、还是这个平台不支持。
@@ -1482,185 +1445,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// 设置 → 通知：**只有两项**。
+  ///
+  /// 1. 允许通知 —— 点一下去系统通知设置里开；
+  /// 2. 测试通知 —— 发一条，当场验证通道通不通。
+  ///
+  /// 这里曾经塞着悬浮窗、全屏提醒、精确闹钟、打开系统通知设置……用户提了两次
+  /// 「权限要在权限页集中管」。现在所有权限入口都在「设置 → 权限」，
+  /// 这一页只剩这两个能当场验证的动作。
   Widget _buildNotificationsBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          tr('提醒由系统通知承载。下面这几项权限决定了「到点能不能真的响」。'),
-          style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
-        ),
-        const SizedBox(height: 12),
-        _NavRow(
-          label: tr('系统里排上的提醒'),
-          value: tr('{count} 条', args: {'count': '$_pendingNotifications'}),
-          onTap: () {
-            Haptics.select();
-            Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) =>
-                  _ScheduledRemindersPage(tasks: widget.upcomingTasks),
-            ));
-          },
-        ),
-        for (final channel in ReminderService.channels)
-          _ActionRow(label: channel.name, value: tr('已创建')),
-        const SizedBox(height: 12),
         _ActionRow(
           label: tr('允许通知'),
           value: _notificationsAllowed ? tr('已允许') : tr('未允许'),
-          onTap: _requestNotifications,
+          onTap: _openNotificationSettings,
         ),
-        _ActionRow(
-          label: tr('允许精确闹钟'),
-          value: _exactAlarmAllowed ? tr('已允许') : tr('未允许'),
-          onTap: _openExactAlarm,
-        ),
-        // 悬浮窗（「不用打开应用也能加清单」）放前面，全屏提醒紧随其后：
-        // 两个都是「到点能不能盖住屏幕」的开关，放一起更好理解。
-        _ActionRow(
-          label: tr('悬浮窗：不用打开应用也能加清单'),
-          value: _overlayOn ? tr('已允许') : tr('未允许'),
-          onTap: () async {
-            await ReminderService.requestOverlayPermission();
-            await _refreshQuickAddGrants();
-          },
-        ),
-        // 强提醒是激活版功能：试用到期后这两行不出现（权限申请和测试都只对
-        // 强提醒有意义），换成一行说明，而不是留一个点了没效果的按钮。
-        if (strongReminderAllowed) ...[
-          _ActionRow(
-            label: tr('允许全屏提醒'),
-            value: _fullScreenOn ? tr('已允许') : tr('未允许'),
-            onTap: _requestFullScreenIntent,
-          ),
-        ] else
-          _ActionRow(
-            label: tr('强提醒'),
-            value: tr('激活后可用'),
-          ),
-        _ActionRow(
-          label: tr('打开系统通知设置'),
-          onTap: () => ReminderService.openNotificationSettings(),
-        ),
-        const SizedBox(height: 12),
         _TestRow(
-          label: tr('测试普通通知'),
+          label: tr('测试通知'),
           onTest: () => _runTestNotification(widget.onTestNormal),
         ),
-        if (strongReminderAllowed)
-          _TestRow(
-            label: tr('测试强提醒'),
-            onTest: () async {
-              // 用真正的全屏页来演示：锁屏/在其他 App 里长什么样，这里就是什么样。
-              // 三处出口都只关闭页面，不会真的动数据。
-              final now = DateTime.now();
-              final demo = TaskItem(
-                id: 'demo-strong-${now.millisecondsSinceEpoch}',
-                title: tr('开会'),
-                dueAt: now,
-                createdAt: now,
-                reminderCount: 1,
-                reminderOffsets: const [0],
-                strongReminder: true,
-              );
-              if (!mounted) return null;
-              await Navigator.of(context).push(MaterialPageRoute<void>(
-                fullscreenDialog: true,
-                builder: (context) => StrongReminderScreen(
-                  task: demo,
-                  onComplete: () async {
-                    Navigator.of(context).maybePop();
-                  },
-                  onSnooze: (_) async {
-                    Navigator.of(context).maybePop();
-                  },
-                ),
-              ));
-              return null;
-            },
-          ),
-        const SizedBox(height: 14),
-        // 这几项是「加清单的来源」，用得少：默认折起来，点开才看到。
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _clipFoldOpen = !_clipFoldOpen),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Text(
-                  tr('从哪些地方识别'),
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink),
-                ),
-                const Spacer(),
-                Icon(
-                  _clipFoldOpen
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 20,
-                  color: AppColors.inkTertiary,
-                ),
-              ],
-            ),
-          ),
+      ],
+    );
+  }
+
+  /// 设置 → 识别来源：只剩两个开关。
+  ///
+  /// 「识别输入框」「识别屏幕」两条已经连同原生侧的 `src_input` / `src_screen`
+  /// 分支一起删掉：它们要么在微信这种自绘输入框里取不到字，要么把整屏文字当成
+  /// 任务，误报多、还更费电。现在只认两件事：
+  ///
+  ///  * 从粘贴板快速添加 —— 应用回到前台时读一次剪贴板；
+  ///  * 根据用户复制来添加 —— 无障碍服务盯着「复制」这个动作。
+  Widget _buildClipSourcesBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('复制一句带时间的话，回到应用时会弹出一张卡片，可以直接添加。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
         ),
-        if (_clipFoldOpen) ...[
-          const SizedBox(height: 2),
-          _SwitchRow(
-            label: tr('从剪贴板快速添加'),
-            value: AppPrefs.clipboardQuickAdd,
-            onChanged: (value) async {
-              await AppPrefs.setClipboardQuickAdd(value);
-              await QuickAddBridge.setEnabled(value);
-              if (!mounted) return;
-              setState(() {});
-            },
-          ),
-          _SwitchRow(
-            label: tr('识别输入框里打的字'),
-            value: AppPrefs.clipSourceInput,
-            onChanged: (value) async {
-              await AppPrefs.setClipSource('input', value);
-              await _pushClipSources();
-              if (mounted) setState(() {});
-            },
-          ),
-          _SwitchRow(
-            label: tr('识别选中的文字（选中后自动识别）'),
-            value: AppPrefs.clipSourceCopy,
-            onChanged: (value) async {
-              await AppPrefs.setClipSource('copy', value);
-              await _pushClipSources();
-              if (mounted) setState(() {});
-            },
-          ),
-          _SwitchRow(
-            label: tr('识别屏幕上的文字（容易误报，默认关）'),
-            value: AppPrefs.clipSourceScreen,
-            onChanged: (value) async {
-              await AppPrefs.setClipSource('screen', value);
-              await _pushClipSources();
-              if (mounted) setState(() {});
-            },
-          ),
-          const SizedBox(height: 12),
-          _ActionRow(
-            label: tr('不用进应用'),
-            value: _accessibilityOn && _overlayOn ? tr('已就绪') : tr('还差系统授权'),
-            onTap: () async {
-              await QuickAddBridge.openAccessibilitySettings();
-              await _refreshQuickAddGrants();
-            },
-          ),
-          if (_accessibilityOn && _overlayOn)
-            _TestRow(
-              label: tr('试一下悬浮卡'),
-              onTest: () => QuickAddBridge.testOverlay(),
-            ),
-        ],
+        const SizedBox(height: 10),
+        _SwitchRow(
+          label: tr('从粘贴板快速添加'),
+          value: AppPrefs.clipboardQuickAdd,
+          onChanged: (value) async {
+            await AppPrefs.setClipboardQuickAdd(value);
+            await QuickAddBridge.setEnabled(value);
+            if (!mounted) return;
+            setState(() {});
+          },
+        ),
+        _SwitchRow(
+          label: tr('根据用户复制来添加'),
+          value: AppPrefs.clipSourceCopy,
+          onChanged: (value) async {
+            await AppPrefs.setClipSourceCopy(value);
+            await _pushClipCopySource();
+            if (mounted) setState(() {});
+          },
+        ),
       ],
     );
   }
@@ -2908,53 +2754,15 @@ class _LicenseCompare extends StatelessWidget {
   }
 }
 
-/// 一行「可以点进去」的设置：右侧带一个向右的箭头。
-///
-/// 和 [_ActionRow] 的区别只在箭头——有箭头就说明点进去是另一页，
-/// 而不是就地展开或立刻执行。
-class _NavRow extends StatelessWidget {
-  const _NavRow({required this.label, this.value, required this.onTap});
-
-  final String label;
-  final String? value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(label,
-                    style: TextStyle(fontSize: 14.5, color: AppColors.ink)),
-              ),
-              if (value != null)
-                Text(value!,
-                    style:
-                        TextStyle(fontSize: 13, color: AppColors.inkSecondary)),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded,
-                  size: 20, color: AppColors.inkTertiary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 已排好的提醒：按时间排序，一条一行。
 ///
 /// 用户点进来要回答的问题只有一个——「哪些提醒真的排上了」。
 /// 所以这里只列标题 + 时间（+ 提前几分钟），不堆别的。
-class _ScheduledRemindersPage extends StatelessWidget {
-  const _ScheduledRemindersPage({required this.tasks});
+///
+/// 入口在「我的数据」页（统计页）底部。它以前挂在「设置 → 通知」里，但那一页
+/// 现在只留「允许通知 / 测试通知」两项，权限和诊断都不再混进去。
+class ScheduledRemindersPage extends StatelessWidget {
+  const ScheduledRemindersPage({super.key, required this.tasks});
 
   final List<TaskItem> tasks;
 
@@ -3367,7 +3175,16 @@ class _SettingsCard extends StatelessWidget {
                     ),
                     if (summary != null) ...[
                       const SizedBox(width: 8),
-                      Text(summary!, style: AppText.cardMeta),
+                      // 摘要也得能缩：英文下「Recognise after copying」比中文长一倍，
+                      // 不给 Flexible 就会把这一行撑爆（RenderFlex overflow）。
+                      Flexible(
+                        child: Text(
+                          summary!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.cardMeta,
+                        ),
+                      ),
                     ],
                     const SizedBox(width: 4),
                     AnimatedRotation(
@@ -3835,8 +3652,8 @@ RemindSync 使用手册
 2. 输入框下方的工具可以细调：清单、提醒、重复、时间、展开编辑。
 3. 电脑：顶栏 ＋ 或快捷键 Ctrl+Shift+K 唤起快速添加。
 4. 从剪贴板识别：复制一段文字（如「今晚八点拿快递」或多行聊天记录），
-   打开应用时会询问是否建任务；开了「不用进应用」的无障碍服务后，在别的
-   应用里复制/选中文字也会弹一张快捷卡。多行文字第一行当标题、其余进备注；
+   回到应用时会询问是否建任务；在 设置 → 权限 里开启「无障碍服务」后，在别的
+   应用里复制也会弹一张快捷卡。多行文字第一行当标题、其余进备注；
    没有具体时间也能建，提醒默认一小时后，卡片上可改。
 
 二、完成、编辑、删除
@@ -3857,7 +3674,8 @@ RemindSync 使用手册
 3. 提醒由系统闹钟承载，杀掉应用也会响；但若系统限制了「闹钟和提醒」权限，
    时间会不准。到 系统设置 → 应用 → RemindSync → 闹钟和提醒 里允许。
 4. 国产系统还需：允许自启动、电池不限制、在最近任务里锁定，否则清后台后
-   不会响。设置 → 通知 里有「测试普通通知 / 测试强提醒」可以逐个验证。
+   不会响。设置 → 权限 里能看到这九项权限的实时状态；设置 → 通知 里有
+   「测试通知」可以当场验证。
 
 五、同步
 1. 设置 → 同步：填设备名称、同步密钥，再填网盘地址、账号、应用密码。
@@ -3921,8 +3739,9 @@ RemindSync 隐私说明
    - 通知 / 闹钟和提醒：在设定的时间提醒你。
    - 全屏通知：强提醒时亮屏弹出。
    - 开机自启（可选）：重启后补排尚未触发的提醒。
-   - 剪贴板：应用回到前台时读取一次剪贴板；开启「不用进应用」的无障碍服务后，
-     只从你「复制/选中文字」的事件里取那段文字，用来建议建任务。只有点「添加」
+   - 无障碍服务（可选）：只在 设置 → 权限 里开启后才生效；只从你「复制」的
+     事件里取那段文字，用来建议建任务，不读取其它应用的输入框。
+   - 剪贴板：应用回到前台时读取一次，和上次内容不同才提示。只有点「添加」
      才会保存，从不发送。
 
 5. 你的控制权

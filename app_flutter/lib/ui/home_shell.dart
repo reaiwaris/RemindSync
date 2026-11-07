@@ -7,6 +7,7 @@ import 'haptics.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/clip_candidate.dart';
+import '../data/clip_probe.dart';
 import '../data/license.dart';
 import '../data/onboarding.dart';
 import '../data/preferences.dart';
@@ -139,6 +140,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final SyncScheduler _cadence = SyncScheduler(
     onSync: _syncFromCadence,
     canSync: () => syncAllowed && _settings.canSync,
+    // 这两个只用来把「为什么没检查」说清楚：未配置网盘 / 未激活。
+    isConfigured: () => _settings.isComplete,
+    isActivated: () => syncAllowed,
     coolingDown: () => _rateLimited,
     isSyncing: () => _syncing,
     checkRemote: _checkRemoteManifest,
@@ -247,34 +251,51 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ///
   /// 只在「进应用」和「回到前台」时看，不在页面里反复读——剪贴板是别人的东西，
   /// 没事不该一直翻。太长的不问（多半是整篇文章），和上次忽略过的一样也不问。
+  ///
+  /// **为什么不是读一次 `Clipboard.getData`**：Android 10+ 要求应用真的有窗口
+  /// 焦点才给读剪贴板，而 `AppLifecycleState.resumed` 比窗口拿到焦点更早，第一次
+  /// 读经常被系统直接拒绝（返回 null）。以前只读一次、读到 null 就 return，于是
+  /// 「在微信里复制 → 切回应用」永远不会弹卡。现在交给
+  /// [readClipboardWhenFocused] 重试到拿到为止（约 1 秒内）。
   Future<void> _checkClipboard() async {
     if (!mounted) return;
-    final String text;
-    try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      text = (data?.text ?? '').trim();
-    } on Object catch (error) {
-      debugPrint('clipboard read failed: $error');
+    if (!AppPrefs.clipboardQuickAdd) return;
+    final text = await readClipboardWhenFocused();
+    if (text == null || !mounted) return;
+    final value = text.trim();
+    // 「上次看过什么」要在记账之前取：同一条内容第二次读到时就不该再弹。
+    final previous = AppPrefs.lastClipboardSeen;
+    if (!isFreshClipText(
+      value,
+      lastSeen: previous,
+      dismissed: AppPrefs.dismissedClipboard,
+    )) {
       return;
     }
-    if (!mounted) return;
-    if (text.length < 4 || text.length > 1000) return;
-    // 网址和纯号码不是任务，别拿它们打扰用户。
-    if (RegExp(r'^https?://', caseSensitive: false).hasMatch(text)) return;
-    if (RegExp(r'^[\d\s+\-()（）]+$').hasMatch(text)) return;
+    // 网址和纯号码不是任务，太长的多半是整篇文章：记下来，别反复评估。
+    if (!looksLikeClipTask(value)) {
+      await AppPrefs.noteClipboardSeen(value);
+      return;
+    }
     // 复制来的文字经常是多行（微信聊天）：第一行当标题、其余当备注；
     // 里面有时间就抽走，没有时间也给一小时后的默认提醒（卡片上能改）。
-    final candidates = parseClipCandidates(text);
-    if (candidates.isEmpty) return;
+    final candidates = parseClipCandidates(value);
+    if (candidates.isEmpty) {
+      await AppPrefs.noteClipboardSeen(value);
+      return;
+    }
     final candidate = candidates.first;
-    if (!AppPrefs.clipboardQuickAdd) return;
-    if (candidate.title.trim().isEmpty) return;
-    if (text == AppPrefs.dismissedClipboard) return;
-    if (text == _clipboardText) return;
-    // 已经有添加面板开着的时候不插队。
+    if (candidate.title.trim().isEmpty) {
+      await AppPrefs.noteClipboardSeen(value);
+      return;
+    }
+    // 已经有别的页面压在上面（设置、编辑页）时先不弹：识别卡属于首页，
+    // 弹在那个页面底下等于没弹。这时**不记账**，等回到首页那次检查再弹。
     if (ModalRoute.of(context)?.isCurrent != true) return;
+    await AppPrefs.noteClipboardSeen(value);
+    if (!mounted) return;
     setState(() {
-      _clipboardText = text;
+      _clipboardText = value;
       _clipboardTitle = candidate.title;
       _clipboardNote = candidate.note;
       _clipboardDue = candidate.dueAt;
@@ -283,13 +304,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   /// 「忽略」：把这段文字记下来，下次进应用不再问同一个。
-  void _dismissClipboard() {
+  ///
+  /// [forText] 是发起这次忽略的那张卡对应的文字：卡片已经换成新内容时，
+  /// 旧卡的 5 秒计时器不该把新卡也一起收掉。
+  void _dismissClipboard([String? forText]) {
     final text = _clipboardText;
+    if (text == null) return;
+    if (forText != null && forText != text) return;
     setState(() {
       _clipboardText = null;
       _clipboardNote = '';
     });
-    if (text != null) unawaited(AppPrefs.setDismissedClipboard(text));
+    unawaited(AppPrefs.setDismissedClipboard(text));
   }
 
   /// 「创建任务」：带着这段文字打开添加栏，时间、标题都由它自己认。
@@ -601,6 +627,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       } else if (_settings.canSync) {
         unawaited(_cadence.enterForeground(reason: 'startup'));
       }
+      // 冷启动的最后一道保险：设置已经读完，只要「能同步 + 不在冷却」就幂等地
+      // 把 8 分钟检查武装起来。以前这里只依赖上面那次 enterForeground：它内部
+      // 的 `_push` 在闸门关着时会直接返回，`_scheduleCheck` 也会静默返回，于是
+      // 某台设备可能**从来没有**排上过计时器——面板上只能写「尚未检查」。
+      _cadence.ensureCheckScheduled();
+      if (mounted) setState(() {});
     } catch (error) {
       debugPrint('sync settings unavailable: $error');
       if (!mounted) return;
@@ -1688,7 +1720,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   String get _lastCheckLabel =>
       syncCheckLine(_cadence.lastCheckAt, _cadence.lastCheckResult);
 
-  /// 权限页（通知 / 精确闹钟 / 全屏通知 / 悬浮窗 / 电池优化 / 自启动）。
+  /// 权限页：通知 / 精确闹钟 / 全屏通知 / 悬浮窗 / 电池优化 / 完全后台行为 /
+  /// 后台锁定 / 无障碍服务 / 自启动——九项全在这里，别处不再有权限入口。
   ///
   /// 状态和跳转都在原生侧（`app.remindsync/permissions` 通道），这里只负责
   /// 把页面推出来——Dart 侧不猜「有没有权限」，问系统。
@@ -1698,6 +1731,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       MaterialPageRoute<void>(builder: (_) => const PermissionScreen()),
     );
     if (mounted) setState(() {});
+    // 用户可能是在权限页里刚开好无障碍，然后从别的应用复制了东西回来。
+    unawaited(_checkClipboard());
   }
 
   Future<void> _openSettings() async {
@@ -1849,6 +1884,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
     // 设置页里能换底部栏样式，回到首页重建一次。
     if (mounted) setState(() {});
+    // 设置页压在上面时那次「回前台」检查没敢弹卡（卡片属于首页）。用户可能
+    // 就是在这段时间里从别的应用复制了东西：回到首页再检查一次。
+    unawaited(_checkClipboard());
   }
 
   @override
@@ -1924,14 +1962,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 onTap: () => _calendarKey.currentState?.goToToday()),
           ),
-        // 剪贴板里刚复制的那句话：问一句要不要建成任务，就浮在底部栏上方。
-        if (_clipboardText != null)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: layout.useRail ? 24 : bottomBarHeight(context) + 10,
-            child: _clipboardCard(),
-          ),
+        // 剪贴板里刚复制的那句话：问一句要不要建成任务，浮在**顶部安全区下方**
+        // 5dp（见 [clipOfferTop]），不挡底部栏，也不盖住正在看的列表。
+        _clipboardOverlay(context),
       ],
     );
   }
@@ -1983,13 +2016,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 onTap: () => _calendarKey.currentState?.goToToday()),
           ),
-        if (_clipboardText != null)
-          Positioned(
-            left: 20,
-            right: railEdge + 20,
-            bottom: 24,
-            child: _clipboardCard(),
-          ),
+        // 识别卡：顶部安全区下方 5dp，左右与两栏内容的留白对齐
+        // （外层 10 + 面板内边距 16；右边避开导航栏）。
+        _clipboardOverlay(context, left: 26, right: railEdge + 16),
       ],
     );
   }
@@ -2083,19 +2112,63 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       );
 
   /// 剪贴板那条卡片：问一句要不要把刚复制的文字建成任务。
+  ///
+  /// 位置由 [clipOfferTop] 决定（安全区 + 5dp），出现/消失都是 200ms 的
+  /// 淡入 + 轻微下移，左右留白和列表一致。
+  Widget _clipboardOverlay(
+    BuildContext context, {
+    double left = 16,
+    double right = 16,
+  }) {
+    return Positioned(
+      left: left,
+      right: right,
+      top: clipOfferTop(context),
+      child: AnimatedSwitcher(
+        duration: clipOfferAnimation,
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, -0.08),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        // key 里带上文字：换了一条剪贴板内容就等于换了一张卡，旧卡的 5 秒
+        // 自动收起计时器不会再把新卡一起收掉。
+        child: _clipboardText == null
+            ? const SizedBox.shrink(key: ValueKey('clip_offer_hidden'))
+            : KeyedSubtree(
+                key: ValueKey('clip_offer:$_clipboardText'),
+                child: _clipboardCard(),
+              ),
+      ),
+    );
+  }
+
+  /// 卡片本体。
   Widget _clipboardCard() {
+    // 记下这张卡对应的是哪一段文字：换卡片之后旧卡片的回调（5 秒自动收起、
+    // 滑动忽略）不能再把新卡片关掉。
+    final text = _clipboardText!;
     return Center(
       child: ConstrainedBox(
         // 平板上别让这条卡片横跨 1200dp：内容只有一行字。
         constraints: const BoxConstraints(maxWidth: 520),
         child: ClipboardOfferCard(
-          text: _clipboardText!,
+          text: text,
           title: _clipboardTitle,
           dueAt: _clipboardDue ?? DateTime.now(),
           reminders: _clipboardReminders,
-          onAdd: (title, due, reminders) =>
-              _addFromClipboard(title, due, reminders),
-          onDismiss: _dismissClipboard,
+          onAdd: (title, due, reminders) {
+            if (text != _clipboardText) return;
+            _addFromClipboard(title, due, reminders);
+          },
+          onDismiss: () => _dismissClipboard(text),
         ),
       ),
     );

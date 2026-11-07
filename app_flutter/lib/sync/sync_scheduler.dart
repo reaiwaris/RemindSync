@@ -33,6 +33,31 @@ SyncCheckResult? parseSyncCheckResult(String? code) {
   return null;
 }
 
+/// 自动检查为什么没在跑。
+///
+/// 这是给**用户**看的：同步面板上写一句「自动检查未启动（原因：未激活）」，
+/// 用户就知道该去激活，而不是对着「上次检查：尚未检查」猜。调度器只给原因，
+/// 文案由界面用 tr() 翻——调度器里不出现界面语言。
+///
+/// 以前没有这个东西：计时器没排上时面板照样写「8 分钟检查」，用户和我们都
+/// 看不出它其实一次都没跑（realme 那台就是这样）。
+enum SyncCheckBlock {
+  /// 网盘地址 / 账号 / 应用密码没填全。
+  notConfigured,
+
+  /// 试用到期且没激活：同步闸门关着。
+  notActivated,
+
+  /// 撞上限流，控制器的 30 分钟冷却还没过去。
+  coolingDown,
+
+  /// 能同步，但轻量检查暂时发不出去（控制器还没建好 / 同步密钥还没解出来）。
+  waitingForUnlock,
+
+  /// 条件都成立、也没在检查，却没有计时器——这就是「该排没排」的 bug 状态。
+  notScheduled,
+}
+
 /// 什么时候该主动同步一轮。
 ///
 /// 网盘按请求数限流（坚果云尤其明显），所以节奏由「数据变了没有」决定：
@@ -73,6 +98,8 @@ class SyncScheduler {
   SyncScheduler({
     required Future<bool> Function(String reason) onSync,
     required bool Function() canSync,
+    bool Function()? isConfigured,
+    bool Function()? isActivated,
     bool Function()? coolingDown,
     bool Function()? isSyncing,
     Future<ManifestMark?> Function()? checkRemote,
@@ -82,6 +109,8 @@ class SyncScheduler {
     this.checkInterval = defaultCheckInterval,
   })  : _onSync = onSync,
         _canSync = canSync,
+        _isConfigured = isConfigured,
+        _isActivated = isActivated,
         _coolingDown = coolingDown,
         _isSyncing = isSyncing,
         _checkRemote = checkRemote,
@@ -102,6 +131,12 @@ class SyncScheduler {
 
   /// 现在能不能同步（填好网盘 + 有同步密钥 + 已激活）。
   final bool Function() _canSync;
+
+  /// 网盘设置填全了吗（只用来把「未配置」和「未激活」分开说清楚）。
+  final bool Function()? _isConfigured;
+
+  /// 同步闸门开着吗（只用来把「未激活」和「等待解锁」分开说清楚）。
+  final bool Function()? _isActivated;
 
   /// 网盘是不是正在限流冷却中。
   final bool Function()? _coolingDown;
@@ -144,6 +179,15 @@ class SyncScheduler {
   /// 轻量检查的计时器。
   Timer? _checkTimer;
 
+  /// 下一次检查的计划时间；计时器没排时为 null。
+  ///
+  /// 只给诊断用（面板上「下次检查：约 5 分钟后」）。用户最想知道的本来就是
+  /// 「它到底还打不打算查」——这个值就是回答。
+  DateTime? _nextCheckAt;
+
+  /// 一轮轻量检查正在跑（请求在飞）。这段时间里 [_checkTimer] 是 null。
+  bool _checking = false;
+
   /// 上一次轻量检查的时间，以及那次查出了什么。
   ///
   /// 只给诊断用，不参与任何调度决策，所以放在这里（而不是上层）也没有副作用：
@@ -170,6 +214,49 @@ class SyncScheduler {
 
   /// 轻量检查的计时器正在跑。
   bool get isWaitingForCheck => _checkTimer?.isActive == true;
+
+  /// 自动检查的计时器已经武装好了（到点就会真的去查一次）。
+  ///
+  /// 和 [isWaitingForCheck] 是同一个东西，这个名字是给诊断/测试用的：
+  /// 「武装」强调的是「它到点会开火」，而不只是「有个 Timer 对象」。
+  bool get isCheckArmed => _checkTimer?.isActive == true;
+
+  /// 下一轮检查的计划时间；没武装时为 null。
+  DateTime? get nextCheckAt => isCheckArmed ? _nextCheckAt : null;
+
+  /// 距下一轮检查还有几分钟（向上取整，至少 1）；没武装时为 null。
+  ///
+  /// 面板每 0.7 秒读一次，所以这个数字是活的：8 → 7 → … → 1。
+  int? get checkMinutesLeft {
+    final next = nextCheckAt;
+    if (next == null) return null;
+    final left = next.difference(_now());
+    if (left <= Duration.zero) return 0;
+    final ms = left.inMilliseconds;
+    return ms <= 0 ? 0 : (ms + 59999) ~/ 60000;
+  }
+
+  /// 轻量检查是不是正在跑（请求在飞，计时器暂时为空）。
+  bool get isChecking => _checking;
+
+  /// 自动检查为什么没在跑；正在跑或已武装时为 null。
+  ///
+  /// 诊断用：同步面板据此写「自动检查未启动（原因：…）」。文案在界面层，
+  /// 调度器只给原因码——这里不引 tr()，调度逻辑不依赖界面语言。
+  SyncCheckBlock? get checkBlockedBy {
+    if (!_canSync()) {
+      if (!(_isConfigured?.call() ?? true)) return SyncCheckBlock.notConfigured;
+      if (!(_isActivated?.call() ?? true)) return SyncCheckBlock.notActivated;
+      // 配置齐了、也激活了，却还是不能同步：密钥还没解出来 / 控制器还没建好。
+      return SyncCheckBlock.waitingForUnlock;
+    }
+    if (_coolingDown?.call() ?? false) return SyncCheckBlock.coolingDown;
+    if (_checkRemote == null) return SyncCheckBlock.waitingForUnlock;
+    if (_checking) return null;
+    if (isCheckArmed) return null;
+    // 条件都成立却没有计时器：这就是「该排没排」的状态，要说出来。
+    return SyncCheckBlock.notScheduled;
+  }
 
   /// 从本地读回来的「上次成功同步」，启动时灌进来。
   void noteLastSuccessAt(DateTime? at) {
@@ -228,17 +315,19 @@ class SyncScheduler {
   /// 锁屏 / Doze 期间计时器是被冻住的，回到前台先看一眼「距上次检查多久了」，
   /// 超过一个间隔就立刻补查，而不是再等满 8 分钟。这一步是「半小时没同步」
   /// 最直接的止血点：用户一解锁，最多一个 GET 就知道有没有变化。
+  ///
+  /// 无论走哪条分支，最后都 [ensureCheckScheduled]：这就是「冷启动之后一定
+  /// 有个计时器在跑」的保证。以前只有最后那条 `else` 分支才排计时器，前面两条
+  /// 依赖 `_push` 的 finally——而 `_push` 在闸门关着时会**直接返回**，
+  /// 计时器就再也没人排了。
   Future<void> enterForeground({String reason = 'resume'}) async {
     _foreground = true;
     if (_shouldCatchUp()) {
       await _push(reason);
-      return;
-    }
-    if (_checkOverdue()) {
+    } else if (_checkOverdue()) {
       await _checkNow();
-      return;
     }
-    _scheduleCheck();
+    ensureCheckScheduled();
   }
 
   /// 切到后台：只停掉本机改动的防抖，把还没发出去的改动记成「待推」。
@@ -268,16 +357,38 @@ class SyncScheduler {
     _timer = null;
     _checkTimer?.cancel();
     _checkTimer = null;
+    _nextCheckAt = null;
     _pending = false;
     _remoteMark = null;
   }
 
-  /// 同步配置 / 授权刚变了（刚填好网盘、刚激活）：立刻按新状态重新起计时。
+  /// 同步配置 / 授权刚变了（刚填好网盘、刚激活）：按新状态把检查接回来。
   ///
-  /// 以前这里是「及时同步开关变了」的入口。开关去掉之后它仍然需要存在：
-  /// 配置从「不能同步」变成「能同步」时，[_scheduleCheck] 之前因为闸门关着
-  /// 一次都没排过计时器，不重新起的话要等下一次回前台/同步成功才会开始查。
+  /// 以前这里是「及时同步开关变了」的入口。现在它只是 [ensureCheckScheduled]
+  /// 的别名：已经武装着就什么都不做（不会把 8 分钟重新计时）。
   void noteSyncSettingsChanged() {
+    ensureCheckScheduled();
+  }
+
+  /// **幂等地**保证自动检查已经武装好。
+  ///
+  /// 这是整个「8 分钟检查」唯一的守门人：设置加载完成、回到前台、保存设置、
+  /// 激活成功、同步成功之后都调它一次。
+  ///
+  /// 为什么需要它：[_scheduleCheck] 在闸门关着时会静默返回，而以前**没有任何
+  /// 地方会再来问一次**。冷启动那一下如果 `_canSync()` 恰好处在 false（设置还
+  /// 没读完 / 授权还没读出来 / 冷却中），计时器就永远不会排上，面板上只能看到
+  /// 「上次检查：尚未检查」。`ensureCheckScheduled` 把这些入口统一成一句
+  /// 「现在能查就排上」，不再依赖某一条具体路径恰好在那一刻成立。
+  ///
+  /// 幂等：计时器已经在跑就原样返回——重复调用绝不会排出两个一次性计时器
+  /// （两个计时器各跑各的，等于把间隔减半、请求翻倍）。
+  void ensureCheckScheduled() {
+    if (_checking) return;
+    if (isCheckArmed) return;
+    if (!_canSync()) return;
+    if (_checkRemote == null) return;
+    if (_coolingDown?.call() ?? false) return;
     _scheduleCheck();
   }
 
@@ -291,11 +402,18 @@ class SyncScheduler {
 
   /// 距上次检查已经超过一个间隔了吗。
   ///
-  /// 从没检查过时返回 false：没查过不代表该在回前台时立刻查一次（那会在每次
-  /// 冷启动都多一个请求），交给正常的 8 分钟计时器起步就行。
+  /// 从没检查过、但**已经成功同步过**时也算「该查了」：一次性计时器是从应用
+  /// 进程启动那一刻算的 8 分钟。一台设备如果每次都在 8 分钟到点之前被系统
+  /// 杀掉 / 冻结（realme 这类 ROM 的省电策略就会这么干），计时器永远等不到
+  /// 触发时刻，`lastCheckAt` 就永远是 null——同步面板上并排显示「上次成功同步：
+  /// 刚刚」和「上次检查：尚未检查」，用户看到的就是这台设备从来没查过。
+  ///
+  /// 把这种情况当成逾期，冷启动时补**一个** GET 就能堵住这个洞：一辈子只补
+  /// 一次（查到结果之后 `lastCheckAt` 就不再是 null），之后回到正常的 8 分钟节奏。
+  /// 从没同步过的新设备不补：第一次同步成功之后计时器自然会起来。
   bool _checkOverdue() {
     final last = _lastCheckAt;
-    if (last == null) return false;
+    if (last == null) return _lastSuccessAt != null;
     return _now().difference(last) >= checkInterval;
   }
 
@@ -321,12 +439,20 @@ class SyncScheduler {
   /// 排下一次轻量检查。任何一条闸门不成立就不排（回到前台 / 同步成功时会再排）。
   ///
   /// 不看前后台：锁屏 / 后台同样按时检查。
+  ///
+  /// 内部原语：它会把已有的计时器换掉（同步结束要**重新计时**）。要让「该有
+  /// 计时器时一定有」，请用 [ensureCheckScheduled]。
   void _scheduleCheck() {
     _checkTimer?.cancel();
     _checkTimer = null;
+    _nextCheckAt = null;
     if (!_canSync()) return;
     if (_checkRemote == null) return;
+    // 冷却期不排：每 8 分钟去撞一次 503 只会封得更久。冷却结束之后由回前台 /
+    // 保存设置 / 下一次同步成功（它们都调 [ensureCheckScheduled]）重新武装。
+    if (_coolingDown?.call() ?? false) return;
     _checkTimer = Timer(checkInterval, _checkNow);
+    _nextCheckAt = _now().add(checkInterval);
   }
 
   /// 记下这一轮检查的时间与结果，并交给上层落盘。
@@ -343,6 +469,7 @@ class SyncScheduler {
   /// 计时器到点：发**一个** manifest 请求，没变就到此为止。
   Future<void> _checkNow() async {
     _checkTimer = null;
+    _nextCheckAt = null;
     if (!_canSync()) return;
     // 冷却期不检查：每 8 分钟去撞一次 503 只会封得更久。
     if (_coolingDown?.call() ?? false) {
@@ -356,34 +483,39 @@ class SyncScheduler {
     }
     final check = _checkRemote;
     if (check == null) return;
-    final ManifestMark? mark;
+    _checking = true;
     try {
-      mark = await check();
-    } on Object {
-      // 检查失败也要记下来：以前这里只是「下一轮再说」，用户看到的永远是
-      // 「已同步」，而实际上一个请求都没成功过。
-      _noteCheck(SyncCheckResult.error);
-      _scheduleCheck();
-      return;
+      final ManifestMark? mark;
+      try {
+        mark = await check();
+      } on Object {
+        // 检查失败也要记下来：以前这里只是「下一轮再说」，用户看到的永远是
+        // 「已同步」，而实际上一个请求都没成功过。
+        _noteCheck(SyncCheckResult.error);
+        _scheduleCheck();
+        return;
+      }
+      // null = 网盘上还没有索引（或还不知道目录）：没有可比的东西。
+      if (mark == null) {
+        _noteCheck(SyncCheckResult.noData);
+        _scheduleCheck();
+        return;
+      }
+      final previous = _remoteMark;
+      if (previous != null && previous == mark) {
+        // 版本号 / updatedAt 都没变：立即结束，不发任何其它请求。
+        _noteCheck(SyncCheckResult.unchanged);
+        _scheduleCheck();
+        return;
+      }
+      // 变了（或者这一轮还不知道远端长什么样）：跑一轮完整同步。指纹留给
+      // [noteSuccess] 更新——同步失败时它还是旧的，下一轮会再试一次。
+      final checkAt = _now();
+      final ok = await _push('poll');
+      _noteCheck(ok ? SyncCheckResult.changed : SyncCheckResult.changedFailed,
+          at: checkAt);
+    } finally {
+      _checking = false;
     }
-    // null = 网盘上还没有索引（或还不知道目录）：没有可比的东西。
-    if (mark == null) {
-      _noteCheck(SyncCheckResult.noData);
-      _scheduleCheck();
-      return;
-    }
-    final previous = _remoteMark;
-    if (previous != null && previous == mark) {
-      // 版本号 / updatedAt 都没变：立即结束，不发任何其它请求。
-      _noteCheck(SyncCheckResult.unchanged);
-      _scheduleCheck();
-      return;
-    }
-    // 变了（或者这一轮还不知道远端长什么样）：跑一轮完整同步。指纹留给
-    // [noteSuccess] 更新——同步失败时它还是旧的，下一轮会再试一次。
-    final checkAt = _now();
-    final ok = await _push('poll');
-    _noteCheck(ok ? SyncCheckResult.changed : SyncCheckResult.changedFailed,
-        at: checkAt);
   }
 }

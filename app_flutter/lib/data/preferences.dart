@@ -57,21 +57,17 @@ class AppPrefs {
   /// 震动反馈：按钮、下拉、滑动等操作是否触发触觉反馈。
   static bool hapticsEnabled = true;
 
-  /// 无障碍识别的三个来源，各自独立开关。
-  static bool clipSourceInput = true;   // 输入框里打的字
-  static bool clipSourceCopy = true;    // 选中的文字（刚复制的那段）
-  static bool clipSourceScreen = false; // 屏幕上的文字（容易误报，默认关）
+  /// 「根据用户复制来添加」：无障碍服务识别「复制」这个动作。
+  ///
+  /// 以前这里还有 `clipSourceInput`（识别输入框）和 `clipSourceScreen`
+  /// （识别屏幕）两个开关，连同原生侧的 `src_input` / `src_screen` 分支一起
+  /// 删掉了：微信这类自绘输入框根本不上报输入事件，而扫整屏文字误报多、还
+  /// 费电。现在只认「复制」这一件事。
+  static bool clipSourceCopy = true;
 
-  static Future<void> setClipSource(String key, bool value) async {
-    switch (key) {
-      case 'input':
-        clipSourceInput = value;
-      case 'copy':
-        clipSourceCopy = value;
-      case 'screen':
-        clipSourceScreen = value;
-    }
-    await _save('clip_src_$key', value);
+  static Future<void> setClipSourceCopy(bool value) async {
+    clipSourceCopy = value;
+    await _save('clip_src_copy', value);
   }
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
@@ -135,6 +131,20 @@ class AppPrefs {
   /// 存下来是为了同一段文字只问一次：用户忽略过的东西，下次进应用不该再弹。
   static String dismissedClipboard = '';
 
+  /// 上一次**看过**的剪贴板文字（不管有没有弹卡）。
+  ///
+  /// 回到前台时读一次剪贴板，只有和这个值不同才算「刚复制了新东西」。存在本地
+  /// 是为了杀掉应用再打开时也不重复弹同一段：以前只比内存里的 `_clipboardText`，
+  /// 重启后就忘了，于是同一段文字会被再问一遍。
+  static String lastClipboardSeen = '';
+
+  /// 记下「这段剪贴板已经看过了」。
+  static Future<void> noteClipboardSeen(String text) async {
+    if (lastClipboardSeen == text) return;
+    lastClipboardSeen = text;
+    await PrefsBackend.write('clip_last_seen', text);
+  }
+
   /// 从本地读一遍偏好。
   ///
   /// 读不到就用默认值：偏好只是锦上添花，不该因为存储坏了就开不了应用。
@@ -165,6 +175,8 @@ class AppPrefs {
       await loadFloatingBarRadius();
       dismissedClipboard =
           await PrefsBackend.read('dismissed_clipboard') ?? dismissedClipboard;
+      lastClipboardSeen =
+          await PrefsBackend.read('clip_last_seen') ?? lastClipboardSeen;
     } catch (_) {
       // 读不到就用默认值：偏好只是锦上添花。
     }

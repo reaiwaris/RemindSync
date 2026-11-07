@@ -6,6 +6,7 @@ import 'haptics.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'adaptive.dart';
+import 'settings_screen.dart';
 import 'stats_view.dart';
 import 'theme.dart';
 
@@ -97,6 +98,36 @@ class _DataScreenState extends State<DataScreen> {
                     20, 0, 20, bottomInset(context) + 28),
                 children: [
             const SizedBox(height: 16),
+            // 「哪些提醒真的排上了」：以前挂在「设置 → 通知」里，那一页现在
+            // 只剩「允许通知 / 测试通知」两项，这个诊断入口挪到数据页。
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Haptics.select();
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ScheduledRemindersPage(tasks: widget.tasks),
+                ));
+              },
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: AppRadius.card,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('已排好的提醒'),
+                        style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 20, color: AppColors.inkTertiary),
+                  ],
+                ),
+              ),
+            ),
             // 先给结论：完成率、已完成、逾期三张并排的卡。
             StatsFacts(facts: _facts(stats)),
             const SizedBox(height: 16),

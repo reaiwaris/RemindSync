@@ -1,6 +1,13 @@
+/// 设置 → 通知：**只有两项**。
+///
+/// 用户提了两次「权限要集中到权限页」：这一页现在只剩「允许通知」（跳系统通知
+/// 设置）和「测试通知」。任何权限入口（精确闹钟、全屏提醒、悬浮窗、打开系统
+/// 通知设置……）都不该再出现在这里。
+library;
+
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/reminder_service.dart';
 import 'package:remindsync/ui/settings_screen.dart';
@@ -8,6 +15,7 @@ import 'package:remindsync/ui/settings_screen.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+
   void usePhoneViewport(WidgetTester tester) {
     tester.view.physicalSize = const Size(1200, 2800);
     tester.view.devicePixelRatio = 3.0;
@@ -24,6 +32,8 @@ void main() {
     bool notificationsAllowed = true,
     bool exactAlarmAllowed = true,
     Future<String?> Function()? onTestNormal,
+    VoidCallback? onOpenNotificationSettings,
+    Future<bool> Function()? onRequestNotifications,
   }) {
     return SettingsScreen(
       onOpenData: () {},
@@ -33,7 +43,14 @@ void main() {
       notificationsAllowed: notificationsAllowed,
       exactAlarmAllowed: exactAlarmAllowed,
       onTestNormal: onTestNormal,
+      onOpenNotificationSettings: onOpenNotificationSettings,
+      onRequestNotifications: onRequestNotifications,
     );
+  }
+
+  Future<void> openNotificationCard(WidgetTester tester) async {
+    await tester.tap(find.text('通知'));
+    await tester.pumpAndSettle();
   }
 
   test('the app declares the notification categories it wants', () {
@@ -49,37 +66,80 @@ void main() {
     expect(ReminderService.channels.first.id, ReminderService.channelId);
   });
 
-  testWidgets('the notification card lists the categories and the actions',
-      (tester) async {
+  testWidgets('通知卡片只有两项：允许通知 + 测试通知', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(wrap(buildScreen()));
     await tester.pumpAndSettle();
+    await openNotificationCard(tester);
 
-    await tester.tap(find.text('通知'));
-    await tester.pumpAndSettle();
+    expect(find.text('允许通知'), findsOneWidget);
+    expect(find.text('测试通知'), findsOneWidget);
 
-    expect(find.textContaining('任务提醒'), findsOneWidget);
-    expect(find.textContaining('其他通知'), findsOneWidget);
-    expect(find.text('打开系统通知设置'), findsOneWidget);
-    expect(find.text('测试普通通知'), findsOneWidget);
+    // 权限入口全部搬走：一个都不许留。
+    for (final gone in [
+      '允许精确闹钟',
+      '悬浮窗：不用打开应用也能加清单',
+      '允许全屏提醒',
+      '打开系统通知设置',
+      '测试普通通知',
+      '测试强提醒',
+      '从哪些地方识别',
+      '不用进应用',
+    ]) {
+      expect(find.text(gone), findsNothing, reason: '通知页里不该再有「$gone」');
+    }
+    // 也不该出现任何权限字样：只看这张卡片内部（页面别处还有「权限」入口卡片）。
+    final card = find
+        .ancestor(
+          of: find.text('允许通知'),
+          matching: find.byType(Column),
+        )
+        .first;
+    for (final word in ['权限', '精确闹钟', '全屏', '悬浮窗']) {
+      expect(find.descendant(of: card, matching: find.textContaining(word)),
+          findsNothing,
+          reason: '通知卡片里不该出现权限字样「$word」');
+    }
+    // 这一页现在只有两行「动作」，没有开关。
+    expect(find.descendant(of: card, matching: find.byType(Switch)),
+        findsNothing);
   });
 
-  testWidgets('the missing permission offers the way to fix it',
-      (tester) async {
+  testWidgets('「允许通知」点一下去系统通知设置', (tester) async {
     usePhoneViewport(tester);
+    var opened = 0;
     await tester.pumpWidget(wrap(buildScreen(
-      notificationsAllowed: false,
-      exactAlarmAllowed: false,
+      notificationsAllowed: true,
+      onOpenNotificationSettings: () => opened += 1,
     )));
     await tester.pumpAndSettle();
+    await openNotificationCard(tester);
 
-    await tester.tap(find.text('通知'));
+    await tester.tap(find.text('允许通知'));
     await tester.pumpAndSettle();
+    expect(opened, 1);
+  });
 
-    // 新版把权限整理成一行一项：标题 + 状态 + 箭头，点整行去授权。
-    expect(find.text('允许通知'), findsOneWidget);
-    expect(find.text('允许精确闹钟'), findsOneWidget);
-    expect(find.text('未允许'), findsWidgets);
+  testWidgets('没开通知时，先补运行时权限再跳设置页', (tester) async {
+    usePhoneViewport(tester);
+    var requested = 0;
+    var opened = 0;
+    await tester.pumpWidget(wrap(buildScreen(
+      notificationsAllowed: false,
+      onRequestNotifications: () async {
+        requested += 1;
+        return true;
+      },
+      onOpenNotificationSettings: () => opened += 1,
+    )));
+    await tester.pumpAndSettle();
+    await openNotificationCard(tester);
+
+    expect(find.text('未允许'), findsOneWidget);
+    await tester.tap(find.text('允许通知'));
+    await tester.pumpAndSettle();
+    expect(requested, 1);
+    expect(opened, 1);
   });
 
   testWidgets('a failed test notification says so', (tester) async {
@@ -88,15 +148,9 @@ void main() {
       onTestNormal: () async => '发送失败：通知没有初始化成功',
     )));
     await tester.pumpAndSettle();
+    await openNotificationCard(tester);
 
-    await tester.tap(find.text('通知'));
-    await tester.pumpAndSettle();
-    // The card lists three categories now, so the button can sit below the
-    // fold; scroll it into view before tapping.
-    final button = find.text('测试普通通知');
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    await tester.tap(button);
+    await tester.tap(find.text('测试通知'));
     await tester.pumpAndSettle();
 
     // The reason is shown, not a vague "check the permission" line.
@@ -110,13 +164,9 @@ void main() {
       onTestNormal: () async => null,
     )));
     await tester.pumpAndSettle();
+    await openNotificationCard(tester);
 
-    await tester.tap(find.text('通知'));
-    await tester.pumpAndSettle();
-    final button = find.text('测试普通通知');
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    await tester.tap(button);
+    await tester.tap(find.text('测试通知'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('通知已发送'), findsOneWidget);

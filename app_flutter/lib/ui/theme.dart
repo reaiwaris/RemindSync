@@ -340,6 +340,30 @@ class AppRadius {
   static BorderRadius get sheet => BorderRadius.circular(base + 8);
 }
 
+/// 卡片上那几个「必须一致」的尺寸。
+///
+/// 识别卡（复制后弹出的那张）和清单卡片必须长得像同一套东西：标题、时间、
+/// 铃铛的字号与颜色都从 [AppText] 取，铃铛图标大小和行内间距从这里取。
+/// 以前识别卡自己写了一套 20/16/16，比清单卡片大一号，看着像另一个应用的控件。
+class AppMetrics {
+  AppMetrics._();
+
+  /// 卡片第二行图标（铃铛、标签、勾）的尺寸。
+  static const double cardMetaIcon = 14;
+
+  /// 卡片第二行各段之间的间距。
+  static const double cardMetaGap = 5;
+
+  /// 识别卡的圆角：设计稿定的 5px，**不**跟随全局圆角设置。
+  static const double clipOfferRadius = 5;
+
+  /// 识别卡里「添加」按钮的圆角：4px。
+  static const double clipOfferButtonRadius = 4;
+
+  /// 识别卡离屏幕顶部安全区的距离：5px。
+  static const double clipOfferTopGap = 5;
+}
+
 /// 主题与圆角的"当前值"。
 ///
 /// 用 ValueNotifier 而不是层层传回调：设置页改了之后，不管它在树里的哪一层，

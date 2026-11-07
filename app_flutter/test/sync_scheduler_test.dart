@@ -76,6 +76,11 @@ void main() {
 
   test('没有本地改动、距上次成功不到 30 分钟：反复切前后台都不发同步', () async {
     final scheduler = build(scheduleFirstCheck: false);
+    // 生产里冷启动会把「上次成功同步之后网盘上的指纹」一起灌回调度器
+    // （`noteLastRemoteMark`）。不灌的话，冷启动那次补查不知道基线，必然当成
+    // 「变了」→ 跑一轮完整同步——这是 `_checkOverdue` 新加的「从没检查过就补
+    // 一次」的既定行为，不是回归。这里按生产的样子把基线也给它。
+    scheduler.noteLastRemoteMark(remote);
     scheduler.noteLastSuccessAt(clock);
     for (var i = 0; i < 5; i++) {
       scheduler.enterBackground();

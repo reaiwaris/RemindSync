@@ -14,10 +14,10 @@ Last updated: 2026-10-23
 2. The tools under the input refine it: reminders, repeat, time, full editor.
 3. Desktop: the + in the header, or Ctrl+Shift+K for quick add.
 4. Clipboard: copy a line (or a multi-line chat excerpt) and the app offers to
-   turn it into a task the next time you open it. With the accessibility helper
-   on, copying or selecting text in other apps also pops a quick-add card. The
-   first line becomes the title, the rest the note; no time is fine (defaults to
-   one hour later).
+   turn it into a task when you come back to it. With the accessibility service
+   enabled in Settings → Permissions, copying in other apps also pops a quick-add
+   card. The first line becomes the title, the rest the note; no time is fine
+   (defaults to one hour later).
 
 2. Completing, editing, deleting
 1. Phone: tap the circle on the left of a card to complete; tap the body to edit.
@@ -40,8 +40,8 @@ Last updated: 2026-10-23
 3. Reminders ride on system alarms, so they fire even if the app is not running —
    unless the system's "Alarms & reminders" permission is denied.
 4. On some Chinese ROMs also allow autostart, unrestricted battery and lock the app
-   in recents. Settings → Notifications has "Test notification" and "Test strong
-   reminder" to verify each channel.
+   in recents. Settings → Permissions shows the live state of all nine permissions,
+   and Settings → Notifications has "Test notification" to verify the channel.
 
 5. Sync
 1. Settings → Sync: device name, sync key, then the drive URL, account and app
@@ -116,9 +116,11 @@ party.
 - Vibration: reminder and haptic feedback (the latter can be turned off).
 - Microphone (voice input, if you use it): recognised on the device by the system
   speech service; no audio is uploaded by the app.
-- Clipboard: read once when the app comes to the foreground; with the
-  accessibility helper on, only the text you copy/select is taken from the
-  accessibility event to suggest a task. Saved only when you tap Add, never sent.
+- Accessibility service (optional, only after you enable it in Settings →
+  Permissions): only the text you copy is taken from the copy event to suggest a
+  task; input fields in other apps are never read.
+- Clipboard: read once when the app comes to the foreground and only asks when the
+  content changed. Saved only when you tap Add, never sent.
 
 4. Your control
 - Disconnect sync, clear the sync key, or export everything as JSON at any time.

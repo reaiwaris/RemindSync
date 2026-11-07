@@ -312,20 +312,40 @@ final Map<String, String> settingsEn = {
   // 权限页
   '权限': 'Permissions',
   '点一行去系统设置里开启': 'Tap a row to open the system setting',
+  '这些权限全部放开，后台同步与提醒才最稳。':
+      'With all of these allowed, background sync and reminders are at their most reliable.',
   '这些是「提醒到点会不会响、后台会不会被冻结」的开关。点一行就能去系统设置里改，回来这里会重新读一次。':
       'These decide whether reminders actually sound and whether the system freezes background work. Tap a row to change it in system settings; this page re-reads the state when you come back.',
   '正在读取系统权限…': 'Reading system permissions…',
   '全屏通知': 'Full-screen notifications',
   '悬浮窗': 'Overlay',
   '忽略电池优化': 'Ignore battery optimisation',
+  '完全后台行为': 'Unrestricted background',
+  '后台锁定': 'Lock in recents',
+  '无障碍服务': 'Accessibility service',
   '自启动（部分国产 ROM）': 'Autostart (some Chinese ROMs)',
   '提醒才能在到点时弹出': 'So reminders pop up when they are due',
   '提醒才能准点（Android 12+）': 'So reminders fire on time (Android 12+)',
+  '允许全屏提醒：锁屏上才能全屏弹出强提醒（Android 14+）':
+      'Allow full-screen alerts: strong reminders can take over the lock screen (Android 14+)',
   '锁屏上才能全屏弹出强提醒（Android 14+）':
       'So strong reminders can take over the lock screen (Android 14+)',
   '应用切到后台时仍能弹出提醒':
       'So reminders still pop up while the app is in the background',
   '系统才不会把后台同步冻结': 'So the system does not freeze background sync',
+  '应用 → 电池 → 无限制；部分 ROM 才有这一档，查不到就手动确认':
+      'Apps → Battery → Unrestricted; only some ROMs have this step, otherwise check it yourself',
+  '在任务列表里下拉这张卡片，点「锁定」': 'Pull the card down in the task list and tap “Lock”',
+  '在任务列表里下拉这张卡片，点「锁定」；各 ROM 手势不同，查不到':
+      'Pull the card down in the task list and tap “Lock”; the gesture differs per ROM and cannot be read',
+  '用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。':
+      'Reads the text you copy and turns it into tasks. Nothing is uploaded, and input fields in other apps are never read.',
+  '关闭后将无法自动识别复制内容。':
+      'Once it is off, copied text can no longer be recognised automatically.',
+  '开启后，在别的应用里复制文字就会自动识别。':
+      'Turn it on and text you copy in other apps is recognised automatically.',
+  '去开启': 'Turn on',
+  '去关闭': 'Turn off',
   '在系统设置 → 应用 → 自启动里打开；开机后能自动运行':
       'Turn it on in Settings → Apps → Autostart; the app then starts after a reboot',
   '在「系统设置 → 应用 → 自启动」里打开': 'Turn it on in “Settings → Apps → Autostart”',
@@ -333,6 +353,12 @@ final Map<String, String> settingsEn = {
       'Could not open system settings — enable it manually in “Settings → Apps → RemindSync”',
   '需手动确认': 'Check manually',
   '已开启': 'On',
+  // 识别来源
+  '识别来源': 'Where text is recognised',
+  '复制后自动识别': 'Recognise after copying',
+  '从粘贴板快速添加': 'Quick add from the clipboard',
+  '根据用户复制来添加': 'Add from what you copy',
+  '测试通知': 'Send a test notification',
   '优先局域网': 'Prefer local network',
   '同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。':
       'On the same Wi-Fi it tries the local network first and falls back to the drive if it cannot connect or the keys differ.',

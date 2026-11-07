@@ -120,16 +120,10 @@ class _BootstrapState extends State<_Bootstrap> {
         (await PrefsBackend.read('clipboard_quick_add')) != '0';
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);
     // 悬浮卡在原生侧绘制，文案要跟着应用语言走。
-    AppPrefs.clipSourceInput =
-        (await PrefsBackend.read('clip_src_input')) != '0';
+    // 「识别来源」现在只剩一个开关（复制）；输入框 / 屏幕那两条已经删掉，
+    // 对应的 `clip_src_input` / `clip_src_screen` 也不再读。
     AppPrefs.clipSourceCopy = (await PrefsBackend.read('clip_src_copy')) != '0';
-    AppPrefs.clipSourceScreen =
-        (await PrefsBackend.read('clip_src_screen')) == '1';
-    await QuickAddBridge.setSources(
-      input: AppPrefs.clipSourceInput,
-      copy: AppPrefs.clipSourceCopy,
-      screen: AppPrefs.clipSourceScreen,
-    );
+    await QuickAddBridge.setSources(copy: AppPrefs.clipSourceCopy);
     await QuickAddBridge.syncLabels({
       'add': tr('添加'),
       'title': tr('要加进清单吗'),

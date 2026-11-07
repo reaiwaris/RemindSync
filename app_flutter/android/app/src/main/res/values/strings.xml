@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="clip_service_description">识别输入框里像任务的那句话，让你不用打开应用也能收进清单。只读输入框文字，不读其他窗口内容。</string>
+    <!-- 系统「无障碍」列表里显示的那句说明。它必须和权限页里写的一致：
+         用户是从这里决定要不要给无障碍权限的，写得含糊只会让人不敢开。 -->
+    <string name="clip_service_description">用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。</string>
 </resources>

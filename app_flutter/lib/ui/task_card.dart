@@ -710,7 +710,10 @@ class _MetaRow extends StatelessWidget {
   final TaskItem task;
 
   /// The gap between two pieces of information.
-  static const double _gap = 5;
+  ///
+  /// 和识别卡共用同一个常量（[AppMetrics.cardMetaGap]）：那边也画「时间 + 铃铛」，
+  /// 间距不一样，两张卡放在同一屏里就能看出是两套东西。
+  static const double _gap = AppMetrics.cardMetaGap;
 
   String _time() {
     final due = task.dueAt;
@@ -744,10 +747,10 @@ class _MetaRow extends StatelessWidget {
     final completedAt = task.completedAt;
     if (task.done && completedAt != null) {
       pieces.add(Icon(Icons.check_circle_rounded,
-          size: 14, color: AppColors.priorityLow));
+          size: AppMetrics.cardMetaIcon, color: AppColors.priorityLow));
       pieces.add(_text(_completedLabel(completedAt), AppText.cardMeta));
       if (task.tags.isNotEmpty) {
-        pieces.add(AppIcon(AppIcons.tag, size: 14, color: AppColors.inkMeta));
+        pieces.add(AppIcon(AppIcons.tag, size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
         pieces.add(_text('${task.tags.length}', AppText.cardMeta));
       }
       return _row(pieces);
@@ -762,7 +765,7 @@ class _MetaRow extends StatelessWidget {
 
     if (overdue) {
       pieces.add(Icon(Icons.warning_amber_rounded,
-          size: 14, color: AppColors.overdueMark));
+          size: AppMetrics.cardMetaIcon, color: AppColors.overdueMark));
       pieces.add(_text(tr('逾期'), metaStyle));
     }
 
@@ -781,7 +784,7 @@ class _MetaRow extends StatelessWidget {
       pieces.add(
         AppIcon(
           AppIcons.bell,
-          size: 14,
+          size: AppMetrics.cardMetaIcon,
           color: strong ? AppColors.priorityHigh : AppColors.inkMeta,
         ),
       );
@@ -789,7 +792,7 @@ class _MetaRow extends StatelessWidget {
 
     if (task.tags.isNotEmpty) {
       // 清单已经移除：这一行显示标签图标和标签数量。
-      pieces.add(AppIcon(AppIcons.tag, size: 14, color: AppColors.inkMeta));
+      pieces.add(AppIcon(AppIcons.tag, size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
       pieces.add(_text('${task.tags.length}', AppText.cardMeta));
     }
 

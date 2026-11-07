@@ -1,8 +1,8 @@
-/// 「权限」页：六项状态都问系统，每项都能跳到对应的系统设置页。
+/// 「权限」页：九项状态都问系统，每项都能跳到对应的系统设置页。
 ///
 /// 状态和跳转都在原生侧，所以这里用 mock 的 MethodChannel 顶替 Kotlin：
-/// 断言的是 Dart 侧真的调了 `statuses` / `open(key)`，以及六个 key 与界面
-/// 上的六行一一对应。原生那段（`AppPermissions.kt`）由编译保证能跑起来。
+/// 断言的是 Dart 侧真的调了 `statuses` / `open(key)`，以及九个 key 与界面
+/// 上的九行一一对应。原生那段（`AppPermissions.kt`）由编译保证能跑起来。
 library;
 
 import 'package:flutter/material.dart';
@@ -25,7 +25,11 @@ void main() {
       PermissionBridge.fullScreen: true,
       PermissionBridge.overlay: false,
       PermissionBridge.battery: true,
-      // 自启动查不到：原生返回 null，界面写「需手动确认」。
+      // 完全后台行为：在白名单里 → 已开启。
+      PermissionBridge.backgroundUnrestricted: true,
+      // 后台锁定与自启动查不到：原生返回 null，界面写「需手动确认」。
+      PermissionBridge.backgroundLock: null,
+      PermissionBridge.accessibility: false,
       PermissionBridge.autostart: null,
     };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -33,8 +37,9 @@ void main() {
       calls.add(call);
       if (call.method == 'statuses') return statuses;
       if (call.method == 'open') {
-        // 自启动没有统一的系统页面：原生返回 false，由 Dart 给提示。
-        return call.arguments != PermissionBridge.autostart;
+        // 后台锁定 / 自启动没有统一的系统页面：原生返回 false，由 Dart 给提示。
+        return call.arguments != PermissionBridge.autostart &&
+            call.arguments != PermissionBridge.backgroundLock;
       }
       return null;
     });
@@ -45,9 +50,9 @@ void main() {
         .setMockMethodCallHandler(PermissionBridge.channel, null);
   });
 
-  /// 六行 + 标题放在一屏里，省得每行都滚一次。
+  /// 九行 + 标题放在一屏里，省得每行都滚一次。
   void useTallViewport(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.physicalSize = const Size(1200, 4200);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }
@@ -58,40 +63,52 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('六项权限：名称、状态、灰色说明、右箭头齐全', (tester) async {
+  testWidgets('九项权限：名称、状态、灰色说明、右箭头齐全', (tester) async {
     await pumpPage(tester);
 
     const names = [
-      '通知权限',
+      '通知',
       '精确闹钟',
       '全屏通知',
       '悬浮窗',
       '忽略电池优化',
+      '完全后台行为',
+      '后台锁定',
+      '无障碍服务',
       '自启动（部分国产 ROM）',
-    ];
-    const descriptions = [
-      '提醒才能在到点时弹出',
-      '提醒才能准点（Android 12+）',
-      '锁屏上才能全屏弹出强提醒（Android 14+）',
-      '应用切到后台时仍能弹出提醒',
-      '系统才不会把后台同步冻结',
-      '在系统设置 → 应用 → 自启动里打开；开机后能自动运行',
     ];
     for (final name in names) {
       expect(find.text(name), findsOneWidget, reason: '缺少「$name」这一行');
     }
+
+    const descriptions = [
+      '提醒才能在到点时弹出',
+      '提醒才能准点（Android 12+）',
+      '允许全屏提醒：锁屏上才能全屏弹出强提醒（Android 14+）',
+      '应用切到后台时仍能弹出提醒',
+      '系统才不会把后台同步冻结',
+      '应用 → 电池 → 无限制；部分 ROM 才有这一档，查不到就手动确认',
+      '在任务列表里下拉这张卡片，点「锁定」；各 ROM 手势不同，查不到',
+      '用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。',
+      '在系统设置 → 应用 → 自启动里打开；开机后能自动运行',
+    ];
     for (final description in descriptions) {
       expect(find.text(description), findsOneWidget,
           reason: '「$description」这一行灰字没有写出来');
     }
 
-    // 状态是实时问出来的：3 项开、2 项没开、1 项查不到。
-    expect(find.text('已开启'), findsNWidgets(3));
-    expect(find.text('未开启'), findsNWidgets(2));
-    expect(find.text('需手动确认'), findsOneWidget);
+    // 状态是实时问出来的：4 项开、3 项没开、2 项查不到。
+    expect(find.text('已开启'), findsNWidgets(4));
+    expect(find.text('未开启'), findsNWidgets(3));
+    expect(find.text('需手动确认'), findsNWidgets(2));
 
     // 每行右侧一个箭头。
-    expect(find.byIcon(Icons.arrow_forward_ios_rounded), findsNWidgets(6));
+    expect(find.byIcon(Icons.arrow_forward_ios_rounded), findsNWidgets(9));
+  });
+
+  testWidgets('页首一句总说明', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('这些权限全部放开，后台同步与提醒才最稳。'), findsOneWidget);
   });
 
   testWidgets('状态来自原生：问的是 statuses，不是自己猜', (tester) async {
@@ -105,22 +122,22 @@ void main() {
     // 原生说变就变：重开一次页面再问，界面跟着变。
     statuses = <String, bool?>{
       for (final key in PermissionBridge.all) key: true,
-      // 自启动永远查不到（各 ROM 没有统一接口）。
+      // 这两项永远查不到（没有系统接口）。
+      PermissionBridge.backgroundLock: null,
       PermissionBridge.autostart: null,
     };
     await tester.pumpWidget(
       MaterialApp(home: PermissionScreen(key: UniqueKey())),
     );
     await tester.pumpAndSettle();
-    expect(find.text('已开启'), findsNWidgets(5),
-        reason: '自启动查不到，永远是「需手动确认」');
-    expect(find.text('需手动确认'), findsOneWidget);
+    expect(find.text('已开启'), findsNWidgets(7));
+    expect(find.text('需手动确认'), findsNWidgets(2));
   });
 
   testWidgets('点一行：Dart 只发 open(key)，跳转由原生做', (tester) async {
     await pumpPage(tester);
 
-    await tester.tap(find.text('通知权限'));
+    await tester.tap(find.text('通知'));
     await tester.pumpAndSettle();
     final openCalls = calls.where((call) => call.method == 'open').toList();
     expect(openCalls, hasLength(1));
@@ -134,7 +151,7 @@ void main() {
     );
   });
 
-  testWidgets('跳不过去要有 toast 兜底；自启动给一句手动开启的提示', (tester) async {
+  testWidgets('跳不过去要有 toast 兜底；查不到的两项给手动提示', (tester) async {
     await pumpPage(tester);
 
     // 自启动：原生没有统一页面（返回 false），界面直接把话说明白。
@@ -148,13 +165,63 @@ void main() {
     );
   });
 
-  test('六个 key 与原生侧逐字对应', () {
+  testWidgets('后台锁定：没有系统页面，告诉用户那个手势在哪儿', (tester) async {
+    await pumpPage(tester);
+
+    await tester.tap(find.text('后台锁定'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('在任务列表里下拉这张卡片，点「锁定」'), findsOneWidget);
+  });
+
+  testWidgets('无障碍：先说明「读什么、不读什么」，再决定去开还是去关', (tester) async {
+    await pumpPage(tester);
+
+    await tester.tap(find.text('无障碍服务'));
+    await tester.pumpAndSettle();
+
+    // 用途说明必须在：用户是从这句话决定要不要给无障碍权限的。
+    expect(
+      find.text('用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。'),
+      findsWidgets,
+    );
+    // 当前没开：给的是「开启后会怎样」和「去开启」。
+    expect(find.text('开启后，在别的应用里复制文字就会自动识别。'), findsOneWidget);
+    expect(find.text('去开启'), findsOneWidget);
+
+    await tester.tap(find.text('去开启'));
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((call) => call.method == 'open').single.arguments,
+      PermissionBridge.accessibility,
+    );
+  });
+
+  testWidgets('无障碍已开启时：说明「关闭后将无法自动识别复制内容」', (tester) async {
+    statuses = <String, bool?>{
+      for (final key in PermissionBridge.all) key: true,
+      PermissionBridge.backgroundLock: null,
+      PermissionBridge.autostart: null,
+    };
+    await pumpPage(tester);
+
+    await tester.tap(find.text('无障碍服务'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('关闭后将无法自动识别复制内容。'), findsOneWidget);
+    expect(find.text('去关闭'), findsOneWidget);
+  });
+
+  test('九个 key 与原生侧逐字对应', () {
     expect(PermissionBridge.all, const <String>[
       'notifications',
       'exactAlarm',
       'fullScreenIntent',
       'overlay',
       'battery',
+      'backgroundUnrestricted',
+      'backgroundLock',
+      'accessibility',
       'autostart',
     ]);
     expect(PermissionBridge.channel.name, 'app.remindsync/permissions');
