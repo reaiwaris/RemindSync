@@ -122,7 +122,10 @@ void main() {
 
     var syncs = 0;
     final scheduler = SyncScheduler(
-      onSync: (reason) async => syncs += 1,
+      onSync: (reason) async {
+        syncs += 1;
+        return true;
+      },
       canSync: () => true,
       checkRemote: () => engine.readManifestMark(),
       checkInterval: const Duration(milliseconds: 100),
@@ -160,7 +163,10 @@ void main() {
 
     var syncs = 0;
     final scheduler = SyncScheduler(
-      onSync: (reason) async => syncs += 1,
+      onSync: (reason) async {
+        syncs += 1;
+        return true;
+      },
       canSync: () => true,
       checkRemote: () => engine.readManifestMark(),
       checkInterval: const Duration(milliseconds: 60),

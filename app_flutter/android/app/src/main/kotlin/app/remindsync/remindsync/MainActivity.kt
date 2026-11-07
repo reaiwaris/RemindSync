@@ -113,6 +113,26 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // 「权限」页：状态由原生查（官方 API），跳转也由原生发 Intent。
+        // Dart 侧只负责画，不猜「有没有权限」。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AppPermissions.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "statuses" -> {
+                        result.success(AppPermissions.statuses(applicationContext))
+                    }
+                    "open" -> {
+                        val key = call.arguments as? String
+                        if (key == null) {
+                            result.success(false)
+                        } else {
+                            result.success(AppPermissions.open(this, key))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 强提醒页面用的两个原生能力：强震动、关闭页面时退回用户原来的应用。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, reminderChannel)
             .setMethodCallHandler { call, result ->

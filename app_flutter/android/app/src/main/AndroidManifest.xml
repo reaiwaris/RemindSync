@@ -99,9 +99,13 @@
                 android:resource="@xml/accessibility_clip" />
         </service>
 
-        <!-- 「及时同步」的 8 分钟检查跑在应用进程里（Dart 计时器）：前台、后台、
-             锁屏都会跑；应用被系统杀掉之后就停了——这一轮不做常驻前台服务，
-             也没有常驻通知。 -->
+        <!-- 8 分钟轻量检查跑在应用进程的 Dart 计时器里：应用在前台、或者刚切到
+             后台且设备还醒着时都会跑；应用被系统杀掉之后就停了。这一轮不做
+             常驻前台服务，也没有常驻通知。
+             锁屏进入 Doze / CPU 挂起之后计时器不会被调度（进程还在，但没在跑），
+             所以这不是真正的「后台每 8 分钟」：回到前台时会按落盘的「上次检查
+             时间」立刻补查一次。要做真正的后台节奏需要 WorkManager / AlarmManager
+             拉起 headless 引擎（见 lib/sync/background_sync_work.dart 的说明）。 -->
 
         <receiver
             android:name=".TaskWidget1x4"
@@ -170,6 +174,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 强提醒要盖在其他应用之上：拿到这个权限后，系统才允许后台直接拉起提醒页。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- 忽略电池优化：权限页里那一项用它直接弹系统的「别优化我」页面。
+         没有这个许可，ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 不会生效，
+         跳过去只会是应用详情页。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Strong reminders: the notification opens full screen and lights up the
          screen instead of only lying in the shade. Android 14 and later ask for

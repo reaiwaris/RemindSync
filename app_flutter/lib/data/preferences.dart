@@ -77,16 +77,51 @@ class AppPrefs {
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
   static bool clipboardQuickAdd = true;
 
-  /// 「及时同步」：前后台都每 8 分钟只看一眼网盘索引，变了才跑完整同步。
+  /// 「轻量检查」的诊断信息：上一次检查是什么时候、查出了什么。
   ///
-  /// 默认开。关掉 = 纯事件驱动（改数据、回到前台、下拉刷新 / 立即同步）。
-  /// 调度器（[SyncScheduler]）每次都读这个值，所以改完立刻生效，不用重建它。
-  static bool timelySync = true;
+  /// 同步面板上那三行（上次检查 / 上次成功同步 / 本轮检查间隔）就是从这里来的。
+  /// 存在偏好里而不是只放内存：进程被系统杀掉之后重开，用户仍然看得到
+  /// 「上次检查是 40 分钟前」——「8 分钟检查到底跑没跑」只有这一个证据。
+  ///
+  /// 以前这里放的是「及时同步」开关（`timely_sync`）。那个开关已经删掉：检查
+  /// 永远开着，用户关不掉。**旧的 `timely_sync=0` 不再读**，一台关过它的设备
+  /// 升级之后不会继续「一声不吭地不同步」。
+  static DateTime? lastCheckAt;
 
-  /// 保存「及时同步」开关。
-  static Future<void> setTimelySync(bool value) async {
-    timelySync = value;
-    await _save('timely_sync', value);
+  /// 上一次检查的结果，存 [SyncCheckResult] 的枚举名（`unchanged` / `changed` /
+  /// `changedFailed` / `error` / `noData`）。空串 = 还没查过。
+  static String lastCheckResult = '';
+
+  /// 上次成功同步之后网盘索引的指纹（`ManifestMark.digest`）。
+  ///
+  /// 冷启动时灌回调度器：什么都没变的话，第一次检查只发一个 GET 就结束，
+  /// 而不是「不知道基线 → 当成变了」→ 每次打开应用都跑一轮完整同步。
+  static String lastManifestMark = '';
+
+  /// 读回轻量检查的诊断信息。
+  static Future<void> loadCheckDiagnostics() async {
+    try {
+      final at = await PrefsBackend.read('last_check_at');
+      lastCheckAt = at == null ? null : DateTime.tryParse(at);
+      lastCheckResult = await PrefsBackend.read('last_check_result') ?? '';
+      lastManifestMark = await PrefsBackend.read('last_manifest_mark') ?? '';
+    } catch (_) {
+      // 读不到就当作「还没检查过」：诊断信息不该影响启动。
+    }
+  }
+
+  /// 记下一次检查的结果（时间和结果一起落盘）。
+  static Future<void> noteCheck(DateTime at, String result) async {
+    lastCheckAt = at;
+    lastCheckResult = result;
+    await PrefsBackend.write('last_check_at', at.toIso8601String());
+    await PrefsBackend.write('last_check_result', result);
+  }
+
+  /// 记下这一轮之后网盘索引的指纹。
+  static Future<void> noteManifestMark(String digest) async {
+    lastManifestMark = digest;
+    await PrefsBackend.write('last_manifest_mark', digest);
   }
 
   /// 保存剪贴板快捷添加开关。
@@ -122,7 +157,6 @@ class AppPrefs {
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
-      timelySync = await readBool('timely_sync') ?? timelySync;
 
       final radiusRaw = await PrefsBackend.read('radius');
       final radiusValue = double.tryParse(radiusRaw ?? '');

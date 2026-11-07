@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'haptics.dart';
 
 import '../sync/sync_engine.dart';
+import '../sync/sync_scheduler.dart';
 import 'adaptive.dart';
 import 'app_icons.dart';
 import 'background.dart';
@@ -34,7 +35,9 @@ class SyncStatus {
     this.remoteOps = '',
     this.listDocs = '',
     this.cooldownMinutes,
-    this.autoCheck = false,
+    this.lastCheckAt,
+    this.lastCheckResult,
+    this.checkInterval = SyncScheduler.defaultCheckInterval,
   });
 
   /// One line saying where the sync stands.
@@ -76,8 +79,49 @@ class SyncStatus {
   /// 撞上限流时还要冷却几分钟；不在冷却中为 null。
   final int? cooldownMinutes;
 
-  /// 「及时同步」开着吗：开着就有一句「每 8 分钟自动检查」。
-  final bool autoCheck;
+  /// 上一次「轻量检查」是什么时候跑的；从没跑过为 null。
+  ///
+  /// 这一行是「8 分钟检查到底跑没跑」唯一的证据：用户说「另一台改了，这台
+  /// 半小时没动」，先看这里——是「没查」（还是半小时前）还是「查了没变化」
+  /// （网盘索引真的没动，问题在写入那一端）。
+  final DateTime? lastCheckAt;
+
+  /// 上一次检查的结果（无变化 / 有变化，已同步 / 检查失败…）。
+  final SyncCheckResult? lastCheckResult;
+
+  /// 检查间隔。以前写死成「每 8 分钟」，现在从调度器带过来，界面和实际节奏
+  /// 不会各说各的。
+  final Duration checkInterval;
+}
+
+/// 「上次检查：3 分钟前（无变化）」；从没查过就是「上次检查：尚未检查」。
+///
+/// 设置页的同步卡片和这个面板共用它：两处说法不一致，用户就不知道该信哪个。
+String syncCheckLine(DateTime? at, SyncCheckResult? result) {
+  if (at == null) return tr('上次检查：尚未检查');
+  if (result == null) {
+    return tr('上次检查：{when}', args: {'when': whenSeen(at)});
+  }
+  return tr('上次检查：{when}（{result}）', args: {
+    'when': whenSeen(at),
+    'result': _checkResultLabel(result),
+  });
+}
+
+/// 检查结果的一句话，嵌在 [syncCheckLine] 的括号里。
+String _checkResultLabel(SyncCheckResult result) {
+  switch (result) {
+    case SyncCheckResult.unchanged:
+      return tr('无变化');
+    case SyncCheckResult.changed:
+      return tr('有变化，已同步');
+    case SyncCheckResult.changedFailed:
+      return tr('有变化，但同步没成功');
+    case SyncCheckResult.error:
+      return tr('检查失败');
+    case SyncCheckResult.noData:
+      return tr('网盘上还没有索引');
+  }
 }
 
 /// Reads the sync's state.
@@ -204,7 +248,9 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
           next.remoteOps == _status.remoteOps &&
           next.listDocs == _status.listDocs &&
           next.cooldownMinutes == _status.cooldownMinutes &&
-          next.autoCheck == _status.autoCheck) {
+          next.lastCheckAt == _status.lastCheckAt &&
+          next.lastCheckResult == _status.lastCheckResult &&
+          next.checkInterval == _status.checkInterval) {
         return;
       }
       setState(() => _status = next);
@@ -363,11 +409,20 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
             const SizedBox(height: 6),
             Text(status.detail!, style: AppText.cardMeta),
           ],
-          if (status.autoCheck) ...[
-            const SizedBox(height: 6),
-            Text(tr('每 8 分钟自动检查'), style: AppText.cardMeta),
-          ],
+          // 诊断三行：检查节奏固定 8 分钟（用户关不掉），下面是「上一次真的
+          // 查了没有、查出什么」。这三行就是「同步怎么不动」的排查入口。
           const SizedBox(height: 6),
+          Text(
+            tr('本轮检查间隔：{n} 分钟',
+                args: {'n': '${status.checkInterval.inMinutes}'}),
+            style: AppText.cardMeta,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            syncCheckLine(status.lastCheckAt, status.lastCheckResult),
+            style: AppText.cardMeta,
+          ),
+          const SizedBox(height: 4),
           Text(
             _lastSyncLine(status),
             style: AppText.cardMeta,
@@ -388,13 +443,13 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
     );
   }
 
-  /// 「上次同步 3 分钟前 · 拉取 1 · 推送 2」。
+  /// 「上次成功同步：3 分钟前 · 拉取 1 · 推送 2」。
   ///
-  /// 只写已经发生的事。上面已经有一句「每 8 分钟自动检查」说明节奏；这里不报
-  /// 「下一次几点」，因为检查到没变化时那一轮根本不会开始同步。
+  /// 只写已经发生的事。上面那两行说的是「多久检查一次」「上次检查查出了什么」；
+  /// 这里不报「下一次几点」，因为检查到没变化时那一轮根本不会开始同步。
   String _lastSyncLine(SyncStatus status) {
-    if (status.lastSyncAt == null) return tr('还没同步过');
-    return tr('上次同步 {when}', args: {'when': whenSeen(status.lastSyncAt)}) +
+    if (status.lastSyncAt == null) return tr('上次成功同步：还没有同步过');
+    return tr('上次成功同步：{when}', args: {'when': whenSeen(status.lastSyncAt)}) +
         (status.pulled > 0
             ? tr(' · 拉取 {n}', args: {'n': '${status.pulled}'})
             : '') +

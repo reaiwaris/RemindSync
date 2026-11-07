@@ -18,9 +18,13 @@ void main() {
   late DateTime clock;
   late bool canSync;
   late bool cooling;
-  late bool timely;
   late bool syncing;
+  late bool checkFails;
+  late bool syncOk;
   late ManifestMark? remote;
+
+  /// 每一次检查报上来的结果（`onCheck` 落盘那条路）。
+  late List<SyncCheckResult> recorded;
   late SyncScheduler scheduler;
 
   /// 生产用的是 30 秒防抖 / 8 分钟检查；测试把它调小，免得每个用例都真等。
@@ -31,22 +35,28 @@ void main() {
   }) {
     calls = <String>[];
     checks = 0;
+    recorded = <SyncCheckResult>[];
     clock = DateTime(2026, 11, 5, 12);
     canSync = true;
     cooling = false;
-    timely = true;
     syncing = false;
+    checkFails = false;
+    syncOk = true;
     remote = const ManifestMark('baseline');
     scheduler = SyncScheduler(
-      onSync: (reason) async => calls.add(reason),
+      onSync: (reason) async {
+        calls.add(reason);
+        return syncOk;
+      },
       canSync: () => canSync,
       coolingDown: () => cooling,
-      timelySync: () => timely,
       isSyncing: () => syncing,
       checkRemote: () async {
         checks += 1;
+        if (checkFails) throw StateError('找不网盘');
         return remote;
       },
+      onCheck: (at, result) => recorded.add(result),
       now: () => clock,
       debounce: debounce,
       checkInterval: checkInterval,
@@ -203,24 +213,114 @@ void main() {
       expect(checks, isZero);
     });
 
-    test('关掉「及时同步」：完全不轮询', () async {
+    test('「及时同步」开关已经删掉：检查永远开着，没有关掉的分支', () async {
       build(checkInterval: const Duration(milliseconds: 30));
-      timely = false;
-      scheduler.noteTimelyCheckChanged();
-      expect(scheduler.isWaitingForCheck, isFalse);
-      await Future<void>.delayed(const Duration(milliseconds: 110));
-      expect(checks, isZero, reason: '关掉开关就是纯事件驱动');
+      // 以前这里点一下开关就能让 8 分钟检查彻底停掉；现在没有那个入口了，
+      // 计时器一直在跑，到点就查。
+      expect(scheduler.isWaitingForCheck, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+      expect(checks, greaterThanOrEqualTo(1));
+      expect(scheduler.isWaitingForCheck, isTrue, reason: '查完继续排下一轮');
     });
 
-    test('重新打开开关：重新开始计时', () async {
+    test('锁屏太久之后回到前台：立刻补一次检查，不再等满 8 分钟', () async {
+      build(checkInterval: const Duration(minutes: 8));
+      clock = clock.add(const Duration(minutes: 40));
+      // 刚刚同步过（不补完整同步），但上次检查已经是 40 分钟前了。
+      scheduler.noteLastSuccessAt(clock);
+      scheduler.noteLastCheck(clock.subtract(const Duration(minutes: 40)),
+          SyncCheckResult.unchanged);
+
+      await scheduler.enterForeground();
+      expect(checks, 1, reason: '超过一个间隔就该立刻查一次');
+      expect(calls, isEmpty, reason: '没变化就不用跑完整同步');
+    });
+
+    test('刚查过就回前台：不重复查', () async {
+      build(checkInterval: const Duration(minutes: 8));
+      scheduler.noteLastCheck(
+          clock.subtract(const Duration(minutes: 1)), SyncCheckResult.unchanged);
+      await scheduler.enterForeground();
+      expect(checks, isZero);
+    });
+
+    test('每次检查都记下时间和结果：无变化', () async {
       build(checkInterval: const Duration(milliseconds: 30));
-      timely = false;
-      scheduler.noteTimelyCheckChanged();
-      timely = true;
-      scheduler.noteTimelyCheckChanged();
-      expect(scheduler.isWaitingForCheck, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(scheduler.lastCheckAt, isNotNull);
+      expect(scheduler.lastCheckResult, SyncCheckResult.unchanged);
+      expect(recorded, contains(SyncCheckResult.unchanged));
+      expect(calls, isEmpty);
+    });
+
+    test('发现变化并同步成功：结果记成「有变化，已同步」', () async {
+      build(checkInterval: const Duration(milliseconds: 30));
+      remote = const ManifestMark('changed-by-another-device');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(calls, ['poll']);
+      expect(scheduler.lastCheckResult, SyncCheckResult.changed);
+      expect(recorded, contains(SyncCheckResult.changed));
+    });
+
+    test('发现变化但同步没成功：结果如实记成 changedFailed', () async {
+      build(checkInterval: const Duration(milliseconds: 30));
+      syncOk = false;
+      remote = const ManifestMark('changed');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(calls, ['poll']);
+      expect(scheduler.lastCheckResult, SyncCheckResult.changedFailed,
+          reason: '不能把「有变化但没同步成功」写成「已同步」');
+    });
+
+    test('检查请求本身失败：记成 error，下一轮照常再查', () async {
+      build(checkInterval: const Duration(milliseconds: 30));
+      checkFails = true;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(scheduler.lastCheckResult, SyncCheckResult.error);
+      expect(calls, isEmpty, reason: '连索引都没读到，不该跑完整同步');
+
+      // 下一轮恢复正常：检查继续，节奏不被打乱。
+      checkFails = false;
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      expect(checks, greaterThanOrEqualTo(1));
+      expect(scheduler.lastCheckResult, SyncCheckResult.unchanged);
+    });
+
+    test('网盘上还没有索引：记成 noData，不跑完整同步', () async {
+      build(checkInterval: const Duration(milliseconds: 30));
+      remote = null;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(scheduler.lastCheckResult, SyncCheckResult.noData);
+      expect(calls, isEmpty);
+    });
+
+    test('冷启动读回的指纹就是基线：没变化时一个同步都不跑', () async {
+      final now = DateTime(2026, 11, 5, 12);
+      var syncs = 0;
+      var reads = 0;
+      final cold = SyncScheduler(
+        onSync: (reason) async {
+          syncs += 1;
+          return true;
+        },
+        canSync: () => true,
+        checkRemote: () async {
+          reads += 1;
+          return const ManifestMark('same-as-last-time');
+        },
+        now: () => now,
+        debounce: const Duration(milliseconds: 20),
+        checkInterval: const Duration(milliseconds: 20),
+      );
+      addTearDown(cold.stop);
+      // 重启后从偏好里灌回来的三样东西。
+      cold.noteLastSuccessAt(now);
+      cold.noteLastRemoteMark(const ManifestMark('same-as-last-time'));
+      cold.noteLastCheck(now, SyncCheckResult.unchanged);
+
+      await cold.enterForeground();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(reads, greaterThanOrEqualTo(1));
+      expect(syncs, isZero, reason: '指纹对得上：只发 GET，不跑完整同步');
     });
 
     test('一轮完整同步结束之后重新计时（不会刚同步完又立刻查）', () async {
@@ -259,5 +359,38 @@ void main() {
     expect(dialog.contains('nextSyncAt'), isFalse);
     expect(dialog.contains('下次约 {n} 分钟后'), isFalse,
         reason: '检查到没变化时不会开始同步，没有「下次几点」可报');
+  });
+
+  test('「及时同步」开关在代码里彻底消失', () {
+    // 不只是界面上没有：调度器、偏好、页面里都不能再留着「关掉检查」这条路。
+    // 留着任何一条，某台设备就可能永远不检查——这正是这次要修的问题。
+    for (final path in [
+      'lib/sync/sync_scheduler.dart',
+      'lib/data/preferences.dart',
+      'lib/ui/settings_screen.dart',
+      'lib/ui/home_shell.dart',
+      'lib/main.dart',
+    ]) {
+      final source = File(path).readAsStringSync();
+      expect(source.contains('timelySync'), isFalse, reason: '$path 还留着 timelySync');
+      expect(source.contains('noteTimelyCheckChanged'), isFalse,
+          reason: '$path 还留着开关的分支');
+      // 连「读那个偏好」都不该有：旧版本的 0 不能再让一台设备不做检查。
+      expect(source.contains("read('timely_sync')"), isFalse,
+          reason: '$path 还在读已删除的 timely_sync');
+      expect(source.contains('setTimelySync'), isFalse,
+          reason: '$path 还在写已删除的 timely_sync');
+    }
+    // 检查节奏写死在调度器里：8 分钟，用户改不了。
+    expect(SyncScheduler.defaultCheckInterval, const Duration(minutes: 8));
+  });
+
+  test('检查结果的名字能存下来、也能读回来（重启后还看得见）', () {
+    for (final result in SyncCheckResult.values) {
+      expect(parseSyncCheckResult(result.name), result);
+    }
+    expect(parseSyncCheckResult(''), isNull);
+    expect(parseSyncCheckResult(null), isNull);
+    expect(parseSyncCheckResult('不认识的结果'), isNull);
   });
 }

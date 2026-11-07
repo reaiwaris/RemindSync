@@ -21,8 +21,8 @@ void main() {
 
   SettingsScreen buildScreen({
     Future<void> Function()? onClearTasks,
-    bool timelySync = true,
-    ValueChanged<bool>? onTimelySyncChanged,
+    String? lastCheckLabel,
+    VoidCallback? onOpenPermissions,
   }) {
     return SettingsScreen(
       onOpenData: () {},
@@ -32,8 +32,8 @@ void main() {
       notificationsAllowed: true,
       exactAlarmAllowed: true,
       onClearTasks: onClearTasks,
-      timelySync: timelySync,
-      onTimelySyncChanged: onTimelySyncChanged,
+      lastCheckLabel: lastCheckLabel,
+      onOpenPermissions: onOpenPermissions,
     );
   }
 
@@ -118,7 +118,7 @@ void main() {
     expect(cleared, isFalse);
   });
 
-  testWidgets('同步卡片里只有「及时同步」开关，没有任何局域网 / 配对入口',
+  testWidgets('同步卡片里没有「及时同步」开关：节奏固定，改成显示上次检查',
       (tester) async {
     usePhoneViewport(tester);
     // 同步卡片只在有授权时出现。
@@ -126,11 +126,9 @@ void main() {
         .debugSetAccess(entitlement: Entitlement.trial, loaded: true);
     addTearDown(LicenseStore.instance.debugClearAccess);
 
-    bool? switched;
     await tester.pumpWidget(MaterialApp(
       home: buildScreen(
-        timelySync: true,
-        onTimelySyncChanged: (value) => switched = value,
+        lastCheckLabel: '上次检查：3 分钟前（无变化）',
       ),
     ));
     await tester.pumpAndSettle();
@@ -143,18 +141,49 @@ void main() {
     expect(find.textContaining('局域网'), findsNothing);
     expect(find.textContaining('配对'), findsNothing);
 
-    // 取而代之的是「及时同步」，默认开。
-    expect(find.text('及时同步（每 8 分钟检查一次）'), findsOneWidget);
-    final tile = find.widgetWithText(
-        SwitchListTile, '及时同步（每 8 分钟检查一次）');
-    expect(tile, findsOneWidget);
-    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    // 开关没了：用户再也没有办法把「8 分钟检查」关掉。
+    expect(find.textContaining('及时同步'), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
 
-    // 点一下关掉：外层拿到 false（它负责落盘 + 停后台服务）。
-    await tester.tap(find.descendant(of: tile, matching: find.byType(Switch)));
+    // 取而代之的是固定节奏 + 上一次真的检查过没有（诊断信息）。
+    expect(
+      find.text('每 8 分钟自动检查一次网盘索引（前台、后台和锁屏都查，关不掉）'),
+      findsOneWidget,
+    );
+    expect(find.text('上次检查：3 分钟前（无变化）'), findsOneWidget);
+  });
+
+  testWidgets('从没检查过时显示「尚未检查」', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance
+        .debugSetAccess(entitlement: Entitlement.trial, loaded: true);
+    addTearDown(LicenseStore.instance.debugClearAccess);
+
+    await tester.pumpWidget(MaterialApp(home: buildScreen()));
     await tester.pumpAndSettle();
-    expect(switched, isFalse);
-    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    await tapVisible(tester, find.text('同步').first);
+
+    expect(find.text('上次检查：尚未检查'), findsOneWidget);
+  });
+
+  testWidgets('「权限」入口在「关于」上面，点一下能进去', (tester) async {
+    usePhoneViewport(tester);
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(onOpenPermissions: () => opened += 1),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('权限'), findsOneWidget);
+    // 两行都在首屏（卡片默认都是收起的）：权限在关于上面。
+    expect(
+      tester.getTopLeft(find.text('权限')).dy,
+      lessThan(tester.getTopLeft(find.text('关于')).dy),
+      reason: '权限页要放在「关于」上面',
+    );
+
+    await tapVisible(tester, find.text('权限'));
+    expect(opened, 1);
   });
 
   testWidgets('locale switches the settings copy to English', (tester) async {

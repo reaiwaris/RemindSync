@@ -67,6 +67,7 @@ class SyncController {
   SyncController({
     required this.store,
     required this.deviceId,
+    this.client,
   });
 
   /// The store the engine reads and writes through.
@@ -76,6 +77,13 @@ class SyncController {
   /// so a test can pass an in-memory one instead of opening a database.
   final SyncStore store;
   final String deviceId;
+
+  /// 走 HTTP 的客户端；为 null 时用默认的（生产就是这样）。
+  ///
+  /// 「轻量检查」以前只能对着真实网盘测，因为它自己 new 了一个 [SyncEngine]、
+  /// 谁也插不进假客户端。现在可以：[checkManifestMark] 用它，测试就能用
+  /// `MockClient` 断言「冷启动 + 目录留空」时到底打了哪个 URL。
+  final http.Client? client;
 
   Uint8List? _contentKey;
   Uint8List? _nameKey;
@@ -750,37 +758,93 @@ class SyncController {
   /// 轻量检查：只 `GET` 一次 `manifest.bin`，看别的设备动过索引没有。
   ///
   /// 只发这一个请求：不解锁、不读 `vault.bin`、不发 `PROPFIND`、不碰 presence。
-  /// 返回 manifest 的内容指纹；网盘上还没有索引、或者这一轮根本没法检查时返回
-  /// null（调用方会跳过这一轮，什么都不做）。
+  /// 返回 manifest 的内容指纹；网盘上还没有索引时返回 null（调用方会跳过这一轮）。
   ///
-  /// 不知道真正的同步目录时（这台设备从没成功同步过、设置里又留空）一个请求
-  /// 都不发：对着猜出来的地址每 8 分钟问一次，只会白费额度。
+  /// ## 为什么这里要自己确定目录
+  ///
+  /// 轻量检查的全部意义是「不跑完整同步」，可目录（[_resolvedRoot]）以前只在
+  /// `unlock()` 里才确定——也就是**只有跑过一轮完整同步它才有值**。冷启动之后
+  /// （自启动把进程拉起来、然后一直锁屏，正是用户那两台设备的状态），
+  /// `_resolvedRoot` 是 null；「同步目录」又留空（界面上写着「留空 = 自动找
+  /// remindsync」，这是默认用法）。于是每一个 8 分钟都走进下面那句
+  /// 「不知道目录 → 一个请求都不发」，检查计时器在跑，网盘上却一次都没问过。
+  /// 结果就是：另一台设备改了数据，这台直到用户真的打开应用之前都不会同步。
+  ///
+  /// 现在按「上次成功同步用的目录（已落盘）→ 用户填的 → remindsync → 地址本身」
+  /// 的顺序找，找到有 manifest 的那个就把目录记在内存里，之后一次请求到底。
+  ///
+  /// 出错（401 / 503 / 断网）**抛出去**，不再伪装成「网盘上没有索引」：上层要
+  /// 记录「检查失败」，用户才分得清「没变化」和「根本没查成」。
   Future<ManifestMark?> checkManifestMark(SyncSettings settings) async {
     if (!settings.isComplete) return null;
-    final typedRoot = settings.root.trim();
-    final knownRoot = _resolvedRoot;
-    if (knownRoot == null && typedRoot.isEmpty) return null;
+    final roots = await _checkRoots(settings);
+    Object? failure;
+    for (final root in roots) {
+      try {
+        final mark = await _readManifestMarkAt(settings, root);
+        if (mark != null) {
+          _resolvedRoot = root;
+          return mark;
+        }
+      } on Object catch (error) {
+        // 账号 / 限流是全局错误：换目录还是同一个错，不必再试。
+        failure = error;
+        break;
+      }
+    }
+    if (failure != null) {
+      // 503 / 429 和正式同步走同一段冷却：检查撞出来的限流也是限流。
+      if (_isThrottled('$failure')) noteRateLimited();
+      throw failure;
+    }
+    return null;
+  }
+
+  /// 在某个目录下发一个 `GET manifest.bin`。
+  Future<ManifestMark?> _readManifestMarkAt(
+      SyncSettings settings, String root) {
     final placeholder = Uint8List(32);
     final probe = SyncEngine(
       config: SyncConfig(
         url: settings.url.trim(),
         username: settings.username.trim(),
         password: settings.password,
-        root: knownRoot ?? typedRoot,
+        root: root,
       ),
       store: store,
       contentKey: placeholder,
       nameKey: placeholder,
       deviceId: deviceId,
       deviceName: 'Flutter',
+      client: client,
     );
-    try {
-      return await probe.readManifestMark();
-    } on Object catch (error) {
-      // 503 / 429 和正式同步走同一段冷却：检查撞出来的限流也是限流。
-      if (_isThrottled('$error')) noteRateLimited();
-      return null;
+    return probe.readManifestMark();
+  }
+
+  /// 轻量检查该去哪些目录看一眼，最可能的排在前面。
+  ///
+  /// 用户自己填了目录就只查那一个（不猜）；否则先看上次成功同步用的是哪个
+  /// （已经存在本地库里），再退回电脑端的默认 `remindsync`，最后才是地址本身。
+  Future<List<String>> _checkRoots(SyncSettings settings) async {
+    final known = _resolvedRoot;
+    if (known != null) return <String>[known];
+    final typed = settings.root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    if (typed.isNotEmpty) return <String>[typed];
+    final roots = <String>[];
+    void add(String root) {
+      final value = root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+      if (!roots.contains(value)) roots.add(value);
     }
+
+    try {
+      final saved = await store.readState('syncRoot');
+      if (saved != null) add(saved);
+    } on Object catch (error) {
+      debugPrint('read sync root failed: $error');
+    }
+    add('remindsync');
+    add('');
+    return roots;
   }
 
   /// The full self-check, in the order a real sync runs.

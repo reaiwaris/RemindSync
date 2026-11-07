@@ -295,9 +295,37 @@ final Map<String, String> settingsEn = {
   '重新观看引导': 'Replay the tour',
   '再看一遍': 'Watch again',
   '保留一天': 'Kept for a day',
-  '及时同步（每 8 分钟检查一次）': 'Timely sync (check every 8 minutes)',
-  '前台、后台和锁屏时都每 8 分钟看一眼网盘上的索引：变了才同步，没变就只发这一个请求。关掉后只在改数据、回到前台时同步。':
-      'While open, in the background and while the screen is locked, it checks the drive index every 8 minutes: only a change starts a full sync, otherwise that single request is all it sends. Turn it off to sync only on edits and when returning to the app.',
+  // 「及时同步」开关已经删掉：检查永远开着，节奏固定 8 分钟。
+  '每 8 分钟自动检查一次网盘索引（前台、后台和锁屏都查，关不掉）':
+      'Checks the drive index every 8 minutes (foreground, background and locked — this cannot be turned off)',
+  '索引没变就只发这一个请求；变了才跑一轮完整同步。':
+      'If the index is unchanged, that single request is all it sends; only a change starts a full sync.',
+  // 权限页
+  '权限': 'Permissions',
+  '点一行去系统设置里开启': 'Tap a row to open the system setting',
+  '这些是「提醒到点会不会响、后台会不会被冻结」的开关。点一行就能去系统设置里改，回来这里会重新读一次。':
+      'These decide whether reminders actually sound and whether the system freezes background work. Tap a row to change it in system settings; this page re-reads the state when you come back.',
+  '正在读取系统权限…': 'Reading system permissions…',
+  '全屏通知': 'Full-screen notifications',
+  '悬浮窗': 'Overlay',
+  '忽略电池优化': 'Ignore battery optimisation',
+  '自启动（部分国产 ROM）': 'Autostart (some Chinese ROMs)',
+  '提醒才能在到点时弹出': 'So reminders pop up when they are due',
+  '提醒才能准点（Android 12+）': 'So reminders fire on time (Android 12+)',
+  '锁屏上才能全屏弹出强提醒（Android 14+）':
+      'So strong reminders can take over the lock screen (Android 14+)',
+  '应用切到后台时仍能弹出提醒':
+      'So reminders still pop up while the app is in the background',
+  '系统才不会把后台同步冻结':
+      'So the system does not freeze background sync',
+  '在系统设置 → 应用 → 自启动里打开；开机后能自动运行':
+      'Turn it on in Settings → Apps → Autostart; the app then starts after a reboot',
+  '在「系统设置 → 应用 → 自启动」里打开':
+      'Turn it on in “Settings → Apps → Autostart”',
+  '没能打开系统设置，请到「系统设置 → 应用 → 提醒同步」里手动开启':
+      'Could not open system settings — enable it manually in “Settings → Apps → RemindSync”',
+  '需手动确认': 'Check manually',
+  '已开启': 'On',
   '优先局域网': 'Prefer local network',
   '同一 Wi-Fi 下先走局域网，连不上或密钥不一致时自动回退网盘。':
       'On the same Wi-Fi it tries the local network first and falls back to the drive if it cannot connect or the keys differ.',

@@ -58,8 +58,8 @@ class SettingsScreen extends StatefulWidget {
     this.onClearTasks,
     this.lastSyncLabel,
     this.syncCooldownLabel,
-    this.timelySync = true,
-    this.onTimelySyncChanged,
+    this.lastCheckLabel,
+    this.onOpenPermissions,
     this.initialThemeLabel,
     this.initialLanguage,
     this.initialSettings = const SyncSettings(),
@@ -175,13 +175,13 @@ class SettingsScreen extends StatefulWidget {
   /// 不动」的，这里要回答「还要等多久」，而不是把 503 原文糊在脸上。
   final String? syncCooldownLabel;
 
-  /// 「及时同步」开关：开着就每 8 分钟只看一眼网盘索引，前后台都生效。
-  ///
-  /// 默认开。关掉 = 纯事件驱动：只有本机改动、回到前台、下拉刷新 / 立即同步
-  /// 才会发请求。
-  final bool timelySync;
+  /// 「及时同步」开关删掉之后，检查节奏不再可配置：前台后台都每 8 分钟一个
+  /// `GET manifest.bin`。这里显示的是**上一次真的检查过没有**（诊断信息），
+  /// 让用户和我们都能判断它到底跑没跑。
+  final String? lastCheckLabel;
 
-  final ValueChanged<bool>? onTimelySyncChanged;
+  /// 打开「权限」页。为 null 时这一行不出现（测试里直接 new 设置页时不用管）。
+  final VoidCallback? onOpenPermissions;
 
   /// 打开页面时主题/语言卡片应该显示的当前值。
   ///
@@ -312,9 +312,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 设备名：同步时写进文档，用来分辨是哪台设备改的。
   final TextEditingController _deviceName = TextEditingController();
 
-  /// 「及时同步」开关的本页状态：点一下立刻变，同时交给外层落盘和调整节奏。
-  late bool _timelySync = widget.timelySync;
-
+  /// 「及时同步」开关已经删掉：检查永远开着，节奏固定 8 分钟。
+  ///
   /// 权限状态是本页自己的可变状态：从系统设置里回来之后要就地刷新，
   /// 只读 widget 的入参会让用户看到过期的「未允许」。
   late bool _notificationsAllowed = widget.notificationsAllowed;
@@ -811,6 +810,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => _toggleCard(_licenseCard),
               child: _buildLicenseBody(),
             ),
+            // 权限页放在「关于」上面：它是「提醒到点到底会不会响」的最后一公里，
+            // 比「关于」那些纯信息更应该先看到。
+            _buildPermissionsCard(),
             _SettingsCard(
               title: tr('settings.about'),
               icon: AppIcons.info,
@@ -1013,6 +1015,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// 「权限」入口：点进去是六项系统权限的实时状态和跳转。
+  ///
+  /// 和「我的数据」同一种卡片：一行标题 + 箭头，不做展开——权限页本身是一个
+  /// 列表，塞进设置页的卡片里会太挤。
+  Widget _buildPermissionsCard() {
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Haptics.select();
+          widget.onOpenPermissions?.call();
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.card,
+          ),
+          child: Row(
+            children: [
+              AppIcon(AppIcons.shieldCheck, size: 18, color: AppColors.ink),
+              const SizedBox(width: 5),
+              Expanded(child: Text(tr('权限'), style: AppText.cardTitle)),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: AppColors.inkTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSyncBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1110,34 +1149,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
         const SizedBox(height: 10),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
-        // 前后台都生效：每 8 分钟只看一眼网盘索引，变了才跑完整同步。
+        // 检查节奏固定：前台、后台和锁屏时都每 8 分钟看一眼网盘索引，变了才
+        // 同步，没变就只发这一个请求。
         //
-        // 外面这层 Material 是必须的：这个开关的父级是一块有底色的 DecoratedBox，
-        // ListTile 的水波纹要画在最近的 Material 上，否则 Flutter 会报
-        // 「ink splashes may be invisible」。
-        Material(
-          type: MaterialType.transparency,
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            value: _timelySync,
-            onChanged: (value) {
-              setState(() => _timelySync = value);
-              widget.onTimelySyncChanged?.call(value);
-            },
-            title: Text(
-              tr('及时同步（每 8 分钟检查一次）'),
-              style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink),
-            ),
-            subtitle: Text(
-              tr('前台、后台和锁屏时都每 8 分钟看一眼网盘上的索引：变了才同步，没变就只发这一个请求。关掉后只在改数据、回到前台时同步。'),
-              style: TextStyle(
-                  fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
-            ),
-          ),
+        // 这里以前是一个「及时同步」开关。删掉它有两个原因：关掉之后应用就
+        // 完全没有自动检查（另一台设备改了数据，这台永远不会自己看到），而且
+        // 关过的用户升级之后那个 `0` 还留在偏好里，「同步不动」就是这么来的。
+        const SizedBox(height: 10),
+        Text(
+          tr('每 8 分钟自动检查一次网盘索引（前台、后台和锁屏都查，关不掉）'),
+          style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr('索引没变就只发这一个请求；变了才跑一轮完整同步。'),
+          style: TextStyle(
+              fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.lastCheckLabel ?? tr('上次检查：尚未检查'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
         ),
       ],
     );

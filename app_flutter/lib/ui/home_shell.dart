@@ -30,6 +30,7 @@ import 'app_icons.dart';
 import 'empty_state.dart';
 import 'lists_and_calendar.dart';
 import 'particle_burst.dart';
+import 'permission_screen.dart';
 import 'quick_add.dart';
 import 'recent_screen.dart';
 import 'settings_screen.dart';
@@ -140,10 +141,20 @@ class _HomeShellState extends State<HomeShell>
     onSync: _syncFromCadence,
     canSync: () => syncAllowed && _settings.canSync,
     coolingDown: () => _rateLimited,
-    timelySync: () => AppPrefs.timelySync,
     isSyncing: () => _syncing,
     checkRemote: _checkRemoteManifest,
+    onCheck: _noteCheck,
   );
+
+  /// 记录一次轻量检查：界面（同步面板）与本机偏好都要更新。
+  ///
+  /// 落盘是给「重启后仍然看得见」用的：用户问「检查到底跑没跑」，最有力的
+  /// 回答就是「上次检查：8 分钟前（无变化）」。
+  void _noteCheck(DateTime at, SyncCheckResult result) {
+    unawaited(AppPrefs.noteCheck(at, result.name));
+    if (!mounted) return;
+    setState(() {});
+  }
 
   /// 轻量检查：只发一个 `GET manifest.bin`。见 [SyncController.checkManifestMark]。
   Future<ManifestMark?> _checkRemoteManifest() async {
@@ -332,6 +343,9 @@ class _HomeShellState extends State<HomeShell>
       // 这一轮立刻发出去（不看「30 分钟内同步过」的门槛）。
       _syncLocked = false;
       unawaited(_syncNow(reason: 'license'));
+      // 刚激活：轻量检查的计时器之前被 stop() 掉了，这里重新起一遍，
+      // 不然要等到下一次「同步成功」或「回到前台」才开始查。
+      _cadence.noteSyncSettingsChanged();
     }
     setState(() {});
     // 已经排进系统里的强提醒也要跟着降级 / 恢复：重排一遍，[schedule] 会先撤掉
@@ -623,6 +637,9 @@ class _HomeShellState extends State<HomeShell>
         setState(() => _syncLocked = false);
         unawaited(_syncNow(reason: 'settings'));
       }
+      // 配置从「不能同步」变成「能同步」时，检查计时器在此之前一次都没排过
+      // （闸门关着），这里按新状态重新起一遍。
+      _cadence.noteSyncSettingsChanged();
     } on SyncSettingsError catch (error) {
       if (!mounted) return;
       showToast(context, error.message);
@@ -762,9 +779,13 @@ class _HomeShellState extends State<HomeShell>
   /// 把这次触发交给 [_syncNow]，由它做剩下的闸门（前台、授权、冷却）和界面
   /// 刷新，并且**等它跑完**：轻量检查的计时器要从这一轮结束之后重新算，不能
   /// 在同步还在跑的时候就又起一个 8 分钟。reason 只影响排障，不影响行为。
-  Future<void> _syncFromCadence(String reason) async {
-    if (!mounted) return;
-    await _syncNow(reason: reason);
+  ///
+  /// 返回这一轮成功与否：轻量检查据此区分「有变化，已同步」和「有变化，但同步
+  /// 没成功」，同步面板上那句诊断才不会说谎。
+  Future<bool> _syncFromCadence(String reason) async {
+    if (!mounted) return false;
+    final outcome = await _syncNow(reason: reason);
+    return outcome?.ok ?? false;
   }
 
   /// 记下「这一轮真的成功了」：界面、回前台的补同步门槛都靠它。
@@ -775,7 +796,12 @@ class _HomeShellState extends State<HomeShell>
   /// 同时把这一轮写下去的 manifest 指纹交给 [SyncScheduler]：下一次轻量检查
   /// 读回同一个指纹就知道没人动过，不必再同步。
   void _noteSyncSucceeded(DateTime at) {
-    _cadence.noteSuccess(at, _sync?.lastManifestMark);
+    final mark = _sync?.lastManifestMark;
+    _cadence.noteSuccess(at, mark);
+    // 指纹一起落盘：冷启动时灌回调度器，什么都没变的话第一次检查只发一个
+    // GET 就结束，不必「不知道基线 → 当成变了」再跑一整轮。
+    final digest = mark?.digest;
+    if (digest != null) unawaited(AppPrefs.noteManifestMark(digest));
     unawaited(
       widget.store
           .writeState('lastSyncAt', at.toIso8601String())
@@ -785,13 +811,28 @@ class _HomeShellState extends State<HomeShell>
     );
   }
 
-  /// 从本地读回上次成功同步的时间。
+  /// 从本地读回上次成功同步的时间，以及上一次轻量检查的诊断信息。
+  ///
+  /// 三样都要灌给 [SyncScheduler]：
+  ///  * 上次成功同步 → 决定回前台要不要补一整轮；
+  ///  * 上次检查时间 → 决定「是不是早就该查了」（锁屏期间计时器被冻住，
+  ///    不补这一下就要再等满 8 分钟）；
+  ///  * 索引指纹 → 冷启动的第一轮检查可以只发一个 GET。
   Future<void> _loadLastSyncAt() async {
     try {
       final raw = await widget.store.readState('lastSyncAt');
       final at = raw == null ? null : DateTime.tryParse(raw);
       _lastSyncAt = at;
       _cadence.noteLastSuccessAt(at);
+      await AppPrefs.loadCheckDiagnostics();
+      _cadence.noteLastCheck(
+        AppPrefs.lastCheckAt,
+        parseSyncCheckResult(AppPrefs.lastCheckResult),
+      );
+      final digest = AppPrefs.lastManifestMark;
+      if (digest.isNotEmpty) {
+        _cadence.noteLastRemoteMark(ManifestMark(digest));
+      }
     } catch (error) {
       debugPrint('could not read the last sync time: $error');
     }
@@ -878,7 +919,10 @@ class _HomeShellState extends State<HomeShell>
         remoteOps: _remoteOpsLabel,
         listDocs: _listDocsLabel,
         cooldownMinutes: _sync?.cooldownMinutes,
-        autoCheck: AppPrefs.timelySync,
+        // 「8 分钟检查到底跑没跑」的现场证据：上一次什么时候查的、查出什么。
+        lastCheckAt: _cadence.lastCheckAt,
+        lastCheckResult: _cadence.lastCheckResult,
+        checkInterval: _cadence.checkInterval,
       );
 
   /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
@@ -1623,6 +1667,25 @@ class _HomeShellState extends State<HomeShell>
     if (mounted) await _reload();
   }
 
+  /// 「上次检查：3 分钟前（无变化）」；从没查过就是「尚未检查」。
+  ///
+  /// 设置页的同步卡片和同步面板共用这一句：两处说法不一致，用户就不知道
+  /// 该信哪一个。
+  String get _lastCheckLabel =>
+      syncCheckLine(_cadence.lastCheckAt, _cadence.lastCheckResult);
+
+  /// 权限页（通知 / 精确闹钟 / 全屏通知 / 悬浮窗 / 电池优化 / 自启动）。
+  ///
+  /// 状态和跳转都在原生侧（`app.remindsync/permissions` 通道），这里只负责
+  /// 把页面推出来——Dart 侧不猜「有没有权限」，问系统。
+  Future<void> _openPermissions() async {
+    Haptics.select();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PermissionScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openSettings() async {
     // 设置页里能改底部栏样式，回来要重建一次。
     Haptics.select();
@@ -1757,15 +1820,8 @@ class _HomeShellState extends State<HomeShell>
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
             // 「立即同步」的，报 503 原文没有用。
             syncCooldownLabel: _rateLimited ? _cooldownLabel : null,
-            timelySync: AppPrefs.timelySync,
-            onTimelySyncChanged: (enabled) {
-              // 先改内存里的值（开关和调度器都读它），再落盘。
-              AppPrefs.timelySync = enabled;
-              void_apply(AppPrefs.setTimelySync(enabled));
-              // 关掉 = 立刻停掉检查计时器；打开 = 从这一刻重新开始计时。
-              _cadence.noteTimelyCheckChanged();
-              if (mounted) setState(() {});
-            },
+            lastCheckLabel: _lastCheckLabel,
+            onOpenPermissions: _openPermissions,
             initialThemeLabel: _themeLabelFromMode(widget.themeMode),
             initialLanguage: _language,
             initialSettings: _settings,
