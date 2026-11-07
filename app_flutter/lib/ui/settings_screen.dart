@@ -10,7 +10,6 @@ import 'haptics.dart';
 import '../data/app_update.dart';
 import '../data/app_version.dart';
 import '../data/preferences.dart';
-import '../data/quick_add_bridge.dart';
 import '../data/url_opener.dart';
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
@@ -23,6 +22,8 @@ import '../sync/sync_settings.dart';
 import 'text_page.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'permission_screen.dart';
+import 'settings_metrics.dart';
 
 /// 购买二维码。`assets/images/` 已经在 pubspec 里整目录注册。
 const String _buyLicenseAsset = 'assets/images/buy-license.jpg';
@@ -238,7 +239,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _themeCard = 'theme';
   static const _languageCard = 'language';
   static const _notificationsCard = 'notifications';
-  static const _clipCard = 'clip';
   static const _appearanceCard = 'appearance';
   static const _backupCard = 'backup';
   // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
@@ -429,6 +429,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _back() {
     Haptics.select();
     Navigator.of(context).maybePop();
+  }
+
+  /// 打开「设置 → 权限」。
+  ///
+  /// 这一行以前只调 `widget.onOpenPermissions?.call()`：回调为 null 时整行
+  /// 就是一个**点了没反应的死行**，路由完全依赖外层接线。现在页面自己就能
+  /// 把 [PermissionScreen] 推出来，外层回调只作为额外钩子（进入后要做别的事
+  /// 时用）；两层都兜住，点了一定有反应。
+  Future<void> _openPermissions() async {
+    Haptics.select();
+    final extra = widget.onOpenPermissions;
+    if (extra != null) {
+      // 外层（HomeShell）负责 push，并在返回后刷新权限状态 / 看一次剪贴板。
+      extra();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const PermissionScreen()),
+    );
+    if (mounted) setState(() {});
   }
 
   void _sync() {
@@ -653,7 +673,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
                 if (!syncUiVisible && widget.initialSettings.isComplete)
                   Container(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin:
+                        const EdgeInsets.only(bottom: SettingsMetrics.cardGap),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
@@ -669,198 +690,249 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
-                // 试用到期且没激活：整张同步卡片都不出现（不是灰掉、不是点了提示），
-                // 本地待办照常。判断只走 syncUiVisible 一处。
-                if (syncUiVisible)
-                  _SettingsCard(
-                    title: tr('settings.sync'),
-                    icon: AppIcons.cloudSync,
-                    expanded: _expanded == _syncCard,
-                    onTap: () => _toggleCard(_syncCard),
-                    child: _buildSyncBody(),
-                  ),
-                _SettingsCard(
-                  title: tr('settings.theme'),
-                  icon: AppIcons.moon,
-                  summary: tr(_theme),
-                  expanded: _expanded == _themeCard,
-                  onTap: () => _toggleCard(_themeCard),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                // —— 分组 ——
+                //
+                // 以前每一行都是一张独立卡片：十四张卡片叠在一起，间距靠每个
+                // 组件自己写 5/8/10/12，看起来忽大忽小。现在按语义分成五组，
+                // 组内共用一张卡片、行间用 1px 分隔线，组与组之间靠分组标题和
+                // 留白区分；组内每一行的高度/图标/内边距都来自 [SettingsMetrics]。
+                if (syncUiVisible) ...[
+                  _GroupLabel(tr('数据与同步')),
+                  SettingsGroup(
                     children: [
-                      // 状态里存中文原值，显示与回传都经过翻译；否则英文下
-                      // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
-                      _SegmentedControl(
-                        options: [tr('浅色'), tr('深色'), tr('跟随系统')],
-                        value: tr(_theme),
-                        onChanged: (label) =>
-                            _selectTheme(_rawThemeLabel(label)),
+                      SettingsRow(
+                        title: tr('settings.sync'),
+                        icon: AppIcons.cloudSync,
+                        expandable: true,
+                        expanded: _expanded == _syncCard,
+                        onTap: () => _toggleCard(_syncCard),
+                        showDivider: false,
+                        child: _buildSyncBody(),
                       ),
                     ],
                   ),
-                ),
-                // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
-                _SettingsCard(
-                  title: tr('settings.language'),
-                  icon: AppIcons.globe,
-                  summary: localeLabel(appLocale.value),
-                  expanded: _expanded == _languageCard,
-                  onTap: () => _toggleCard(_languageCard),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final option in const [
-                        AppLocale.zhHans,
-                        AppLocale.zhHant,
-                        AppLocale.ja,
-                        AppLocale.es,
-                        AppLocale.fr,
-                        AppLocale.de,
-                        AppLocale.en,
-                        AppLocale.system,
-                      ])
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () async {
-                            Haptics.select();
-                            await setLocale(option);
-                            // 通知通道名也跟着语言走。
-                            await ReminderService.refreshChannels();
-                            if (!mounted) return;
-                            setState(() {});
-                            widget.onLocaleChange?.call(
-                              resolveLocale(option) == AppLocale.en ||
-                                      resolveLocale(option) == AppLocale.es ||
-                                      resolveLocale(option) == AppLocale.fr ||
-                                      resolveLocale(option) == AppLocale.de ||
-                                      resolveLocale(option) == AppLocale.ja
-                                  ? const Locale('en')
-                                  : resolveLocale(option) == AppLocale.zhHant
-                                      ? const Locale('zh', 'TW')
-                                      : const Locale('zh', 'CN'),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    localeLabel(option),
-                                    style: TextStyle(
-                                        fontSize: 15, color: AppColors.ink),
-                                  ),
-                                ),
-                                if (option == appLocale.value)
-                                  Icon(Icons.check_rounded,
-                                      size: 18, color: AppColors.ink),
-                              ],
-                            ),
+                ],
+                _GroupLabel(tr('外观与语言')),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      title: tr('settings.theme'),
+                      icon: AppIcons.moon,
+                      summary: tr(_theme),
+                      expandable: true,
+                      expanded: _expanded == _themeCard,
+                      onTap: () => _toggleCard(_themeCard),
+                      showDivider: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 状态里存中文原值，显示与回传都经过翻译；否则英文下
+                          // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
+                          _SegmentedControl(
+                            options: [tr('浅色'), tr('深色'), tr('跟随系统')],
+                            value: tr(_theme),
+                            onChanged: (label) =>
+                                _selectTheme(_rawThemeLabel(label)),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-                _SettingsCard(
-                  title: tr('settings.notifications'),
-                  icon: AppIcons.bell,
-                  expanded: _expanded == _notificationsCard,
-                  onTap: () => _toggleCard(_notificationsCard),
-                  child: _buildNotificationsBody(),
-                ),
-                _SettingsCard(
-                  title: tr('识别来源'),
-                  icon: AppIcons.search,
-                  summary: tr('复制后自动识别'),
-                  expanded: _expanded == _clipCard,
-                  onTap: () => _toggleCard(_clipCard),
-                  child: _buildClipSourcesBody(),
-                ),
-                if (appearanceAllowed)
-                  _SettingsCard(
-                    title: tr('settings.appearance'),
-                    icon: AppIcons.palette,
-                    expanded: _expanded == _appearanceCard,
-                    onTap: () => _toggleCard(_appearanceCard),
-                    child: _buildAppearanceBody(),
-                  ),
-                _SettingsCard(
-                  title: tr('settings.backup'),
-                  icon: AppIcons.archiveBox,
-                  expanded: _expanded == _backupCard,
-                  onTap: () => _toggleCard(_backupCard),
-                  child: _buildBackupBody(),
-                ),
-                _SettingsCard(
-                  title: tr('许可证'),
-                  icon: AppIcons.shieldCheck,
-                  summary: _licenseSummary(),
-                  expanded: _expanded == _licenseCard,
-                  onTap: () => _toggleCard(_licenseCard),
-                  child: _buildLicenseBody(),
-                ),
-                // 权限页放在「关于」上面：它是「提醒到点到底会不会响」的最后一公里，
-                // 比「关于」那些纯信息更应该先看到。
-                _buildPermissionsCard(),
-                _SettingsCard(
-                  title: tr('settings.about'),
-                  icon: AppIcons.info,
-                  expanded: _expanded == _aboutCard,
-                  onTap: () => _toggleCard(_aboutCard),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildAboutBody(),
-                      // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
-                      if (widget.onReplayGuide != null) ...[
-                        const SizedBox(height: 6),
-                        _ActionRow(
-                          label: tr('重新观看引导'),
-                          value: tr('再看一遍'),
-                          onTap: widget.onReplayGuide,
-                        ),
-                      ],
-                      // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
-                      // 细节按需展开。
-                      const SizedBox(height: 12),
-                      _AboutFold(
-                        title: tr('设备名称'),
-                        icon: AppIcons.phone,
-                        expanded: _aboutSection == 'device',
-                        onTap: () => setState(() => _aboutSection =
-                            _aboutSection == 'device' ? '' : 'device'),
-                        child: _buildDeviceBody(),
+                        ],
                       ),
-                      _AboutFold(
-                        title: tr('安全'),
-                        icon: AppIcons.shieldCheck,
-                        expanded: _aboutSection == 'security',
-                        onTap: () => setState(() => _aboutSection =
-                            _aboutSection == 'security' ? '' : 'security'),
-                        child: _buildSecurityBody(),
+                    ),
+                    // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
+                    SettingsRow(
+                      title: tr('settings.language'),
+                      icon: AppIcons.globe,
+                      summary: localeLabel(appLocale.value),
+                      expandable: true,
+                      expanded: _expanded == _languageCard,
+                      onTap: () => _toggleCard(_languageCard),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final option in const [
+                            AppLocale.zhHans,
+                            AppLocale.zhHant,
+                            AppLocale.ja,
+                            AppLocale.es,
+                            AppLocale.fr,
+                            AppLocale.de,
+                            AppLocale.en,
+                            AppLocale.system,
+                          ])
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () async {
+                                Haptics.select();
+                                await setLocale(option);
+                                // 通知通道名也跟着语言走。
+                                await ReminderService.refreshChannels();
+                                if (!mounted) return;
+                                setState(() {});
+                                widget.onLocaleChange?.call(
+                                  resolveLocale(option) == AppLocale.en ||
+                                          resolveLocale(option) ==
+                                              AppLocale.es ||
+                                          resolveLocale(option) ==
+                                              AppLocale.fr ||
+                                          resolveLocale(option) ==
+                                              AppLocale.de ||
+                                          resolveLocale(option) == AppLocale.ja
+                                      ? const Locale('en')
+                                      : resolveLocale(option) ==
+                                              AppLocale.zhHant
+                                          ? const Locale('zh', 'TW')
+                                          : const Locale('zh', 'CN'),
+                                );
+                              },
+                              child: SizedBox(
+                                height: SettingsMetrics.rowHeight,
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        localeLabel(option),
+                                        style: TextStyle(
+                                            fontSize: 15,
+                                            color: AppColors.ink),
+                                      ),
+                                    ),
+                                    if (option == appLocale.value)
+                                      Icon(Icons.check_rounded,
+                                          size: SettingsMetrics.trailingIconSize,
+                                          color: AppColors.ink),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      _AboutFold(
-                        title: tr('危险操作'),
-                        icon: AppIcons.warning,
-                        expanded: _aboutSection == 'danger',
-                        onTap: () => setState(() => _aboutSection =
-                            _aboutSection == 'danger' ? '' : 'danger'),
-                        child: _buildDangerBody(),
+                    ),
+                    if (appearanceAllowed)
+                      SettingsRow(
+                        title: tr('settings.appearance'),
+                        icon: AppIcons.palette,
+                        expandable: true,
+                        expanded: _expanded == _appearanceCard,
+                        onTap: () => _toggleCard(_appearanceCard),
+                        child: _buildAppearanceBody(),
                       ),
-                      // 支持作者：和「危险操作」同级，默认收起。
-                      _AboutFold(
-                        title: tr('支持作者'),
-                        icon: AppIcons.support,
-                        iconSize: 20,
-                        expanded: _aboutSection == 'support',
-                        onTap: () => setState(
-                          () => _aboutSection =
-                              _aboutSection == 'support' ? '' : 'support',
-                        ),
-                        child: const _SupportBody(),
+                  ],
+                ),
+                _GroupLabel(tr('提醒与权限')),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      title: tr('settings.notifications'),
+                      icon: AppIcons.bell,
+                      expandable: true,
+                      expanded: _expanded == _notificationsCard,
+                      onTap: () => _toggleCard(_notificationsCard),
+                      showDivider: false,
+                      child: _buildNotificationsBody(),
+                    ),
+                    // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
+                    // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
+                    // 这一行就是点了完全没反应。
+                    SettingsRow(
+                      title: tr('权限'),
+                      icon: AppIcons.shieldCheck,
+                      summary: tr('通知、闹钟、后台等'),
+                      onTap: _openPermissions,
+                    ),
+                  ],
+                ),
+                _GroupLabel(tr('备份与账户')),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      title: tr('settings.backup'),
+                      icon: AppIcons.archiveBox,
+                      expandable: true,
+                      expanded: _expanded == _backupCard,
+                      onTap: () => _toggleCard(_backupCard),
+                      showDivider: false,
+                      child: _buildBackupBody(),
+                    ),
+                    SettingsRow(
+                      title: tr('许可证'),
+                      icon: AppIcons.shieldCheck,
+                      summary: _licenseSummary(),
+                      expandable: true,
+                      expanded: _expanded == _licenseCard,
+                      onTap: () => _toggleCard(_licenseCard),
+                      child: _buildLicenseBody(),
+                    ),
+                  ],
+                ),
+                _GroupLabel(tr('其它')),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      title: tr('settings.about'),
+                      icon: AppIcons.info,
+                      expandable: true,
+                      expanded: _expanded == _aboutCard,
+                      onTap: () => _toggleCard(_aboutCard),
+                      showDivider: false,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildAboutBody(),
+                          // 聚光灯引导重看入口：看一遍就关掉之后再想找，只能从这里进。
+                          if (widget.onReplayGuide != null) ...[
+                            const SizedBox(height: 6),
+                            _ActionRow(
+                              label: tr('重新观看引导'),
+                              value: tr('再看一遍'),
+                              onTap: widget.onReplayGuide,
+                            ),
+                          ],
+                          // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
+                          // 细节按需展开。
+                          const SizedBox(height: 12),
+                          _AboutFold(
+                            title: tr('设备名称'),
+                            icon: AppIcons.phone,
+                            expanded: _aboutSection == 'device',
+                            onTap: () => setState(() => _aboutSection =
+                                _aboutSection == 'device' ? '' : 'device'),
+                            child: _buildDeviceBody(),
+                          ),
+                          _AboutFold(
+                            title: tr('安全'),
+                            icon: AppIcons.shieldCheck,
+                            expanded: _aboutSection == 'security',
+                            onTap: () => setState(() => _aboutSection =
+                                _aboutSection == 'security' ? '' : 'security'),
+                            child: _buildSecurityBody(),
+                          ),
+                          // 支持作者：和「危险操作」同级，默认收起。
+                          _AboutFold(
+                            title: tr('支持作者'),
+                            icon: AppIcons.support,
+                            expanded: _aboutSection == 'support',
+                            onTap: () => setState(
+                              () => _aboutSection =
+                                  _aboutSection == 'support' ? '' : 'support',
+                            ),
+                            child: const _SupportBody(),
+                          ),
+                          // 危险操作单独放在整页最后、视觉上弱化：它不是日常动作，
+                          // 不该和「设备名称」长成一个样子混在中间。
+                          _AboutFold(
+                            title: tr('危险操作'),
+                            icon: AppIcons.warning,
+                            danger: true,
+                            expanded: _aboutSection == 'danger',
+                            onTap: () => setState(() => _aboutSection =
+                                _aboutSection == 'danger' ? '' : 'danger'),
+                            child: _buildDangerBody(),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -912,8 +984,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: _openData,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+          margin: const EdgeInsets.only(bottom: SettingsMetrics.cardGap),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: AppRadius.card,
@@ -921,82 +993,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  AppIcon(AppIcons.chart, size: 18, color: AppColors.ink),
-                  const SizedBox(width: 5),
-                  Expanded(child: Text(tr('我的数据'), style: AppText.cardTitle)),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 14,
-                    color: AppColors.inkTertiary,
+              // 标题行和其他设置行同一套尺寸：56 高、图标 22、间距 12、箭头 16。
+              SizedBox(
+                height: SettingsMetrics.rowHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: SettingsMetrics.rowPadding),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: SettingsMetrics.iconSize,
+                        height: SettingsMetrics.iconSize,
+                        child: AppIcon(AppIcons.chart,
+                            size: SettingsMetrics.iconSize, color: AppColors.ink),
+                      ),
+                      const SizedBox(width: SettingsMetrics.iconGap),
+                      Expanded(
+                          child:
+                              Text(tr('我的数据'), style: AppText.cardTitle)),
+                      SizedBox(
+                        width: SettingsMetrics.trailingIconSize,
+                        height: SettingsMetrics.trailingIconSize,
+                        child: Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: SettingsMetrics.trailingIconSize,
+                          color: AppColors.inkTertiary,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              _StatRow(label: tr('任务总数'), value: widget.taskCount),
-              Divider(height: 1, thickness: 1, color: AppColors.divider),
-              _StatRow(label: tr('待完成'), value: widget.openCount),
-              Divider(height: 1, thickness: 1, color: AppColors.divider),
-              _StatRow(label: tr('逾期数量'), value: widget.overdueCount),
-              if (widget.onOpenRecent != null) ...[
-                Divider(height: 1, thickness: 1, color: AppColors.divider),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    Haptics.select();
-                    widget.onOpenRecent!();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        AppIcon(AppIcons.archive,
-                            size: 16, color: AppColors.inkSecondary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(tr('近期完成'),
-                              style: TextStyle(
-                                  fontSize: 15, color: AppColors.ink)),
-                        ),
-                        Icon(Icons.arrow_forward_ios_rounded,
-                            size: 13, color: AppColors.inkTertiary),
-                      ],
-                    ),
-                  ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: SettingsMetrics.rowPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Divider(height: 1, thickness: 1, color: AppColors.divider),
+                    _StatRow(label: tr('任务总数'), value: widget.taskCount),
+                    Divider(height: 1, thickness: 1, color: AppColors.divider),
+                    _StatRow(label: tr('待完成'), value: widget.openCount),
+                    Divider(height: 1, thickness: 1, color: AppColors.divider),
+                    _StatRow(label: tr('逾期数量'), value: widget.overdueCount),
+                    if (widget.onOpenRecent != null) ...[
+                      Divider(
+                          height: 1, thickness: 1, color: AppColors.divider),
+                      _dataLinkRow(
+                        icon: AppIcons.archive,
+                        label: tr('近期完成'),
+                        onTap: () {
+                          Haptics.select();
+                          widget.onOpenRecent!();
+                        },
+                      ),
+                    ],
+                    if (widget.onOpenTrash != null) ...[
+                      Divider(
+                          height: 1, thickness: 1, color: AppColors.divider),
+                      _dataLinkRow(
+                        icon: AppIcons.archiveBox,
+                        label: tr('最近删除'),
+                        value: tr('保留一天'),
+                        onTap: () {
+                          Haptics.select();
+                          widget.onOpenTrash!();
+                        },
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-              if (widget.onOpenTrash != null) ...[
-                Divider(height: 1, thickness: 1, color: AppColors.divider),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    Haptics.select();
-                    widget.onOpenTrash!();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        AppIcon(AppIcons.archiveBox,
-                            size: 16, color: AppColors.inkSecondary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(tr('最近删除'),
-                              style: TextStyle(
-                                  fontSize: 15, color: AppColors.ink)),
-                        ),
-                        Text(tr('保留一天'),
-                            style: TextStyle(
-                                fontSize: 13, color: AppColors.inkTertiary)),
-                        const SizedBox(width: 6),
-                        Icon(Icons.arrow_forward_ios_rounded,
-                            size: 13, color: AppColors.inkTertiary),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              const SizedBox(height: 4),
             ],
           ),
         ),
@@ -1004,35 +1073,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// 「权限」入口：点进去是六项系统权限的实时状态和跳转。
+  /// 「我的数据」卡里的一条跳转行（近期完成 / 最近删除）。
   ///
-  /// 和「我的数据」同一种卡片：一行标题 + 箭头，不做展开——权限页本身是一个
-  /// 列表，塞进设置页的卡片里会太挤。
-  Widget _buildPermissionsCard() {
+  /// 和数据卡标题行、设置页其它行共用同一套高度与左右留白；它比标题行低
+  /// 一级，所以图标用次级墨色。
+  Widget _dataLinkRow({
+    required String icon,
+    required String label,
+    String? value,
+    required VoidCallback onTap,
+  }) {
     return Semantics(
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Haptics.select();
-          widget.onOpenPermissions?.call();
-        },
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: AppRadius.card,
-          ),
+        onTap: onTap,
+        child: SizedBox(
+          height: SettingsMetrics.rowHeight,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AppIcon(AppIcons.shieldCheck, size: 18, color: AppColors.ink),
-              const SizedBox(width: 5),
-              Expanded(child: Text(tr('权限'), style: AppText.cardTitle)),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: AppColors.inkTertiary,
+              SizedBox(
+                width: SettingsMetrics.iconSize,
+                height: SettingsMetrics.iconSize,
+                child: AppIcon(icon,
+                    size: SettingsMetrics.iconSize,
+                    color: AppColors.inkSecondary),
+              ),
+              const SizedBox(width: SettingsMetrics.iconGap),
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(fontSize: 15, color: AppColors.ink)),
+              ),
+              if (value != null) ...[
+                Text(value,
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.inkTertiary)),
+                const SizedBox(width: 8),
+              ],
+              SizedBox(
+                width: SettingsMetrics.trailingIconSize,
+                height: SettingsMetrics.trailingIconSize,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: SettingsMetrics.trailingIconSize,
+                  color: AppColors.inkTertiary,
+                ),
               ),
             ],
           ),
@@ -1423,11 +1509,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 把「根据用户复制来添加」这一个开关推给原生。
-  Future<void> _pushClipCopySource() async {
-    await QuickAddBridge.setSources(copy: AppPrefs.clipSourceCopy);
-  }
-
   /// 发一条测试通知，并把结果说清楚：成功、失败原因、还是这个平台不支持。
   Future<void> _runTestNotification(
       Future<String?> Function()? callback) async {
@@ -1465,47 +1546,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _TestRow(
           label: tr('测试通知'),
           onTest: () => _runTestNotification(widget.onTestNormal),
-        ),
-      ],
-    );
-  }
-
-  /// 设置 → 识别来源：只剩两个开关。
-  ///
-  /// 「识别输入框」「识别屏幕」两条已经连同原生侧的 `src_input` / `src_screen`
-  /// 分支一起删掉：它们要么在微信这种自绘输入框里取不到字，要么把整屏文字当成
-  /// 任务，误报多、还更费电。现在只认两件事：
-  ///
-  ///  * 从粘贴板快速添加 —— 应用回到前台时读一次剪贴板；
-  ///  * 根据用户复制来添加 —— 无障碍服务盯着「复制」这个动作。
-  Widget _buildClipSourcesBody() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          tr('复制一句带时间的话，回到应用时会弹出一张卡片，可以直接添加。'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
-        ),
-        const SizedBox(height: 10),
-        _SwitchRow(
-          label: tr('从粘贴板快速添加'),
-          value: AppPrefs.clipboardQuickAdd,
-          onChanged: (value) async {
-            await AppPrefs.setClipboardQuickAdd(value);
-            await QuickAddBridge.setEnabled(value);
-            if (!mounted) return;
-            setState(() {});
-          },
-        ),
-        _SwitchRow(
-          label: tr('根据用户复制来添加'),
-          value: AppPrefs.clipSourceCopy,
-          onChanged: (value) async {
-            await AppPrefs.setClipSourceCopy(value);
-            await _pushClipCopySource();
-            if (mounted) setState(() {});
-          },
         ),
       ],
     );
@@ -3109,35 +3149,57 @@ class _MiniButton extends StatelessWidget {
   }
 }
 
-/// 一张可展开的设置卡片：浅灰底、圆角 18，标题行点击切换内容。
-class _SettingsCard extends StatelessWidget {
-  const _SettingsCard({
-    required this.title,
-    required this.expanded,
-    required this.onTap,
-    required this.child,
-    this.summary,
-    this.icon,
+/// 分组标题。
+///
+/// 设置页分成 5 组，组与组之间不再用「每行一张卡片」区分，而是用这行小字
+/// 加上下留白：组内共用一张卡片，组间一眼能分开。
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        4,
+        SettingsMetrics.groupLabelTop,
+        4,
+        SettingsMetrics.groupLabelBottom,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.2,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+          // 用次级墨色而不是三级：分组标题在深色下如果太淡，就看不出「这里分组了」。
+          color: AppColors.inkSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+/// 一组设置行：共用一张卡片、一个圆角，行与行之间用 1px 分隔线。
+///
+/// 圆角和「清单卡片」用的是同一个 [AppRadius.card]；卡片之间的距离固定
+/// [SettingsMetrics.cardGap]，不再由每个调用方各写一个 5/8/10/12。
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({
+    super.key,
+    required this.children,
+    this.margin = const EdgeInsets.only(bottom: SettingsMetrics.cardGap),
   });
 
-  final String title;
-
-  /// 模块图标（Mage 图标集）。标题左侧，与文字相距 [_iconGap]。
-  final String? icon;
-
-  /// 图标和标题之间的距离。
-  static const double _iconGap = 5;
-
-  /// 收起时仍在标题右侧显示的当前值。
-  final String? summary;
-  final bool expanded;
-  final VoidCallback onTap;
-  final Widget child;
+  final List<Widget> children;
+  final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: margin,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -3145,23 +3207,90 @@ class _SettingsCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
+        children: children,
+      ),
+    );
+  }
+}
+
+/// 设置页的一行。
+///
+/// 尺寸规则集中在 [SettingsMetrics]：高 56、图标 22×22、左内边距 16、
+/// 图标与标题间距 12、右箭头 16×16 且距右 16。展开内容左边缘与图标左边缘
+/// 对齐（16），不会缩进到标题下面。
+///
+/// * [expandable] = true：右侧是可旋转的下箭头，点开显示 [child]；
+/// * 只有 [onTap]：右侧是 `>`，点一下去另一个页面；
+/// * 两个都没有：纯信息行。
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({
+    super.key,
+    required this.title,
+    this.icon,
+    this.summary,
+    this.expandable = false,
+    this.expanded = false,
+    this.onTap,
+    this.child,
+    this.showDivider = true,
+  });
+
+  final String title;
+  final String? icon;
+  final String? summary;
+  final bool expandable;
+  final bool expanded;
+  final VoidCallback? onTap;
+  final Widget? child;
+
+  /// 组内第一行传 false：不要在卡片顶端再画一条线。
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = expandable && expanded ? child : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showDivider)
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: SettingsMetrics.rowPadding,
+            endIndent: SettingsMetrics.rowPadding,
+            color: AppColors.divider,
+          ),
+        Semantics(
+          button: onTap != null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: SizedBox(
+              height: SettingsMetrics.rowHeight,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: SettingsMetrics.rowPadding),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
+                    if (icon != null) ...[
+                      SizedBox(
+                        width: SettingsMetrics.iconSize,
+                        height: SettingsMetrics.iconSize,
+                        child: AppIcon(icon!,
+                            size: SettingsMetrics.iconSize,
+                            color: AppColors.ink),
+                      ),
+                      const SizedBox(width: SettingsMetrics.iconGap),
+                    ],
                     Expanded(
+                      // 标题和右侧的值同处一块「可伸缩区域」：整块占满图标与
+                      // 箭头之间的宽度，箭头才会稳定贴在卡片右边缘（只给
+                      // 摘要一个 loose 的 Flexible，剩余空白会留在箭头右边，
+                      // 箭头就参差了 6–7px）。
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          if (icon != null) ...[
-                            AppIcon(icon!, size: 18, color: AppColors.ink),
-                            const SizedBox(width: _iconGap),
-                          ],
                           Flexible(
                             child: Text(
                               title,
@@ -3170,52 +3299,80 @@ class _SettingsCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          if (summary != null) ...[
+                            const SizedBox(width: 8),
+                            // 摘要也得能缩：英文下「Recognise after copying」比
+                            // 中文长一倍，不给 Flexible 就会撑爆这一行。
+                            Flexible(
+                              child: Text(
+                                summary!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.cardMeta,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                    if (summary != null) ...[
-                      const SizedBox(width: 8),
-                      // 摘要也得能缩：英文下「Recognise after copying」比中文长一倍，
-                      // 不给 Flexible 就会把这一行撑爆（RenderFlex overflow）。
-                      Flexible(
-                        child: Text(
-                          summary!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.cardMeta,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 4),
-                    AnimatedRotation(
-                      turns: expanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOut,
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 22,
-                        color: AppColors.inkTertiary,
-                      ),
-                    ),
+                    const SizedBox(width: 8),
+                    _trailing(),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+        if (expandable)
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
-            child: expanded
+            child: body != null
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                    child: child,
+                    padding: const EdgeInsets.fromLTRB(
+                      SettingsMetrics.rowPadding,
+                      0,
+                      SettingsMetrics.rowPadding,
+                      SettingsMetrics.contentBottom,
+                    ),
+                    child: body,
                   )
                 : const SizedBox(width: double.infinity),
           ),
-        ],
-      ),
+      ],
     );
+  }
+
+  Widget _trailing() {
+    if (expandable) {
+      return AnimatedRotation(
+        turns: expanded ? 0.5 : 0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        child: SizedBox(
+          width: SettingsMetrics.trailingIconSize,
+          height: SettingsMetrics.trailingIconSize,
+          child: Icon(
+            Icons.expand_more_rounded,
+            size: SettingsMetrics.trailingIconSize,
+            color: AppColors.inkTertiary,
+          ),
+        ),
+      );
+    }
+    if (onTap != null) {
+      return SizedBox(
+        width: SettingsMetrics.trailingIconSize,
+        height: SettingsMetrics.trailingIconSize,
+        child: Icon(
+          Icons.arrow_forward_ios_rounded,
+          size: SettingsMetrics.trailingIconSize,
+          color: AppColors.inkTertiary,
+        ),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
 
@@ -3412,35 +3569,29 @@ class _SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 行间统一 5px：几条开关看起来是一组，而不是一块块卡片。
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: AppRadius.card,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
-                      style: TextStyle(fontSize: 14, color: AppColors.ink)),
-                ],
-              ),
+    // 展开内容里的开关行：和标题行同高 56、同一个左边线（内容区本身已经有
+    // 16 的左内边距），不再给每一行套一张小卡片。
+    return SizedBox(
+      height: SettingsMetrics.rowHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.5, color: AppColors.ink),
             ),
-            Switch(
-              value: value,
-              onChanged: (next) {
-                Haptics.select();
-                onChanged(next);
-              },
-            ),
-          ],
-        ),
+          ),
+          Switch(
+            value: value,
+            onChanged: (next) {
+              Haptics.select();
+              onChanged(next);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -3821,13 +3972,16 @@ class _AboutLink extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: busy ? null : onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+      child: SizedBox(
+        height: SettingsMetrics.rowHeight,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -3844,8 +3998,15 @@ class _AboutLink extends StatelessWidget {
                 ),
               )
             else
-              Icon(Icons.chevron_right_rounded,
-                  size: 22, color: AppColors.inkSecondary),
+              SizedBox(
+                width: SettingsMetrics.trailingIconSize,
+                height: SettingsMetrics.trailingIconSize,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: SettingsMetrics.trailingIconSize,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
           ],
         ),
       ),
@@ -3854,6 +4015,9 @@ class _AboutLink extends StatelessWidget {
 }
 
 /// 「关于」里的可折叠子模块：一行标题 + 箭头，点开才显示内容。
+///
+/// 和设置页其它行共用 [SettingsMetrics] 的尺寸；展开内容不再左右缩进，
+/// 左边缘与图标左边缘齐平（16）。
 class _AboutFold extends StatelessWidget {
   const _AboutFold({
     required this.title,
@@ -3861,65 +4025,75 @@ class _AboutFold extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.icon,
-    this.iconSize = 17,
+    this.danger = false,
   });
 
   final String title;
 
-  /// 子模块图标，与标题相距 5px。
+  /// 子模块图标（Mage 图标集），尺寸固定 [SettingsMetrics.iconSize]。
   final String? icon;
 
-  /// 图标尺寸。默认 17；「支持作者」用 32 的大图标。
-  final double iconSize;
+  /// 危险操作：整行用次级墨色，视觉上比「设备名称 / 安全」弱一档。
+  final bool danger;
 
-  static const double _iconGap = 5;
   final bool expanded;
   final VoidCallback onTap;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final ink = danger ? AppColors.inkSecondary : AppColors.ink;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            Haptics.select();
-            onTap();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      if (icon != null) ...[
-                        AppIcon(icon!, size: iconSize, color: AppColors.ink),
-                        const SizedBox(width: _iconGap),
-                      ],
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink),
-                        ),
-                      ),
-                    ],
+        Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              Haptics.select();
+              onTap();
+            },
+            child: SizedBox(
+              height: SettingsMetrics.rowHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    SizedBox(
+                      width: SettingsMetrics.iconSize,
+                      height: SettingsMetrics.iconSize,
+                      child: AppIcon(icon!,
+                          size: SettingsMetrics.iconSize, color: ink),
+                    ),
+                    const SizedBox(width: SettingsMetrics.iconGap),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: ink),
+                    ),
                   ),
-                ),
-                AnimatedRotation(
-                  turns: expanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.keyboard_arrow_down_rounded,
-                      size: 22, color: AppColors.inkSecondary),
-                ),
-              ],
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: SizedBox(
+                      width: SettingsMetrics.trailingIconSize,
+                      height: SettingsMetrics.trailingIconSize,
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        size: SettingsMetrics.trailingIconSize,
+                        color: AppColors.inkTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -3938,7 +4112,7 @@ class _AboutFold extends StatelessWidget {
   }
 }
 
-/// 设置里的一行：左边标题，右边当前值 + 箭头。行距 5px。
+/// 设置里的一行：左边标题，右边当前值 + 箭头。
 class _ActionRow extends StatelessWidget {
   const _ActionRow({required this.label, this.value, this.onTap});
 
@@ -3948,39 +4122,44 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap == null
-            ? null
-            : () {
-                Haptics.select();
-                onTap!();
-              },
-        child: SizedBox(
-          height: 34,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap == null
+          ? null
+          : () {
+              Haptics.select();
+              onTap!();
+            },
+      child: SizedBox(
+        height: SettingsMetrics.rowHeight,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+              ),
+            ),
+            if (value != null) ...[
+              Text(value!,
+                  style:
+                      TextStyle(fontSize: 13.5, color: AppColors.inkSecondary)),
+              const SizedBox(width: 8),
+            ],
+            if (onTap != null)
+              SizedBox(
+                width: SettingsMetrics.trailingIconSize,
+                height: SettingsMetrics.trailingIconSize,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: SettingsMetrics.trailingIconSize,
+                  color: AppColors.inkTertiary,
                 ),
               ),
-              if (value != null) ...[
-                Text(value!,
-                    style: TextStyle(
-                        fontSize: 13.5, color: AppColors.inkSecondary)),
-                const SizedBox(width: 4),
-              ],
-              if (onTap != null)
-                Icon(Icons.chevron_right_rounded,
-                    size: 20, color: AppColors.inkTertiary),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -3996,46 +4175,44 @@ class _TestRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 5),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Haptics.select();
-          onTest();
-        },
-        child: SizedBox(
-          height: 40,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Haptics.select();
+        onTest();
+      },
+      child: SizedBox(
+        height: SettingsMetrics.rowHeight,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+              ),
+            ),
+            Container(
+              width: 66,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.ink,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                tr('测试'),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  // 压在 ink 色块上：必须用 onInk，canvas 在玻璃模式下是透明的。
+                  color: AppColors.onInk,
                 ),
               ),
-              Container(
-                width: 66,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.ink,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  tr('测试'),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    // 压在 ink 色块上：必须用 onInk，canvas 在玻璃模式下是透明的。
-                    color: AppColors.onInk,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

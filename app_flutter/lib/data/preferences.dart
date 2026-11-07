@@ -57,6 +57,19 @@ class AppPrefs {
   /// 震动反馈：按钮、下拉、滑动等操作是否触发触觉反馈。
   static bool hapticsEnabled = true;
 
+  /// 桌面图标角标显示今日逾期数。默认开。
+  ///
+  /// 用一条静默的常驻通知实现（见 `data/task_badge.dart` 与 Kotlin 的
+  /// `TaskBadge`）：数字挂在桌面图标上，不发声、不震动、不亮屏。
+  /// 部分启动器不支持角标，这种情况下开关开着也不显示——所以在界面上
+  /// 必须把这句话写出来，不能假装它一定能用。
+  static bool badgeOverdue = true;
+
+  static Future<void> setBadgeOverdue(bool value) async {
+    badgeOverdue = value;
+    await _save('badge_overdue', value);
+  }
+
   /// 「根据用户复制来添加」：无障碍服务识别「复制」这个动作。
   ///
   /// 以前这里还有 `clipSourceInput`（识别输入框）和 `clipSourceScreen`
@@ -167,6 +180,7 @@ class AppPrefs {
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
+      badgeOverdue = await readBool('badge_overdue') ?? badgeOverdue;
 
       final radiusRaw = await PrefsBackend.read('radius');
       final radiusValue = double.tryParse(radiusRaw ?? '');

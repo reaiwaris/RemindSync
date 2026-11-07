@@ -16,6 +16,7 @@ import '../l10n/app_locale.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
+import '../data/task_badge.dart';
 import '../data/task_store.dart';
 import '../data/widget_bridge.dart';
 import '../sync/manifest_mark.dart';
@@ -413,6 +414,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(_cadence.enterForeground(reason: 'resume'));
       // 用户可能是从别的应用复制了东西再回来的，这时候再看一次剪贴板。
       unawaited(_checkClipboard());
+      // 回到前台可能是过了零点：逾期数量变了，桌面角标跟着重算一次。
+      unawaited(TaskBadge.apply(_tasks));
       // 锁屏提醒页上按的「完成 / 稍后」，回到前台补执行。
       unawaited(_drainStrongActions());
     } else if (state == AppLifecycleState.paused ||
@@ -1085,6 +1088,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _lists = [tr('全部'), ...lists];
         _loading = false;
       });
+      // 任务增删改、勾选完成之后都会走到这里：桌面角标跟着重算一次。
+      // 开关关着时 TaskBadge.apply 会直接撤掉那条角标通知。
+      unawaited(TaskBadge.apply(_tasks));
     } catch (error) {
       debugPrint('load failed: $error');
       if (mounted) setState(() => _loading = false);
@@ -1165,6 +1171,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _schedulePush();
     // 桌面小组件跟着一起更新：它读的是这份快照。
     unawaited(WidgetBridge.sync(_tasks));
+    // 桌面角标也一样：增删改 / 勾选完成都会走到这里。
+    unawaited(TaskBadge.apply(_tasks));
   }
 
   /// 提醒要响，系统得先允许通知。

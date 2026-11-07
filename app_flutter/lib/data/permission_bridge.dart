@@ -55,21 +55,39 @@ class PermissionBridge {
   ///
   /// 返回值的语义：`true` = 已开启，`false` = 没开，`null` = 这一项查不到
   /// （完全后台行为、后台锁定、自启动）。
-  static Future<Map<String, bool?>> statuses() async {
+  static Future<Map<String, bool?>> statuses() async =>
+      (await snapshot()).statuses;
+
+  /// 问一遍状态，并且**明确告诉调用方「有没有问成功」**。
+  ///
+  /// 以前失败和「九项都查不到」长得一模一样：页面把 `未开启`/`需手动确认`
+  /// 照常画出来，用户看到的是错误信息；更糟的是，这里只兜住了
+  /// `MissingPluginException` / `PlatformException` 两种，原生通道如果抛
+  /// 任何别的东西（解码失败、ROM 上某个系统 API 抛异常），`initState` 里
+  /// 那个没人接的 Future 就会变成一个未捕获异常。
+  ///
+  /// 现在：任何异常都收口成 [PermissionSnapshot.failed] = true，页面据此
+  /// 显示「无法读取」，不猜任何一项的状态。
+  static Future<PermissionSnapshot> snapshot() async {
     try {
       final raw = await channel.invokeMethod<Map<Object?, Object?>>('statuses');
-      if (raw == null) return <String, bool?>{};
-      return <String, bool?>{
-        for (final entry in raw.entries)
-          if (entry.key is String)
-            entry.key as String: entry.value is bool ? entry.value as bool : null,
-      };
-    } on MissingPluginException {
-      // 没有原生侧（测试 / 桌面）：全部当作「查不到」，界面不至于崩。
-      return <String, bool?>{};
-    } on PlatformException catch (error) {
+      if (raw == null) {
+        return const PermissionSnapshot(statuses: <String, bool?>{}, failed: false);
+      }
+      return PermissionSnapshot(
+        statuses: <String, bool?>{
+          for (final entry in raw.entries)
+            if (entry.key is String)
+              entry.key as String:
+                  entry.value is bool ? entry.value as bool : null,
+        },
+        failed: false,
+      );
+    } on Object catch (error) {
+      // 没有原生侧（测试 / 桌面）、原生返回错误、或者任何解码异常：
+      // 都当作「读不到」，界面写「无法读取」，绝不崩。
       debugPrint('permission statuses unavailable: $error');
-      return <String, bool?>{};
+      return const PermissionSnapshot(statuses: <String, bool?>{}, failed: true);
     }
   }
 
@@ -80,11 +98,26 @@ class PermissionBridge {
   static Future<bool> open(String key) async {
     try {
       return await channel.invokeMethod<bool>('open', key) ?? false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException catch (error) {
+    } on Object catch (error) {
+      // 打不开系统页不是致命错误：返回 false，界面给一句 toast 兜底。
       debugPrint('open permission settings failed: $error');
       return false;
     }
   }
+}
+
+/// 一次权限状态查询的结果。
+///
+/// [statuses] 为空 **且** [failed] 为 true 时，页面要写「无法读取」，而不是
+/// 把九项都画成「未开启」——那是在替系统猜答案。
+class PermissionSnapshot {
+  const PermissionSnapshot({required this.statuses, required this.failed});
+
+  final Map<String, bool?> statuses;
+
+  /// 通道不可用 / 原生抛异常 / 返回了解码不了的数据。
+  final bool failed;
+
+  /// 查到了至少一项，或者确认「一项都查不到但通道是通的」。
+  bool get usable => !failed;
 }

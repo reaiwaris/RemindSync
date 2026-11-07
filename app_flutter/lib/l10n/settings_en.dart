@@ -394,4 +394,24 @@ final Map<String, String> settingsEn = {
   '大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。':
       'Large cards are dialogs, the bottom bar and quick add; below 50% text becomes hard to read, so it stops there.',
   '移除背景': 'Remove background',
+
+  // —— 设置页分组标题（5 组） ——
+  '数据与同步': 'Data & sync',
+  '外观与语言': 'Look & language',
+  '提醒与权限': 'Reminders & permissions',
+  '备份与账户': 'Backup & account',
+  '其它': 'Other',
+
+  // —— 权限入口与权限页的读取失败状态 ——
+  '通知、闹钟、后台等': 'Notifications, alarms, background',
+  '无法读取': 'Unavailable',
+  '无法读取系统权限状态': 'Could not read permission status',
+  '读取系统权限时出错了；不影响任务的增删改和提醒的其它功能。':
+      'Reading the system permissions failed. Adding and editing tasks still works.',
+  '重试': 'Retry',
+
+  // —— 我的数据 → 桌面角标 ——
+  '桌面角标显示逾期数': 'Show overdue count on the app icon',
+  '需要桌面启动器支持；部分 ROM 不支持，这种情况下图标上不会出现数字。':
+      'Requires launcher support; some ROMs do not show a badge at all.',
 };

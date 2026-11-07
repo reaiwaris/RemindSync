@@ -5,6 +5,8 @@ import 'haptics.dart';
 
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import '../data/preferences.dart';
+import '../data/task_badge.dart';
 import 'adaptive.dart';
 import 'settings_screen.dart';
 import 'stats_view.dart';
@@ -128,6 +130,11 @@ class _DataScreenState extends State<DataScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            // 桌面图标角标：放这里是因为它属于「数据怎么露在外面」；通知页
+            // 按要求只留「允许通知 / 测试通知」两项，不塞新开关。
+            BadgeRow(tasks: widget.tasks),
+            const SizedBox(height: 16),
             // 先给结论：完成率、已完成、逾期三张并排的卡。
             StatsFacts(facts: _facts(stats)),
             const SizedBox(height: 16),
@@ -278,5 +285,69 @@ class _DataScreenState extends State<DataScreen> {
       case Priority.none:
         return AppColors.priorityNone;
     }
+  }
+}
+
+/// 「桌面角标显示逾期数」开关。
+///
+/// 放「我的数据」页：角标是数据的外显，不属于通知设置（通知页按之前的要求
+/// 只留两项）。默认打开；关掉会立刻把那条静默的角标通知撤掉，不用等下一次
+/// 任务变化。
+class BadgeRow extends StatefulWidget {
+  const BadgeRow({super.key, required this.tasks});
+
+  final List<TaskItem> tasks;
+
+  @override
+  State<BadgeRow> createState() => _BadgeRowState();
+}
+
+class _BadgeRowState extends State<BadgeRow> {
+  late bool _enabled = AppPrefs.badgeOverdue;
+
+  Future<void> _toggle(bool value) async {
+    setState(() => _enabled = value);
+    await TaskBadge.setEnabled(value, widget.tasks);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  tr('桌面角标显示逾期数'),
+                  style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  tr('需要桌面启动器支持；部分 ROM 不支持，这种情况下图标上不会出现数字。'),
+                  style: TextStyle(
+                      fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: _enabled,
+            onChanged: (next) {
+              Haptics.select();
+              _toggle(next);
+            },
+          ),
+        ],
+      ),
+    );
   }
 }

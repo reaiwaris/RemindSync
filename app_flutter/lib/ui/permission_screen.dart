@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../data/permission_bridge.dart';
+import '../data/preferences.dart';
+import '../data/quick_add_bridge.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'haptics.dart';
+import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
@@ -43,6 +46,11 @@ class _PermissionScreenState extends State<PermissionScreen>
   Map<String, bool?> _statuses = const <String, bool?>{};
   bool _loading = true;
 
+  /// 上一次查询有没有成功。false = 原生通道不可用 / 抛了异常。
+  ///
+  /// 失败时九行都写「无法读取」，而不是把「不知道」画成「未开启」。
+  bool _failed = false;
+
   @override
   void initState() {
     super.initState();
@@ -63,10 +71,13 @@ class _PermissionScreenState extends State<PermissionScreen>
   }
 
   Future<void> _reload() async {
-    final statuses = await PermissionBridge.statuses();
+    // 通道失败（测试 / 桌面 / 某些 ROM）不会把页面打崩：snapshot() 把任何
+    // 异常都收成 failed，这里只需要把结果画出来。
+    final snapshot = await PermissionBridge.snapshot();
     if (!mounted) return;
     setState(() {
-      _statuses = statuses;
+      _statuses = snapshot.statuses;
+      _failed = snapshot.failed;
       _loading = false;
     });
   }
@@ -163,22 +174,9 @@ class _PermissionScreenState extends State<PermissionScreen>
               children: [
                 _header(),
                 const SizedBox(height: 10),
-                // 页首总说明：这一页存在的唯一理由。
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: AppRadius.card,
-                  ),
-                  child: Text(
-                    tr('这些权限全部放开，后台同步与提醒才最稳。'),
-                    style: TextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink),
-                  ),
-                ),
+                // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
+                // 把「这不是你的错」说清楚，并给一个重试。
+                _introCard(),
                 const SizedBox(height: 12),
                 for (final key in PermissionBridge.all) ...[
                   _PermissionRow(
@@ -186,12 +184,21 @@ class _PermissionScreenState extends State<PermissionScreen>
                     name: _nameFor(key),
                     description: _descriptionFor(key),
                     // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全后台
-                    // 行为 / 后台锁定 / 自启动，或者原生通道不可用）就写「需手动确认」。
+                    // 行为 / 后台锁定 / 自启动）就写「需手动确认」；整次查询失败
+                    // 则写「无法读取」，不猜。
                     enabled: _statuses[key],
                     known: !_loading,
+                    failed: _failed,
                     onTap: () => _open(key),
                   ),
-                  const SizedBox(height: 10),
+                  if (key == PermissionBridge.accessibility) ...[
+                    // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
+                    // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
+                    const SizedBox(height: 12),
+                    const _ClipSourcesCard(),
+                    const SizedBox(height: 10),
+                  ] else
+                    const SizedBox(height: 10),
                 ],
                 if (_loading)
                   Padding(
@@ -208,6 +215,66 @@ class _PermissionScreenState extends State<PermissionScreen>
         ),
       ),
     );
+  }
+
+  /// 页首那块说明卡片。查询失败时变成「无法读取 + 重试」。
+  Widget _introCard() {
+    final failed = _failed && !_loading;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            failed ? tr('无法读取系统权限状态') : tr('这些权限全部放开，后台同步与提醒才最稳。'),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              fontWeight: FontWeight.w600,
+              color: failed ? AppColors.priorityHigh : AppColors.ink,
+            ),
+          ),
+          if (failed) ...[
+            const SizedBox(height: 4),
+            Text(
+              tr('读取系统权限时出错了；不影响任务的增删改和提醒的其它功能。'),
+              style: TextStyle(
+                  fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+            ),
+            const SizedBox(height: 6),
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _retry,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    tr('重试'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 重新问一次系统：先回到「读取中」，免得用户以为按钮没反应。
+  Future<void> _retry() async {
+    Haptics.select();
+    setState(() => _loading = true);
+    await _reload();
   }
 
   Widget _header() {
@@ -328,6 +395,7 @@ class _PermissionRow extends StatelessWidget {
     required this.description,
     required this.enabled,
     required this.known,
+    required this.failed,
     required this.onTap,
   });
 
@@ -341,6 +409,9 @@ class _PermissionRow extends StatelessWidget {
   /// 状态有没有读回来。没读回来之前不画「未开启」。
   final bool known;
 
+  /// 整次查询失败了：九行都写「无法读取」。
+  final bool failed;
+
   final VoidCallback onTap;
 
   @override
@@ -351,19 +422,29 @@ class _PermissionRow extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          constraints:
+              const BoxConstraints(minHeight: SettingsMetrics.rowHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: SettingsMetrics.rowPadding,
+            vertical: 9,
+          ),
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: AppRadius.card,
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(icon, size: 20, color: AppColors.inkSecondary),
+              SizedBox(
+                width: SettingsMetrics.iconSize,
+                height: SettingsMetrics.iconSize,
+                child: Icon(
+                  icon,
+                  size: SettingsMetrics.iconSize,
+                  color: AppColors.inkSecondary,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: SettingsMetrics.iconGap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,12 +484,13 @@ class _PermissionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: SettingsMetrics.trailingIconSize,
+                height: SettingsMetrics.trailingIconSize,
                 child: Icon(
                   Icons.arrow_forward_ios_rounded,
-                  size: 13,
+                  size: SettingsMetrics.trailingIconSize,
                   color: AppColors.inkTertiary,
                 ),
               ),
@@ -420,12 +502,159 @@ class _PermissionRow extends StatelessWidget {
   }
 
   String _statusLabel() {
+    if (failed) return tr('无法读取');
     if (enabled == null) return tr('需手动确认');
     return enabled! ? tr('已开启') : tr('未开启');
   }
 
   Color _statusColor() {
+    if (failed) return AppColors.inkTertiary;
     if (enabled == null) return AppColors.inkTertiary;
     return enabled! ? AppColors.priorityLow : AppColors.priorityHigh;
+  }
+}
+
+/// 权限页里的「识别来源」：紧跟无障碍服务的那两个开关。
+///
+/// 它是从设置主页搬过来的（原来是一整张可展开的卡片）。搬过来的理由：
+/// 无障碍服务就是「复制后自动识别」的那一半，用户看完无障碍的状态，下一句
+/// 想问的就是「那到底识别不识别、从哪儿识别」——两个开关放在这里，一个问题
+/// 在同一屏里回答完。
+class _ClipSourcesCard extends StatefulWidget {
+  const _ClipSourcesCard();
+
+  @override
+  State<_ClipSourcesCard> createState() => _ClipSourcesCardState();
+}
+
+class _ClipSourcesCardState extends State<_ClipSourcesCard> {
+  Future<void> _setQuickAdd(bool value) async {
+    await AppPrefs.setClipboardQuickAdd(value);
+    await QuickAddBridge.setEnabled(value);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _setCopySource(bool value) async {
+    await AppPrefs.setClipSourceCopy(value);
+    // 原生侧只认 `src_copy` 一个 key。
+    await QuickAddBridge.setSources(copy: AppPrefs.clipSourceCopy);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              SettingsMetrics.rowPadding,
+              14,
+              SettingsMetrics.rowPadding,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('识别来源'),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tr('复制一句带时间的话，回到应用时会弹出一张卡片，可以直接添加。'),
+                  style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+          _ClipSwitchRow(
+            label: tr('从粘贴板快速添加'),
+            value: AppPrefs.clipboardQuickAdd,
+            onChanged: _setQuickAdd,
+            showDivider: false,
+          ),
+          _ClipSwitchRow(
+            label: tr('根据用户复制来添加'),
+            value: AppPrefs.clipSourceCopy,
+            onChanged: _setCopySource,
+            showDivider: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 识别来源里的一行开关：高度与设置页的行一致。
+class _ClipSwitchRow extends StatelessWidget {
+  const _ClipSwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    required this.showDivider,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showDivider)
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: SettingsMetrics.rowPadding,
+            endIndent: SettingsMetrics.rowPadding,
+            color: AppColors.divider,
+          ),
+        SizedBox(
+          height: SettingsMetrics.rowHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SettingsMetrics.rowPadding,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                  ),
+                ),
+                Switch(
+                  value: value,
+                  onChanged: (next) {
+                    Haptics.select();
+                    onChanged(next);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

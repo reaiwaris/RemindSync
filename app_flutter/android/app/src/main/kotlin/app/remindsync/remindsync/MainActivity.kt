@@ -142,15 +142,49 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "statuses" -> {
-                        result.success(AppPermissions.statuses(applicationContext))
+                        // 这里必须兜住异常：`AppPermissions.statuses` 会去问
+                        // AccessibilityManager / PowerManager 这些系统服务，
+                        // 个别 ROM 上它们会直接抛（MIUI 上尤其常见）。以前没有
+                        // try/catch，异常会从平台线程冒出去，整个应用被杀掉——
+                        // 表现就是「点设置 → 权限 直接崩」。
+                        try {
+                            result.success(AppPermissions.statuses(applicationContext))
+                        } catch (error: Exception) {
+                            result.error(
+                                "permissions_unavailable",
+                                error.message ?: error.javaClass.simpleName,
+                                null,
+                            )
+                        }
                     }
                     "open" -> {
                         val key = call.arguments as? String
                         if (key == null) {
                             result.success(false)
                         } else {
-                            result.success(AppPermissions.open(this, key))
+                            try {
+                                result.success(AppPermissions.open(this, key))
+                            } catch (error: Exception) {
+                                result.success(false)
+                            }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // 桌面图标角标：Dart 侧算出「今日逾期数」，这里用一条静默通知把数字
+        // 挂到桌面图标上。count = 0 时撤掉，不留一个 0。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TaskBadge.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "set" -> {
+                        TaskBadge.update(applicationContext, call.arguments as? Int ?: 0)
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        TaskBadge.update(applicationContext, 0)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }

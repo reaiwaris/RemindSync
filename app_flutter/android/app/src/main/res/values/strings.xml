@@ -3,4 +3,10 @@
     <!-- 系统「无障碍」列表里显示的那句说明。它必须和权限页里写的一致：
          用户是从这里决定要不要给无障碍权限的，写得含糊只会让人不敢开。 -->
     <string name="clip_service_description">用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。</string>
+
+    <!-- 桌面角标：一条静默的常驻通知，只为了让启动器把数字显示在图标上。
+         用户正常不会在通知栏里展开它，但文案仍然要说清楚它是什么。 -->
+    <string name="badge_channel">桌面角标</string>
+    <string name="badge_channel_description">只用于在桌面图标上显示今日逾期数量；不发声、不震动、不亮屏。</string>
+    <string name="badge_overdue">今日逾期 %1$d 条</string>
 </resources>
