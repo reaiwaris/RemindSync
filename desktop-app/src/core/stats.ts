@@ -5,7 +5,7 @@
 
 import { expandOccurrences } from './crdt';
 import type { DashRange, DashboardData, Priority, Task } from './types';
-import { addDays, dayKey, startOfDay } from './time';
+import { addDays, dayKey, hasDayNote, noteDayKey, startOfDay } from './time';
 
 export function rangeStart(range: DashRange, now: number): number {
   if (range === '7d') return startOfDay(addDays(now, -6));
@@ -33,8 +33,11 @@ export function computeDashboard(
     if (task.completedAt && task.completedAt >= from) {
       bumpDay(buckets, task.completedAt, 'completed');
     }
-    // 重复任务的按天完成记录：每天算一次完成。
-    for (const day of task.completedDays ?? []) {
+    // 重复任务的按天完成记录：每天算一次完成。key 可能是 `YYYY-MM-DD`，
+    // 也可能是手机写的 `YYYY-MM-DDTHH:mm`，先归一成日期再算。
+    for (const note of task.completedDays ?? []) {
+      const day = noteDayKey(note);
+      if (!day) continue;
       const at = Date.parse(`${day}T12:00:00`);
       if (!Number.isNaN(at) && at >= from) bumpDay(buckets, at, 'completed');
     }
@@ -49,11 +52,10 @@ export function computeDashboard(
   let overdue = 0;
   for (const task of alive) {
     // 重复任务：这一次已经勾掉，就算「已完成」的一次（状态仍是 todo）。
+    // 按**那一次的日期**查 completedDays（且兼容手机的 `YYYY-MM-DDTHH:mm`），
+    // 拿今天或整串状态去算都会算错。
     const doneThisTime =
-      Boolean(task.recurrence) &&
-      Boolean(task.due) &&
-      dayKeyOf(task.due!.at) !== null &&
-      (task.completedDays ?? []).includes(dayKeyOf(task.due!.at)!);
+      Boolean(task.recurrence) && Boolean(task.due) && hasDayNote(task.completedDays, task.due!.at);
     if (task.status === 'done' || doneThisTime) done += 1;
     else if (task.status === 'cancelled') cancelled += 1;
     else {
@@ -159,10 +161,3 @@ export function occurrenceMap(tasks: Task[], from: number, to: number): Map<stri
   return map;
 }
 
-/** YYYY-MM-DD（本地），和 completedDays 里的格式一致。 */
-function dayKeyOf(at: number): string | null {
-  if (!Number.isFinite(at)) return null;
-  const date = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}

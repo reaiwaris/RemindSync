@@ -229,7 +229,7 @@ function EditorSheet({
             value={recurrence}
             label={t('task.field.recurrence')}
             onChange={(next) => setRecurrence(next)}
-            options={(['none', 'daily', 'weekly', 'monthly'] as const).map((value) => ({
+            options={(['none', 'daily', 'weekly', 'monthly', 'yearly'] as const).map((value) => ({
               value,
               label: t(`task.recurrence.${value}`),
             }))}

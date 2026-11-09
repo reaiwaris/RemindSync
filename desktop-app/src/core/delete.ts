@@ -14,7 +14,7 @@
  * 真正的写入在 store（`skipTaskDay` / `deleteTask`）。
  */
 
-import { dayKey } from './time';
+import { dayKey, hasDayNote } from './time';
 import type { Task } from './types';
 
 /** 删除范围：只这一次 / 整串。 */
@@ -44,7 +44,8 @@ export function needsDeleteScopeChoice(task: Task): boolean {
 /** 这一天是不是被单独跳过了（只有重复任务有这个概念）。 */
 export function isSkippedOn(task: Task, at: number): boolean {
   if (!task.recurrence) return false;
-  return (task.skippedDays ?? []).includes(dayKey(at));
+  // 跳过记录理论上只有 `YYYY-MM-DD`，但手机上两种写法的字段同构，统一按日期比。
+  return hasDayNote(task.skippedDays, at);
 }
 
 /**

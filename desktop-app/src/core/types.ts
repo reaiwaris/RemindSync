@@ -64,7 +64,7 @@ export interface Task {
   title: string;
   notes: string;
   due: Due | null;
-  /** RFC 5545 RRULE subset (FREQ=DAILY|WEEKLY|MONTHLY[;INTERVAL=n][;BYDAY=..]). */
+  /** RFC 5545 RRULE subset (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY[;INTERVAL=n][;BYDAY=..]). */
   recurrence: string | null;
   priority: Priority;
   tags: string[];
@@ -78,7 +78,13 @@ export interface Task {
   strongReminder?: boolean;
   /** Fractional index inside a list. */
   order: string;
-  /** 重复任务里已经完成过的那些天（YYYY-MM-DD）。一次性任务用 status/completedAt。 */
+  /**
+   * 重复任务里已经完成过的那些天。
+   *
+   * 两种写法都在库里：桌面写 `YYYY-MM-DD`，手机写 `YYYY-MM-DDTHH:mm`
+   * （`app_flutter` 的 `stampKey`）。读取一律用 `time.ts` 的 `noteDayKey` /
+   * `hasDayNote` 按日期前缀比较，不要整串 `===`。
+   */
   completedDays?: string[];
   /**
    * 重复任务里被单独跳过（删掉「这一次」）的那些天（YYYY-MM-DD）。

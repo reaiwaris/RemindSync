@@ -9,10 +9,10 @@ import { useMemo } from 'react';
 import { CalendarCheck, CheckCircle, Plus } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { TaskCard } from '../components/TaskCard';
+import { TaskCard, isDoneOn } from '../components/TaskCard';
 import { Button, EmptyState } from '../components/primitives';
 import { QuickAdd } from '../components/QuickAdd';
-import { addDays, startOfDay } from '../core/time';
+import { addDays, noteDayKey, startOfDay } from '../core/time';
 import { expandOccurrences, sortTasks } from '../core/crdt';
 import { isSkippedOn } from '../core/delete';
 import type { Task } from '../core/types';
@@ -74,7 +74,10 @@ function placeRecurring(
     }
   }
   if (todayAt !== null) windows.today.push(asOccurrence(task, todayAt));
-  if (missedAt !== null) windows.overdue.push(asOccurrence(task, missedAt));
+  // 最近漏掉的那一次如果已经勾掉了，它就是**完成记录**、不是逾期：
+  // 按那一天判断（`completedDays` 里桌面写纯日期、手机写带时刻），
+  // 不能拿今天或 due.at 去查，也不能往前再补一条更早的。
+  if (missedAt !== null && !isDoneOn(task, missedAt)) windows.overdue.push(asOccurrence(task, missedAt));
   if (futureAt !== null) {
     const gap = dayGap(start, futureAt);
     if (gap <= 2) windows.next3.push(asOccurrence(task, futureAt));
@@ -294,10 +297,19 @@ export function CompletedView() {
         continue;
       }
       // 重复任务按天出现：completedDays 里每个 key 一条记录，同一天只会有一条。
-      for (const day of task.completedDays ?? []) {
+      // key 有两种写法（桌面 `YYYY-MM-DD`、手机 `YYYY-MM-DDTHH:mm`），先归一成
+      // 日期再排重，否则手机勾的那一天会解析失败、从「已完成」里整条消失。
+      const seen = new Set<string>();
+      for (const note of task.completedDays ?? []) {
+        const day = noteDayKey(note);
+        if (!day || seen.has(day)) continue;
+        seen.add(day);
         const at = Date.parse(`${day}T12:00:00`);
         if (Number.isNaN(at)) continue;
-        done.push({ ...task, status: 'done', completedAt: at });
+        // 这一行代表「完成的那一天」：日期也换成那一天，否则卡片会显示建任务
+        // 那天的日期（11月6日），和「今天完成」的列表对不上。
+        const due = task.due ? { ...task.due, at } : null;
+        done.push({ ...task, due, status: 'done', completedAt: at });
       }
     }
     const start = startOfDay(Date.now());

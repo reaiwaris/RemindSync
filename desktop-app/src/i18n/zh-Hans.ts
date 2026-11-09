@@ -93,6 +93,7 @@ export const zhHans = {
   'task.recurrence.daily': '每天',
   'task.recurrence.weekly': '每周',
   'task.recurrence.monthly': '每月',
+  'task.recurrence.yearly': '每年',
 
   'task.reminder.at_due': '准点',
   'task.reminder.before': '提前 {amount}',

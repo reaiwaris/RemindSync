@@ -29,7 +29,7 @@ import {
 } from '../charts/MonoCharts';
 import { Button, EmptyState, Segmented } from '../components/primitives';
 import type { DashRange, Task } from '../core/types';
-import { addDays, dayKey, formatDurationShort, formatNumber, startOfDay } from '../core/time';
+import { addDays, dayKey, formatDurationShort, formatNumber, hasDayNote, startOfDay } from '../core/time';
 
 type Metric = 'completed' | 'created';
 
@@ -160,7 +160,8 @@ export function DashboardView() {
     for (const task of alive) {
       if (!task.due || task.status === 'done') continue;
       // 重复任务今天勾掉的那一次不再计入「这一天的负载」。
-      if (task.recurrence && (task.completedDays ?? []).includes(todayKey())) continue;
+      // 完成记录可能是桌面的 `YYYY-MM-DD`，也可能是手机的 `YYYY-MM-DDTHH:mm`。
+      if (task.recurrence && hasDayNote(task.completedDays, Date.now())) continue;
       const index = order.indexOf(new Date(task.due.at).getDay());
       if (index >= 0) counts[index] += 1;
     }
@@ -174,7 +175,7 @@ export function DashboardView() {
         const entry = map.get(tag) ?? { done: 0, open: 0 };
         const doneNow =
           task.status === 'done' ||
-          (Boolean(task.recurrence) && (task.completedDays ?? []).includes(todayKey()));
+          (Boolean(task.recurrence) && hasDayNote(task.completedDays, Date.now()));
         if (doneNow) entry.done += 1;
         else entry.open += 1;
         map.set(tag, entry);
@@ -186,7 +187,13 @@ export function DashboardView() {
       .slice(0, 6);
   }, [alive]);
 
-  const completedToday = alive.filter((task) => task.completedAt && dayKey(task.completedAt) === dayKey(Date.now())).length;
+  // 「今天完成」既包括一次性任务的 completedAt，也包括重复任务按天记的完成
+  // （手机把完成记成 `YYYY-MM-DDTHH:mm`，所以按日期比，不能整串比）。
+  const nowMs = Date.now();
+  const completedToday = alive.filter((task) => {
+    if (task.completedAt && dayKey(task.completedAt) === dayKey(nowMs)) return true;
+    return Boolean(task.recurrence) && hasDayNote(task.completedDays, nowMs);
+  }).length;
   const weekDone = useMemo(() => {
     const weekStart = startOfDay(addDays(Date.now(), weekStartMonday ? -((new Date().getDay() + 6) % 7) : -new Date().getDay()));
     return alive.filter((task) => task.completedAt && task.completedAt >= weekStart).length;
@@ -406,9 +413,3 @@ export function DashboardView() {
   );
 }
 
-/** 今天的 YYYY-MM-DD（本地时区）。 */
-function todayKey(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}

@@ -126,6 +126,29 @@ export function dayKey(ms: number): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/**
+ * 「某一天」记录里的日期部分。
+ *
+ * 同一个字段有两种写法，必须都认：
+ *  - 桌面写的是纯日期 `2026-11-09`（同步字段 `completedDay:2026-11-09`）；
+ *  - 手机写的是带时刻的时间戳 `2026-11-09T07:25`（`app_flutter/lib/model/task.dart`
+ *    的 `stampKey`，同步字段 `completedDay:2026-11-09T07:25`）。
+ *
+ * 以前这里按整串 `===` 比较，手机报上来的完成在桌面上永远对不上那一天。
+ */
+export function noteDayKey(note: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(note.trim());
+  return match ? match[1] : null;
+}
+
+/** `days`（completedDays / skippedDays）里有没有落在 `at` 那一天的记录。 */
+export function hasDayNote(days: readonly string[] | undefined, at: number): boolean {
+  if (!days || days.length === 0) return false;
+  const key = dayKey(at);
+  for (const note of days) if (noteDayKey(note) === key) return true;
+  return false;
+}
+
 /** 6x7 grid of day timestamps covering the month that contains `ms`. */
 export function monthMatrix(ms: number, mondayFirst: boolean): number[][] {
   const first = startOfWeek(startOfMonth(ms), mondayFirst);

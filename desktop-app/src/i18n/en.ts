@@ -95,6 +95,7 @@ export const en: Record<LocaleKey, string> = {
   'task.recurrence.daily': 'Daily',
   'task.recurrence.weekly': 'Weekly',
   'task.recurrence.monthly': 'Monthly',
+  'task.recurrence.yearly': 'Yearly',
 
   'task.reminder.at_due': 'On time',
   'task.reminder.before': '{amount} before',

@@ -18,7 +18,7 @@
  */
 
 import { compareHlc, HlcClock } from './hlc';
-import { dayKey } from './time';
+import { dayKey, noteDayKey } from './time';
 import type {
   DocId,
   DocRecord,
@@ -476,21 +476,32 @@ export function reminderFireTimes(
 
 /**
  * Expand a task's due instants inside [from, until].
- * Supports the RRULE subset FREQ=DAILY|WEEKLY|MONTHLY with INTERVAL, plus
+ * Supports the RRULE subset FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with INTERVAL, plus
  * BYDAY for weekly rules — enough for real use without pulling in a full
  * RFC 5545 engine.
+ *
+ * 两个坑，都会让「每天」的任务永远停在第一次到期日：
+ *  1. `parseRrule()` 认不出来的规则以前直接退回**只有 `due.at` 那一次**——日期
+ *     停在建任务那天，永远「逾期 · 11月6日」；
+ *  2. 展开是从 `due.at` 一步步往后走的，`guard` 是**迭代次数**上限。任务建得够久
+ *     之前（每天的任务攒十几年、或规则是每月/每年），走到上限还没进 `from`
+ *     窗口，返回空——今天那一次就不见了。
+ *
+ * 所以：规则解析放宽（见 `parseRrule`），并且按「步长」直接跳到窗口前一次再走，
+ * 让 guard 只负责兜底死循环，而不是限制能展开多久以前的任务。
  */
 export function expandOccurrences(task: Task, from: number, until: number, cap = 128): number[] {
   if (!task.due) return [];
   const base = task.due.at;
   // 被单独跳过的那一天不生成实例：日历、提醒、导出都走这个函数，一处过滤就够了。
-  const skipped = new Set(task.skippedDays ?? []);
+  const skipped = new Set((task.skippedDays ?? []).map((day) => noteDayKey(day) ?? day));
   if (!task.recurrence) return base >= from && base <= until ? [base] : base > until ? [] : [base];
 
   const rule = parseRrule(task.recurrence);
   if (!rule) return base >= from ? [base] : [];
   const out: number[] = [];
   const cursor = new Date(base);
+  fastForward(cursor, rule, base, from);
   let guard = 0;
   while (guard < 4000 && out.length < cap) {
     guard += 1;
@@ -503,24 +514,41 @@ export function expandOccurrences(task: Task, from: number, until: number, cap =
 }
 
 interface Rrule {
-  freq: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  freq: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   interval: number;
   byDay: number[];
 }
 
+/**
+ * Parse the RRULE subset the clients write.
+ *
+ * 桌面和手机（`app_flutter/lib/sync/task_document.dart`）都写 `FREQ=...`，但历史
+ * 数据和别的客户端里还有 `RRULE:FREQ=DAILY`、`DAILY`、`{"freq":"daily"}` 这类写法。
+ *
+ * 以前这里只认严格的 `FREQ=<X>`，而且只认 DAILY|WEEKLY|MONTHLY：认不出来就返回
+ * null，`expandOccurrences()` 于是只给回 `due.at` 一次，而卡片上的「每天」是按
+ * 子串认的——规则显示的和大写解析的脱节，正是「永远停在 11月6日」的来源。
+ */
 export function parseRrule(raw: string): Rrule | null {
+  const text = raw.toUpperCase();
   const parts = new Map<string, string>();
-  for (const chunk of raw.split(';')) {
+  for (const chunk of text.replace(/^RRULE:/, '').split(';')) {
     const [k, v] = chunk.split('=');
-    if (k && v) parts.set(k.trim().toUpperCase(), v.trim().toUpperCase());
+    if (k && v) parts.set(k.trim(), v.trim());
   }
-  const freq = parts.get('FREQ');
-  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY') return null;
+  // `FREQ` 也接受 JSON / 冒号写法：`{"freq":"daily"}`、`FREQ:DAILY`；再退一步按
+  // 关键字子串认——和 `recurrenceKey()` 判断「每天 / 每周 / 每月」的口径一致。
+  const loose = /FREQ["']?\s*[:=]\s*["']?(DAILY|WEEKLY|MONTHLY|YEARLY)/.exec(text)?.[1]
+    ?? /(?:^|[^A-Z])(DAILY|WEEKLY|MONTHLY|YEARLY)(?:[^A-Z]|$)/.exec(text)?.[1];
+  const freq = (parts.get('FREQ') ?? loose) as Rrule['freq'] | undefined;
+  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') return null;
   const interval = Math.max(1, Number.parseInt(parts.get('INTERVAL') ?? '1', 10) || 1);
   const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-  const byDay = (parts.get('BYDAY') ?? '')
+  // BYDAY 可能在 parts 里（`BYDAY=MO,TU`），也可能被引号/冒号包着。
+  const byDayRaw = parts.get('BYDAY') ?? /BYDAY["']?\s*[:=]\s*["']?([A-Z,]+)/.exec(text)?.[1] ?? '';
+  const byDay = byDayRaw
     .split(',')
-    .map((d) => days.indexOf(d.slice(-2)))
+    .map((d) => days.indexOf(d.trim().slice(-2)))
     .filter((d) => d >= 0);
   return { freq, interval, byDay };
 }
@@ -531,10 +559,36 @@ function matchesRule(date: Date, rule: Rrule, base: number): boolean {
   return rule.byDay.includes(date.getDay());
 }
 
+/**
+ * 把游标直接挪到 `from` 之前最近的一次，避免从十几年前的第一次到期日一步步走。
+ *
+ * 用 `Date` 的本地日期加减（不是毫秒），这样夏令时切换不会把 07:25 变成 06:25。
+ */
+function fastForward(cursor: Date, rule: Rrule, base: number, from: number): void {
+  if (from <= base) return;
+  if (rule.freq === 'DAILY') {
+    const step = rule.interval;
+    const jumps = Math.floor((from - base) / (24 * 3600 * 1000) / step) - 1;
+    if (jumps > 0) cursor.setDate(cursor.getDate() + jumps * step);
+  } else if (rule.freq === 'WEEKLY' && rule.byDay.length <= 1) {
+    const step = 7 * rule.interval;
+    const jumps = Math.floor((from - base) / (24 * 3600 * 1000) / step) - 1;
+    if (jumps > 0) cursor.setDate(cursor.getDate() + jumps * step);
+  } else if (rule.freq === 'MONTHLY' || rule.freq === 'YEARLY') {
+    const monthsPerStep = rule.freq === 'MONTHLY' ? rule.interval : 12 * rule.interval;
+    const target = new Date(from);
+    const months = (target.getFullYear() - new Date(base).getFullYear()) * 12
+      + (target.getMonth() - new Date(base).getMonth());
+    const jumps = Math.floor(months / monthsPerStep) - 1;
+    if (jumps > 0) cursor.setMonth(cursor.getMonth() + jumps * monthsPerStep);
+  }
+}
+
 function advance(date: Date, rule: Rrule): void {
   if (rule.freq === 'DAILY') date.setDate(date.getDate() + rule.interval);
   else if (rule.freq === 'WEEKLY') date.setDate(date.getDate() + (rule.byDay.length > 1 ? 1 : 7 * rule.interval));
-  else date.setMonth(date.getMonth() + rule.interval);
+  else if (rule.freq === 'MONTHLY') date.setMonth(date.getMonth() + rule.interval);
+  else date.setFullYear(date.getFullYear() + rule.interval);
 }
 
 /* ------------------------------------------------------------------ */

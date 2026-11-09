@@ -80,7 +80,7 @@ import { ReminderScheduler, forceReloadLatest, notificationPermission, notificat
 import { buildIcs } from '../core/ics';
 import { backupFileName, createBackup, downloadText, restoreBackup } from '../core/backup';
 import { parseInput } from '../core/parser';
-import { currentTimezone } from '../core/time';
+import { currentTimezone, noteDayKey } from '../core/time';
 import { detectLocale, resolveLocale } from '../i18n';
 import type {
   AiConfig,
@@ -1121,10 +1121,12 @@ export class AppStore {
     if (task?.recurrence) {
       const at = dayAt ?? Date.now();
       const key = dayKey(at);
-      const before = new Set(task.completedDays ?? []);
-      if (done) before.add(key);
-      else before.delete(key);
-      await this.updateTask(id, { completedDays: [...before].sort() });
+      // 完成记录有两种写法：桌面写纯日期，手机写 `YYYY-MM-DDTHH:mm`。
+      // 同一天只留一条，取消勾选时必须把带时刻的那条也去掉——否则手机上勾的
+      // 那一天，桌面上怎么点都取消不掉（字段是那天一个 key，值 true）。
+      const notes = (task.completedDays ?? []).filter((note) => noteDayKey(note) !== key);
+      if (done) notes.push(key);
+      await this.updateTask(id, { completedDays: notes.sort() });
       this.toast({
         messageKey: done ? 'task.toast.completed' : 'task.toast.restored',
         actionKey: 'task.action.undo',
@@ -1210,7 +1212,8 @@ export class AppStore {
     const task = this.state.tasks.find((t) => t.id === id);
     if (!task) return;
     const key = dayKey(dayAt ?? Date.now());
-    const skippedDays = (task.skippedDays ?? []).filter((day) => day !== key);
+    // 跳过记录也是「某一天一个字段」：手机若写下带时刻的写法，也要能一起取消。
+    const skippedDays = (task.skippedDays ?? []).filter((day) => noteDayKey(day) !== key);
     if (skippedDays.length === (task.skippedDays ?? []).length) return;
     await this.updateTask(id, { skippedDays });
   }

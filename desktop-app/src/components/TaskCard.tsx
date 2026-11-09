@@ -16,7 +16,7 @@ import { AlertTriangle, Bell, Check, Clock, ListTree, Pencil, Tag, Trash2 } from
 import { resolveLocale } from '../i18n';
 import { useT } from '../i18n/useT';
 import type { ResolvedLocale } from '../i18n';
-import { dayKey, formatMonthDay, formatTime, isSameDay, addDays, startOfDay } from '../core/time';
+import { formatMonthDay, formatTime, hasDayNote, isSameDay, addDays, startOfDay } from '../core/time';
 import { isSkippedOn, needsDeleteScopeChoice } from '../core/delete';
 import { DeleteTaskDialog } from './DeleteTaskDialog';
 import type { Task } from '../core/types';
@@ -49,10 +49,14 @@ export function dueLabel(
  *
  * 一次性任务没有「哪一天」的概念，仍然只看 status；重复任务必须按天查
  * completedDays —— 用全局 status 判断正是「勾一天、往后全勾上」的来源。
+ *
+ * `completedDays` 里两种写法并存：桌面写 `YYYY-MM-DD`，手机写
+ * `YYYY-MM-DDTHH:mm`（见 `core/time.ts` 的 `noteDayKey`），所以按日期前缀比，
+ * 不能整串 `===`——否则手机勾掉的那一天在桌面上永远是没做。
  */
 export function isDoneOn(task: Task, at: number): boolean {
   if (!task.recurrence) return task.status === 'done';
-  return (task.completedDays ?? []).includes(dayKey(at));
+  return hasDayNote(task.completedDays, at);
 }
 
 /**
@@ -240,10 +244,11 @@ export function TaskCard({
   );
 }
 
-export function recurrenceKey(rrule: string): 'daily' | 'weekly' | 'monthly' | 'none' {
+export function recurrenceKey(rrule: string): 'daily' | 'weekly' | 'monthly' | 'yearly' | 'none' {
   const upper = rrule.toUpperCase();
   if (upper.includes('DAILY')) return 'daily';
   if (upper.includes('WEEKLY')) return 'weekly';
   if (upper.includes('MONTHLY')) return 'monthly';
+  if (upper.includes('YEARLY')) return 'yearly';
   return 'none';
 }
