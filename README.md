@@ -6,7 +6,7 @@
 | 平台 | 技术 | 源码目录 | 当前版本 |
 |---|---|---|---|
 Windows | Electron + Vite + React + TypeScript | `desktop-app/` | 1.3.78 |
-Android 8.0+ | Flutter | `app_flutter/` | 1.85.30 |
+Android 8.0+ | Flutter | `app_flutter/` | 1.85.31 |
 
 数据默认只在你自己的设备上。要多设备同步时，填**你自己的 WebDAV 地址**（任何标准 WebDAV 服务都可以），
 文件在本地加密后才上传，服务端只能看到密文。
@@ -23,7 +23,7 @@ Android 8.0+ | Flutter | `app_flutter/` | 1.85.30 |
 | 平台 | 文件 |
 |---|---|
 Windows | `RemindSync-1.3.81-win-x64.zip.001` + `.002` + `一键合并并解压.bat` |
-Android | `RemindSync-1.85.30-android.apk` |
+Android | `RemindSync-1.85.31-android.apk` |
 
 **Windows 安装步骤**（Gitee 单个附件上限 100 MB，因此安装包分成两卷）：
 

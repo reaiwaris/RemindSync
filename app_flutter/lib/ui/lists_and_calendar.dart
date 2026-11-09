@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'haptics.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
+import '../model/search.dart';
 import '../model/task.dart';
 import 'adaptive.dart';
 import 'background.dart';
@@ -128,33 +129,45 @@ class _ListsScreenState extends State<ListsScreen> {
     ];
     if (tags.isEmpty) return tr('请输入搜索内容');
     final picked = tags[widget.tasks.length % tags.length];
-    return tr('搜索“{tag}”或输入关键字', args: {'tag': picked});
+    return tr('搜索“{tag}”，或搜逾期、今天、已完成', args: {'tag': picked});
   }
 
   @override
   Widget build(BuildContext context) {
     // 筛选维度现在是标签（清单已经移除）。第一个选项是「全部」。
     final tagName = widget.lists[_selected];
-    final needle = _query.text.trim().toLowerCase();
+    final raw = _query.text.trim();
 
     // 搜索时跨全部标签：输入关键词就是想找那条任务，不该被当前标签挡住。
-    final searching = _query.text.trim().isNotEmpty;
-    final visible = widget.tasks.where((task) {
-      if (task.done) return false;
-      if (!searching && _selected > 0 && !task.tags.contains(tagName)) {
-        return false;
+    final searching = raw.isNotEmpty;
+    final plan = searching ? SearchPlan.parse(raw) : null;
+
+    final List<TaskItem> visible;
+    if (searching) {
+      // 搜索有两件事和列表不一样：
+      //  1. **已完成的也算数**——用户搜的是「我做过的事」，不是「还欠着的事」；
+      //     卡片自己会画成划线的样式（和已完成清单一样）。
+      //  2. 重复任务投影到当前这一次：不然一条「每天 07:00」会显示成它当初
+      //     的起始日（3 月 6 日），看着像一条很久以前就逾期的旧任务。
+      visible = <TaskItem>[];
+      for (final task in widget.tasks) {
+        if (!plan!.matches(task)) continue;
+        visible.add(currentOccurrence(task));
       }
-      if (needle.isEmpty) return true;
-      return task.title.toLowerCase().contains(needle) ||
-          task.tags.any((tag) => tag.toLowerCase().contains(needle));
-    }).toList();
+    } else {
+      visible = widget.tasks.where((task) {
+        if (task.done) return false;
+        if (_selected > 0 && !task.tags.contains(tagName)) return false;
+        return true;
+      }).toList();
+    }
 
     // 搜索时平铺：分组只覆盖「逾期 / 今日 / 近三日 / 近七日」，
     // 没有截止时间的命中项会因此消失——搜出来的结果必须全都看得见。
     final groups = searching
         // 搜出来的结果直接平铺：再顶一个「搜索结果」标题是多余的。
-        // 平铺的也算一组：同样按提醒时间排，没设时间的排在最后。
-        ? <TaskGroup>[TaskGroup('', sortedByDue(visible))]
+        // 未完成的在前（按提醒时间排），已完成的在后（最近做完的在前）。
+        ? <TaskGroup>[TaskGroup('', _sortedSearchResults(visible))]
         // 清单页：逾期 → 近三日 → 近七日 → 近十五日（今天的事在今日页）。
         // 平板左栏把「今日」也接进来（includeToday），那几组是首页那一页的事。
         : groupTasks(visible, hideToday: !widget.includeToday);
@@ -258,6 +271,32 @@ class _ListsScreenState extends State<ListsScreen> {
     );
   }
 
+
+  /// 搜索结果的先后：没做完的在前（按提醒时间，早的在前），做完的在后
+  /// （最近做完的在前）。
+  ///
+  /// 已完成的那条也要出现在结果里——用户搜的是「我做过的事」，卡片自己会
+  /// 画成划线的样式。
+  List<TaskItem> _sortedSearchResults(List<TaskItem> tasks) {
+    final sorted = List<TaskItem>.of(tasks);
+    sorted.sort((a, b) {
+      if (a.done != b.done) return a.done ? 1 : -1;
+      if (a.done) {
+        final aAt = a.completedAt;
+        final bAt = b.completedAt;
+        if (aAt != null && bAt != null) {
+          final byDone = bAt.compareTo(aAt);
+          if (byDone != 0) return byDone;
+        } else if (aAt != null) {
+          return -1;
+        } else if (bAt != null) {
+          return 1;
+        }
+      }
+      return compareTasksByDue(a, b);
+    });
+    return sorted;
+  }
 
   /// 下拉刷新：只有外层给了 [onRefresh] 才包这一层。
   ///

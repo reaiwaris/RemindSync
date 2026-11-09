@@ -353,9 +353,94 @@ List<TaskItem> sortCalendarDayTasks(Iterable<TaskItem> tasks, DateTime day) {
     final aDone = isCompletedOn(a, day) || a.done;
     final bDone = isCompletedOn(b, day) || b.done;
     if (aDone != bDone) return aDone ? 1 : -1;
-    return compareTasksByDue(a, b);
+    // 段内按**当天**的时刻排。重复任务的 dueAt 是整串重复的起点
+    // （3 月 6 日），拿它去排会把「每天 20:00」排到「11:00」前面——
+    // 用户在日历上看到的就是「18 点在 11 点上面」。
+    final at = occurrenceTimeOn(a, day);
+    final bt = occurrenceTimeOn(b, day);
+    if (at != null && bt != null) {
+      final byTime = at.compareTo(bt);
+      if (byTime != 0) return byTime;
+    } else if (at != null) {
+      return -1;
+    } else if (bt != null) {
+      return 1;
+    }
+    final byTitle = a.title.compareTo(b.title);
+    if (byTitle != 0) return byTitle;
+    return a.id.compareTo(b.id);
   });
   return sorted;
+}
+
+/// 任务在 [day] 那一天是几点。
+///
+/// 一次性任务用它自己的到期时刻；重复任务用**当天**的时分——它的 dueAt 是
+/// 整串重复的起点，起点早不代表那天是几点。
+DateTime? occurrenceTimeOn(TaskItem task, DateTime day) {
+  final due = task.dueAt;
+  if (due == null) return null;
+  return DateTime(day.year, day.month, day.day, due.hour, due.minute);
+}
+
+/// 逾期超过这么多天（按日历天算），用户多半已经放弃这条了。
+///
+/// 列表不再显示它，但历史还在：日历里按天翻得到，搜索「逾期」也翻得到。
+const int staleOverdueDays = 7;
+
+/// 「最该处理」最多往回看多少天：比这更久的逾期不再占着置顶。
+const int urgentOverdueDays = 3;
+
+/// 今天是哪一天（零点）。
+DateTime startOfDayOf(DateTime moment) =>
+    DateTime(moment.year, moment.month, moment.day);
+
+/// 逾期了几个日历天：昨天到期算 1 天，今天到期算 0。
+int daysOverdue(DateTime due, DateTime now) =>
+    startOfDayOf(now).difference(startOfDayOf(due)).inDays;
+
+/// 这条是不是「久到没人管」的逾期：一次性任务逾期超过 [staleOverdueDays] 天。
+///
+/// 重复任务不算：它每天都发生一次，起点早不代表这一条被放弃了。
+bool isStaleOverdue(TaskItem task, {DateTime? now}) {
+  if (task.done) return false;
+  if (task.repeat != RepeatRule.none) return false;
+  final due = task.dueAt;
+  if (due == null) return false;
+  final clock = now ?? DateTime.now();
+  if (!due.isBefore(clock)) return false;
+  return daysOverdue(due, clock) > staleOverdueDays;
+}
+
+/// 这条任务在 [now] 这一刻是不是逾期的。
+///
+/// 和 [TaskItem.isOverdue] 同一套规则，只是这里能传入固定的「现在」——
+/// 测试不用跟着真实时钟跑，跨整点的断言也不会忽红忽绿。
+bool isOverdueAt(TaskItem task, DateTime now) {
+  if (task.done || task.dueAt == null) return false;
+  if (task.repeat != RepeatRule.none) {
+    if (isCompletedOn(task, now)) return false;
+    final occurrence = nextPendingOccurrence(task, after: now);
+    return occurrence != null && occurrence.isBefore(now);
+  }
+  return task.dueAt!.isBefore(now);
+}
+
+/// 本周从星期几开始（周一）。
+DateTime startOfWeek(DateTime moment) {
+  final day = startOfDayOf(moment);
+  return day.subtract(Duration(days: day.weekday - 1));
+}
+
+/// 列表里显示的那一份：重复任务投影到**当前这一次**。
+///
+/// 搜索结果里也要用：不然一条「每天 07:00」会显示成它当初的起始日
+/// （3 月 6 日），看着像一条很久以前就逾期的旧任务。
+TaskItem currentOccurrence(TaskItem task, {DateTime? now}) {
+  if (task.repeat == RepeatRule.none) return task;
+  final at = nextPendingOccurrence(task, after: now);
+  if (at == null) return task;
+  return task.copyWith(dueAt: at, done: false, clearCompletedAt: true);
 }
 
 /// 把任务分成「逾期 / 今日 / 近三日 / 以后 / 无截止」几组。
@@ -502,8 +587,9 @@ List<TaskGroup> groupTasks(
     final day = DateTime(due.year, due.month, due.day);
     final gap = day.difference(today).inDays;
     if (due.isBefore(clock)) {
-      // 逾期只列最近七天：更早的属于历史，天天挂在最上面没有意义。
-      if (gap >= -7) overdue.add(task);
+      // 逾期只列最近七天：更早的属于历史，用户多半已经放弃了，天天挂在
+      // 最上面没有意义。历史还在——日历里按天翻得到，搜索「逾期」也翻得到。
+      if (gap >= -staleOverdueDays) overdue.add(task);
     } else if (day == today) {
       dueToday.add(task);
     } else if (gap <= 3) {

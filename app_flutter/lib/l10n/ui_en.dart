@@ -177,6 +177,8 @@ const Map<String, String> uiEn = {
   '最近删除是空的': 'Recently deleted is empty',
   '点一天看那天的安排': 'Tap a day to see its schedule',
   '搜索“{tag}”或输入关键字': 'Search “{tag}” or type a keyword',
+  '搜索“{tag}”，或搜逾期、今天、已完成':
+      'Search “{tag}”, or overdue, today, done',
   '还没有该关键词的任务': 'No tasks match that keyword',
   '轻触右下角的加号添加一条。': 'Tap + at the bottom right to add one.',
   '提醒：{label}': 'Reminder: {label}',

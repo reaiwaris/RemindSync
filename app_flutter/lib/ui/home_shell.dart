@@ -2916,7 +2916,16 @@ String _themeLabelFromMode(ThemeMode mode) {
   }
 }
 
-/// 最该处理的那一条：先看逾期（最早的最该处理），没有再取最近的未到点。
+/// 最该处理的那一条：**最近的即将发生**，一条都没有了才看**刚刚逾期**的。
+///
+/// 用户报的是「最该处理怎么还提醒我三个月前的东西」：那条早就被放弃了，
+/// 却因为逾期时间最早而一直占着置顶——置顶回答的应该是「现在做什么」，
+/// 不是「哪条欠得最久」。规则改成：
+///
+///   * 先看还没到点的：按当前时间最近的那一条（今天马上就要做的）；
+///   * 一条未到点的都没有，才看刚逾期的：逾期不超过 [urgentOverdueDays] 天，
+///     取**最晚**的那一条（刚刚过点的那条，而不是搁了最久的）；
+///   * 逾期超过 [urgentOverdueDays] 天的，用户多半已经放弃，不占这个位置。
 ///
 /// 重复任务要先投影到**当前这一次**：起点在五天前的「每天 07:00」，今天
 /// 10 点该显示的是今天 07:00（逾期），今天做完之后是明天 07:00——不能拿
@@ -2939,10 +2948,17 @@ TaskItem? mostUrgent(List<TaskItem> tasks) {
     ));
   }
   pending.sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
-  if (pending.isEmpty) return null;
-  final overdue = pending.where((task) => task.dueAt!.isBefore(now)).toList();
-  if (overdue.isNotEmpty) return overdue.first;
-  return pending.first;
+  // 先找还没到点的：按时间升序里第一个就是最近的那个（马上要做的）。
+  for (final task in pending) {
+    if (!task.dueAt!.isBefore(now)) return task;
+  }
+  // 一条未到点的都没有了，才看刚逾期的：从最晚的那条往前找（刚过点的），
+  // 搁得太久的（超过三天）直接跳过，不占这个位置。
+  for (var i = pending.length - 1; i >= 0; i--) {
+    final due = pending[i].dueAt!;
+    if (daysOverdue(due, now) <= urgentOverdueDays) return pending[i];
+  }
+  return null;
 }
 
 /// 首页顶部那条「最该处理」提示。
@@ -2960,8 +2976,24 @@ class _UrgentBanner extends StatelessWidget {
     final now = DateTime.now();
     final overdue = due.isBefore(now) &&
         !(task.repeat != RepeatRule.none && isCompletedOn(task, due));
-    final clock =
+    final hm =
         '${due.hour.toString().padLeft(2, '0')}:${due.minute.toString().padLeft(2, '0')}';
+    // 不是今天的就带上日期：只写「09:00」会让人以为是今天九点——
+    // 三月那条旧任务就是这样被当成今天的事顶在最上面的。
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(due.year, due.month, due.day);
+    final when = day == today
+        ? hm
+        : day == today.subtract(const Duration(days: 1))
+            ? tr('昨天 {hm}', args: {'hm': hm})
+            : day == today.add(const Duration(days: 1))
+                ? tr('明天 {hm}', args: {'hm': hm})
+                : tr('{month}月{day}日 {hm}{range}', args: {
+                    'month': '${due.month}',
+                    'day': '${due.day}',
+                    'hm': hm,
+                    'range': '',
+                  });
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -3001,7 +3033,7 @@ class _UrgentBanner extends StatelessWidget {
             ),
           ),
           Text(
-            overdue ? tr('逾期 · {clock}', args: {'clock': clock}) : clock,
+            overdue ? tr('逾期 · {clock}', args: {'clock': when}) : when,
             style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

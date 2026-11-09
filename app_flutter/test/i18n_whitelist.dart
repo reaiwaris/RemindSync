@@ -10,6 +10,10 @@ const Map<String, String> i18nLiteralFileWhitelist = {
   'lib/voice/quick_parse.dart':
       '中文语音/快捷输入的词表与正则（"明天"、"九点"、"半小时"）：这些是解析器'
           '要匹配的输入，不是显示给用户的文案；翻译会让中文输入识别不出来。',
+  'lib/model/search.dart':
+      '搜索意图词表（"逾期"、"今天"、"已完成"……）：这些是用户**输入**时用来'
+          '认出「要找哪一类任务」的匹配词，不是显示给用户的文案；翻译了就'
+          '认不出中文输入。',
   'lib/ui/device_preview.dart':
       '开发用的设备预览页：没有接进应用路由，只有 device_preview_test 会建它；'
           '里面的手机/平板尺寸标签和示例任务不是交付界面。',
