@@ -5,8 +5,8 @@
 ///     且不等于中文原文的词条；繁体走 `toHant()` 逐字转换，转换后同形的少量
 ///     词列在白名单里。
 ///  2. 源码里每个静态 `tr('中文')` key 必须在英文表里有翻译——英文是回退语言，
-///     它缺词条就等于英文界面上冒出中文。日/西/法/德按设计只翻译最显眼的一层，
-///     缺了会回退英文，所以不在这里强制要求全量。
+///     它缺词条就等于英文界面上冒出中文。日/西/法/德同样要逐条齐全：选了
+///     那门语言就得看到那门语言，不能靠回退到英文/中文「顶上」。
 ///  3. `lib/` 下的中文字面量必须包在 `tr(...)` 里；数据结构常量、协议字段、
 ///     解析词表用 `test/i18n_whitelist.dart` 或行尾 `// l10n-key` 标记列明。
 ///
@@ -17,6 +17,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/l10n/app_locale.dart';
+import 'package:remindsync/l10n/docs_en.dart';
+import 'package:remindsync/l10n/docs_i18n.dart';
 import 'package:remindsync/l10n/languages.dart';
 import 'package:remindsync/l10n/settings_en.dart';
 import 'package:remindsync/l10n/sync_en.dart';
@@ -84,6 +86,60 @@ void main() {
       }
       expect(problems, isEmpty, reason: '英文是回退语言，缺词条会直接显示中文：\n'
           '${problems.join('\n')}');
+    });
+
+    test('每个静态 tr() key 在日/西/法/德四张表里都有翻译，不靠别的语言顶上', () {
+      final problems = <String>[];
+      for (final literal in sources.where((l) => l.wrappedInTr)) {
+        final key = _dartUnescape(literal.text);
+        // 插值当 key 的永远匹配不到表，不算缺口（上面那条测试会拦）。
+        if (key.contains(r'$')) continue;
+        if (!_cjk.hasMatch(key)) continue;
+        for (final table in tables.entries) {
+          if (table.key == 'English') continue;
+          final value = table.value[key];
+          if (value == null || value.trim().isEmpty) {
+            problems.add('${literal.where} 「$key」 在 ${table.key} 表里缺失');
+          } else if (value == key &&
+              !(i18nLocaleSameFormAllowed[table.key]?.contains(key) ?? false)) {
+            problems.add('${literal.where} 「$key」 在 ${table.key} 表里仍是中文原文');
+          }
+        }
+      }
+      expect(
+        problems,
+        isEmpty,
+        reason: '选了这门语言就应看到这门语言；缺词条会回退到英文/中文，'
+            '等于「用别的语言代替」：\n${problems.join('\n')}',
+      );
+    });
+
+    test('长文档（使用手册/隐私说明/免责声明）在日/西/法/德都有整篇译文', () {
+      final problems = <String>[];
+      final docs = <String, List<String>>{
+        '日本語': [manualJa, privacyJa, termsJa],
+        'Español': [manualEs, privacyEs, termsEs],
+        'Français': [manualFr, privacyFr, termsFr],
+        'Deutsch': [manualDe, privacyDe, termsDe],
+      };
+      final english = <String>[manualEn, privacyEn, termsEn];
+      const names = <String>['使用手册', '隐私说明', '免责声明与授权'];
+      for (final entry in docs.entries) {
+        for (var i = 0; i < entry.value.length; i++) {
+          final text = entry.value[i];
+          if (text.trim().isEmpty) {
+            problems.add('${entry.key} 的「${names[i]}」是空的');
+          } else if (text == english[i]) {
+            problems.add('${entry.key} 的「${names[i]}」和英文完全一样，等于没翻');
+          }
+        }
+      }
+      expect(
+        problems,
+        isEmpty,
+        reason: '这三篇是整页长文，之前日/西/法/德只能看英文——那也是「用别的语言代替」：\n'
+            '${problems.join('\n')}',
+      );
     });
 
     test('语言表里没有空词条', () {

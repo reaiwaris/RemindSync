@@ -14,7 +14,7 @@ import '../data/preferences.dart';
 import '../data/url_opener.dart';
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
-import '../l10n/languages.dart';
+import '../l10n/docs_i18n.dart';
 import '../data/license.dart';
 import '../data/reminder_service.dart';
 import '../data/theme_preference.dart';
@@ -2894,11 +2894,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => TextPage(
                 title: tr('使用手册'),
-                body: switch (resolveLocale(appLocale.value)) {
-                  AppLocale.zhHans => _manualText,
-                  AppLocale.zhHant => toHant(_manualText),
-                  _ => manualEn,
-                },
+                body: pickDoc(
+                  locale: resolveLocale(appLocale.value),
+                  zh: _manualText,
+                  en: manualEn,
+                  ja: manualJa,
+                  es: manualEs,
+                  fr: manualFr,
+                  de: manualDe,
+                ),
               ),
             ));
           },

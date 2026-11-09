@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
-import '../l10n/languages.dart';
+import '../l10n/docs_i18n.dart';
 import 'text_page.dart';
 
 /// 隐私页：第一段就回答「数据存在哪儿」，后面是完整的隐私说明。
@@ -18,11 +18,15 @@ class PrivacyScreen extends StatelessWidget {
     return TextPage(
       title: tr('隐私说明'),
       lead: tr('任务保存在这台设备本地，同步时用自己的网盘账号传一份加密文件；没有服务器替你保管任何东西。'),
-      body: switch (resolveLocale(appLocale.value)) {
-        AppLocale.zhHans => privacyText,
-        AppLocale.zhHant => toHant(privacyText),
-        _ => privacyEn,
-      },
+      body: pickDoc(
+        locale: resolveLocale(appLocale.value),
+        zh: privacyText,
+        en: privacyEn,
+        ja: privacyJa,
+        es: privacyEs,
+        fr: privacyFr,
+        de: privacyDe,
+      ),
     );
   }
 }

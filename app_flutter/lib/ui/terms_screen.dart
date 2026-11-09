@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
-import '../l10n/languages.dart';
+import '../l10n/docs_i18n.dart';
 import 'text_page.dart';
 
 /// 免责声明与授权页：把「谁授权、谁负责」一次讲清楚。
@@ -27,11 +27,15 @@ class TermsScreen extends StatelessWidget {
     return TextPage(
       title: tr('免责声明与授权'),
       lead: tr('这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。'),
-      body: switch (resolveLocale(appLocale.value)) {
-        AppLocale.zhHans => termsText,
-        AppLocale.zhHant => toHant(termsText),
-        _ => termsEn,
-      },
+      body: pickDoc(
+        locale: resolveLocale(appLocale.value),
+        zh: termsText,
+        en: termsEn,
+        ja: termsJa,
+        es: termsEs,
+        fr: termsFr,
+        de: termsDe,
+      ),
     );
   }
 }

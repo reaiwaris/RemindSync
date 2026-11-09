@@ -158,5 +158,21 @@ const Set<String> i18nIntentionalSameAsSource = {
 ///
 /// 日语里「今日」「通知」就是标准写法，不是漏翻；其余语言不允许同形。
 const Map<String, Set<String>> i18nLocaleSameFormAllowed = {
-  '日本語': {'tab.today', 'settings.notifications'},
+  '日本語': {
+    'tab.today',
+    'settings.notifications',
+    // —— 静态 tr() key 里日语本来就与中文同形的词条（2026-11-09）——
+    '今日', // 今日（タブ名）
+    '通知', // 通知
+    '中', // 优先级：中
+    '低', // 优先级：低
+    '高', // 优先级：高
+    '今', // 「今」这一小时
+    '日', // 星期日
+    '保存', // 保存
+    '生成', // 生成（12 語の生成）
+    '{n} 件', // 件数
+    '{month}月{day}日 {clock}', // 日付の並びが日本語と同じ
+    '{m}月{d}日 {time}', // 日付の並びが日本語と同じ
+  },
 };

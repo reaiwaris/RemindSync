@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# i18n 覆盖统计工具的产物（跑一次 tool/i18n_gap.dart 就重新生成）
+/tool/i18n_gap.json
+/tool/i18n_lookup.json
+/tool/i18n_missing.txt
