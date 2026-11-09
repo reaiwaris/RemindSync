@@ -279,7 +279,7 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
     final maxHeight = media.size.height - media.padding.top;
     // 和底部栏/编辑弹窗同一套：大卡片底色 + 磨砂，跟着「大卡片不透明度」走。
     final sheet = GlassSurface(
-      radius: 26,
+      radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       // 弹窗是浮在页面中间的一张卡：四角都要圆。底部面板才只圆上面两角
       // ——它的下面两角在屏幕外面。
@@ -624,7 +624,7 @@ class _SyncStatusSheetState extends State<_SyncStatusSheet> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         title: Text(tr('删除「{name}」？', args: {'name': device.name})),
         content: Text(
           tr('它不会再出现在这个列表里。\n注意：这台设备手里还留着一份同步密钥，只要它还开着应用，任务照样会同步。真要让它同步不了，只能用「生成 12 词同步密钥」换掉钥匙——那样所有设备都得重新填一次。'),

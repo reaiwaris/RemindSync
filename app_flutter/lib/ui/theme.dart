@@ -379,6 +379,23 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
       backgroundColor: AppColors.settingsSurfaceRaised,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      // 对话框的圆角跟底部面板是同一档：系统里这两者也是同一个弧度，
+      // 混用两个半径会让人觉得「这几个弹窗不是一个应用画的」。
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+    ),
+    // 底部面板（`showModalBottomSheet`）的外框也走同一个 token。
+    //
+    // 以前这一层用的是 Material 默认的 28 弧度，而面板自己的内容又是另一个
+    // 写死的 24/26：外面一层圆角和里面一层圆角对不齐，四个角会「切」出一道
+    // 台阶。现在两边都读 [AppRadius.sheetRadius]，永远严丝合缝。
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppRadius.sheetRadius)),
+      ),
     ),
     textTheme: base.textTheme.apply(
       bodyColor: AppColors.ink,
@@ -454,8 +471,18 @@ class AppRadius {
   /// 小到不需要跟着变的东西：圆形头像、徽标。
   static BorderRadius get pill => BorderRadius.circular(999);
 
-  /// 弹窗底部面板：比卡片圆一点，视觉上"浮"起来。
-  static BorderRadius get sheet => BorderRadius.circular(base + 8);
+  /// 弹窗（底部面板、对话框）的圆角：比卡片明显圆一档，视觉上"浮"起来。
+  ///
+  /// 系统自己也是这一档（Material 3 的底部面板和对话框都是 28），但这个 app
+  /// 的基准圆角默认是 8——照抄 28 会和卡片差太远，看着像两个应用拼的。
+  /// 这里取 **基准 + 16**（默认 24），并且**跟着「设置 → 圆角」联动**：
+  /// 用户把圆角调大，弹窗跟着更圆；调小也不会塌成直角。
+  ///
+  /// 全应用**只有**弹窗用这一档：普通卡片仍然是 [card]，控件仍然是 [control]。
+  static BorderRadius get sheet => BorderRadius.circular(sheetRadius);
+
+  /// [sheet] 的数值形式：给只吃数字的地方用（`GlassSurface`、Material 边框）。
+  static double get sheetRadius => base + 16;
 }
 
 /// 卡片上那几个「必须一致」的尺寸。

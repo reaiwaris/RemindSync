@@ -120,6 +120,18 @@ void main() {
       expect(fillInside(tester, find.byKey(const Key('composer_priority'))),
           const Color(0xFFF7F7F5));
     });
+
+    testWidgets('右下角那颗对勾也是同一块灰，不是一个黑块', (tester) async {
+      usePhoneViewport(tester);
+      await tester.pumpWidget(editor());
+      await tester.pumpAndSettle();
+
+      // 以前是黑底白勾：一排浅灰按钮中间夹一个黑块，像另一个控件。
+      expect(fillInside(tester, find.byKey(const Key('composer_save'))),
+          AppColors.surface);
+      expect(fillInside(tester, find.byKey(const Key('composer_save'))),
+          isNot(AppColors.ink));
+    });
   });
 
   group('最近删除', () {

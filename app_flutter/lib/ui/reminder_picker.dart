@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 import 'panel_dialog.dart';
+import 'smart_composer.dart';
 
 import 'theme.dart';
 
@@ -31,6 +32,8 @@ class ReminderPickerSheet extends StatefulWidget {
     required this.options,
     required this.selected,
     this.strong = false,
+    this.showHandle = false,
+    this.topOnly = true,
   });
 
   final Map<int, String> options;
@@ -38,6 +41,12 @@ class ReminderPickerSheet extends StatefulWidget {
 
   /// 强提醒：到点全屏亮屏，而不是只往通知栏里放一条。
   final bool strong;
+
+  /// 顶上那条小把手：只有贴着屏幕底边弹出来的面板才需要（居中弹窗不用）。
+  final bool showHandle;
+
+  /// 只有上面两个角是圆的：贴着屏幕底边的面板用；居中弹窗要四个角都圆。
+  final bool topOnly;
 
   @override
   State<ReminderPickerSheet> createState() => _ReminderPickerSheetState();
@@ -76,10 +85,12 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
     // 面板本身比半屏高，默认的底弹窗只给一半高度，强提醒那一行会被挤到
     // 屏幕外、藏在底部安全区下面。所以这里放开高度限制，内容超出就自己滚。
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
-    // 和「大卡片」同一套：底色 sheetCard + 磨砂 8。
+    // 和「大卡片」同一套：底色 sheetCard + 磨砂 8。圆角走统一的 token，
+    // 外面那层（`showModalBottomSheet` 的框）也是同一个半径，两个角对得上。
     return GlassSurface(
-      radius: 24,
+      radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
+      topOnly: widget.topOnly,
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -88,8 +99,9 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (widget.showHandle) const SheetHandle(),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
                   child: Row(
                     children: [
                       Expanded(
@@ -257,6 +269,7 @@ Future<({Set<int> offsets, bool strong})?> showReminderPicker(
         options: options,
         selected: selected,
         strong: strong,
+        topOnly: false,
       ),
     );
   }
@@ -264,14 +277,14 @@ Future<({Set<int> offsets, bool strong})?> showReminderPicker(
     context: context,
     // 放开高度：默认的底弹窗只有半屏高，强提醒那一行会被挤到屏幕外。
     isScrollControlled: true,
-    backgroundColor: AppColors.canvas,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    // 底色交给面板自己（GlassSurface）：外面这层要是实的，两层底色在四个角
+    // 上会错开一道台阶，深色下尤其明显。
+    backgroundColor: Colors.transparent,
     builder: (context) => ReminderPickerSheet(
       options: options!,
       selected: selected,
       strong: strong,
+      showHandle: true,
     ),
   );
 }

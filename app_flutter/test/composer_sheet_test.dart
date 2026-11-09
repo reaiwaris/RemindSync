@@ -141,4 +141,31 @@ void main() {
 
     expect(saved.single.tags, isEmpty);
   });
+
+  testWidgets('删除是一颗灰色小图标，不是一行红字', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, onDelete: (scope) {});
+
+    // 以前是一整行红色文字，压在工具栏上面，又大又扎眼。
+    expect(find.text('删除任务'), findsNothing);
+    expect(find.byKey(const Key('composer_delete')), findsOneWidget);
+  });
+
+  testWidgets('点那颗删除图标：先问一句，点了才真删', (tester) async {
+    usePhoneViewport(tester);
+    final deleted = <DeleteScope>[];
+    await open(tester, onDelete: deleted.add);
+
+    await tester.tap(find.byKey(const Key('composer_delete')));
+    await tester.pumpAndSettle();
+
+    // 确认弹窗出来了，还没删。
+    expect(find.text('删除任务'), findsOneWidget);
+    expect(deleted, isEmpty);
+
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    expect(deleted, hasLength(1));
+  });
 }

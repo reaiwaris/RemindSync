@@ -1394,7 +1394,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         title: Text(tr('创建同步密钥')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2272,7 +2272,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         title: Text(tr('生成新的同步密钥？')),
         content: Text(
           tr('旧的 12 个单词会立刻作废，另一台设备要换成新词才能继续同步。\n任务本身不会动。'),
@@ -2353,7 +2353,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: AppColors.canvas,
           surfaceTintColor: Colors.transparent,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              RoundedRectangleBorder(borderRadius: AppRadius.sheet),
           title: Text(title ?? tr('新的同步密钥')),
           content: Column(
             mainAxisSize: MainAxisSize.min,

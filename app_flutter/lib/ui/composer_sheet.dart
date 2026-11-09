@@ -4,6 +4,7 @@ import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
+import 'app_icons.dart';
 import 'background.dart';
 import 'haptics.dart';
 import 'reminder_picker.dart';
@@ -372,7 +373,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.sheetCard,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         title: Text(repeating ? tr('删除重复任务') : tr('删除任务'),
             style: TextStyle(
                 fontSize: 18,
@@ -423,18 +424,8 @@ class _ComposerSheetState extends State<ComposerSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 抓手：告诉用户这张纸可以往下划走。
-        Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            margin: const EdgeInsets.only(top: 10, bottom: 6),
-            decoration: BoxDecoration(
-              color: AppColors.inkTertiary,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
+        // 顶上那一行：左边是删除（只有编辑已有任务时才有），中间是把手。
+        _topRow(),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
           child: Column(
@@ -453,27 +444,15 @@ class _ComposerSheetState extends State<ComposerSheet> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        // 删除：只有编辑已有任务时才有。放在工具栏**上面**一行，
-        // 底下那一行留给工具栏，右下角的对勾才是最后一眼看到的东西。
-        if (widget.onDelete != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const Key('composer_delete'),
-                onPressed: _confirmDelete,
-                child: Text(tr('删除任务'),
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.priorityHigh)),
-              ),
-            ),
-          ),
+        const SizedBox(height: 12),
+        // 一条细线把「写的」和「按的」分开：上面是内容，下面是操作。
+        // 以前两部分混在一块，标题、备注、按钮糊成一片。
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Divider(height: 1, thickness: 1, color: AppColors.divider),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: ComposerToolbar(
             timeLabel: _dueLabel,
             onTime: _pickTime,
@@ -505,7 +484,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
 
     final sheet = GlassSurface(
-      radius: 26,
+      radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: true,
       child: SafeArea(
@@ -523,6 +502,31 @@ class _ComposerSheetState extends State<ComposerSheet> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
         child: sheet,
+      ),
+    );
+  }
+
+  /// 顶上那一行：左边一颗删除的小图标，中间是把手。
+  ///
+  /// 删除以前是工具栏上面一整行**红字**，又大又红，用户第一眼看到的是「删除」
+  /// 而不是「写完存下」。现在缩成角落里一颗灰色小图标：要用的时候找得到，
+  /// 不用的时候不会盯着它看。真正按下之后，确认弹窗里再红也不迟。
+  Widget _topRow() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 32,
+            height: 32,
+            child: widget.onDelete == null
+                ? const SizedBox.shrink()
+                : _DeleteIconButton(onTap: _confirmDelete),
+          ),
+          // 左边那颗和右边这格一样宽，把手才落在整张纸的正中间。
+          const Expanded(child: Center(child: SheetHandle())),
+          const SizedBox(width: 32),
+        ],
       ),
     );
   }
@@ -586,5 +590,39 @@ class _ComposerSheetState extends State<ComposerSheet> {
     final hour = due.hour.toString().padLeft(2, '0');
     final minute = due.minute.toString().padLeft(2, '0');
     return '$dayText $hour:$minute';
+  }
+}
+
+/// 删除：一颗灰色的小垃圾桶。
+///
+/// 用图标集里已有的那只（和铃铛、日历是同一套），不用 Material 的
+/// `Icons.delete_outline`——混在一排自绘图标旁边会显得是两套东西。
+/// 颜色是灰的：要删的时候再在确认弹窗里说红色。
+class _DeleteIconButton extends StatelessWidget {
+  const _DeleteIconButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tr('删除任务'),
+      child: Semantics(
+        button: true,
+        label: tr('删除任务'),
+        child: InkWell(
+          key: const Key('composer_delete'),
+          onTap: () {
+            Haptics.medium();
+            onTap();
+          },
+          borderRadius: AppRadius.pill,
+          child: Center(
+            child: AppIcon(AppIcons.delete,
+                size: 17, color: AppColors.inkSecondary),
+          ),
+        ),
+      ),
+    );
   }
 }

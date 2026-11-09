@@ -99,7 +99,7 @@ class _SidePanel extends StatelessWidget {
             height: double.infinity,
             child: Material(
               color: AppColors.page,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: AppRadius.sheet,
               clipBehavior: Clip.antiAlias,
               child: child,
             ),
@@ -158,8 +158,8 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
   /// 从备注框里往外划是在滚字，这两种都不该把整张纸拽走。
   bool _fromHandle = false;
 
-  /// 弹窗内容的尺寸：用来判断手指是不是按在把手上。
-  final GlobalKey _contentKey = GlobalKey();
+  /// 弹窗自己的尺寸：用来判断手指是不是按在把手上，也用来算「划多远算关」。
+  final GlobalKey _sheetKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -167,67 +167,76 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final sheetHeight = constraints.maxHeight;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragStart: (details) {
-            _fromHandle = _startsOnHandle(details.globalPosition.dy);
+        return AnimatedBuilder(
+          animation: widget.animation,
+          builder: (context, child) {
+            final t = Curves.easeOutCubic.transform(widget.animation.value);
+            // 弹窗从底部升起：起始位置在屏幕下方，随 t 归位。
+            final slide = (1 - t) * height;
+            return Transform.translate(
+              offset: Offset(0, slide + _drag),
+              child: child,
+            );
           },
-          onVerticalDragUpdate: (details) {
-            if (!_fromHandle) return;
-            final delta = details.primaryDelta ?? 0;
-            setState(() {
-              if (delta > 0) {
-                // 往下拖：跟手。
-                _drag += delta;
-              } else {
-                // 往上拖：只有 30% 的位移生效，形成阻力。
-                _drag = (_drag + delta * 0.3).clamp(-48.0, height);
-              }
-            });
-          },
-          onVerticalDragEnd: (details) {
-            if (!_fromHandle) {
-              _fromHandle = false;
-              return;
-            }
-            _fromHandle = false;
-            final velocity = details.primaryVelocity ?? 0;
-            // 快速往下一甩，或者拖过一段，就关闭。
-            final shouldClose = _drag > 120 || velocity > 700;
-            if (shouldClose) {
-              Navigator.of(context).maybePop();
-            } else {
-              // 回弹到原位。
-              setState(() => _drag = 0);
-            }
-          },
-          child: AnimatedBuilder(
-            animation: widget.animation,
-            builder: (context, child) {
-              final t = Curves.easeOutCubic.transform(widget.animation.value);
-              // 弹窗从底部升起：起始位置在屏幕下方，随 t 归位。
-              final slide = (1 - t) * height;
-              return Transform.translate(
-                offset: Offset(0, slide + _drag),
-                child: child,
-              );
-            },
-            child: KeyedSubtree(
-              key: _contentKey,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: sheetHeight),
-                  child: Material(
-                    // 路由这一层透明：弹窗上方那段留白要让背后的页面透出来。
-                    // 弹窗内容自己带不透明底色（ComposerSheet 里的 GlassSurface），
-                    // 所以表单区域仍然是实的，不会出现字叠字。
-                    color: Colors.transparent,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(26),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: SafeArea(top: false, child: widget.child),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: sheetHeight),
+              child: Material(
+                key: _sheetKey,
+                // 路由这一层透明：弹窗上方那段留白要让背后的页面透出来。
+                // 弹窗内容自己带不透明底色（ComposerSheet 里的 GlassSurface），
+                // 所以表单区域仍然是实的，不会出现字叠字。
+                color: Colors.transparent,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(AppRadius.sheetRadius),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SafeArea(
+                  top: false,
+                  // 拖拽只在**弹窗这一块**里认。
+                  //
+                  // 以前这里罩着一层 `HitTestBehavior.opaque` 的整屏手势：它把
+                  // 弹窗上方的空白也吃掉了，于是「点空白关掉」永远点不动，
+                  // 把手也拖不动（空白那一片根本不是弹窗）。现在手势只挂在
+                  // 弹窗内容上——弹窗外面的空白透给遮罩，点一下就关；把手在
+                  // 弹窗最上面那一行，往下一划就走。
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.deferToChild,
+                    onVerticalDragStart: (details) {
+                      _fromHandle = _startsOnHandle(details.globalPosition.dy);
+                    },
+                    onVerticalDragUpdate: (details) {
+                      if (!_fromHandle) return;
+                      final delta = details.primaryDelta ?? 0;
+                      setState(() {
+                        if (delta > 0) {
+                          // 往下拖：跟手。
+                          _drag += delta;
+                        } else {
+                          // 往上拖：只有 30% 的位移生效，形成阻力。
+                          _drag = (_drag + delta * 0.3).clamp(-48.0, height);
+                        }
+                      });
+                    },
+                    onVerticalDragEnd: (details) {
+                      if (!_fromHandle) {
+                        _fromHandle = false;
+                        return;
+                      }
+                      _fromHandle = false;
+                      final velocity = details.primaryVelocity ?? 0;
+                      // 快速往下一甩，或者拖过一段，就关闭。
+                      final shouldClose =
+                          _drag > _closeDistance() || velocity > 700;
+                      if (shouldClose) {
+                        Navigator.of(context).maybePop();
+                      } else {
+                        // 回弹到原位。
+                        setState(() => _drag = 0);
+                      }
+                    },
+                    child: widget.child,
                   ),
                 ),
               ),
@@ -240,9 +249,20 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
 
   /// 手指是不是按在弹窗最上面那条把手上。
   bool _startsOnHandle(double globalY) {
-    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    final box = _sheetKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return true;
     final top = box.localToGlobal(Offset.zero).dy;
-    return globalY <= top + 40;
+    return globalY <= top + 44;
+  }
+
+  /// 往下滑多少才算「划走」。
+  ///
+  /// 按弹窗自己的高度算（大概三分之一），不再写死 120：写死的话，一张矮弹窗
+  /// 要划很久才关得掉，一张高弹窗轻轻一碰就关，两头都不对。
+  double _closeDistance() {
+    final box = _sheetKey.currentContext?.findRenderObject() as RenderBox?;
+    final sheetHeight =
+        (box != null && box.hasSize) ? box.size.height : 400.0;
+    return (sheetHeight * 0.28).clamp(80.0, 240.0);
   }
 }

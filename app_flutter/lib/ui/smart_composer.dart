@@ -627,7 +627,11 @@ class ComposerIconTool extends StatelessWidget {
   }
 }
 
-/// 最右边那颗对勾：一个比其他按钮长一截的矩形，一眼就知道是「就这样，存下」。
+/// 最右边那颗对勾。
+///
+/// **和其它按钮是同一块灰**：以前这里是黑底 + 白勾，一整排浅灰按钮中间突然
+/// 嵌一个黑块，像另一个控件。用户要的是「一排按钮」，那就一排都是灰的；
+/// 谁是主操作靠**位置**（最右下）和**图标**（对勾）说明，不靠颜色。
 class ComposerSaveButton extends StatelessWidget {
   const ComposerSaveButton({
     super.key,
@@ -659,16 +663,58 @@ class ComposerSaveButton extends StatelessWidget {
             : null,
         borderRadius: AppRadius.control,
         child: Container(
-          width: 56,
+          // 和旁边那几颗一样是正方形，这一排看起来才是一排。
+          width: height,
           height: height,
           decoration: BoxDecoration(
-            color: enabled ? AppColors.ink : AppColors.surfaceRaised,
+            color: AppColors.surface,
             borderRadius: AppRadius.control,
           ),
           child: Center(
             child: Icon(Icons.check_rounded,
                 size: height >= 44 ? 24 : 20,
-                color: enabled ? AppColors.onInk : AppColors.inkTertiary),
+                color: enabled ? AppColors.ink : AppColors.inkTertiary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 弹窗顶上那条小把手：告诉用户这张纸可以往下划走。
+///
+/// 全应用所有底部面板共用这一条：新增任务、选优先级、选提醒、选重复……
+/// 长得一样，用户就知道「这是同一类东西，往下划可以关掉」。
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({
+    super.key,
+    this.margin = EdgeInsets.zero,
+  });
+
+  /// 把手四周的留白。放进已有的一行里时保持 `EdgeInsets.zero`。
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: margin,
+      child: Center(
+        child: Listener(
+          // 这一块要**吃住**手指：把手本身是一根装饰的小条，它自己不会命中测试，
+          // 手指落在上面时事件会一路穿到遮罩，弹窗「点一下自己就关了」。
+          // 同时它也是拖拽的抓手——事件被它吃住，上层那道手势才认得到。
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            // 手势区比那根小条大一圈：手指头没那么细。
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.inkTertiary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
           ),
         ),
       ),
@@ -690,7 +736,7 @@ Future<String?> showChoiceSheet(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (context) => GlassSurface(
-      radius: 24,
+      radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: true,
       child: SafeArea(
@@ -698,8 +744,9 @@ Future<String?> showChoiceSheet(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const SheetHandle(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
               child: Row(
                 children: [
                   Expanded(
