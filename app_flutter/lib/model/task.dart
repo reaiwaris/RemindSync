@@ -316,6 +316,48 @@ class TaskGroup {
   const TaskGroup(this.label, this.tasks);
 }
 
+/// 列表里的先后：提醒（due）时间早的在前，没设时间的排在最后。
+///
+/// 用户报的是「现在没有排序」：清单和今日都按建库/同步的顺序摆，哪天先出现
+/// 全看运气。提醒类应用里，一天里先做什么本来就有先后——排掉才看得懂。
+///
+/// 同一时刻（重复任务很常见：每天 07:00）按标题排，标题也一样时再按 id：
+/// Dart 的 `List.sort` 不稳定，少了最后这一级，同一个输入在两端也可能给出
+/// 不同的顺序。标题用 `compareTo`（按 UTF-16 code unit 逐字比），两端都是
+/// 同一个语义，不牵扯本地区排序规则。
+int compareTasksByDue(TaskItem a, TaskItem b) {
+  final aDue = a.dueAt;
+  final bDue = b.dueAt;
+  if (aDue == null && bDue != null) return 1;
+  if (aDue != null && bDue == null) return -1;
+  if (aDue != null && bDue != null) {
+    final byDue = aDue.compareTo(bDue);
+    if (byDue != 0) return byDue;
+  }
+  final byTitle = a.title.compareTo(b.title);
+  if (byTitle != 0) return byTitle;
+  return a.id.compareTo(b.id);
+}
+
+/// 复制一份排好序的列表（原列表不动）。
+List<TaskItem> sortedByDue(Iterable<TaskItem> tasks) =>
+    List<TaskItem>.of(tasks)..sort(compareTasksByDue);
+
+/// 日历里「这一天」的清单顺序：**未完成的在前，已完成的在后**。
+///
+/// 完成过的那一条不从日历里消失（那是用户的历史），只是排在后面并画成灰色
+/// 划线；排序只决定每一段内部的先后，不能把已完成的混进未完成中间去。
+List<TaskItem> sortCalendarDayTasks(Iterable<TaskItem> tasks, DateTime day) {
+  final sorted = List<TaskItem>.of(tasks);
+  sorted.sort((a, b) {
+    final aDone = isCompletedOn(a, day) || a.done;
+    final bDone = isCompletedOn(b, day) || b.done;
+    if (aDone != bDone) return aDone ? 1 : -1;
+    return compareTasksByDue(a, b);
+  });
+  return sorted;
+}
+
 /// 把任务分成「逾期 / 今日 / 近三日 / 以后 / 无截止」几组。
 ///
 /// [onlySoon] 为真时只保留前三个组：首页要的是「眼下该处理的」，
@@ -472,6 +514,15 @@ List<TaskGroup> groupTasks(
       far.add(task);
     }
   }
+
+  // 组内的先后：提醒时间早的在前；没设时间的排最后（这几个组本身不收没时间的
+  // 任务，排序仍走同一条规则，输入从哪里来都一致）。分组顺序不动：
+  // 逾期 → 今日 → 近三日 → 近七日 → 近十五日。
+  overdue.sort(compareTasksByDue);
+  dueToday.sort(compareTasksByDue);
+  soon.sort(compareTasksByDue);
+  later.sort(compareTasksByDue);
+  far.sort(compareTasksByDue);
 
   return [
     if (overdue.isNotEmpty) TaskGroup(tr('逾期'), overdue),

@@ -439,6 +439,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         },
         onSnooze: (minutes) async {
           await ReminderService.snooze(task, minutes);
+          // 应用内这一页和数据库在同一个进程里，排上了才算成功。
+          return true;
         },
       ),
     ));
@@ -609,7 +611,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (action.isDone) {
         _complete(task, true);
       } else if (action.isSnooze) {
-        await ReminderService.snooze(task, action.minutes);
+        // 原生侧在用户点「稍后」的那一刻就已经把下一次闹钟排上了
+        // （StrongReminderFlutterActivity.snooze）。这里再排一次会把时间往后推，
+        // 所以只补做「那时候还排不了」的旧版本动作。
+        if (!action.rescheduled) {
+          await ReminderService.snooze(task, action.minutes);
+        }
       }
     }
   }

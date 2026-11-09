@@ -2,24 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'haptics.dart';
 import 'theme.dart';
 
-/// 这一页的配色与圆角。
+/// 这一页的配色。
 ///
-/// 同一张页面有两个入口：应用内弹出的全屏页（跟着用户的明暗主题走），以及锁屏
-/// 上那个独立引擎渲染的页面（固定深色）。颜色收在一个值对象里，两条路才不会
-/// 慢慢长得不一样。
+/// 同一张页面有两个入口：应用内弹出的全屏页，以及锁屏上那个**独立引擎**渲染的
+/// 页面。两边的颜色都从 [of] 来——按 `Theme.of(context).brightness` 取一套，
+/// 所以用户切了浅色主题，锁屏提醒页也是浅色，不再是「永远是黑的那一页」。
+///
+/// 以前这里写死过一套 `lockScreen` 深色：用户反馈「切浅色主题后提醒页还是全黑」，
+/// 根因就是它——那一页根本不去看当前主题。
 class StrongReminderPalette {
   const StrongReminderPalette({
+    required this.brightness,
     required this.background,
     required this.card,
     required this.ink,
     required this.secondary,
-    required this.radius,
+    this.dense = false,
   });
+
+  /// 这套颜色对应的明暗。优先级条也按它取色。
+  final Brightness brightness;
 
   /// 页面底色。
   final Color background;
@@ -33,29 +41,28 @@ class StrongReminderPalette {
   /// 次要信息：时间、手势提示。
   final Color secondary;
 
-  /// 卡片圆角。
-  final double radius;
+  /// 紧凑密度（设置 → 外观 → 信息密度）。只收按钮/轨道的尺寸，不换颜色。
+  final bool dense;
 
-  /// 应用内那一页：跟随主题，和以前一样露出背景层。
-  static StrongReminderPalette app() => StrongReminderPalette(
-        background: AppColors.canvas,
-        card: AppColors.surface,
-        ink: AppColors.ink,
-        secondary: AppColors.inkSecondary,
-        radius: 28,
-      );
-
-  /// 锁屏上那一页：固定深色。
-  ///
-  /// 夜里亮屏本来就刺眼，这时候再给一块白底只会更难受；固定下来之后，用户切了
-  /// 浅色主题也不会让锁屏页和主应用看起来是两个东西。
-  static const StrongReminderPalette lockScreen = StrongReminderPalette(
-    background: Color(0xFF0B0B0A),
-    card: Color(0xFF151513),
-    ink: Color(0xFFF4F4F1),
-    secondary: Color(0xFFA6A6A1),
-    radius: 28,
-  );
+  /// 按明暗取一套。浅色那套是白底 + 深字，白底上的次要文字对比度 6.5:1。
+  static StrongReminderPalette of(Brightness brightness, {bool dense = false}) =>
+      brightness == Brightness.dark
+          ? StrongReminderPalette(
+              brightness: Brightness.dark,
+              background: const Color(0xFF0B0B0A),
+              card: const Color(0xFF151513),
+              ink: const Color(0xFFF4F4F1),
+              secondary: const Color(0xFFA6A6A1),
+              dense: dense,
+            )
+          : StrongReminderPalette(
+              brightness: Brightness.light,
+              background: const Color(0xFFFFFFFF),
+              card: const Color(0xFFF7F7F5),
+              ink: const Color(0xFF0A0A0A),
+              secondary: const Color(0xFF5E5E5E),
+              dense: dense,
+            );
 }
 
 /// 强提醒的全屏页面。
@@ -74,7 +81,7 @@ class StrongReminderScreen extends StatefulWidget {
     required this.task,
     required this.onComplete,
     required this.onSnooze,
-    this.palette,
+    this.snoozeMinutes = defaultSnoozeMinutes,
   });
 
   final TaskItem task;
@@ -82,11 +89,17 @@ class StrongReminderScreen extends StatefulWidget {
   /// 标记完成（由调用方写库并撤掉提醒）。
   final Future<void> Function() onComplete;
 
-  /// 稍后提醒（分钟数由页面决定）。
-  final Future<void> Function(int minutes) onSnooze;
+  /// 稍后提醒：调用方把下一次提醒排到 [minutes] 分钟之后。
+  ///
+  /// 返回 **true 表示真的排上了**。锁屏那一页拿这个结果决定要不要给用户看
+  /// 「已稍后 N 分钟」——排不上却报成功，比不提示更糟。
+  final Future<bool> Function(int minutes) onSnooze;
 
-  /// 配色。为空时用应用内那一套（跟随主题）。
-  final StrongReminderPalette? palette;
+  /// 稍后多少分钟。默认 5，调用方可以改（分钟数只在这里定义一次）。
+  final int snoozeMinutes;
+
+  /// 「稍后」的默认分钟数。
+  static const int defaultSnoozeMinutes = 5;
 
   /// 右滑完成的阈值：滑过页面宽度的 30% 就算数。
   static const double completeFraction = 0.30;
@@ -124,6 +137,9 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
 
   /// 已经触发过一个动作，别让第二个手势 / 点击再触发一遍。
   bool _handled = false;
+
+  /// 页面上那句轻提示（「已稍后 5 分钟」/ 失败）。为空就不画。
+  String? _notice;
 
   @override
   void initState() {
@@ -216,16 +232,35 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
     await _leaveApp();
   }
 
-  /// 点「稍后 5 分钟」。
+  /// 点「稍后 N 分钟」。
+  ///
+  /// 调用方负责把闹钟**真的排到** N 分钟之后（锁屏那一页是在原生侧排的，见
+  /// `StrongReminderFlutterActivity.snooze`）。这里只在排上之后给一句轻提示再
+  /// 关页面：用户点了按钮，得看见「它确实记下了」。
   Future<void> _snooze() async {
     if (_handled) return;
     _handled = true;
     Haptics.select();
+    final minutes = widget.snoozeMinutes;
+    var scheduled = false;
     try {
-      await widget.onSnooze(5);
+      scheduled = await widget.onSnooze(minutes);
     } catch (error) {
       debugPrint('strong reminder snooze failed: $error');
     }
+    if (!mounted) return;
+    if (!scheduled) {
+      // 没排上就别假装成功：留在页面上，用户还能再点一次，或者直接右滑完成。
+      setState(() {
+        _handled = false;
+        _notice = tr('没能安排稍后提醒，请再试一次');
+      });
+      return;
+    }
+    setState(() => _notice = tr('已稍后 {n} 分钟', args: {'n': '$minutes'}));
+    // 让提示看得清再走：默认 220ms 的收尾动画一闪而过，用户根本不知道
+    // 刚才那一下点到了什么。
+    await Future<void>.delayed(const Duration(milliseconds: 700));
     await _leaveApp();
   }
 
@@ -248,9 +283,16 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = widget.palette ?? StrongReminderPalette.app();
+    // 跟着当前主题走：锁屏那个独立引擎也用它自己的 Theme 解析出明暗
+    // （见 lib/strong_reminder_main.dart），所以这一页不再有「锁屏固定深色」。
+    final palette = StrongReminderPalette.of(
+      Theme.of(context).brightness,
+      dense: AppPrefs.compact,
+    );
     final task = widget.task;
     final due = task.dueAt;
+    // 紧凑密度只收控件尺寸：圆钮 / 轨道从 72 收到 56，其余排版不动。
+    final control = palette.dense ? 56.0 : 72.0;
     final clock = due == null
         ? ''
         : '${due.hour.toString().padLeft(2, '0')}:'
@@ -286,7 +328,7 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                     Container(
                       height: 10,
                       decoration: BoxDecoration(
-                        color: _priorityColor(task.priority),
+                        color: _priorityColor(task.priority, palette.brightness),
                         borderRadius: BorderRadius.circular(5),
                       ),
                     ),
@@ -312,6 +354,30 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                           fontSize: tablet ? 34 : 26,
                           fontWeight: FontWeight.w700,
                           color: palette.secondary,
+                        ),
+                      ),
+                    ],
+                    // 轻提示：「已稍后 5 分钟」。点了按钮总得看见一句回应。
+                    if (_notice != null) ...[
+                      const SizedBox(height: 18),
+                      Container(
+                        key: const ValueKey('strong-reminder-notice'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.card,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _notice!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: palette.ink,
+                          ),
                         ),
                       ),
                     ],
@@ -346,17 +412,18 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                     const Spacer(flex: 2),
                     LayoutBuilder(
                       builder: (context, constraints) {
-                        // 两个按钮并排：左边 72 的圆，右边占满剩下的，中间 14 的空隙。
-                        _trackWidth = (constraints.maxWidth - 72 - 14 - 16)
+                        // 两个按钮并排：左边一个圆钮，右边占满剩下的，中间 14 的空隙。
+                        _trackWidth = (constraints.maxWidth - control - 14 - 16)
                             .clamp(1.0, double.infinity);
                         return Row(
                           children: [
-                            // 稍后 5 分钟（备选入口，手势仍是主入口）。
+                            // 稍后 N 分钟（备选入口，手势仍是主入口）。
                             GestureDetector(
+                              key: const ValueKey('strong-reminder-snooze'),
                               onTap: _snooze,
                               child: Container(
-                                width: 72,
-                                height: 72,
+                                width: control,
+                                height: control,
                                 decoration: BoxDecoration(
                                   color: palette.card,
                                   shape: BoxShape.circle,
@@ -379,11 +446,12 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                               child: GestureDetector(
                                 onTap: _complete,
                                 child: Container(
-                                  height: 72,
+                                  height: control,
                                   decoration: BoxDecoration(
                                     color: palette.card,
-                                    // 胶囊：两端全圆头（取高度的一半），而不是 28dp 的圆角。
-                                    borderRadius: BorderRadius.circular(36),
+                                    // 胶囊：两端全圆头（取高度的一半），而不是固定圆角。
+                                    borderRadius:
+                                        BorderRadius.circular(control / 2),
                                   ),
                                   child: Row(
                                     children: [
@@ -439,11 +507,17 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
     );
   }
 
-  Color _priorityColor(Priority priority) => switch (priority) {
-        Priority.high => AppColors.priorityHigh,
-        Priority.medium => AppColors.priorityMedium,
-        Priority.low => AppColors.priorityLow,
-        Priority.none => AppColors.priorityNone,
+  /// 优先级条的颜色按**这一页实际解析出来的明暗**取。
+  ///
+  /// 以前读的是 `AppColors.priorityX`，也就是全局 `_dark`：锁屏那个独立引擎从来
+  /// 没调过 `applyBrightness`，于是深色页面上画的是浅色那一档的灰，`none` 档
+  /// （#C9C9C9）几乎看不见。现在明暗由 palette 带进来，两边一致。
+  Color _priorityColor(Priority priority, Brightness brightness) =>
+      switch (priority) {
+        Priority.high => AppColors.priorityHighFor(brightness),
+        Priority.medium => AppColors.priorityMediumFor(brightness),
+        Priority.low => AppColors.priorityLowFor(brightness),
+        Priority.none => AppColors.priorityNoneFor(brightness),
       };
 }
 

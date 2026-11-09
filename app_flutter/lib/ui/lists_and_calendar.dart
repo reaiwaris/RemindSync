@@ -153,7 +153,8 @@ class _ListsScreenState extends State<ListsScreen> {
     // 没有截止时间的命中项会因此消失——搜出来的结果必须全都看得见。
     final groups = searching
         // 搜出来的结果直接平铺：再顶一个「搜索结果」标题是多余的。
-        ? <TaskGroup>[TaskGroup('', visible)]
+        // 平铺的也算一组：同样按提醒时间排，没设时间的排在最后。
+        ? <TaskGroup>[TaskGroup('', sortedByDue(visible))]
         // 清单页：逾期 → 近三日 → 近七日 → 近十五日（今天的事在今日页）。
         // 平板左栏把「今日」也接进来（includeToday），那几组是首页那一页的事。
         : groupTasks(visible, hideToday: !widget.includeToday);
@@ -755,16 +756,13 @@ class CalendarScreenState extends State<CalendarScreen>
   ///
   /// 已完成的那一条不会从日历里消失（那是用户的历史），只是排在后面并画成
   /// 灰色划线。重复任务的「完成」按天记录，所以这里用 isCompletedOn 判断。
-  List<TaskItem> _tasksOn(DateTime day) {
-    final tasks = widget.tasks.where((task) => occursOn(task, day)).toList();
-    tasks.sort((a, b) {
-      final aDone = isCompletedOn(a, day) || a.done;
-      final bDone = isCompletedOn(b, day) || b.done;
-      if (aDone != bDone) return aDone ? 1 : -1;
-      return a.priority.index.compareTo(b.priority.index);
-    });
-    return tasks;
-  }
+  ///
+  /// 每一段内部按提醒时间排（没设时间的最后，同一时刻按标题）——排序只改
+  /// 段内先后，不能把已完成的那条混进未完成中间。
+  List<TaskItem> _tasksOn(DateTime day) => sortCalendarDayTasks(
+        widget.tasks.where((task) => occursOn(task, day)),
+        day,
+      );
 
   /// 删除某一天的条目。
   ///

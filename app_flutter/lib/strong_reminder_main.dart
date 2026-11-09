@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data/preferences.dart';
+import 'data/theme_preference.dart';
 import 'l10n/app_locale.dart';
 import 'model/task.dart';
 import 'ui/strong_reminder_screen.dart';
@@ -13,30 +15,35 @@ import 'ui/theme.dart';
 ///
 ///  * 这里只构建提醒页这一棵 widget 树，不注册主界面路由，也不打开任务数据库；
 ///  * 所以锁屏亮屏时看到的就是应用原本那个强提醒页（同样的视觉、上滑关闭、
-///    右滑完成、稍后 5 分钟），下面不会露出任务列表；
-///  * 标题 / 时间 / 任务 id 由原生通过 [MethodChannel] 传进来，页面上的动作也由
-///    原生写进 `strong_actions.json`，等应用下次启动 / 回到前台再执行。
+///    右滑完成、稍后几分钟），下面不会露出任务列表；
+///  * 标题 / 时间 / 任务 id 由原生通过 [MethodChannel] 传进来。
+///
+/// ## 主题怎么进来
+///
+/// 这是一个**独立的 Flutter 引擎**：主应用里那些全局变量（`appThemeMode`、
+/// `AppColors.applyBrightness`）在这里全是初值。所以不能「读主应用的内存」，
+/// 只能读**存储**——[ThemePreference.load] 读的就是主应用每次改主题时写下的
+/// 那一个 key（`theme_mode`），读到什么就把它交给 `MaterialApp.themeMode`。
+/// 两边的唯一口径就是 [ThemePreference]；这里没有第二份状态。
+///
+/// 为什么不用 Intent extra 带过来：全屏 Intent 是**排闹钟的时候**就建好的
+/// （见 `StrongAlarm.kt`），用户之后改了主题也不会重建它，等闹钟响时那个 extra
+/// 已经是旧值。存储是响的那一刻读的，永远是最新的一档。
 ///
 /// 函数名与 `StrongReminderFlutterActivity.DART_ENTRYPOINT` 必须保持一致。
 ///
 /// **真正的入口函数在 `lib/main.dart`**（`strongReminderMain()`），由它转调这里：
 /// 引擎是按 root library（编译入口 `main.dart`）去找入口函数名的，这个函数放在
 /// 这里不要紧，因为它有静态调用者；但入口那个名字必须留在 `main.dart`。
-void runStrongReminderApp() {
+Future<void> runStrongReminderApp() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // 这一页永远用应用深色主题的 token 画：锁屏上不该跟着系统浅色模式变白。
-  AppColors.applyBrightness(Brightness.dark);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
-    ),
-  );
+  // 主题必须在 runApp 之前读到：晚一步，第一帧就是默认的「跟随系统」，
+  // 用户会先看到一帧别的明暗再跳回来。
+  final themeMode = await ThemePreference.load();
+  // 信息密度也是同一份偏好（紧凑模式在锁屏页上只是把圆钮 / 轨道收小一档）。
+  AppPrefs.compact = await PrefsBackend.read('compact') == '1';
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(const StrongReminderLockApp());
+  runApp(StrongReminderLockApp(themeMode: themeMode));
 }
 
 /// 原生通道：取提醒内容（`getData`）、报动作（`complete` / `snooze`）。
@@ -44,19 +51,20 @@ const MethodChannel _pageChannel = MethodChannel('app.remindsync/strong');
 
 /// 锁屏提醒页的外壳。抽成公开类是为了让 widget 测试能直接 pump 它。
 class StrongReminderLockApp extends StatelessWidget {
-  const StrongReminderLockApp({super.key});
+  const StrongReminderLockApp({super.key, this.themeMode = ThemeMode.system});
+
+  /// 从 [ThemePreference] 读到的那一档。测试可以显式传。
+  final ThemeMode themeMode;
 
   @override
   Widget build(BuildContext context) {
-    // 锁屏页固定深色：不读系统浅色模式，也不读用户的自定义背景（那会露出主界面
-    // 背后的东西）。放在这里而不是只在入口函数里做，是为了让 widget 测试 pump
-    // 这个 App 时也能拿到同一套颜色。
-    AppColors.applyBrightness(Brightness.dark);
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark),
+      // 浅色 / 深色两套都给，`themeMode` 决定用哪一套：「跟随系统」时由 Flutter
+      // 自己按系统亮度选，和主应用规则一致。
+      theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      themeMode: ThemeMode.dark,
+      themeMode: themeMode,
       home: const _StrongReminderHost(),
     );
   }
@@ -108,14 +116,30 @@ class _StrongReminderHostState extends State<_StrongReminderHost> {
     return null;
   }
 
+  /// 这一页自己画到状态栏 / 手势区下面：图标明暗跟着页面明暗走。
+  void _applySystemChrome(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    _applySystemChrome(brightness);
+    final palette = StrongReminderPalette.of(
+      brightness,
+      dense: AppPrefs.compact,
+    );
     final data = _data;
     if (data == null) {
-      // 首帧就是锁屏页底色：引擎起来前不会先闪一帧白。
-      return ColoredBox(
-        color: StrongReminderPalette.lockScreen.background,
-      );
+      // 首帧就是这一页的底色（和原生窗口底色同一档），引擎起来前不会先闪一帧黑。
+      return ColoredBox(color: palette.background);
     }
     final dueMillis = (data['dueAt'] as num?)?.toInt() ?? 0;
     final title = (data['title'] as String?)?.trim() ?? '';
@@ -129,15 +153,22 @@ class _StrongReminderHostState extends State<_StrongReminderHost> {
     );
     return StrongReminderScreen(
       task: task,
-      // 锁屏固定用那一套深色 token，不跟系统浅色模式走。
-      palette: StrongReminderPalette.lockScreen,
       onComplete: () async {
         await _pageChannel.invokeMethod<void>('complete').catchError((_) {});
       },
       onSnooze: (minutes) async {
-        await _pageChannel
-            .invokeMethod<void>('snooze', {'minutes': minutes})
-            .catchError((_) {});
+        // 原生侧**立刻**把下一次闹钟排上，再回答 true/false；这里只把结果交给
+        // 页面去显示「已稍后 5 分钟」。以前只入队、等主应用启动才重排，锁屏
+        // 场景下用户不会打开应用，于是 5 分钟后什么都不会发生。
+        try {
+          final scheduled = await _pageChannel.invokeMethod<bool>(
+            'snooze',
+            {'minutes': minutes},
+          );
+          return scheduled ?? false;
+        } on Object {
+          return false;
+        }
       },
     );
   }

@@ -9,9 +9,11 @@
  * 「今天已完成」又把整条任务塞进 `completed`，今日/清单两页根本不渲染那一组。
  *
  * 这里钉住四件事：
- *   1. 今天有一次（做没做完都算）→ 在「今天」组；勾掉之后仍然可见且是勾选状态；
+ *   1. 今天这一次（还没到点，或已经勾掉）→ 在「今天」组；今天这一次过点还没勾
+ *      → 在「逾期」；
  *   2. 明天那一次 → 在「近三日」，按明天的日期显示；
- *   3. 昨天漏掉的那一次 → 在「逾期」；
+ *   3. 昨天及更早漏掉的实例跨天之后**不再算逾期**（和手机端一致），那天的记录
+ *      仍然留在日历里；
  *   4. 分组的日期和日历（occurrenceMap）展开出来的是同一天、同一时刻。
  */
 
@@ -67,13 +69,22 @@ afterEach(() => {
 });
 
 describe('重复任务按发生的那一天分组', () => {
-  it('今天有一次（没做完）→ 出现在「今天」组', () => {
-    const windows = groupTaskWindows([wakeUp()], NOW, true);
+  it('今天这一次还没到点（没做完）→ 出现在「今天」组', () => {
+    // 固定看 2026-11-08 06:00：07:25 那一次还没到。
+    const early = new Date(2026, 10, 8, 6, 0).getTime();
+    const windows = groupTaskWindows([wakeUp()], early, true);
 
     expect(windows.today.map((entry) => entry.id)).toEqual([TASK_ID]);
     // 卡片代表今天这一次，不是建任务那天的日期。
     expect(daysOf(windows.today)).toEqual([KEY_TODAY]);
     expect(windows.overdue).toHaveLength(0);
+  });
+
+  it('今天这一次过了点还没勾 → 进「逾期」组（只算今天这一次）', () => {
+    const windows = groupTaskWindows([wakeUp()], NOW, true);
+
+    expect(windows.today).toHaveLength(0);
+    expect(daysOf(windows.overdue)).toEqual([KEY_TODAY]);
   });
 
   it('今天这一次已完成 → 仍然在「今天」组，而且是勾选状态', () => {
@@ -108,19 +119,20 @@ describe('重复任务按发生的那一天分组', () => {
     expect(daysOf(windows.next3)).toEqual([dayKey(TOMORROW)]);
   });
 
-  it('昨天漏掉的那一次 → 出现在「逾期」组', () => {
-    const windows = groupTaskWindows(
-      [wakeUp({ due: { at: YESTERDAY, isAllDay: false, tz: 'Asia/Shanghai' }, createdAt: YESTERDAY })],
-      NOW,
-      true,
-    );
+  it('昨天漏掉的那一次 → 跨天之后不再进「逾期」（仍留在日历里）', () => {
+    const task = wakeUp({
+      due: { at: YESTERDAY, isAllDay: false, tz: 'Asia/Shanghai' },
+      createdAt: YESTERDAY,
+    });
+    const windows = groupTaskWindows([task], NOW, true);
 
-    expect(daysOf(windows.overdue)).toEqual([dayKey(YESTERDAY)]);
-    // 今天这一次照旧在「今天」。
-    expect(daysOf(windows.today)).toEqual([KEY_TODAY]);
+    // 逾期里只有「今天这一次」（07:25 已过、还没勾），没有昨天那一次。
+    expect(daysOf(windows.overdue)).toEqual([KEY_TODAY]);
+    // 昨天那一次仍然留在日历里。
+    expect(occurrenceMap([task], addDays(NOW, -7), addDays(NOW, 16)).has(dayKey(YESTERDAY))).toBe(true);
   });
 
-  it('漏掉好几天时逾期只留最近的一次，不会一天堆一行', () => {
+  it('漏掉好几天也不堆进逾期：只有「今天这一次」算逾期', () => {
     const fiveDaysAgo = addDays(TODAY, -5);
     const windows = groupTaskWindows(
       [wakeUp({ due: { at: fiveDaysAgo, isAllDay: false, tz: 'Asia/Shanghai' }, createdAt: fiveDaysAgo })],
@@ -129,7 +141,7 @@ describe('重复任务按发生的那一天分组', () => {
     );
 
     expect(windows.overdue).toHaveLength(1);
-    expect(daysOf(windows.overdue)).toEqual([dayKey(YESTERDAY)]);
+    expect(daysOf(windows.overdue)).toEqual([KEY_TODAY]);
   });
 
   it('今天这一次被单独跳过：今天不显示，明天那一次照旧出现在「近三日」', () => {

@@ -48,6 +48,9 @@ const Map<String, String> uiEn = {
   '每年': 'Yearly',
   '周一至周五': 'Weekdays',
   '未命名任务': 'Untitled task',
+  '已稍后 {n} 分钟': 'Snoozed for {n} min',
+  '没能安排稍后提醒，请再试一次':
+      'Could not schedule the snooze — please try again',
   '新建任务': 'New task',
   '清单详情': 'Task details',
   // 按钮与动作

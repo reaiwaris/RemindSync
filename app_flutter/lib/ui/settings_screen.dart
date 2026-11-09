@@ -17,6 +17,7 @@ import '../l10n/docs_en.dart';
 import '../l10n/languages.dart';
 import '../data/license.dart';
 import '../data/reminder_service.dart';
+import '../data/theme_preference.dart';
 import '../model/task.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_settings.dart';
@@ -574,9 +575,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// 主题写进本地。
+  ///
+  /// 唯一口径：[ThemePreference.save] 双写 shared_preferences 与数据库，
+  /// 锁屏那个独立引擎（读不到数据库）才能拿到用户刚选的那一档。
   Future<void> _persistTheme(String label) async {
-    final stored = prefsValueForMode(themeModeFromLabel(label));
-    await PrefsBackend.write('theme_mode', stored);
+    await ThemePreference.save(themeModeFromLabel(label));
   }
 
   /// 导出：把 JSON 显示在一个可选中的弹窗里，顺手复制到剪贴板。

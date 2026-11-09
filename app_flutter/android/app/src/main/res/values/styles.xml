@@ -16,9 +16,14 @@
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
 
-    <!-- 强提醒的锁屏页：全屏、应用深色页底色、无标题栏。它只显示提醒本身
-         （Flutter 那一页），不是应用主界面。窗口底色与 AppColors.page 一致，
-         引擎起来之前不会先闪一帧别的颜色。 -->
+    <!-- 强提醒的锁屏页：全屏、无标题栏。它只显示提醒本身（Flutter 那一页），
+         不是应用主界面。
+
+         这里的 #0B0B0A 只是**兜底**：真正的窗口底色在
+         StrongReminderFlutterActivity.applyWindowBackground() 里按用户选的主题
+         （FlutterSharedPreferences 的 flutter.theme_mode）重新设一次，浅色主题
+         下是 #FFFFFF。XML 读不到偏好，所以先给深色那一档，加上
+         windowDisablePreview 就不会先闪一帧预览图。 -->
     <style name="StrongReminderTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0B0B0A</item>
         <item name="android:statusBarColor">#0B0B0A</item>

@@ -635,3 +635,30 @@ export function sortTasks(tasks: Task[], weekStartsMonday: boolean): Task[] {
     return a.createdAt - b.createdAt;
   });
 }
+
+/**
+ * 「今日 / 清单」分组内的统一顺序：按 `due.at` **升序**（时间早的在前）。
+ *
+ *  - 没有时间的任务排最后；
+ *  - 同一时刻按标题升序——用 `<` 比较 UTF-16 码位，和手机端 Dart 的
+ *    `String.compareTo` 是同一套顺序；标题一样再按 id（两台设备上是同一个 uuid），
+ *    所以同一批任务在桌面和手机上顺序一致；
+ *  - 逾期组也按时间升序（以前是「最近漏的在前」）。
+ */
+export function sortByDueTime(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    const av = a.due ? a.due.at : null;
+    const bv = b.due ? b.due.at : null;
+    if (av === null && bv === null) return compareByTitle(a, b);
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    if (av !== bv) return av - bv;
+    return compareByTitle(a, b);
+  });
+}
+
+function compareByTitle(a: Task, b: Task): number {
+  if (a.title !== b.title) return a.title < b.title ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+}

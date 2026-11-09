@@ -6,11 +6,12 @@
  * 今天这一次在「今日」里，其中一些已经在手机上报过完成，桌面却一条都没体现。
  *
  * 这里用**固定日期**（2026-11-09 10:00 本地，第一次到期 11-06 07:25）钉住：
- *   1. 今天这一次进「今天」，卡片显示的是 11/9 07:25，不是 11/6；
- *   2. 11/8 没做 → 进「逾期」，日期是 11/8；
+ *   1. 今天这一次过了点还没做 → 进「逾期」，卡片显示的是 11/9 07:25，不是 11/6；
+ *   2. 11/8 漏掉的那一次跨天之后不再算逾期（那天的记录仍在日历里）；
  *   3. completedDays 里有 11/9（桌面 `YYYY-MM-DD` 或手机 `YYYY-MM-DDTHH:mm`）
  *      → 今天那条是勾选状态，仍在今天组，且不算逾期；
- *   4. 11/8 已经完成过（两种写法）→ 不再作为逾期项出现；
+ *   4. 11/8 已经完成过（两种写法）→ 昨天那一次不出现；今天还没做的话，今天的
+ *      这一次照常算逾期；
  *   5. 每周重复同样按下一次出现日推进；
  *   6. 规则解析放宽（`FREQ=YEARLY`、`RRULE:` 前缀、JSON/小写写法）后不再退回
  *      「只有第一次」那一次。
@@ -22,7 +23,7 @@ import { TaskCard, dueLabel, isDoneOn, isOverdue } from '../src/components/TaskC
 import { groupTaskWindows } from '../src/views/TasksViews';
 import { applyOp, buildOp, emptyDoc, expandOccurrences, materializeTask, parseRrule, taskDocId } from '../src/core/crdt';
 import { HlcClock } from '../src/core/hlc';
-import { computeDashboard } from '../src/core/stats';
+import { computeDashboard, occurrenceMap } from '../src/core/stats';
 import { createTranslator } from '../src/i18n';
 import { dayKey } from '../src/core/time';
 import type { Task } from '../src/core/types';
@@ -68,31 +69,28 @@ const days = (list: Task[]): string[] => list.map((entry) => dayKey(entry.due!.a
 afterEach(() => cleanup());
 
 describe('每天重复：今天这一次按今天的日期出现', () => {
-  it('11/6 首次到期，11/9 在「今天」组，卡片显示 11/9 07:25 而不是 11/6', () => {
+  it('11/6 首次到期，11/9 这一次 07:25 已过点没做 → 进「逾期」，卡片显示 11/9 而不是 11/6', () => {
     const windows = groupTaskWindows([wakeUp()], NOW, true);
 
-    expect(windows.today).toHaveLength(1);
-    expect(days(windows.today)).toEqual(['2026-11-09']);
-    const at = windows.today[0].due!.at;
+    expect(days(windows.overdue)).toEqual(['2026-11-09']);
+    const at = windows.overdue[0].due!.at;
     expect(new Date(at).getHours()).toBe(7);
     expect(new Date(at).getMinutes()).toBe(25);
     // 今天的实例只显示时刻；既不能退回建任务的 11/6，也不能是别的日子。
-    expect(dueLabel(windows.today[0], 'zh-Hans', t, NOW)).toBe('07:25');
-    expect(dayKey(windows.today[0].due!.at)).not.toBe('2026-11-06');
+    expect(dueLabel(windows.overdue[0], 'zh-Hans', t, NOW)).toBe('07:25');
+    expect(dayKey(at)).not.toBe('2026-11-06');
   });
 
-  it('11/8 没做 → 进「逾期」，日期显示 11/8', () => {
-    const windows = groupTaskWindows([wakeUp()], NOW, true);
+  it('11/8 漏掉的那一次 → 跨天之后不再算逾期，只留在日历里', () => {
+    const task = wakeUp();
+    const windows = groupTaskWindows([task], NOW, true);
 
-    expect(windows.overdue).toHaveLength(1);
-    expect(days(windows.overdue)).toEqual(['2026-11-08']);
-    const row = windows.overdue[0];
-    expect(isOverdue(row, NOW, row.due!.at)).toBe(true);
-    // 卡片上的日期来自这一次的实例（11/8），不是建任务的 11/6。
-    const label = dueLabel(row, 'zh-Hans', t, NOW);
-    expect(label).toContain('07:25');
-    expect(label).toMatch(/昨天|11月8日/);
-    expect(label).not.toContain('11月6日');
+    // 逾期里只有今天（11/9 07:25 已过、还没勾）这一次，没有 11/8 那一次。
+    expect(days(windows.overdue)).toEqual(['2026-11-09']);
+    expect(days(windows.overdue)).not.toContain('2026-11-08');
+    // 历史仍然在日历上。
+    const calendar = occurrenceMap([task], new Date(2026, 10, 2).getTime(), new Date(2026, 10, 16).getTime());
+    expect(calendar.has('2026-11-08')).toBe(true);
   });
 
   it('明天（11/10）这一次在「近三日」，日期是 11/10', () => {
@@ -134,12 +132,11 @@ describe('手机报的完成（completedDays 带时刻）在桌面上生效', ()
     expect(isOverdue(row, NOW, row.due!.at)).toBe(false);
   });
 
-  it('completedDays 含 11/8（两种写法）→ 那一项不再进「逾期」', () => {
+  it('completedDays 含 11/8（两种写法）→ 昨天那一次不会作为逾期出现', () => {
     for (const note of ['2026-11-08', '2026-11-08T19:45']) {
       const windows = groupTaskWindows([wakeUp({ completedDays: [note] })], NOW, true);
-      expect(windows.overdue, note).toHaveLength(0);
-      // 今天这一次还没做，照旧在「今天」。
-      expect(days(windows.today), note).toEqual(['2026-11-09']);
+      // 逾期里只有今天（11/9 07:25 已过、还没勾）这一次，没有 11/8。
+      expect(days(windows.overdue), note).toEqual(['2026-11-09']);
     }
   });
 
@@ -192,11 +189,11 @@ describe('每周重复：按下一次出现日推进', () => {
   const weekly = (over: Partial<Task> = {}): Task =>
     wakeUp({ recurrence: 'FREQ=WEEKLY', ...over });
 
-  it('11/6（周五）那一串：今天没有实例，逾期 11/6，下一次 11/13 在「近七日」', () => {
+  it('11/6（周五）那一串：今天没有实例，11/6 漏掉的不再逾期，下一次 11/13 在「近七日」', () => {
     const windows = groupTaskWindows([weekly()], NOW, true);
 
     expect(windows.today).toHaveLength(0);
-    expect(days(windows.overdue)).toEqual(['2026-11-06']);
+    expect(windows.overdue).toHaveLength(0);
     expect(days(windows.next7)).toEqual(['2026-11-13']);
   });
 
@@ -246,13 +243,14 @@ describe('规则解析放宽：不再因为认不出规则就只给第一次', (
     expect(occurrences[0]).toBe(FIRST);
   });
 
-  it('YEARLY 的任务在 11/9 停在 2026-11-06（前进了一年），不是 2025 年那次', () => {
+  it('YEARLY 的任务停在 2026-11-06（前进了一年），但跨天之后不再算逾期', () => {
     const yearly = wakeUp({
       recurrence: 'FREQ=YEARLY',
       due: { at: new Date(2025, 10, 6, 7, 25).getTime(), isAllDay: false, tz: null },
     });
     const windows = groupTaskWindows([yearly], NOW, true);
-    expect(days(windows.overdue)).toEqual(['2026-11-06']);
+    // 11/6 是历史（日历里还在），列表里不按逾期挂出来；今天也没有它的实例。
+    expect(windows.overdue).toHaveLength(0);
     expect(windows.today).toHaveLength(0);
   });
 });

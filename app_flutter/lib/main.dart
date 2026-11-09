@@ -13,6 +13,7 @@ import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
 import 'l10n/app_locale.dart';
 import 'data/task_store.dart';
+import 'data/theme_preference.dart';
 import 'model/task.dart';
 import 'ui/boot_screen.dart';
 import 'ui/background.dart';
@@ -138,9 +139,10 @@ class _BootstrapState extends State<_Bootstrap> {
     await AppPrefs.loadCheckDiagnostics();
     AppPrefs.weekStartsOnMonday =
         (await PrefsBackend.read('week_starts_monday')) != '0';
-    final theme = await PrefsBackend.read('theme_mode');
     final radius = await PrefsBackend.read('radius');
-    final mode = themeModeFromPrefs(theme);
+    // 主题走唯一口径：ThemePreference 先读 shared_preferences、再读数据库，
+    // 写的时候两边都写。锁屏那个独立引擎读的是同一份（见 strong_reminder_main.dart）。
+    final mode = await ThemePreference.load();
     final value = double.tryParse(radius ?? '') ?? 8;
     // 存的是用户选的值；界面用哪个由授权状态决定（降级 → 默认 8）。
     AppPrefs.radius = value;
@@ -302,14 +304,11 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   }
 
   /// 把主题写进本地：下次启动读回来。
+  ///
+  /// 走 [ThemePreference.save]（shared_preferences + 数据库双写），锁屏那个
+  /// 独立引擎才读得到同一份。
   Future<void> _persistThemeMode(ThemeMode mode) async {
-    final label = _labelFor(mode);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('theme_mode', label);
-    } catch (error) {
-      debugPrint('save theme failed: $error');
-    }
+    await ThemePreference.save(mode);
   }
 
   /// 圆角写进本地。
@@ -329,24 +328,8 @@ class _RemindSyncAppState extends State<RemindSyncApp>
       return;
     }
     appThemeMode.value = mode;
-    final label = switch (mode) {
-      ThemeMode.light => 'light',
-      ThemeMode.dark => 'dark',
-      ThemeMode.system => 'system',
-    };
-    // 存下来：下次打开还是这一个。
-    void_applyPreference(label);
-  }
-
-  String _labelFor(ThemeMode mode) => prefsValueForMode(mode);
-
-  Future<void> void_applyPreference(String label) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('theme_mode', label);
-    } catch (error) {
-      debugPrint('save theme failed: $error');
-    }
+    // 存下来：下次打开还是这一个；锁屏提醒页也读这一份。
+    _persistThemeMode(mode);
   }
 
   /// Save the chosen locale and restart the app so all widgets pick it up.

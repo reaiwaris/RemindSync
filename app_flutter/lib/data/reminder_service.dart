@@ -1010,6 +1010,7 @@ class ReminderService {
               taskId: item['taskId'] as String? ?? '',
               action: item['action'] as String? ?? '',
               minutes: (item['minutes'] as num?)?.toInt() ?? 5,
+              rescheduled: item['rescheduled'] == true,
             ),
       ];
     } catch (_) {
@@ -1277,6 +1278,7 @@ class StrongReminderAction {
     required this.taskId,
     required this.action,
     this.minutes = 5,
+    this.rescheduled = false,
   });
 
   final String taskId;
@@ -1285,6 +1287,12 @@ class StrongReminderAction {
   final String action;
 
   final int minutes;
+
+  /// 「稍后」这一次是不是已经在**原生侧**排上了。
+  ///
+  /// 锁屏那一页点稍后时，`StrongReminderFlutterActivity` 会立刻重排闹钟并把
+  /// 这一位写成 true；Dart 侧取走队列时就不能再排一遍，否则会把它往后推。
+  final bool rescheduled;
 
   bool get isDone => action == 'done';
 

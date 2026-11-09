@@ -201,9 +201,20 @@ class AppPrefs {
   }
 
   /// 保存紧凑模式。
+  ///
+  /// 除了 [PrefsBackend]（数据库优先），也往 shared_preferences 写一份同一个
+  /// key：锁屏强提醒页是**独立引擎**，读不到数据库，只能从这里拿
+  /// （`lib/strong_reminder_main.dart` 在 runApp 前读回 `AppPrefs.compact`，
+  /// 页面据此决定用不用紧凑尺寸）。和主题一样：同一个 key、同一个值，不另存状态。
   static Future<void> setCompact(bool value) async {
     compact = value;
     await _save('compact', value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('compact', value ? '1' : '0');
+    } catch (_) {
+      // 写不进 shared_preferences 时数据库还兜着：主应用照样记得住。
+    }
   }
 
   /// 保存底部栏样式。

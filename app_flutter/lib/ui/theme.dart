@@ -30,6 +30,13 @@ class AppColors {
 
   static Color _pick(Color light, Color dark) => _dark ? dark : light;
 
+  /// 和 [_pick] 一样，但明暗由调用方给。
+  ///
+  /// 锁屏强提醒页跑在**另一个引擎**里，那里没有 `applyBrightness` 这一步；
+  /// 它按自己解析出来的 [Brightness] 取色，不能去读全局的 [_dark]。
+  static Color pickFor(Brightness brightness, Color light, Color dark) =>
+      brightness == Brightness.dark ? dark : light;
+
   /// 把一块底色按「玻璃强度」算成半透明。
   ///
   /// **所有**会透出背景的面（卡片、底部栏、弹窗、输入框、设置页）都走这一个
@@ -222,14 +229,22 @@ class AppColors {
   static Color? priorityLowOverride;
   static Color? priorityNoneOverride;
 
-  static Color get priorityHigh =>
-      priorityHighOverride ?? _pick(const Color(0xFFE5484D), const Color(0xFFE5484D));
-  static Color get priorityMedium =>
-      priorityMediumOverride ?? _pick(const Color(0xFF6B6B6B), const Color(0xFF9A9A9A));
-  static Color get priorityLow =>
-      priorityLowOverride ?? _pick(const Color(0xFF5FB865), const Color(0xFF5FB865));
-  static Color get priorityNone =>
-      priorityNoneOverride ?? _pick(const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
+  static Color get priorityHigh => priorityHighFor(_brightness);
+  static Color get priorityMedium => priorityMediumFor(_brightness);
+  static Color get priorityLow => priorityLowFor(_brightness);
+  static Color get priorityNone => priorityNoneFor(_brightness);
+
+  /// 同上，但明暗由调用方给：锁屏提醒页在自己的引擎里，读不到全局 [_dark]。
+  static Color priorityHighFor(Brightness brightness) =>
+      priorityHighOverride ?? pickFor(brightness, const Color(0xFFE5484D), const Color(0xFFE5484D));
+  static Color priorityMediumFor(Brightness brightness) =>
+      priorityMediumOverride ?? pickFor(brightness, const Color(0xFF6B6B6B), const Color(0xFF9A9A9A));
+  static Color priorityLowFor(Brightness brightness) =>
+      priorityLowOverride ?? pickFor(brightness, const Color(0xFF5FB865), const Color(0xFF5FB865));
+  static Color priorityNoneFor(Brightness brightness) =>
+      priorityNoneOverride ?? pickFor(brightness, const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
+
+  static Brightness get _brightness => _dark ? Brightness.dark : Brightness.light;
 
   static Color get overdueMark => _pick(const Color(0xFFF0A020), const Color(0xFFF0A020));
 }

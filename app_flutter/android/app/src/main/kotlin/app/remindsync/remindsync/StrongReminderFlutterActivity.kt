@@ -2,7 +2,9 @@ package app.remindsync.remindsync
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -33,8 +35,16 @@ import io.flutter.plugin.common.MethodChannel
  * 所以锁屏上不可能露出任务列表。数据（标题 / 时间 / 任务 id）通过 Intent extra
  * 进来，由 [PAGE_CHANNEL] 的 `getData` 交给 Dart。
  *
- * 页面上按下的动作仍然写进 [StrongActions.ACTION_FILE]，等 Dart 侧下次启动 /
- * 回到前台时执行；引擎随 Activity 一起销毁，不常驻内存。
+ * 页面上按下的动作写进 [StrongActions.ACTION_FILE]，等 Dart 侧下次启动 /
+ * 回到前台时更新任务状态。**但「稍后」不依赖它**：点稍后的那一刻，这里会立刻
+ * 调 [StrongAlarm.schedule] 把下一次闹钟排到 now + N 分钟（见 [snooze]），
+ * 所以即使用户一直不打开应用、进程早被系统收走，5 分钟后照样会再弹一次。
+ *
+ * ## 主题
+ *
+ * 窗口底色跟着用户在应用里选的主题走（读 `FlutterSharedPreferences` 里的
+ * `flutter.theme_mode`，和 Dart 侧 `ThemePreference` 是同一个 key）。写死深色的
+ * 话，浅色主题的用户在引擎画出第一帧之前会先看到一片黑。
  */
 class StrongReminderFlutterActivity : FlutterActivity() {
 
@@ -101,6 +111,36 @@ class StrongReminderFlutterActivity : FlutterActivity() {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
         }
+        // 引擎画出第一帧之前，用户看到的就是这块窗口底色：它必须和
+        // StrongReminderTheme 里写死的那一档（深色）区分开，跟着偏好走。
+        applyWindowBackground()
+    }
+
+    /**
+     * 让窗口底色跟用户选的主题一致。
+     *
+     * 读的是 shared_preferences 插件的那份文件（`FlutterSharedPreferences`，
+     * 每一项都带 `flutter.` 前缀），也就是 Dart 侧 `ThemePreference` 写的同一个
+     * key——锁屏这一页是独立引擎，只能从存储里拿。
+     *
+     * `system` / 读不到：按系统当前的深色开关走。
+     */
+    private fun applyWindowBackground() {
+        val color = Color.parseColor(if (prefersDark()) "#0B0B0A" else "#FFFFFF")
+        window.setBackgroundDrawable(ColorDrawable(color))
+    }
+
+    private fun prefersDark(): Boolean {
+        val stored = runCatching {
+            getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getString("flutter.theme_mode", null)
+        }.getOrNull()
+        return when (stored) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -134,17 +174,18 @@ class StrongReminderFlutterActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getData" -> result.success(data())
-                    // 完成 / 稍后只记录，不在这里 finish：Dart 侧还要走 220ms
-                    // 的收尾动画，再由 leaveApp 统一关闭。
+                    // 完成 / 稍后都不在这里 finish：Dart 侧还要走收尾动画（稍后还会
+                    // 先显示一句「已稍后 N 分钟」），再由 leaveApp 统一关闭。
                     "complete" -> {
                         recordAction(StrongActions.ACTION_DONE)
                         result.success(true)
                     }
                     "snooze" -> {
-                        // 页面固定 5 分钟，但把数字带过来，Dart 侧改了也不用动原生。
-                        val minutes = call.argument<Number>("minutes")?.toInt() ?: 5
-                        recordAction(StrongActions.ACTION_SNOOZE, minutes)
-                        result.success(true)
+                        // 页面会把自己的分钟数带过来（默认 5）。
+                        val minutes = call.argument<Number>("minutes")?.toInt()
+                            ?: StrongActions.DEFAULT_SNOOZE_MINUTES
+                        // 返回 true 表示闹钟**已经排上**：Dart 侧据此显示「已稍后」。
+                        result.success(snooze(minutes))
                     }
                     "dismiss" -> {
                         result.success(true)
@@ -176,7 +217,7 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         )
     }
 
-    private fun recordAction(action: String, minutes: Int = 5) {
+    private fun recordAction(action: String, minutes: Int = StrongActions.DEFAULT_SNOOZE_MINUTES) {
         if (handled) return
         handled = true
         val current = intent
@@ -185,6 +226,52 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         StrongActions.append(this, taskId, action, minutes)
         StrongActions.cancelNotification(this, key)
         stopVibration()
+    }
+
+    /**
+     * 「稍后 N 分钟」：**先在原生侧重排闹钟**，再把动作记进队列。
+     *
+     * 这就是「点了稍后什么都没发生」的修法。以前这里只写了
+     * `StrongActions.append(...)`，真正重排要等 Dart 侧（主应用）下次启动 / 回到
+     * 前台跑 `HomeShell._drainStrongActions`。锁屏场景下用户不会打开应用，队列
+     * 永远没有执行者，闹钟自然没排上——5 分钟后什么都不发生。
+     *
+     * 现在闹钟在进程里就地排上（AlarmManager，到点由 [StrongReminderReceiver]
+     * 拉起全屏页），不依赖应用进程活着；队列只留给 Dart 侧更新任务状态，
+     * 并且带上 `rescheduled = true`，免得它再排一次把时间往后推。
+     *
+     * @return true = 闹钟真的排上了。
+     */
+    private fun snooze(minutes: Int): Boolean {
+        if (handled) return false
+        val current = intent
+        val taskId = current.getStringExtra(EXTRA_TASK_ID).orEmpty()
+        val key = current.getStringExtra(EXTRA_KEY).orEmpty()
+        // 1 分钟起步、最长一天：页面上给的是 5，调用方改坏了也不至于排个负数。
+        val minutesSafe = minutes.coerceIn(1, 24 * 60)
+        val at = System.currentTimeMillis() + minutesSafe * 60_000L
+        // 这里的 key 必须和 Dart 侧 cancelStrongAlarm 的 `snooze:$taskId` 一致。
+        val scheduled = StrongAlarm.schedule(
+            context = this,
+            taskId = taskId,
+            atMillis = at,
+            key = StrongActions.snoozeKey(taskId),
+            title = current.getStringExtra(EXTRA_TITLE).orEmpty(),
+            body = current.getStringExtra(EXTRA_BODY).orEmpty(),
+            // 下一次响的时候，页面上显示的就是「几分钟后」这个时刻。
+            dueAtMillis = at,
+        )
+        StrongActions.append(
+            this,
+            taskId,
+            StrongActions.ACTION_SNOOZE,
+            minutesSafe,
+            rescheduled = scheduled,
+        )
+        handled = true
+        StrongActions.cancelNotification(this, key)
+        stopVibration()
+        return scheduled
     }
 
     override fun onDestroy() {

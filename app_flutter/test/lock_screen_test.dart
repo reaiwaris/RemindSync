@@ -7,6 +7,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/data/reminder_service.dart';
@@ -24,6 +25,25 @@ String _tagBlock(String xml, String name) {
 }
 
 String _read(String path) => File(path).readAsStringSync();
+
+/// 取出某个函数从签名到配对右花括号的那一段（按花括号计数，够读 Kotlin 了）。
+String _functionBlock(String source, String signature) {
+  final start = source.indexOf(signature);
+  if (start < 0) return '';
+  final open = source.indexOf('{', start);
+  if (open < 0) return '';
+  var depth = 0;
+  for (var index = open; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') depth += 1;
+    if (char == '}') {
+      depth -= 1;
+      if (depth == 0) return source.substring(start, index + 1);
+    }
+  }
+  return source.substring(start);
+}
+
 
 const _manifestPath = 'android/app/src/main/AndroidManifest.xml';
 const _activityPath =
@@ -151,7 +171,7 @@ void main() {
           reason: '原生要的入口名在 main.dart 里找不到，真机就是黑屏');
 
       final entry = _read(_entryPath);
-      expect(entry.contains('void runStrongReminderApp()'), isTrue);
+      expect(entry.contains('Future<void> runStrongReminderApp()'), isTrue);
       expect(entry.contains('ui/strong_reminder_screen.dart'), isTrue,
           reason: '锁屏页必须复用应用原本那一页');
       expect(entry.contains('home_shell.dart'), isFalse,
@@ -204,30 +224,53 @@ void main() {
           reason: '上滑只关闭页面，不记录完成');
     });
 
-    test('锁屏页用应用深色主题的色值与圆角', () {
+    test('提醒页跟着主题明暗取色，没有「锁屏专用固定深色」', () {
       final screen = _read(_screenPath);
-      // 锁屏那一套固定 token：和主应用的深色页保持一致。
-      expect(screen.contains('Color(0xFF0B0B0A)'), isTrue, reason: '页面底色');
-      expect(screen.contains('Color(0xFF151513)'), isTrue, reason: '卡片底色');
-      expect(screen.contains('Color(0xFFF4F4F1)'), isTrue, reason: '正文');
-      expect(screen.contains('Color(0xFFA6A6A1)'), isTrue, reason: '次要文字');
-      expect(screen.contains('radius: 28'), isTrue, reason: '卡片圆角拉满 28dp');
-      expect(screen.contains('static const StrongReminderPalette lockScreen'),
-          isTrue, reason: '锁屏页必须显式选锁屏那一套配色');
+      // 两个入口（应用内 / 锁屏独立引擎）都按 Theme 的 brightness 取一套。
+      expect(screen.contains('StrongReminderPalette.of('), isTrue);
+      expect(screen.contains('Theme.of(context).brightness'), isTrue,
+          reason: '页面必须读当前主题，而不是写死一档');
+      expect(screen.contains('dense: AppPrefs.compact'), isTrue,
+          reason: '紧凑密度也要带上，锁屏页不能和主应用长得不一样');
+      expect(screen.contains('static const StrongReminderPalette'), isFalse,
+          reason: '上一版写死的锁屏深色，就是「切了浅色提醒页还是全黑」的根因');
+
+      // 浅色一套：白底、浅灰卡片、近黑正文、6.5:1 的次要文字。
+      expect(screen.contains('Color(0xFFFFFFFF)'), isTrue, reason: '浅色页面底色');
+      expect(screen.contains('Color(0xFFF7F7F5)'), isTrue, reason: '浅色卡片');
+      expect(screen.contains('Color(0xFF0A0A0A)'), isTrue, reason: '浅色正文');
+      expect(screen.contains('Color(0xFF5E5E5E)'), isTrue, reason: '浅色次要文字');
+
+      // 深色那一套保持原样。
+      expect(screen.contains('Color(0xFF0B0B0A)'), isTrue, reason: '深色页面底色');
+      expect(screen.contains('Color(0xFF151513)'), isTrue, reason: '深色卡片');
+      expect(screen.contains('Color(0xFFF4F4F1)'), isTrue, reason: '深色正文');
+      expect(screen.contains('Color(0xFFA6A6A1)'), isTrue, reason: '深色次要文字');
 
       final entry = _read(_entryPath);
-      expect(entry.contains('StrongReminderPalette.lockScreen'), isTrue,
-          reason: '独立入口要把锁屏配色传给同一页');
+      expect(entry.contains('await ThemePreference.load()'), isTrue,
+          reason: '锁屏引擎只能从存储里读主题，必须在 runApp 之前读');
+      expect(entry.contains('themeMode: themeMode'), isTrue,
+          reason: '读到的那一档要交给根 Widget 的 MaterialApp');
     });
 
-    test('完成 / 稍后写进 strong_actions.json 队列，关闭不写', () {
+    test('原生首帧窗口底色读同一份偏好（flutter.theme_mode）', () {
+      final activity = _read(_activityPath);
+      expect(activity.contains('"FlutterSharedPreferences"'), isTrue);
+      expect(activity.contains('"flutter.theme_mode"'), isTrue,
+          reason: 'shared_preferences 插件的 key 前缀');
+      expect(activity.contains('applyWindowBackground()'), isTrue);
+      expect(activity.contains('#FFFFFF'), isTrue, reason: '浅色主题下首帧不能先闪黑');
+      expect(activity.contains('UI_MODE_NIGHT_MASK'), isTrue,
+          reason: '「跟随系统」时按系统深色开关');
+    });
+
+    test('完成走队列，关闭不写', () {
       final activity = _read(_activityPath);
       expect(
           activity.contains('PAGE_CHANNEL = "app.remindsync/strong"'), isTrue);
       expect(activity.contains('recordAction(StrongActions.ACTION_DONE)'),
           isTrue);
-      expect(
-          activity.contains('recordAction(StrongActions.ACTION_SNOOZE'), isTrue);
       // 关闭（上滑 / 返回）只 finish，不经过 recordAction。
       expect(activity.contains('"leaveApp" ->'), isTrue);
       expect(activity.contains('"dismiss" ->'), isTrue);
@@ -242,6 +285,56 @@ void main() {
       expect(mainKt.contains('StrongActions.popActions(applicationContext)'),
           isTrue,
           reason: '主界面回到前台时要把队列取走执行');
+    });
+
+    test('「稍后」立刻在原生侧重排闹钟：now + 分钟数，不等 Dart 队列', () {
+      final activity = _read(_activityPath);
+      final body = _functionBlock(activity, 'private fun snooze(');
+      expect(body, isNotEmpty, reason: '稍后要有一个原生函数负责重排');
+      expect(body.contains('StrongAlarm.schedule('), isTrue,
+          reason: '根因：以前只 StrongActions.append 入队，等主应用下次启动才重排；'
+              '锁屏场景用户不会打开应用，于是 5 分钟后什么都不发生');
+      expect(
+        body.contains('System.currentTimeMillis() + minutesSafe * 60_000L'),
+        isTrue,
+        reason: '下一次提醒必须是 now + 分钟数',
+      );
+      expect(body.contains('StrongActions.snoozeKey(taskId)'), isTrue,
+          reason: 'key 要和 Dart 侧 cancelStrongAlarm 的 snooze: 前缀一致');
+      expect(body.contains('dueAtMillis = at'), isTrue,
+          reason: '重排出来的那一页要显示新的提醒时刻');
+      // 返回 true 才代表真的排上了：Dart 侧据此显示「已稍后」。
+      expect(activity.contains('result.success(snooze(minutes))'), isTrue);
+      expect(activity.contains('"snooze" ->'), isTrue);
+    });
+
+    test('稍后分钟数可配置，默认 5', () {
+      final screen = _read(_screenPath);
+      expect(screen.contains('defaultSnoozeMinutes = 5'), isTrue);
+      expect(screen.contains('this.snoozeMinutes = defaultSnoozeMinutes'), isTrue);
+      expect(screen.contains('widget.snoozeMinutes'), isTrue);
+
+      final actions = _read(_actionsPath);
+      expect(actions.contains('DEFAULT_SNOOZE_MINUTES = 5'), isTrue);
+      expect(actions.contains('fun snoozeKey('), isTrue);
+
+      final activity = _read(_activityPath);
+      expect(activity.contains('StrongActions.DEFAULT_SNOOZE_MINUTES'), isTrue,
+          reason: '页面没带分钟数时原生用同一个默认值');
+      expect(activity.contains('coerceIn(1, 24 * 60)'), isTrue);
+    });
+
+    test('稍后动作带 rescheduled 标记，Dart 侧不会再排一遍', () {
+      final actions = _read(_actionsPath);
+      expect(actions.contains('put("rescheduled", rescheduled)'), isTrue);
+      expect(actions.contains('rescheduled: Boolean = false'), isTrue);
+
+      final dart = _read('lib/data/reminder_service.dart');
+      expect(dart.contains('rescheduled: item[\'rescheduled\'] == true'), isTrue);
+
+      final shell = _read('lib/ui/home_shell.dart');
+      expect(shell.contains('if (!action.rescheduled)'), isTrue,
+          reason: '已经原生重排过的不要再排一次，否则「稍后」会被推后两遍');
     });
 
     testWidgets('锁屏打开的是应用那一页：标题、时间、手势提示都在', (tester) async {
@@ -329,6 +422,82 @@ void main() {
 
       expect(calls, isNot(contains('complete')));
       expect(calls, contains('leaveApp'));
+    });
+
+    testWidgets('点「稍后 5 分钟」：通知原生重排、显示已稍后、然后关闭页面',
+        (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final snoozes = <MethodCall>[];
+      final reminderCalls = <String>[];
+      messenger.setMockMethodCallHandler(_pageChannel, (call) async {
+        if (call.method == 'getData') return _sampleData();
+        if (call.method == 'snooze') {
+          snoozes.add(call);
+          // 原生排上闹钟才会回 true。
+          return true;
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(_reminderChannel, (call) async {
+        reminderCalls.add(call.method);
+        return true;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(_pageChannel, null);
+        messenger.setMockMethodCallHandler(_reminderChannel, null);
+      });
+
+      await tester.pumpWidget(const StrongReminderLockApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('strong-reminder-snooze')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+
+      // 1) 动作到了原生：分钟数是 5（页面默认值）。原生侧拿它排 now+5min。
+      expect(snoozes, hasLength(1));
+      expect(snoozes.single.method, 'snooze');
+      expect((snoozes.single.arguments as Map)['minutes'], 5);
+
+      // 2) 页面上看得见「已稍后 5 分钟」，而不是点了没反应。
+      expect(find.text('已稍后 5 分钟'), findsOneWidget);
+
+      // 3) 提示停留一会儿后自动关闭：锁屏页的关闭就是通知原生 leaveApp。
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(reminderCalls, contains('leaveApp'));
+    });
+
+    testWidgets('原生没排上时留在页面上，不谎报「已稍后」', (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final reminderCalls = <String>[];
+      messenger.setMockMethodCallHandler(_pageChannel, (call) async {
+        if (call.method == 'getData') return _sampleData();
+        if (call.method == 'snooze') return false;
+        return null;
+      });
+      messenger.setMockMethodCallHandler(_reminderChannel, (call) async {
+        reminderCalls.add(call.method);
+        return true;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(_pageChannel, null);
+        messenger.setMockMethodCallHandler(_reminderChannel, null);
+      });
+
+      await tester.pumpWidget(const StrongReminderLockApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('strong-reminder-snooze')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+
+      expect(find.text('已稍后 5 分钟'), findsNothing);
+      expect(find.text('没能安排稍后提醒，请再试一次'), findsOneWidget);
+      expect(reminderCalls, isNot(contains('leaveApp')),
+          reason: '没排上就留在页面上，用户还能再点一次或直接完成');
     });
   });
 }

@@ -1,8 +1,8 @@
 /**
  * Today and Lists views.
  *
- * Both render the same sectioned task list: overdue first (most recent first),
- * then today, then upcoming, with completed items collapsed behind a toggle.
+ * Both render the same sectioned task list: overdue first (soonest first),
+ * then today, then upcoming, each group ordered by due time.
  */
 
 import { useMemo } from 'react';
@@ -13,7 +13,7 @@ import { TaskCard, isDoneOn } from '../components/TaskCard';
 import { Button, EmptyState } from '../components/primitives';
 import { QuickAdd } from '../components/QuickAdd';
 import { addDays, noteDayKey, startOfDay } from '../core/time';
-import { expandOccurrences, sortTasks } from '../core/crdt';
+import { expandOccurrences, sortByDueTime, sortTasks } from '../core/crdt';
 import { isSkippedOn } from '../core/delete';
 import type { Task } from '../core/types';
 
@@ -41,43 +41,40 @@ function dayGap(start: number, at: number): number {
 /**
  * 重复任务按**发生的那一天**进组。
  *
- * 以前这里拿 `task.due.at`（建任务时第一次的日期）去分组，于是：
- *  - 「每天」的任务第二天还在用第一天的时刻，永远落在「逾期」，七天后直接掉出
- *    所有分组——日历上天天有，今日/清单里却没有；
- *  - 今天勾掉后又把整条任务塞进 `completed`，而今日/清单两页根本不渲染这一组，
- *    于是「今天完成 → 明天那次不出现」。
- *
- * 现在和日历走同一套展开（`expandOccurrences`，`skippedDays` 也在里面过滤）：
- *  - 今天这一次进「今天」，**已完成也留着**（勾选状态可见）；
- *  - 之前漏掉的那一次（最近的一次）进「逾期」，更早的算历史；
+ * 和手机端一致的逾期口径：**某一次逾期只在「那一天」算，跨天之后就不再算逾期**
+ * （那天的记录仍然留在日历里）。所以：
+ *  - 今天这一次的时间还没到、或者今天已经勾掉 → 进「今天」；
+ *  - 今天这一次已经过点、还没勾 → 进「逾期」（卡片显示「逾期 · HH:mm」）；
+ *  - 昨天及更早漏掉的实例**不进任何分组**，不会以逾期身份挂在列表上；
  *  - 未来最近的那一次按它落在哪一天进「近三日 / 近七日 / 近十五日」。
+ *
+ * 以前这里把「最近漏掉的那一次」塞进逾期，于是「每天」的任务跨天之后一直挂着
+ * 一条「逾期 · 昨天」，手机端同一批任务却在「今日」里——两端对不上。
  */
 function placeRecurring(
   task: Task,
   start: number,
+  now: number,
   in15: number,
   windows: Pick<TaskWindows, 'overdue' | 'today' | 'next3' | 'next7' | 'next15'>,
 ): void {
   const occurrences = expandOccurrences(task, addDays(start, -7), in15);
   let todayAt: number | null = null;
   let futureAt: number | null = null;
-  let missedAt: number | null = null;
   for (const at of occurrences) {
     const gap = dayGap(start, at);
-    if (gap < 0) {
-      // 之前漏掉的几次里只留最近一次：一条「每天」不该在逾期里堆七行。
-      if (missedAt === null || at > missedAt) missedAt = at;
-    } else if (gap === 0) {
+    if (gap === 0) {
       todayAt = at;
-    } else if (gap <= 14 && futureAt === null) {
+    } else if (gap > 0 && gap <= 14 && futureAt === null) {
       futureAt = at;
     }
   }
-  if (todayAt !== null) windows.today.push(asOccurrence(task, todayAt));
-  // 最近漏掉的那一次如果已经勾掉了，它就是**完成记录**、不是逾期：
-  // 按那一天判断（`completedDays` 里桌面写纯日期、手机写带时刻），
-  // 不能拿今天或 due.at 去查，也不能往前再补一条更早的。
-  if (missedAt !== null && !isDoneOn(task, missedAt)) windows.overdue.push(asOccurrence(task, missedAt));
+  if (todayAt !== null) {
+    // 只有「今天这一次、过了点、还没勾」才算逾期。`isDoneOn` 按那一天查
+    // `completedDays`（桌面写纯日期、手机写带时刻），今天勾掉就不算逾期。
+    if (todayAt < now && !isDoneOn(task, todayAt)) windows.overdue.push(asOccurrence(task, todayAt));
+    else windows.today.push(asOccurrence(task, todayAt));
+  }
   if (futureAt !== null) {
     const gap = dayGap(start, futureAt);
     if (gap <= 2) windows.next3.push(asOccurrence(task, futureAt));
@@ -113,7 +110,7 @@ export function groupTaskWindows(tasks: Task[], now: number, weekStartMonday: bo
         completed.push(task);
         continue;
       }
-      placeRecurring(task, start, in15, { overdue, today, next3, next7, next15 });
+      placeRecurring(task, start, now, in15, { overdue, today, next3, next7, next15 });
       continue;
     }
     // 一次性任务的口径完全不变（逾期按时刻算）。
@@ -135,14 +132,16 @@ export function groupTaskWindows(tasks: Task[], now: number, weekStartMonday: bo
     else if (at < in7) next7.push(task);
     else if (at < in15) next15.push(task);
   }
-  const sort = (list: Task[]) => sortTasks(list, weekStartMonday);
+  // 分组内的顺序：due.at 升序（早的在前），没有时间的排最后，同一时刻按标题。
+  // 分组本身的顺序不变：逾期 → 今天 → 近三日 → 近七日 → 近十五日。
+  // 已完成页仍用 `sortTasks`（最近完成的在前），那里读的是完成时间。
   return {
-    overdue: sort(overdue),
-    today: sort(today),
-    next3: sort(next3),
-    next7: sort(next7),
-    next15: sort(next15),
-    completed: sort(completed),
+    overdue: sortByDueTime(overdue),
+    today: sortByDueTime(today),
+    next3: sortByDueTime(next3),
+    next7: sortByDueTime(next7),
+    next15: sortByDueTime(next15),
+    completed: sortTasks(completed, weekStartMonday),
   };
 }
 

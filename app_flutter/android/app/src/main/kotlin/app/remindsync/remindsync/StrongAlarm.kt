@@ -75,7 +75,12 @@ object StrongAlarm {
         return if (id == 0) 1 else id
     }
 
-    /** 排一个到点直接拉起全屏提醒页的闹钟，并把内容记下来（重启后重排要用）。 */
+    /**
+     * 排一个到点直接拉起全屏提醒页的闹钟，并把内容记下来（重启后重排要用）。
+     *
+     * 返回 **true 表示真的排上了**：传进来的时刻已经过去时不排，返回 false。
+     * 「稍后」靠这个返回值决定要不要告诉用户「已稍后 N 分钟」。
+     */
     fun schedule(
         context: Context,
         taskId: String,
@@ -84,10 +89,12 @@ object StrongAlarm {
         title: String = "",
         body: String = "",
         dueAtMillis: Long = 0L,
-    ) {
-        if (atMillis <= System.currentTimeMillis()) return
+    ): Boolean {
+        if (atMillis <= System.currentTimeMillis()) return false
+        if (taskId.isEmpty() || key.isEmpty()) return false
         remember(context, taskId, atMillis, key, title, body, dueAtMillis)
         setAlarm(context, atMillis, key)
+        return true
     }
 
     private fun setAlarm(context: Context, atMillis: Long, key: String) {
