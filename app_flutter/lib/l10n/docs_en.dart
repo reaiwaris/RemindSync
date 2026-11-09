@@ -88,8 +88,8 @@ immediately and survives a restart. The desktop offers the same three choices.
 
 const String privacyEn = r"""
 RemindSync Privacy
-Applies to: phone 1.10.x / desktop 1.3.x
-Last updated: 2026-10-23
+Applies to: phone 1.85.x / desktop 1.3.x
+Last updated: 2026-11-09
 
 In one sentence: there is no server, and your tasks never pass through a third
 party.
@@ -98,6 +98,8 @@ party.
 - Tasks, tags, reminders and settings live in a local SQLite database inside this
   app's private folder.
 - The sync key lives in the same private folder and is never uploaded.
+- The license code is verified offline, on your device: no device identifier, no
+  activation count, no network request, nothing leaves the phone.
 - Nothing else is collected: no analytics, no crash reporting, no device
   fingerprinting, no advertising identifiers.
 
@@ -127,4 +129,70 @@ party.
 - Removing a device from the list only stops it showing there; it does not revoke
   the key. To really cut it off, generate a new sync key — older devices can no
   longer decrypt new data.
+""";
+
+const String termsEn = r"""
+RemindSync Terms & License
+Applies to: phone 1.85.x / desktop 1.3.x
+Last updated: 2026-11-09
+
+In one sentence: this is the work of an independent developer. The code is open
+source, and the licence ships inside the app.
+
+1. Copyright and licence
+- The source code is released under the GNU Affero General Public License v3.0
+  (AGPL-3.0); LICENSE and LICENSE.zh.md are in the repository.
+- AGPL-3.0 lets you use, modify and redistribute the software, including for
+  commercial use. If you run a modified version as a network service, you must
+  publish the source of that modified version.
+- Closed-source commercial use, or commercial use without publishing your
+  changes, requires a separate commercial licence. A commercial licence is a
+  contract alongside AGPL-3.0; it does not change the upstream licence.
+- The name "RemindSync", the icon and the interface design belong to the
+  author. Keep the attribution and the licence notice when you quote, screenshot
+  or redistribute.
+
+2. The license code
+- The license code grants the right to use this software. It does not transfer
+  copyright and does not transfer any ownership.
+- The code is verified offline, on your device: no network request, no device
+  identifier, no activation counting, and nothing that could stop working if a
+  server went down.
+- One-off purchase, not a subscription. The same code works on your own devices.
+- Refunds and after-sales follow the rules of the store you bought from
+  (Afdian). Please check the device and the features you need before buying.
+- A license is not an account: it provides no cloud service and stores nothing
+  for you.
+
+3. Data, backup and force majeure
+- Your data stays on your device; when you sync, encrypted files are uploaded to
+  your own drive account. The author runs no server and therefore cannot view,
+  back up, restore or recover your data.
+- Losing the sync key means losing the synced data. Write down the 12-word
+  recovery phrase and export a JSON backup now and then.
+- The author is not liable for loss of data.
+
+4. Filing and responsibility
+- The app runs no server and offers no public internet information service; the
+  build is distributed through already-filed third-party platforms, so there is
+  no ICP or App filing obligation on the author.
+- The WebDAV address you enter is your own service. If it runs on a host and
+  domain inside mainland China, the filing duties belong to you as the
+  operator, not to the author.
+- Third-party services (your drive, system notifications, speech recognition)
+  behave and remain available at their own responsibility.
+
+5. Disclaimer
+- The software is provided "as is". To the fullest extent permitted by law, the
+  author is not liable for any direct, indirect, incidental or consequential
+  loss arising from the use of, or inability to use, the software.
+- No guarantee that the software is entirely error-free, never interrupted, or
+  fit for a particular purpose. Keep your own backups of anything important.
+- The author is an independent developer; features and versions are the ones on
+  the official release page.
+
+6. Feedback and updates
+- Questions, ideas and vulnerability reports go to the repository issues page.
+  The source code, the licence and the changelog are on the repository front
+  page.
 """;

@@ -129,6 +129,9 @@ const Map<String, Map<String, String>> i18nLiteralPrefixWhitelist = {
   'lib/ui/privacy_screen.dart': {
     'RemindSync 隐私说明': '整篇隐私说明；英文版见 docs_en.dart。',
   },
+  'lib/ui/terms_screen.dart': {
+    'RemindSync 免责声明与授权': '整篇免责声明与授权；英文版见 docs_en.dart。',
+  },
 };
 
 /// `_zh` 里「简体→繁体转换后写法相同」的 key。

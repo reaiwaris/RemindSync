@@ -60,6 +60,13 @@ final Map<String, String> settingsEn = {
   '危险操作': 'Danger zone',
   '使用手册': 'User guide',
   '隐私说明': 'Privacy',
+  '免责声明与授权': 'Terms & license',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      'Three things: how the code is licensed, where your data lives, and who '
+      'is responsible when something goes wrong.',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      'The drive is yours: if it runs on a mainland-China server and domain, '
+      'the ICP filing and other compliance duties are yours to complete.',
   '关于': 'About',
   '我的数据': 'My data',
   '版本': 'Version',

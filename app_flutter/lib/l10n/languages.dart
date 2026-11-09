@@ -22,6 +22,11 @@ const Map<String, String> zhHant = {
   '标题': '標題', '时间': '時間', '全天': '全天',
   '设备名称': '裝置名稱', '安全': '安全', '危险操作': '危險操作',
   '使用手册': '使用手冊', '隐私说明': '隱私說明', '跟随系统': '跟隨系統',
+  '免责声明与授权': '免責聲明與授權',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      '這一頁講清三件事：程式碼怎麼授權、你的資料歸誰、出問題誰負責。',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      '網盤由你自己提供：用境內伺服器與網域時，ICP 備案等合規義務需自行完成。',
   '语言与地区': '語言與地區', '震动反馈': '震動回饋', '信息密度': '資訊密度',
   '每周从哪天开始': '每週從哪天開始', '周一': '週一', '周日': '週日',
   '标准': '標準', '紧凑': '緊湊', '浅色': '淺色',
@@ -55,6 +60,13 @@ const Map<String, String> ja = {
   '标题': 'タイトル', '时间': '日時', '全天': '終日',
   '设备名称': 'デバイス名', '安全': 'セキュリティ', '危险操作': '危険な操作',
   '使用手册': '使い方', '隐私说明': 'プライバシー', '跟随系统': 'システムに合わせる',
+  '免责声明与授权': '免責声明とライセンス',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      'このページで3つを説明します：コードのライセンス、データはどこにあるか、'
+      '問題が起きたとき誰がどう扱いますか。',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      'クラウドはあなたのものです：中国本土のサーバー・ドメインを使う場合は、'
+      'ICP备案などの法令手続きは自分で行ってください。',
   '震动反馈': '振動フィードバック', '信息密度': '表示密度', '每周从哪天开始': '週の開始日',
   '周一': '月曜', '周日': '日曜', '标准': '標準',
   '紧凑': 'コンパクト', '浅色': 'ライト', '深色': 'ダーク',
@@ -545,6 +557,13 @@ const Map<String, String> es = {
   '标题': 'Título', '时间': 'Cuándo', '全天': 'Todo el día',
   '设备名称': 'Nombre del dispositivo', '安全': 'Seguridad', '危险操作': 'Zona de riesgo',
   '使用手册': 'Guía de uso', '隐私说明': 'Privacidad', '跟随系统': 'Seguir el sistema',
+  '免责声明与授权': 'Aviso legal y licencia',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      'Tres cosas: cómo se licencia el código, dónde están tus datos y quién '
+      'responde cuando algo sale mal.',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      'El disco es tuyo: si usas un servidor y un dominio de China '
+      'continental, el registro ICP y demás obligaciones te corresponden a ti.',
   '震动反馈': 'Vibración', '信息密度': 'Densidad', '每周从哪天开始': 'La semana empieza en',
   '周一': 'Lunes', '周日': 'Domingo', '标准': 'Cómoda',
   '紧凑': 'Compacta', '浅色': 'Claro', '深色': 'Oscuro',
@@ -1031,6 +1050,14 @@ const Map<String, String> fr = {
   '标签': 'Étiquettes', '备注': 'Notes', '标题': 'Titre',
   '时间': 'Quand', '全天': 'Toute la journée', '安全': 'Sécurité',
   '危险操作': 'Zone sensible', '隐私说明': 'Confidentialité', '跟随系统': 'Suivre le système',
+  '免责声明与授权': 'Mentions légales et licence',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      'Trois choses : la licence du code, où sont vos données, et qui répond '
+      'quand ça ne va pas.',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      'Le disque est le vôtre : si vous utilisez un serveur et un domaine en '
+      'Chine continentale, l’enregistrement ICP et vos autres obligations '
+      'vous incombent.',
   '震动反馈': 'Retour haptique', '信息密度': 'Densité', '每周从哪天开始': 'La semaine commence le',
   '周一': 'Lundi', '周日': 'Dimanche', '标准': 'Confortable',
   '紧凑': 'Compacte', '浅色': 'Clair', '深色': 'Sombre',
@@ -1529,6 +1556,13 @@ const Map<String, String> de = {
   '标题': 'Titel', '时间': 'Wann', '全天': 'Ganztägig',
   '设备名称': 'Gerätename', '安全': 'Sicherheit', '危险操作': 'Gefahrenzone',
   '使用手册': 'Anleitung', '隐私说明': 'Datenschutz', '跟随系统': 'Systemeinstellung folgen',
+  '免责声明与授权': 'Haftungsausschluss und Lizenz',
+  '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
+      'Drei Dinge: Wie der Code lizenziert ist, wo deine Daten liegen und wer '
+      'haftet, wenn etwas schiefgeht.',
+  '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
+      'Das Laufwerk gehört dir: Bei einem Server und einer Domain in '
+      'Festlandchina liegen die ICP-Anmeldung und weitere Pflichten bei dir.',
   '震动反馈': 'Haptik', '信息密度': 'Dichte', '每周从哪天开始': 'Woche beginnt am',
   '周一': 'Montag', '周日': 'Sonntag', '标准': 'Komfortabel',
   '紧凑': 'Kompakt', '浅色': 'Hell', '深色': 'Dunkel',

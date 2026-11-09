@@ -26,6 +26,7 @@ import 'theme.dart';
 import 'toast_overlay.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
+import 'terms_screen.dart';
 import 'round_back_button.dart';
 import 'settings_metrics.dart';
 
@@ -1164,6 +1165,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           hint: tr('服务器地址'),
           keyboardType: TextInputType.url,
           textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 6),
+        // 责任边界写在这里：网盘是用户自己的服务，境内主机与域名的备案
+        // 由用户（主办者）自己办，和应用作者无关。不写清楚，日后出问题
+        // 容易扯不清。
+        Text(
+          tr('网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
         ),
         const SizedBox(height: 10),
         _WhiteField(
@@ -2899,6 +2909,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Haptics.select();
             Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const PrivacyScreen(),
+            ));
+          },
+        ),
+        // 免责声明与授权：代码怎么授权、许可证是使用权、数据归谁、
+        // 备案和责任怎么分——都写在应用里，装了就能看到，不用去翻仓库。
+        _AboutLink(
+          title: tr('免责声明与授权'),
+          onTap: () {
+            Haptics.select();
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const TermsScreen(),
             ));
           },
         ),
