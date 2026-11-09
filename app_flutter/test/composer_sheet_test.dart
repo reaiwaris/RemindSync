@@ -1,0 +1,144 @@
+/// 清单详情：一张纸，改完直接走。
+///
+/// 详情页以前是「取消 / 标题 / 保存」那种旧式弹窗：三个按钮占掉一整行，
+/// 标题被挤在中间，还得记着按保存。现在改成：
+///  * 没有顶栏，只有标题（和备注）；
+///  * 底下那一排是时间 / 提醒 / 优先级 / 重复 / 标签，右下角一颗对勾；
+///  * **改完直接关掉也会存下来**——这是最容易忘的一步，用户不该为「忘了按保存」
+///    丢一条任务。
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:remindsync/model/task.dart';
+import 'package:remindsync/ui/composer_sheet.dart';
+
+void main() {
+  void usePhoneViewport(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+  }
+
+  /// 打开一张详情纸，返回存下来的任务列表。
+  Future<List<TaskItem>> open(
+    WidgetTester tester, {
+    TaskItem? task,
+    ValueChanged<DeleteScope>? onDelete,
+  }) async {
+    final saved = <TaskItem>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: ElevatedButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (context) => ComposerSheet(
+                  task: task ??
+                      const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
+                  lists: const ['收件箱'],
+                  onSave: saved.add,
+                  onDelete: onDelete,
+                  showTagChips: true,
+                ),
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    return saved;
+  }
+
+  testWidgets('没有顶栏：标题和备注直接摆在那儿', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester);
+
+    // 旧弹窗那三个东西都没了。
+    expect(find.text('取消'), findsNothing);
+    expect(find.text('保存'), findsNothing);
+    expect(find.text('清单详情'), findsNothing);
+
+    // 标题和备注都在。
+    final title =
+        tester.widget<TextField>(find.byKey(const Key('composer_title')));
+    expect(title.controller?.text, '买牛奶');
+    final notes =
+        tester.widget<TextField>(find.byKey(const Key('composer_notes')));
+    expect(notes.controller?.text, '要低脂的');
+
+    // 底下那一排齐全，右下角是对勾。
+    for (final key in [
+      'composer_time',
+      'composer_reminder',
+      'composer_priority',
+      'composer_repeat',
+      'composer_tag',
+      'composer_save',
+    ]) {
+      expect(find.byKey(Key(key)), findsOneWidget, reason: '缺少 $key');
+    }
+  });
+
+  testWidgets('改完直接关掉：改动存下来了', (tester) async {
+    usePhoneViewport(tester);
+    final saved = await open(tester);
+
+    await tester.enterText(find.byKey(const Key('composer_title')), '买低脂牛奶');
+    await tester.pumpAndSettle();
+
+    // 点弹窗外面（遮罩）把它关掉。
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    expect(saved, hasLength(1));
+    expect(saved.single.title, '买低脂牛奶');
+  });
+
+  testWidgets('什么都没改就关掉：不写库', (tester) async {
+    usePhoneViewport(tester);
+    final saved = await open(tester);
+
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    expect(saved, isEmpty);
+  });
+
+  testWidgets('右下角那颗对勾也是保存', (tester) async {
+    usePhoneViewport(tester);
+    final saved = await open(tester);
+
+    await tester.enterText(find.byKey(const Key('composer_title')), '买低脂牛奶');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('composer_save')));
+    await tester.pumpAndSettle();
+
+    expect(saved, hasLength(1));
+    expect(saved.single.title, '买低脂牛奶');
+  });
+
+  testWidgets('已有的标签排成一排小片，点一下就删掉', (tester) async {
+    usePhoneViewport(tester);
+    final saved = await open(
+      tester,
+      task: const TaskItem(id: 'd2', title: '写周报', tags: ['已有']),
+    );
+
+    expect(find.text('已有'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('composer_tag_chip_已有')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('composer_save')));
+    await tester.pumpAndSettle();
+
+    expect(saved.single.tags, isEmpty);
+  });
+}

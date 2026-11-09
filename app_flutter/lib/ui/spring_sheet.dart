@@ -3,53 +3,12 @@ import 'package:flutter/material.dart';
 import 'adaptive.dart';
 import 'theme.dart';
 
-
-
-/// 底部弹窗的弹出进度：0 = 收起，1 = 完全展开。
+/// 打开一个底部弹窗。
 ///
-/// 它同时驱动两件事：弹窗从底部升起、背后页面后退（缩小 + 圆角 + 压暗）。
-/// 用全局 notifier 而不是 route 内部状态，是因为「背后页面」在 Navigator 外面，
-/// 拿不到 route 的动画值。
-final ValueNotifier<double> sheetProgress = ValueNotifier<double>(0);
-
-/// 把整个应用包一层：有弹窗时缩小、加圆角、压暗。
-class SpringBackground extends StatelessWidget {
-  const SpringBackground({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: sheetProgress,
-      builder: (context, t, inner) {
-        final scale = 1 - 0.08 * t;
-        return Stack(
-          children: [
-            // 背后压暗：越接近完全展开越暗。
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ColoredBox(
-                  color: Color.fromRGBO(0, 0, 0, 0.35 * t),
-                ),
-              ),
-            ),
-            Transform.scale(
-              scale: scale,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24 * t),
-                child: inner,
-              ),
-            ),
-          ],
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-/// 打开一个弹簧式底部弹窗。
+/// **背后的页面不动**：以前这里会把整个应用缩小、加圆角、压暗，看起来像
+/// iOS 那种「卡片退到后面去」。用户抱怨这个弹窗「把页面推下去了」——弹窗是
+/// 盖在页面上的，不该把页面挤走。所以背后只剩一层固定的压暗（[barrierColor]），
+/// 页面自己一点都不动。
 ///
 /// 平板上改成从**右侧**滑出的面板：手机那套「底部抽屉」在 10 寸屏上会把
 /// 中间的内容全盖住，而侧栏可以和左边的列表同时看见（Material 3 的
@@ -156,8 +115,9 @@ class _SpringSheetRoute<T> extends PopupRoute<T> {
 
   final WidgetBuilder builder;
 
+  /// 背后压一层固定的暗：弹窗和页面分得开，但页面本身**不动**。
   @override
-  Color? get barrierColor => null;
+  Color? get barrierColor => const Color(0x47000000);
 
   @override
   bool get barrierDismissible => true;
@@ -172,11 +132,8 @@ class _SpringSheetRoute<T> extends PopupRoute<T> {
   Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {
-    // 背景缩放跟着同一条曲线走，弹窗和页面才是同一个动作。
-    animation.addListener(() {
-      sheetProgress.value = Curves.easeOutCubic.transform(animation.value);
-    });
+  Widget buildPage(BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation) {
     return _SpringSheetPage(animation: animation, child: builder(context));
   }
 }
@@ -195,6 +152,15 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
   /// 手指往下的位移。往上拖时被压到很小的比例（阻力）。
   double _drag = 0;
 
+  /// 这一下拖动算不算「划走弹窗」。
+  ///
+  /// 只有**从弹窗最上面那条把手**开始的拖动才算：从标题框里往外划是在选字，
+  /// 从备注框里往外划是在滚字，这两种都不该把整张纸拽走。
+  bool _fromHandle = false;
+
+  /// 弹窗内容的尺寸：用来判断手指是不是按在把手上。
+  final GlobalKey _contentKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.sizeOf(context).height;
@@ -203,8 +169,11 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
         final sheetHeight = constraints.maxHeight;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onVerticalDragStart: (_) {},
+          onVerticalDragStart: (details) {
+            _fromHandle = _startsOnHandle(details.globalPosition.dy);
+          },
           onVerticalDragUpdate: (details) {
+            if (!_fromHandle) return;
             final delta = details.primaryDelta ?? 0;
             setState(() {
               if (delta > 0) {
@@ -217,9 +186,14 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
             });
           },
           onVerticalDragEnd: (details) {
+            if (!_fromHandle) {
+              _fromHandle = false;
+              return;
+            }
+            _fromHandle = false;
             final velocity = details.primaryVelocity ?? 0;
-            // 快速往下一甩，或者拖过三分之一，就关闭。
-            final shouldClose = _drag > sheetHeight / 3 || velocity > 700;
+            // 快速往下一甩，或者拖过一段，就关闭。
+            final shouldClose = _drag > 120 || velocity > 700;
             if (shouldClose) {
               Navigator.of(context).maybePop();
             } else {
@@ -238,20 +212,23 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
                 child: child,
               );
             },
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: sheetHeight),
-                child: Material(
-                  // 路由这一层透明：弹窗上方那段留白要让背后的页面透出来。
-                  // 弹窗内容自己带不透明底色（task_editor 里的 Material），
-                  // 所以表单区域仍然是实的，不会出现字叠字。
-                  color: Colors.transparent,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
+            child: KeyedSubtree(
+              key: _contentKey,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: sheetHeight),
+                  child: Material(
+                    // 路由这一层透明：弹窗上方那段留白要让背后的页面透出来。
+                    // 弹窗内容自己带不透明底色（ComposerSheet 里的 GlassSurface），
+                    // 所以表单区域仍然是实的，不会出现字叠字。
+                    color: Colors.transparent,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(26),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SafeArea(top: false, child: widget.child),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SafeArea(top: false, child: widget.child),
                 ),
               ),
             ),
@@ -259,5 +236,13 @@ class _SpringSheetPageState extends State<_SpringSheetPage> {
         );
       },
     );
+  }
+
+  /// 手指是不是按在弹窗最上面那条把手上。
+  bool _startsOnHandle(double globalY) {
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return true;
+    final top = box.localToGlobal(Offset.zero).dy;
+    return globalY <= top + 40;
   }
 }

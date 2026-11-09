@@ -51,39 +51,39 @@ void main() {
         ),
       );
 
-  /// 某个控件外面那层「控件底」的颜色（[_field] / [_tappable] 都是 Container）。
-  Color? fillOf(WidgetTester tester, Finder inner) {
-    final container = tester.widget<Container>(
-      find.ancestor(of: inner, matching: find.byType(Container)).first,
-    );
-    final decoration = container.decoration;
-    return decoration is BoxDecoration ? decoration.color : null;
+  /// 某个控件**里面**那层「控件底」的颜色（图标按钮都是 Container）。
+  Color? fillInside(WidgetTester tester, Finder outer) {
+    for (final container in tester.widgetList<Container>(
+        find.descendant(of: outer, matching: find.byType(Container)))) {
+      final decoration = container.decoration;
+      if (decoration is BoxDecoration && decoration.color != null) {
+        return decoration.color;
+      }
+    }
+    return null;
   }
 
   group('新建任务弹窗', () {
-    testWidgets('底部那块「描述快捷添加」输入框和关闭按钮整块没有了',
-        (tester) async {
+    testWidgets('没有顶栏：取消 / 保存 / 弹窗标题整块没了，保存是右下角那颗对勾', (tester) async {
       usePhoneViewport(tester);
       await tester.pumpWidget(editor());
       await tester.pumpAndSettle();
 
-      // 顶部的主操作还在：取消 / 保存。
-      expect(find.text('取消'), findsOneWidget);
-      expect(find.text('保存'), findsOneWidget);
+      // 旧顶栏那套东西整块没有了：只有标题和备注，没有动作栏。
+      expect(find.text('取消'), findsNothing);
+      expect(find.text('保存'), findsNothing);
+      expect(find.text('新建任务'), findsNothing);
+      expect(find.text('清单详情'), findsNothing);
 
-      // 底部那一块不见了：输入框、提示语、关闭按钮都没有了。
+      // 底部那一块「描述快捷添加」也没有了。
       expect(find.text('请输入您的描述快捷添加'), findsNothing);
       expect(find.byIcon(Icons.close_rounded), findsNothing);
 
-      // 也不留一条分隔线或空白占位：滚动区一直铺到弹窗底部，
-      // 说明底下没有固定的第二条操作栏。
-      final scroll = tester.getRect(find.byType(SingleChildScrollView));
-      final sheet = tester.getRect(find.byType(TaskEditorSheet));
-      expect(scroll.bottom, moreOrLessEquals(sheet.bottom, epsilon: 1),
-          reason: '滚动内容之后不该再挂一块底部栏');
+      // 保存就是右下角那颗对勾。
+      expect(find.byKey(const Key('composer_save')), findsOneWidget);
     });
 
-    testWidgets('深色模式：输入框和选择器同一块底色', (tester) async {
+    testWidgets('深色模式：工具栏上的按钮同一块底色', (tester) async {
       usePhoneViewport(tester);
       AppColors.applyBrightness(Brightness.dark);
 
@@ -91,32 +91,34 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(AppColors.isDark, isTrue);
-      final expected = AppColors.controlFill;
+      final expected = AppColors.surface;
 
-      // 标题输入框、备注输入框 —— 都是 TextField。
-      expect(fillOf(tester, find.widgetWithText(TextField, '请输入标题')), expected);
-      expect(fillOf(tester, find.widgetWithText(TextField, '输入备注内容')), expected);
-      // 时间选择、重复/优先级下拉、提醒 —— 都是带下拉箭头的可点块。
-      final arrows = find.byIcon(Icons.keyboard_arrow_down);
-      expect(arrows, findsWidgets);
-      for (var i = 0; i < arrows.evaluate().length; i++) {
-        expect(fillOf(tester, arrows.at(i)), expected,
-            reason: '第 $i 个选择器的底色和输入框不一样');
+      // 优先级 / 重复 / 标签 —— 还没设过的按钮是一套控件。
+      for (final key in [
+        'composer_priority',
+        'composer_repeat',
+        'composer_tag',
+      ]) {
+        expect(fillInside(tester, find.byKey(Key(key))), expected,
+            reason: '$key 的底色和别的不一样');
       }
-      // 「全天」是同一套可点块。
-      expect(fillOf(tester, find.text('全天')), expected);
+      // 时间那颗也是同一块底。
+      expect(
+          fillInside(tester, find.byKey(const Key('composer_time'))), expected);
+      // 提醒默认就是「提前 5 分钟」，所以那颗已经有值了：底色深一档。
+      expect(fillInside(tester, find.byKey(const Key('composer_reminder'))),
+          AppColors.surfaceRaised);
     });
 
-    testWidgets('浅色模式：输入框还是原来那块浅灰', (tester) async {
+    testWidgets('浅色模式：工具栏上的按钮还是原来那块浅灰', (tester) async {
       usePhoneViewport(tester);
       await tester.pumpWidget(editor());
       await tester.pumpAndSettle();
 
       expect(AppColors.isDark, isFalse);
-      const lightFill = Color(0xFFE4E4E4);
-      expect(AppColors.controlFill, lightFill);
-      expect(fillOf(tester, find.widgetWithText(TextField, '请输入标题')), lightFill);
-      expect(fillOf(tester, find.text('全天')), lightFill);
+      expect(AppColors.surface, const Color(0xFFF7F7F5));
+      expect(fillInside(tester, find.byKey(const Key('composer_priority'))),
+          const Color(0xFFF7F7F5));
     });
   });
 
@@ -136,14 +138,14 @@ void main() {
           ),
         );
 
-    testWidgets('返回键在上、标题在返回键下方，和「近期完成」逐行对齐',
-        (tester) async {
+    testWidgets('返回键在上、标题在返回键下方，和「近期完成」逐行对齐', (tester) async {
       usePhoneViewport(tester);
 
       await tester.pumpWidget(trash([TrashEntry.task(trashedTask('a'))]));
       await tester.pumpAndSettle();
 
-      final trashBack = tester.getRect(find.byKey(const ValueKey('trash_back')));
+      final trashBack =
+          tester.getRect(find.byKey(const ValueKey('trash_back')));
       final trashTitle = tester.getRect(find.text('最近删除'));
       expect(trashTitle.top, greaterThan(trashBack.bottom),
           reason: '标题应该在返回键下面，而不是同一行');
@@ -166,7 +168,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final recentBack = tester.getRect(find.byKey(const ValueKey('recent_back')));
+      final recentBack =
+          tester.getRect(find.byKey(const ValueKey('recent_back')));
       final recentTitle = tester.getRect(find.text('近期完成'));
 
       expect(
@@ -174,8 +177,7 @@ void main() {
         moreOrLessEquals(recentTitle.top - recentBack.bottom, epsilon: 1),
         reason: '返回键到标题的距离应该和「近期完成」完全一致',
       );
-      expect(trashBack.left,
-          moreOrLessEquals(recentBack.left, epsilon: 1));
+      expect(trashBack.left, moreOrLessEquals(recentBack.left, epsilon: 1));
     });
 
     testWidgets('「清空」固定在列表下方的最底部，不跟着滚动', (tester) async {

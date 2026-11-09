@@ -47,6 +47,30 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
   late final Set<int> _selected = Set.of(widget.selected);
   late bool _strong = widget.strong;
 
+  /// 自定义提前量：面板上勾一个「45 分钟前」。
+  final TextEditingController _custom = TextEditingController();
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  /// 把自定义的那个分钟数加进已选。
+  void _addCustom() {
+    final minutes = int.tryParse(_custom.text.trim());
+    if (minutes == null || minutes <= 0) return;
+    Haptics.select();
+    setState(() {
+      _selected.add(minutes);
+      _custom.clear();
+    });
+  }
+
+  /// 已经勾上的、但不在固定选项里的那些（自定义的）。
+  List<int> get _customSelected =>
+      _selected.where((m) => !widget.options.containsKey(m)).toList()..sort();
+
   @override
   Widget build(BuildContext context) {
     // 面板本身比半屏高，默认的底弹窗只给一半高度，强提醒那一行会被挤到
@@ -57,90 +81,157 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
       radius: 24,
       color: AppColors.sheetCard,
       child: SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('提醒'),
-                        style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink),
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('提醒'),
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink),
+                        ),
                       ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Haptics.select();
-                        Navigator.of(context).pop(
-                          (offsets: Set<int>.of(_selected), strong: _strong),
-                        );
-                      },
-                      child: Text(
-                        tr('完成'),
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink),
+                      GestureDetector(
+                        onTap: () {
+                          Haptics.select();
+                          Navigator.of(context).pop(
+                            (offsets: Set<int>.of(_selected), strong: _strong),
+                          );
+                        },
+                        child: Text(
+                          tr('完成'),
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final entry in widget.options.entries)
-                CheckboxListTile(
-                  value: _selected.contains(entry.key),
-                  activeColor: AppColors.ink,
-                  checkColor: AppColors.page,
-                  title: Text(entry.value,
-                      style: TextStyle(fontSize: 16, color: AppColors.ink)),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  onChanged: (checked) {
-                    Haptics.select();
-                    setState(() {
-                      if (checked == true) {
-                        _selected.add(entry.key);
-                      } else {
-                        _selected.remove(entry.key);
-                      }
-                    });
-                  },
-                ),
-              // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
-              if (strongReminderAllowed) ...[
-                Divider(height: 20, color: AppColors.inkTertiary),
-                // 强提醒：锁屏或者应用在后台时直接亮屏提醒。
-                SwitchListTile(
-                  value: _strong,
-                  activeColor: AppColors.ink,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  title: Text(tr('强提醒（全屏）'),
-                      style: TextStyle(fontSize: 16, color: AppColors.ink)),
-                  subtitle: Text(
-                    tr('到点直接亮屏全屏提醒，锁屏时也会弹出来'),
-                    style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+                    ],
                   ),
-                  onChanged: (value) {
-                    Haptics.select();
-                    setState(() => _strong = value);
-                  },
                 ),
+                for (final entry in widget.options.entries)
+                  CheckboxListTile(
+                    value: _selected.contains(entry.key),
+                    activeColor: AppColors.ink,
+                    checkColor: AppColors.page,
+                    title: Text(entry.value,
+                        style: TextStyle(fontSize: 16, color: AppColors.ink)),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (checked) {
+                      Haptics.select();
+                      setState(() {
+                        if (checked == true) {
+                          _selected.add(entry.key);
+                        } else {
+                          _selected.remove(entry.key);
+                        }
+                      });
+                    },
+                  ),
+                // 自定义提前量：固定选项里没有的分钟数（比如 45 分钟前）。
+                for (final minutes in _customSelected)
+                  CheckboxListTile(
+                    value: true,
+                    activeColor: AppColors.ink,
+                    checkColor: AppColors.page,
+                    title: Text(
+                      tr('{n} 分钟前', args: {'n': '$minutes'}),
+                      style: TextStyle(fontSize: 16, color: AppColors.ink),
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    onChanged: (checked) {
+                      Haptics.select();
+                      setState(() => _selected.remove(minutes));
+                    },
+                  ),
+                // 自己写一个分钟数。
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('reminder_custom_minutes'),
+                          controller: _custom,
+                          keyboardType: TextInputType.number,
+                          style: TextStyle(fontSize: 16, color: AppColors.ink),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: tr('请输入'),
+                            hintStyle: TextStyle(color: AppColors.inkTertiary),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  BorderSide(color: AppColors.surfaceBorder),
+                            ),
+                          ),
+                          onSubmitted: (_) => _addCustom(),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(tr('分钟前'),
+                          style: TextStyle(
+                              fontSize: 15, color: AppColors.inkSecondary)),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        key: const Key('reminder_custom_add'),
+                        onTap: _addCustom,
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.ink,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(tr('添加'),
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.onInk)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
+                if (strongReminderAllowed) ...[
+                  Divider(height: 20, color: AppColors.inkTertiary),
+                  // 强提醒：锁屏或者应用在后台时直接亮屏提醒。
+                  SwitchListTile(
+                    value: _strong,
+                    activeColor: AppColors.ink,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    title: Text(tr('强提醒（全屏）'),
+                        style: TextStyle(fontSize: 16, color: AppColors.ink)),
+                    subtitle: Text(
+                      tr('到点直接亮屏全屏提醒，锁屏时也会弹出来'),
+                      style: TextStyle(
+                          fontSize: 13, color: AppColors.inkSecondary),
+                    ),
+                    onChanged: (value) {
+                      Haptics.select();
+                      setState(() => _strong = value);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 8),
+                // 底部安全区（手势条）之上再留 10px，强提醒那一行就不会被挡住。
+                const SizedBox(height: 10),
               ],
-              const SizedBox(height: 8),
-              // 底部安全区（手势条）之上再留 10px，强提醒那一行就不会被挡住。
-              const SizedBox(height: 10),
-            ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

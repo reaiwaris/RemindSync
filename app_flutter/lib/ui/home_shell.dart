@@ -1422,37 +1422,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           title: '',
           dueAt: _defaultDueAt(day),
         );
-    // 新任务先给一条浮在键盘上的输入栏：随手记一句就能存，需要细调再展开成
-    // 完整编辑页。编辑已有任务仍然直接进详情页——那不是「记一件事」，是「改一件」。
+    // 新任务先给那张「一句话建一条」的纸：随手记一句就能存。编辑已有任务
+    // 仍然直接进详情页——那不是「记一件事」，是「改一件」。
     if (isNew) {
       _openQuickAdd(target);
       return;
     }
     showSpringSheet<void>(
       context,
-      builder: (context) => Padding(
-        // 手机上这个 10% 的空隙是「弹窗贴着底边走」的呼吸位。平板上弹窗是
-        // 从右侧滑出的整高面板，再让掉 10% 就是白扔 80dp 的表单高度。
-        padding: AppLayout.of(context).isTablet
-            ? EdgeInsets.zero
-            : EdgeInsets.only(top: MediaQuery.of(context).size.height * 0.10),
-        child: TaskDetailSheet(
-          task: target,
-          lists: _lists.skip(1).toList(),
-          onSave: (saved) => void_apply(_persist(saved)),
-          onDelete: (scope) {
-            // The confirmation dialog already gave the buzz. Let the card
-            // dissolve itself when it is on screen, so the row closes and the
-            // rest of the list moves up; fall back to a plain removal when the
-            // task is not visible. A whole group goes at once, so there the
-            // list just drops them.
-            if (scope == DeleteScope.thisOne &&
-                TaskCardFx.requestDelete(target.id)) {
-              return;
-            }
-            _deleteScoped(target, scope, day: _detailDay);
-          },
-        ),
+      builder: (context) => TaskDetailSheet(
+        task: target,
+        lists: _lists.skip(1).toList(),
+        onSave: (saved) => void_apply(_persist(saved)),
+        onDelete: (scope) {
+          // The confirmation dialog already gave the buzz. Let the card
+          // dissolve itself when it is on screen, so the row closes and the
+          // rest of the list moves up; fall back to a plain removal when the
+          // task is not visible. A whole group goes at once, so there the
+          // list just drops them.
+          if (scope == DeleteScope.thisOne &&
+              TaskCardFx.requestDelete(target.id)) {
+            return;
+          }
+          _deleteScoped(target, scope, day: _detailDay);
+        },
       ),
     );
   }

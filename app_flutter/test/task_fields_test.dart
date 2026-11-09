@@ -103,15 +103,15 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // The note goes in through the notes field.
+      // 备注是在标题里按一次换行之后写的那半句。
       await tester.enterText(
-        find.widgetWithText(TextField, '输入备注内容'),
-        '要低脂的',
+        find.byKey(const Key('composer_title')),
+        '买牛奶\n要低脂的',
       );
       await tester.pumpAndSettle();
 
-      // The reminder picker opens with the default of five minutes.
-      await tester.tap(find.text('5 分钟前').first);
+      // 提醒面板从工具栏那颗铃铛打开，默认是提前五分钟。
+      await tester.tap(find.byKey(const Key('composer_reminder')));
       await tester.pumpAndSettle();
       // Tick one more reminder, so the task ends up with two.
       await tester.tap(find.text('30 分钟前').last);
@@ -119,15 +119,49 @@ void main() {
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();
 
-      // 保存按钮在顶栏，先确保它在可视区。
-    await tester.ensureVisible(find.text('保存'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('保存'));
+      // 保存是右下角那颗对勾。
+      await tester.tap(find.byKey(const Key('composer_save')));
       await tester.pumpAndSettle();
 
       expect(saved, isNotNull);
       expect(saved!.notes, '要低脂的');
       expect(saved!.reminderOffsets, containsAll(<int>[5, 30]));
+      expect(saved!.reminderCount, saved!.reminderOffsets.length);
+    });
+
+    testWidgets('the editor saves a custom reminder offset', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2800);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+
+      TaskItem? saved;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TaskEditorSheet(
+            task: const TaskItem(id: 'e3', title: '买牛奶'),
+            lists: const ['收件箱'],
+            onSave: (task) => saved = task,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('composer_reminder')));
+      await tester.pumpAndSettle();
+
+      // 自己写一个提前量：45 分钟前。
+      await tester.enterText(
+          find.byKey(const Key('reminder_custom_minutes')), '45');
+      await tester.tap(find.byKey(const Key('reminder_custom_add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.reminderOffsets, contains(45));
       expect(saved!.reminderCount, saved!.reminderOffsets.length);
     });
 
@@ -148,18 +182,20 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // 输入一个标签，回车加入，再点保存。
-      await tester.enterText(find.widgetWithText(TextField, '添加标签'), '工作');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
+      // 点标签按钮：标题里冒出一个井号，接着打的就是标签名。
+      await tester.tap(find.byKey(const Key('composer_tag')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '写周报 #工作');
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('保存'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('保存'));
+      await tester.tap(find.byKey(const Key('composer_save')));
       await tester.pumpAndSettle();
 
       expect(saved, isNotNull);
       expect(saved!.tags, containsAll(<String>['已有', '工作']));
+      // 标签不算进标题。
+      expect(saved!.title, '写周报');
     });
   });
 }

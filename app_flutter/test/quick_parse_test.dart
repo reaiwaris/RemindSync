@@ -13,7 +13,8 @@ void main() {
   final now = DateTime(2026, 10, 16, 14, 0);
 
   DateTime at(int dayOffset, int hour, [int minute = 0]) {
-    final base = DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
+    final base =
+        DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
     return DateTime(base.year, base.month, base.day, hour, minute);
   }
 
@@ -120,5 +121,67 @@ void main() {
     final parsed = QuickParse.parse('今晚八点跑步', now: now);
     expect(parsed.dueAt, at(0, 20));
     expect(parsed.title, '跑步');
+  });
+
+  group('认出来的那几段要带着位置', () {
+    test('时间段标出来，标题里就不再有它', () {
+      final parsed = QuickParse.parse('明天九点开会', now: now);
+      expect(parsed.title, '开会');
+      expect(parsed.segments, isNotEmpty);
+      // 界面上就是靠这些位置把「明天九点」画成灰底圆角。
+      final words = parsed.segments.map((s) => s.textIn('明天九点开会')).join(' ');
+      expect(words, contains('明天'));
+      expect(words, contains('九点'));
+    });
+
+    test('标签按井号分开，几个井号就是几个标签', () {
+      final parsed = QuickParse.parse('买菜 #家 #超市', now: now);
+      expect(parsed.tags, ['家', '超市']);
+      expect(parsed.title, '买菜');
+    });
+  });
+
+  group('更认得出来的时间', () {
+    test('一个时段词自己就是一个钟点', () {
+      expect(QuickParse.parse('晚上 跑步', now: now).dueAt, at(0, 20));
+      // 「中午」是十二点，而参考时刻已经是下午两点：这个钟点过去了，
+      // 和写死的钟点一样顺延到明天。
+      expect(QuickParse.parse('中午 吃饭', now: now).dueAt, at(1, 12));
+    });
+
+    test('某月某号认得出确切日期', () {
+      final parsed = QuickParse.parse('11月9日 体检', now: now);
+      expect(parsed.dueAt?.month, 11);
+      expect(parsed.dueAt?.day, 9);
+      expect(parsed.title, '体检');
+    });
+
+    test('月底是那个月的最后一天', () {
+      final parsed = QuickParse.parse('月底 交房租', now: now);
+      expect(parsed.dueAt?.day, 31);
+    });
+
+    test('几小时后是相对现在的时刻', () {
+      final parsed = QuickParse.parse('三小时后 喝水', now: now);
+      expect(parsed.dueAt, now.add(const Duration(hours: 3)));
+      expect(parsed.title, '喝水');
+    });
+
+    test('每周三既认得出星期，也认得出重复', () {
+      final parsed = QuickParse.parse('每周三 站会', now: now);
+      expect(parsed.dueAt, at(5, 9));
+      expect(parsed.repeat, '每周');
+      expect(parsed.title, '站会');
+    });
+
+    test('英文的 tomorrow 和 9am 也认得', () {
+      final parsed = QuickParse.parse('tomorrow at 9am meeting', now: now);
+      expect(parsed.dueAt, at(1, 9));
+      expect(parsed.title, 'meeting');
+    });
+
+    test('明天下午加半小时', () {
+      expect(QuickParse.parse('明天下午两点半 面试', now: now).dueAt, at(1, 14, 30));
+    });
   });
 }

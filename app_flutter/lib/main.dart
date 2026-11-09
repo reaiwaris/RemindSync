@@ -18,7 +18,6 @@ import 'model/task.dart';
 import 'ui/boot_screen.dart';
 import 'ui/background.dart';
 import 'ui/home_shell.dart';
-import 'ui/spring_sheet.dart';
 import 'ui/theme.dart';
 // 锁屏强提醒的独立入口。这里的 import 不是「顺便引一下」：Flutter 只把从本文件
 // 可达的代码编进 kernel / AOT 快照，少了它，那个入口在包里根本不存在（见下面
@@ -381,18 +380,18 @@ class _RemindSyncAppState extends State<RemindSyncApp>
         ),
       ),
       home: LocaleScope(
-        child: SpringBackground(
-          child: HomeShell(
-            // key 绑在生效的明暗上：切换主题时整棵树重建一次，所有读 AppColors 的
-            // 组件都会用新颜色重画。没有这一步，MaterialApp 变了、子树里那些静态
-            // 取色的组件却可能不重建，看起来就是「点了没反应」。
-            key: ValueKey(effective.name),
-            store: widget.store,
-            initialTasks: demoTasks,
-            themeMode: _mode,
-            onThemeMode: _setThemeMode,
-            onLocaleChange: _setLocale,
-          ),
+        // 背后页面不再做「缩小 + 圆角 + 压暗」那套动画了：弹窗是盖在页面上的，
+        // 页面不该被推走。压暗由弹窗自己的遮罩负责。
+        child: HomeShell(
+          // key 绑在生效的明暗上：切换主题时整棵树重建一次，所有读 AppColors 的
+          // 组件都会用新颜色重画。没有这一步，MaterialApp 变了、子树里那些静态
+          // 取色的组件却可能不重建，看起来就是「点了没反应」。
+          key: ValueKey(effective.name),
+          store: widget.store,
+          initialTasks: demoTasks,
+          themeMode: _mode,
+          onThemeMode: _setThemeMode,
+          onLocaleChange: _setLocale,
         ),
       ),
     );

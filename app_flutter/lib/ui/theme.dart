@@ -157,6 +157,12 @@ class AppColors {
         )
       : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
   static Color get divider => _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30));
+
+  /// 标题里「认出来的那几段」的灰底。
+  ///
+  /// 它画在文字**背后**（见 `smart_composer.dart` 里的下衬画笔），明说
+  /// 「这段是时间/标签，不算进标题」。深色下要比弹窗底略亮一档才看得出是块底。
+  static Color get chipFill => _pick(const Color(0xFFEDEDED), const Color(0xFF32323A));
   /// 页面底色。**始终不透明**：对话框、全屏页这些压在内容上的面必须能挡住
   /// 底下的东西，用透明色会出现「字叠在一起」。
   static Color get page => _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A));

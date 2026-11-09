@@ -1,0 +1,590 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/app_locale.dart';
+import '../model/task.dart';
+import '../voice/quick_parse.dart';
+import 'adaptive.dart';
+import 'background.dart';
+import 'haptics.dart';
+import 'reminder_picker.dart';
+import 'smart_composer.dart';
+import 'theme.dart';
+
+/// 新任务默认提前多久提醒（分钟）。
+const int kDefaultLeadMinutes = 5;
+
+/// 「一句话建一条任务」的那张纸。
+///
+/// 快捷添加和清单详情用的是**同一张纸**：上面是标题（认出来的时间/标签画成
+/// 灰底圆角，说明它们不算进标题）和备注，下面一排是时间 / 提醒 / 优先级 /
+/// 重复 / 标签，右下角一颗对勾。
+///
+/// 两个入口的差别只有起点：快捷添加给一张空白的纸（键盘已经弹出来），详情页
+/// 给一张写好的纸（标题、备注、提醒都在里面）。
+class ComposerSheet extends StatefulWidget {
+  const ComposerSheet({
+    super.key,
+    required this.task,
+    required this.lists,
+    this.onSave,
+    this.onDelete,
+    this.autofocus = false,
+    this.notesAlwaysVisible = false,
+    this.showTagChips = false,
+  });
+
+  /// 初始任务。新建时标题是空的，详情页里是任务本身。
+  final TaskItem task;
+
+  final List<String> lists;
+
+  /// 保存。传进来的就是准备落库的那一条。
+  final ValueChanged<TaskItem>? onSave;
+
+  /// 删除：只有编辑已有任务时才有。
+  final ValueChanged<DeleteScope>? onDelete;
+
+  /// 打开就聚焦标题。
+  final bool autofocus;
+
+  /// 备注一直显示（详情页：有备注就展示出来）。
+  final bool notesAlwaysVisible;
+
+  /// 把标签列成一排可删除的小片（详情页）。
+  ///
+  /// 快捷添加里不列：标签就在标题里（带灰底），再列一遍是重复。
+  final bool showTagChips;
+
+  @override
+  State<ComposerSheet> createState() => _ComposerSheetState();
+}
+
+class _ComposerSheetState extends State<ComposerSheet> {
+  final SmartComposerController _composer = SmartComposerController();
+
+  /// 用户自己挑的时间：挑过之后，打字不再盖掉它。
+  DateTime? _pickedDue;
+  bool _pickedAllDay = false;
+
+  /// 话里认出来的时间。
+  DateTime? _spokenDue;
+  bool _spokenAllDay = false;
+
+  /// 用户自己挑的优先级 / 重复。
+  Priority? _pickedPriority;
+  String? _pickedRepeat;
+
+  /// 话里认出来的优先级 / 重复。
+  Priority? _spokenPriority;
+  String? _spokenRepeat;
+
+  late Set<int> _reminders = {
+    ...(widget.task.reminderOffsets.isEmpty
+        ? const <int>[kDefaultLeadMinutes]
+        : widget.task.reminderOffsets),
+  };
+  late bool _strong = widget.task.strongReminder;
+
+  late final String _list = widget.task.listName ??
+      (widget.lists.isNotEmpty ? widget.lists.first : tr('收件箱'));
+
+  /// 认完之后剩下的标题、备注。
+  String _title = '';
+  String _notes = '';
+
+  /// 现在生效的标签。
+  List<String> _tags = [];
+
+  /// 用户删掉的标签：再解析一次也不能把它加回来。
+  final Set<String> _removedTags = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _title = widget.task.title;
+    _notes = widget.task.notes ?? '';
+    _tags = [...widget.task.tags];
+    final initial = widget.task.title.trim();
+    if (initial.isNotEmpty) {
+      // 标题里本来就带着时间的话，先认一遍，时间按钮一打开就是对的。
+      final parsed = QuickParse.parse(initial);
+      _spokenDue = parsed.dueAt;
+      _spokenAllDay = parsed.isAllDay;
+      _spokenPriority = _priorityOf(parsed.priority);
+      _spokenRepeat = parsed.repeat;
+      _tags = _merge(_tags, parsed.tags);
+    }
+  }
+
+  static List<String> _merge(List<String> a, List<String> b) {
+    final out = <String>[...a];
+    for (final tag in b) {
+      if (!out.contains(tag)) out.add(tag);
+    }
+    return out;
+  }
+
+  static Priority? _priorityOf(String name) {
+    switch (name) {
+      case 'high':
+        return Priority.high;
+      case 'medium':
+        return Priority.medium;
+      case 'low':
+        return Priority.low;
+      default:
+        return null;
+    }
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 这一栏现在认下来的东西                                              */
+  /* ---------------------------------------------------------------- */
+
+  /// 时间：手选 > 话里认的 > 任务原本带的。
+  DateTime? get _due => _pickedDue ?? _spokenDue ?? widget.task.dueAt;
+
+  bool get _allDay {
+    if (_pickedDue != null) return _pickedAllDay;
+    if (_spokenDue != null) return _spokenAllDay;
+    return widget.task.isAllDay;
+  }
+
+  /// 优先级：手选 > 话里认的 > 任务原本带的。
+  Priority get _priority =>
+      _pickedPriority ?? _spokenPriority ?? widget.task.priority;
+
+  /// 重复：手选 > 话里认的 > 任务原本带的。
+  String get _repeat {
+    final picked = _pickedRepeat;
+    if (picked != null) return picked;
+    final spoken = _spokenRepeat;
+    if (spoken != null) return spoken;
+    return widget.task.repeat.rawLabel;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 输入                                                                */
+  /* ---------------------------------------------------------------- */
+
+  void _onComposerChanged(ComposerValue value) {
+    final parsed = value.parsed;
+    setState(() {
+      _title = value.title;
+      _notes = value.notes;
+      _spokenDue = parsed.dueAt;
+      _spokenAllDay = parsed.isAllDay;
+      _spokenPriority = _priorityOf(parsed.priority);
+      _spokenRepeat = parsed.repeat;
+      // 详情页里，标签原本是单独存的（标题里没有井号）；快捷添加里，标签就
+      // 是标题里那几个井号。两边都要留着：原有的 + 刚认出来的。
+      final fromTitle = parsed.tags.where((t) => !_removedTags.contains(t));
+      _tags = _merge(widget.task.tags, fromTitle.toList());
+    });
+  }
+
+  /// 删掉一颗标签：标题里那一份也去掉，免得下次解析又冒出来。
+  void _removeTag(String tag) {
+    Haptics.select();
+    setState(() {
+      _removedTags.add(tag);
+      _tags = _tags.where((t) => t != tag).toList();
+    });
+    _composer.removeTag(tag);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 工具栏上的几件事                                                    */
+  /* ---------------------------------------------------------------- */
+
+  Future<void> _pickTime() async {
+    final base = _due ?? DateTime.now().add(const Duration(hours: 1));
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: base.isBefore(now) ? now : base,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 8),
+      helpText: tr('选日期'),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(base),
+      helpText: tr('选时间'),
+    );
+    if (!mounted) return;
+    setState(() {
+      _pickedDue = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time?.hour ?? base.hour,
+        time?.minute ?? base.minute,
+      );
+      _pickedAllDay = false;
+    });
+  }
+
+  Future<void> _pickReminder() async {
+    final picked = await showReminderPicker(
+      context,
+      selected: Set.of(_reminders),
+      strong: _strong,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _reminders = <int>{...picked.offsets};
+      _strong = picked.strong;
+    });
+  }
+
+  Future<void> _pickPriority() async {
+    final picked = await showChoiceSheet(
+      context,
+      title: tr('优先级'),
+      options: [for (final key in kPriorityLabels.keys) tr(key)],
+      current: tr(_priorityKeyOf(_priority)),
+    );
+    if (picked == null || !mounted) return;
+    final key = kPriorityLabels.keys.firstWhere(
+      (k) => tr(k) == picked,
+      orElse: () => kPriorityLabels.keys.first,
+    );
+    setState(() => _pickedPriority = kPriorityLabels[key]);
+  }
+
+  Future<void> _pickRepeat() async {
+    final picked = await showChoiceSheet(
+      context,
+      title: tr('重复'),
+      options: [for (final raw in kRepeatLabels) tr(raw)],
+      current: tr(_repeat),
+    );
+    if (picked == null || !mounted) return;
+    final raw = kRepeatLabels.firstWhere((r) => tr(r) == picked,
+        orElse: () => kRepeatLabels.first);
+    setState(() => _pickedRepeat = raw);
+  }
+
+  static String _priorityKeyOf(Priority priority) =>
+      kPriorityLabels.entries.firstWhere((e) => e.value == priority).key;
+
+  /* ---------------------------------------------------------------- */
+  /* 存下来                                                              */
+  /* ---------------------------------------------------------------- */
+
+  /// 现在的样子：准备落库的那一条。
+  TaskItem _compose() {
+    final title = _title.trim();
+    final notes = _notes.trim();
+    final offsets = _reminders.toList()..sort();
+    return TaskItem(
+      id: widget.task.id,
+      title: title.isEmpty ? tr('未命名任务') : title,
+      listName: _list,
+      dueAt: _due,
+      isAllDay: _allDay,
+      priority: _priority,
+      reminderCount: offsets.length,
+      reminderOffsets: offsets,
+      strongReminder: _strong,
+      tags: _tags,
+      repeat: RepeatRuleInfo.fromLabel(_repeat),
+      // 编辑一条重复任务时，完成/跳过记录必须原样带走：
+      // 以前这里重建 TaskItem 会顺手清空 completedDays，看起来就像
+      // 「编辑一下，今天的打卡没了」。
+      completedDays: widget.task.completedDays,
+      skippedDays: widget.task.skippedDays,
+      dueEnd: widget.task.dueEnd,
+      done: widget.task.done,
+      completedAt: widget.task.completedAt,
+      notes: notes.isEmpty ? null : notes,
+      // 新任务记下创建时间；编辑旧任务时保留原来的时间，不然「新建数」统计
+      // 会把每一条被编辑过的任务都算成刚建的。
+      createdAt: widget.task.createdAt ?? DateTime.now(),
+    );
+  }
+
+  /// 存下来并收起这张纸。
+  void _saveAndClose() {
+    _saved = true;
+    widget.onSave?.call(_compose());
+    Navigator.of(context).pop();
+  }
+
+  /// 已经存过了：别再走「退出即保存」那一条路。
+  bool _saved = false;
+
+  /// 退出（返回键、点外面、往下划）时把改动存下来。
+  ///
+  /// 改过才存：没动过就退出不该在「最近编辑」里留一条，也不该白白写一次库。
+  void _saveOnExit() {
+    if (_saved) return;
+    if (_title.trim().isEmpty) return;
+    final after = _compose();
+    if (!_differsFrom(after)) return;
+    widget.onSave?.call(after);
+  }
+
+  /// 现在这条和打开时那条差在哪。
+  ///
+  /// 比的是**生效值**，不是原始字段：一条没设清单、没设提醒的任务，打开时
+  /// 界面上显示的是「收件箱」和「提前 5 分钟」，这两条默认值不该算「改过」。
+  bool _differsFrom(TaskItem after) {
+    final before = widget.task;
+    final originalOffsets = before.reminderOffsets.isEmpty
+        ? const <int>[kDefaultLeadMinutes]
+        : before.reminderOffsets;
+    final originalList = before.listName ?? _list;
+    return before.title != after.title ||
+        before.notes != after.notes ||
+        before.dueAt != after.dueAt ||
+        before.isAllDay != after.isAllDay ||
+        before.priority != after.priority ||
+        before.repeat != after.repeat ||
+        originalList != after.listName ||
+        before.strongReminder != after.strongReminder ||
+        !_sameOffsets(originalOffsets, after.reminderOffsets) ||
+        !_sameTags(before.tags, after.tags);
+  }
+
+  static bool _sameOffsets(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _sameTags(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  Future<void> _confirmDelete() async {
+    final repeating = widget.task.repeat != RepeatRule.none;
+    final scope = await showDialog<DeleteScope>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.sheetCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+        title: Text(repeating ? tr('删除重复任务') : tr('删除任务'),
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink)),
+        content: Text(
+          repeating ? tr('只删这一次，还是把这串重复全部删掉？') : tr('删除后无法恢复。'),
+          style: TextStyle(
+              fontSize: 15, height: 1.5, color: AppColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(tr('取消')),
+          ),
+          if (repeating)
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(DeleteScope.thisOne),
+              child: Text(tr('只删这次')),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(repeating ? DeleteScope.series : DeleteScope.thisOne),
+            child:
+                Text(tr('删除'), style: TextStyle(color: AppColors.priorityHigh)),
+          ),
+        ],
+      ),
+    );
+    if (scope == null || !mounted) return;
+    widget.onDelete?.call(scope);
+    Navigator.of(context).pop();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 画                                                                  */
+  /* ---------------------------------------------------------------- */
+
+  @override
+  Widget build(BuildContext context) {
+    // 键盘顶上来的时候，内容整体抬到键盘上沿：标题还在，工具栏也还在。
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final isTablet = AppLayout.of(context).isTablet;
+    final touch = isTablet ? 44.0 : 34.0;
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 抓手：告诉用户这张纸可以往下划走。
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            margin: const EdgeInsets.only(top: 10, bottom: 6),
+            decoration: BoxDecoration(
+              color: AppColors.inkTertiary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartComposer(
+                controller: _composer,
+                initialTitle: widget.task.title,
+                initialNotes: widget.task.notes ?? '',
+                autofocus: widget.autofocus,
+                notesAlwaysVisible: widget.notesAlwaysVisible,
+                onChanged: _onComposerChanged,
+              ),
+              if (widget.showTagChips) _tagChips(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 删除：只有编辑已有任务时才有。放在工具栏**上面**一行，
+        // 底下那一行留给工具栏，右下角的对勾才是最后一眼看到的东西。
+        if (widget.onDelete != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('composer_delete'),
+                onPressed: _confirmDelete,
+                child: Text(tr('删除任务'),
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.priorityHigh)),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+          child: ComposerToolbar(
+            timeLabel: _dueLabel,
+            onTime: _pickTime,
+            onReminder: _pickReminder,
+            onPriority: _pickPriority,
+            onRepeat: _pickRepeat,
+            onTag: _composer.insertTag,
+            onSave: _saveAndClose,
+            reminderActive: _reminders.isNotEmpty,
+            priorityActive: _priority != Priority.none,
+            repeatActive: _repeat != '不重复', // l10n-key
+            tagActive: _tags.isNotEmpty,
+            saveEnabled: _title.trim().isNotEmpty,
+            // 新建时那颗对勾是「加进去」，编辑时是「存下来」。
+            saveLabel: widget.onDelete == null ? tr('添加任务') : tr('保存'),
+            height: touch,
+          ),
+        ),
+      ],
+    );
+
+    // 退出（返回键 / 点外面 / 往下划）时把改动存下来。
+    final body = PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) _saveOnExit();
+      },
+      child: content,
+    );
+
+    final sheet = GlassSurface(
+      radius: 26,
+      color: AppColors.sheetCard,
+      topOnly: true,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: body,
+        ),
+      ),
+    );
+
+    if (!isTablet) return sheet;
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: sheet,
+      ),
+    );
+  }
+
+  /// 标签排成一排小片，点一下就删掉。
+  Widget _tagChips() {
+    if (_tags.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final tag in _tags)
+            GestureDetector(
+              key: Key('composer_tag_chip_$tag'),
+              onTap: () => _removeTag(tag),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceRaised,
+                  borderRadius: AppRadius.card,
+                  border: Border.all(color: AppColors.surfaceBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(tag,
+                        style: TextStyle(fontSize: 13, color: AppColors.ink)),
+                    const SizedBox(width: 6),
+                    Icon(Icons.close_rounded,
+                        size: 14, color: AppColors.inkSecondary),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 时间按钮上的字：今天 18:00 / 明天 18:00 / 10月24日 18:00 / 设时间。
+  String get _dueLabel {
+    final due = _due;
+    if (due == null) return tr('设时间');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(due.year, due.month, due.day);
+    final gap = day.difference(today).inDays;
+    final dayText = switch (gap) {
+      0 => tr('今天'),
+      1 => tr('明天'),
+      2 => tr('后天'),
+      _ => tr('{month}月{day}日', args: {
+          'month': '${due.month}',
+          'day': '${due.day}',
+        }),
+    };
+    if (_allDay) return dayText;
+    final hour = due.hour.toString().padLeft(2, '0');
+    final minute = due.minute.toString().padLeft(2, '0');
+    return '$dayText $hour:$minute';
+  }
+}
