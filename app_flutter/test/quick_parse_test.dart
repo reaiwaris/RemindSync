@@ -190,18 +190,47 @@ void main() {
       expect(parsed.dueAt, now.add(const Duration(hours: 1)));
       expect(parsed.title, '开会');
 
-      expect(QuickParse.parse('十分钟 站会', now: now).dueAt,
+      expect(QuickParse.parse('十分钟站会', now: now).dueAt,
           now.add(const Duration(minutes: 10)));
-      expect(QuickParse.parse('半小时 取快递', now: now).dueAt,
+      expect(QuickParse.parse('半小时取快递', now: now).dueAt,
           now.add(const Duration(minutes: 30)));
-      expect(QuickParse.parse('两个半小时 吃饭', now: now).dueAt,
+      expect(QuickParse.parse('两个半小时吃饭', now: now).dueAt,
           now.add(const Duration(minutes: 150)));
+      // 前面有动作（隔了空格）就不是时间了，见下面「时长不是时间」那条。
+      expect(QuickParse.parse('拉伸 20分钟', now: now).dueAt, isNull);
     });
 
     test('时长不是时间：「看了两小时书」不该被当成两小时以后', () {
       final parsed = QuickParse.parse('看了两小时书', now: now);
       expect(parsed.dueAt, isNull);
       expect(parsed.title, '看了两小时书');
+    });
+
+    test('动词后面的时长留在标题里，不会凭空多出到期时间', () {
+      // 用户反馈过的真实例子：写「拉伸 20分钟」，以前会被读成「20 分钟后拉伸」。
+      final parsed = QuickParse.parse('拉伸 20分钟', now: now);
+      expect(parsed.dueAt, isNull);
+      expect(parsed.title, '拉伸 20分钟');
+      expect(parsed.segments.where((s) => s.kind == SegmentKind.time), isEmpty);
+
+      // 动词后面带空格、带「后」是两回事：写了「后」那就是时间。
+      final withAfter = QuickParse.parse('拉伸 20分钟后', now: now);
+      expect(withAfter.dueAt, now.add(const Duration(minutes: 20)));
+      expect(withAfter.title, '拉伸');
+
+      // 动词后面不带空格，同样是时长。
+      expect(QuickParse.parse('拉伸20分钟', now: now).dueAt, isNull);
+      expect(QuickParse.parse('跑了半小时', now: now).dueAt, isNull);
+      expect(QuickParse.parse('睡了八小时', now: now).dueAt, isNull);
+    });
+
+    test('时间放在句首或标点后面才算时间', () {
+      // 句首：待办的第一句几乎总是「什么时候做什么」。
+      expect(QuickParse.parse('二十分钟后取件', now: now).dueAt,
+          now.add(const Duration(minutes: 20)));
+      // 标点后面也算新的一句。
+      expect(QuickParse.parse('买牛奶，三小时后喝', now: now).dueAt,
+          now.add(const Duration(hours: 3)));
     });
 
     test('一会儿、稍后按半个钟头算', () {

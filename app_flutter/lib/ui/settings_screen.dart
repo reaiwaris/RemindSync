@@ -331,6 +331,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 「关于」里当前展开的子模块（device / security / danger）。
   String _aboutSection = '';
 
+  /// 有新版本时为 true：「关于」那一行的箭头左边会亮一个小红点。
+  bool _hasNewVersion = false;
+
   String _theme = tr('浅色');
   double _radius = AppPrefs.radius;
   double _floatingBarRadius = AppPrefs.floatingBarRadius;
@@ -384,6 +387,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 在设置页里激活成功之后，「同步」和「外观」两张卡片要立刻出现 /
     // 恢复可编辑；退出激活则立刻收起。不监听就只能关掉页面再进。
     LicenseStore.instance.addListener(_onLicenseChanged);
+    // 打开设置页就顺手看一眼有没有新版本：有的话「关于」那行亮一个小红点。
+    // 只查这一次，不轮询、不弹窗。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _detectUpdate());
+  }
+
+  /// 进设置页时查一次有没有新版本。
+  ///
+  /// 查到就在「关于」那行的箭头左边点一个小红点，不弹窗、不打断用户——
+  /// 要不要更版本由用户自己点进去决定。查失败（没网、超时、接口挂了）
+  /// 就当没有这个版本，不弹任何提示。
+  Future<void> _detectUpdate() async {
+    UpdateCheckResult result;
+    try {
+      result = await (widget.onCheckUpdate ?? checkForUpdate)();
+    } on Object catch (error) {
+      debugPrint('update detect failed: $error');
+      return;
+    }
+    if (!mounted) return;
+    if (result.status != UpdateStatus.updateAvailable) return;
+    setState(() => _hasNewVersion = true);
   }
 
   void _onLicenseChanged() {
@@ -886,6 +910,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       expanded: _expanded == _aboutCard,
                       onTap: () => _toggleCard(_aboutCard),
                       showDivider: false,
+                      // 有新版本时，箭头左边亮一个小红点：不用点进去找，
+                      // 打开设置就知道「有新版了」。
+                      trailingBadge: _hasNewVersion ? const _NewVersionDot() : null,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -2578,6 +2605,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
         return;
       case UpdateStatus.updateAvailable:
+        // 手动查出来也有新版：红点补上，免得用户以为刚才那个红点看错了。
+        if (!_hasNewVersion) setState(() => _hasNewVersion = true);
         final choice = await _showUpdateDialog(result);
         if (!mounted) return;
         switch (choice) {
@@ -3605,6 +3634,7 @@ class SettingsRow extends StatelessWidget {
     this.onTap,
     this.child,
     this.showDivider = true,
+    this.trailingBadge,
   });
 
   final String title;
@@ -3614,6 +3644,12 @@ class SettingsRow extends StatelessWidget {
   final bool expanded;
   final VoidCallback? onTap;
   final Widget? child;
+
+  /// 箭头左边的小挂件（目前只有「有新版本」的红点）。
+  ///
+  /// 挂在**最右侧箭头**的左边：用户扫一眼卡片右边就知道有没有新版本，
+  /// 不用点进去才发现。
+  final Widget? trailingBadge;
 
   /// 组内第一行传 false：不要在卡片顶端再画一条线。
   final bool showDivider;
@@ -3690,6 +3726,10 @@ class SettingsRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    if (trailingBadge != null) ...[
+                      trailingBadge!,
+                      const SizedBox(width: 8),
+                    ],
                     _trailing(),
                   ],
                 ),
@@ -3747,6 +3787,27 @@ class SettingsRow extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+}
+
+/// 「关于」那一行箭头左边的小红点：有新版本时亮一下。
+///
+/// 直径 8、和右边箭头之间留 8 的空当——够小，不抢「关于」这两个字的视线；
+/// 又够显眼，扫一眼卡片右下角就能看见。
+class _NewVersionDot extends StatelessWidget {
+  const _NewVersionDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('settings_new_version_dot'),
+      width: 8,
+      height: 8,
+      decoration: const BoxDecoration(
+        color: Color(0xFFE5484D),
+        shape: BoxShape.circle,
+      ),
+    );
   }
 }
 

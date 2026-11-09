@@ -117,7 +117,7 @@ void main() {
     await tapVisible(tester, find.text('关于'));
   }
 
-  testWidgets('「检查更新」只在点击时请求，已是最新时提示当前版本', (tester) async {
+  testWidgets('进设置页自动查一次；「检查更新」按钮再查一次', (tester) async {
     usePhoneViewport(tester);
     var calls = 0;
     await tester.pumpWidget(MaterialApp(
@@ -131,14 +131,59 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // 打开设置页就查一次有没有新版本：查了，红点才有意义。
+    expect(calls, 1);
+
     await openAbout(tester);
-    // 展开「关于」本身不应该发请求——没有自动检查。
-    expect(calls, 0);
+    // 展开「关于」本身不会再发请求。
+    expect(calls, 1);
     expect(find.text('检查更新'), findsOneWidget);
 
     await tapVisible(tester, find.text('检查更新'));
-    expect(calls, 1);
+    expect(calls, 2);
     expect(find.text('已是最新版本（当前 1.85.14）'), findsOneWidget);
+  });
+
+  testWidgets('发现新版本：「关于」那一行箭头左边亮一个小红点', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.updateAvailable(
+          currentVersion: '1.85.14',
+          latestVersion: '1.85.15',
+          downloadUrl: releaseUrl,
+          apkUrl: apkUrl,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final dot = find.byKey(const ValueKey('settings_new_version_dot'));
+    expect(dot, findsOneWidget);
+
+    // 红点要在**最右侧那个向下箭头**的左边，不是随便塞在行里。
+    final chevron = find.descendant(
+      of: find.byType(SettingsRow),
+      matching: find.byIcon(Icons.expand_more_rounded),
+    );
+    expect(chevron, findsWidgets);
+    final dotRect = tester.getRect(dot.first);
+    final chevronRect = tester.getRect(chevron.first);
+    expect(dotRect.right, lessThan(chevronRect.left));
+  });
+
+  testWidgets('已是最新版本时没有红点', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.upToDate(
+          currentVersion: '1.85.14',
+          latestVersion: '1.85.14',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings_new_version_dot')), findsNothing);
   });
 
   testWidgets('有新版且带 APK 资产：三个按钮，「打开下载页」传对地址', (tester) async {
