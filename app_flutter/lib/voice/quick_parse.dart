@@ -162,6 +162,25 @@ class QuickParse {
   /// 数字或中文数字构成的「量」。
   static const _numberPattern = r'[0-9]{1,3}|[零〇一两二三四五六七八九十]{1,3}';
 
+  /// 「半」和数字合成一个量：半 = 0.5，其余是整数。
+  ///
+  /// [half] 是「半」那个词，[digits] 是它后面的数字（「半」自己没有数字）。
+  static double? _amountOf(String? half, String? digits) {
+    if (half == '半') return 0.5;
+    if (digits == null) return null;
+    return _number(digits)?.toDouble();
+  }
+
+  /// 一个量 + 一个单位 → 时长。
+  static Duration? _durationOf(double amount, String unit) => switch (unit) {
+        // 「两个半小时」：两个钟头再加半个。
+        '半小时' => Duration(minutes: ((amount + 0.5) * 60).round()),
+        '小时' || '钟头' => Duration(minutes: (amount * 60).round()),
+        '天' => Duration(days: amount.round()),
+        '周' => Duration(days: (amount * 7).round()),
+        _ => Duration(minutes: amount.round()),
+      };
+
   static DateTime _startOfDay(DateTime now) =>
       DateTime(now.year, now.month, now.day);
 
@@ -460,11 +479,11 @@ class QuickParse {
       offer(_TimeHit(hour: hour, minute: 0), match.start, match.end);
     }
 
-    // 3) 下午三点 / 九点四十五 / 三点半 / 今晚八点
+    // 3) 下午三点 / 九点四十五 / 三点半 / 三点一刻 / 今晚八点
     final spoken = RegExp(
       '(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|半夜|今晚|明晚|今早|明早)?'
       '\\s*($_numberPattern)\\s*[点點时時]'
-      '\\s*(半|$_numberPattern分|$_numberPattern)?',
+      '\\s*(半|一刻|$_numberPattern分|$_numberPattern)?',
     );
     for (final match in spoken.allMatches(source)) {
       final period = match.group(1);
@@ -475,6 +494,9 @@ class QuickParse {
       if (minuteText != null && minuteText.isNotEmpty) {
         if (minuteText == '半') {
           minute = 30;
+        } else if (minuteText == '一刻') {
+          // 三点一刻 = 3:15。
+          minute = 15;
         } else {
           minute = _number(minuteText.replaceAll('分', '')) ?? 0;
         }
@@ -511,19 +533,68 @@ class QuickParse {
       );
     }
 
-    // 5) 十分钟后 / 两小时后 / 三天后：相对现在算。
+    // 5) 十分钟后 / 两小时后 / 三天后 / 半小时后：相对现在算。
     for (final match in RegExp(
-      '($_numberPattern)\\s*(分钟|分|小时|钟头|天)\\s*(后|以后|之后)',
+      '(半|($_numberPattern))\\s*个?\\s*(半小时|分钟|分|小时|钟头|天|周)\\s*(后|以后|之后)',
     ).allMatches(source)) {
-      final amount = _number(match.group(1)!);
+      final amount = _amountOf(match.group(1), match.group(2));
       if (amount == null) continue;
-      final unit = match.group(2)!;
-      final delta = switch (unit) {
-        '小时' || '钟头' => Duration(hours: amount),
-        '天' => Duration(days: amount),
-        _ => Duration(minutes: amount),
-      };
+      final delta = _durationOf(amount, match.group(3)!);
+      if (delta == null) continue;
       final when = now.add(delta);
+      offer(
+        _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
+        match.start,
+        match.end,
+      );
+    }
+
+    // 5b) 没写「后」的相对时长：「一个小时开会」「十分钟后…」
+    //
+    // 待办里「一个小时开会」就是「一小时以后开会」；但「看了两小时书」里的
+    // 「两小时」说的是**时长**，不能当成时间。所以只认**开头**（或紧跟在
+    // 空格、标点后面）的那一个：待办的第一句几乎总是「什么时候做什么」。
+    //
+    // 单位只收「小时 / 分钟 / 钟头」：「三天」「五分」这种裸词太容易撞上
+    // 成语（「三天两头」「十分满意」），宁可漏认也不要认错。
+    for (final match in RegExp(
+      '(^|[\\s,，、。.;；:：])(半|($_numberPattern))\\s*个?\\s*(半小时|小时|钟头|分钟)',
+    ).allMatches(source)) {
+      final prefix = match.group(1)!;
+      // 后面跟着「后」的，交给上面 5) 那条规则（它连「几」一起吃掉）。
+      final tail = source.substring(match.end);
+      if (tail.startsWith('后') ||
+          tail.startsWith('以后') ||
+          tail.startsWith('之后')) {
+        continue;
+      }
+      final amount = _amountOf(match.group(2), match.group(3));
+      if (amount == null) continue;
+      final delta = _durationOf(amount, match.group(4)!);
+      if (delta == null) continue;
+      final when = now.add(delta);
+      offer(
+        _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
+        match.start + prefix.length,
+        match.end,
+      );
+    }
+
+    // 5c) 「一会儿」「稍后」「待会儿」：说法含糊，按半个钟头算。
+    for (final match in RegExp(
+      '(过一会儿|过会儿|一会儿后|一会儿|待会儿|稍后|待会|一会后)',
+    ).allMatches(source)) {
+      final when = now.add(const Duration(minutes: 30));
+      offer(
+        _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
+        match.start,
+        match.end,
+      );
+    }
+
+    // 5d) 一刻钟 = 15 分钟。
+    for (final match in RegExp('一刻钟').allMatches(source)) {
+      final when = now.add(const Duration(minutes: 15));
       offer(
         _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
         match.start,
@@ -545,6 +616,30 @@ class QuickParse {
               ? Duration(hours: amount)
               : Duration(days: amount);
       final when = now.add(delta);
+      offer(
+        _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
+        match.start,
+        match.end,
+      );
+    }
+
+    // 6b) 英文的词数：in an hour / in half an hour / in a minute。
+    for (final match in RegExp(
+      r'\bin\s+(half\s+an\s+hour|an?\s+(?:hour|minute|day)|a\s+couple\s+of\s+hours)\b',
+      caseSensitive: false,
+    ).allMatches(source)) {
+      final text =
+          match.group(1)!.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+      final minutes = switch (text) {
+        'half an hour' => 30,
+        'an hour' || 'hour' => 60,
+        'a minute' || 'minute' => 1,
+        'a day' || 'day' => 1440,
+        'a couple of hours' => 120,
+        _ => null,
+      };
+      if (minutes == null) continue;
+      final when = now.add(Duration(minutes: minutes));
       offer(
         _TimeHit(absolute: when, hour: when.hour, minute: when.minute),
         match.start,

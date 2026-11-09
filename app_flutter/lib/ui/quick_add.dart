@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../model/task.dart';
+import 'adaptive.dart';
 import 'composer_sheet.dart';
 import 'haptics.dart';
+import 'spring_sheet.dart';
 
 /// 打开「快捷添加」：一句话建一条任务。
 ///
@@ -11,6 +13,10 @@ import 'haptics.dart';
 /// 标题里认出来的时间会画成灰底圆角，明说它不算进标题；存下来的标题是「开会」。
 ///
 /// 需要细调（提醒、优先级、重复、备注）就用底部那一排按钮，不用换页面。
+///
+/// 手机上和「清单详情」走**同一个**入口（[showSpringSheet]）：同一套动画、
+/// 同一层遮罩、点空白关掉、抓住把手往下滑也关掉。两个入口以前各写各的，
+/// 行为对不上，用户按「新增」和按「编辑」得到两套不同的弹窗。
 Future<void> showQuickAdd(
   BuildContext context, {
   required TaskItem draft,
@@ -18,18 +24,22 @@ Future<void> showQuickAdd(
   required ValueChanged<TaskItem> onSave,
 }) {
   Haptics.select();
-  // 不用弹簧弹窗：那个会把背后的页面缩小，用户只是想加一条，
-  // 页面不该「被推下去」。要的是和「清单详情」一样的那张纸。
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (context) => ComposerSheet(
-      task: draft,
-      lists: lists,
-      onSave: onSave,
-      autofocus: true,
-    ),
-  );
+  Widget builder(BuildContext context) => ComposerSheet(
+        task: draft,
+        lists: lists,
+        onSave: onSave,
+        autofocus: true,
+      );
+  // 平板上仍然是底部面板：快捷添加是「随手记一句」，从屏幕中间弹出来
+  // 反而离手指远。
+  if (AppLayout.of(context).isTablet) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0x47000000),
+      builder: builder,
+    );
+  }
+  return showSpringSheet<void>(context, builder: builder);
 }

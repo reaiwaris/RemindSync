@@ -183,5 +183,46 @@ void main() {
     test('明天下午加半小时', () {
       expect(QuickParse.parse('明天下午两点半 面试', now: now).dueAt, at(1, 14, 30));
     });
+
+    test('没写「后」的相对时长也算时间', () {
+      // 「一个小时开会」= 一个小时以后开会。
+      final parsed = QuickParse.parse('一个小时开会', now: now);
+      expect(parsed.dueAt, now.add(const Duration(hours: 1)));
+      expect(parsed.title, '开会');
+
+      expect(QuickParse.parse('十分钟 站会', now: now).dueAt,
+          now.add(const Duration(minutes: 10)));
+      expect(QuickParse.parse('半小时 取快递', now: now).dueAt,
+          now.add(const Duration(minutes: 30)));
+      expect(QuickParse.parse('两个半小时 吃饭', now: now).dueAt,
+          now.add(const Duration(minutes: 150)));
+    });
+
+    test('时长不是时间：「看了两小时书」不该被当成两小时以后', () {
+      final parsed = QuickParse.parse('看了两小时书', now: now);
+      expect(parsed.dueAt, isNull);
+      expect(parsed.title, '看了两小时书');
+    });
+
+    test('一会儿、稍后按半个钟头算', () {
+      expect(QuickParse.parse('一会儿 打电话', now: now).dueAt,
+          now.add(const Duration(minutes: 30)));
+      expect(QuickParse.parse('稍后 买牛奶', now: now).dueAt,
+          now.add(const Duration(minutes: 30)));
+    });
+
+    test('一刻钟是十五分钟，三点一刻是三点十五', () {
+      expect(QuickParse.parse('一刻钟后 歇会儿', now: now).dueAt,
+          now.add(const Duration(minutes: 15)));
+      // 三点一刻在参考时刻（下午两点）之前，所以顺延到明天。
+      expect(QuickParse.parse('三点一刻 站会', now: now).dueAt, at(1, 3, 15));
+    });
+
+    test('英文的 in an hour 也认得', () {
+      expect(QuickParse.parse('in an hour meeting', now: now).dueAt,
+          now.add(const Duration(hours: 1)));
+      expect(QuickParse.parse('in half an hour tea', now: now).dueAt,
+          now.add(const Duration(minutes: 30)));
+    });
   });
 }

@@ -217,7 +217,7 @@ class SyncEngine {
     this.deviceName = 'Flutter',
     this.client,
     this.extraHeaders = const {},
-  });
+  }) : _clock = HlcClock(deviceId);
 
   final SyncConfig config;
   final SyncStore store;
@@ -229,6 +229,14 @@ class SyncEngine {
 
   /// 局域网传输时额外带的头（同步密钥指纹）。WebDAV 上为空。
   final Map<String, String> extraHeaders;
+
+  /// 本机的混合逻辑时钟。
+  ///
+  /// **它必须活过一整轮同步**：以前每轮都 new 一个，那一轮看过的远端
+  /// 时间戳下一轮就忘了——本机的改动于是又拿「本机墙上时间」去和远端比，
+  /// 慢一点就被盖掉。现在它是引擎上的一个常驻对象：每一轮拉取时看见的
+  /// 远端时间戳、本地文档上已有的时间戳，都会把它往前推。
+  final HlcClock _clock;
 
   static const manifestPath = 'manifest.bin';
   static const oplogDir = 'oplog';
@@ -846,6 +854,10 @@ class SyncEngine {
     }
     _applied = await _loadAppliedOps();
 
+    // 本机的时钟。整个这一轮都用它：拉取时它要「看见」远端的时间戳，
+    // 推送时它给出的戳必须排在刚刚看见的那些之后。
+    final clock = _clock;
+
     // 1b. 这个目录里一条都不是本机写的，可本机明明有同步过的文档。
     //
     // 这正是「原来的任务没过去」的样子：任务以前推到了**另一个目录**（或者用
@@ -878,6 +890,14 @@ class SyncEngine {
       try {
         final plain = await Envelope.open(key: contentKey, envelope: response.bodyBytes);
         final op = _decodeOp(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
+        // 远端的时间戳要「看见」：本机这一轮之后的每一次改动都必须排在它后面。
+        //
+        // 以前这个时钟是每轮新造的、也从来不 observe 远端，于是本机改动拿到
+        // 的戳只跟**本机墙上时间**有关。手机时间慢一分钟、或者电脑端刚写完
+        // 的那条更「新」，本机这条就会被远端按「谁新谁赢」悄悄盖掉——用户
+        // 明明刚改过，那条改动却没过去。先看见再动手，才谈得上精准。
+        final remoteStamp = op.hlc;
+        if (remoteStamp != null) clock.observe(remoteStamp);
         if (op.docId == AppearanceSync.docId) {
           await _applyRemotePrefs(op);
           _applied.add(opId);
@@ -900,7 +920,6 @@ class SyncEngine {
 
     // 3. Push what changed here, one operation per task.
     final tasks = await store.loadAll();
-    final clock = HlcClock(deviceId);
     var pushed = 0;
     // 本次真正推出去的标签字段数：用来确认「加在手机上」有没有离开设备。
     var tagsPushed = 0;
@@ -908,6 +927,11 @@ class SyncEngine {
     for (final task in tasks) {
       final docId = taskDocId(task.id);
       final doc = await _loadDoc(docId);
+      // 本机这份文档上的时间戳也要「看见」：里面有远端写的字段，也有本机
+      // 上一轮写的。这一轮拉取时应用过的远端操作已经进到文档里了，时钟
+      // 必须排在它们后面——否则本机这一次的改动会被旧的那条盖掉。
+      final known = doc == null ? null : _maxStamp(doc.stamps);
+      if (known != null) clock.observe(known);
       final next = taskToFields(task);
       final stamp = clock.tick();
       final patches = _diff(doc, next, stamp);
@@ -1044,6 +1068,15 @@ class SyncEngine {
     await _saveDoc(doc);
     _applied.add(op.id);
     return true;
+  }
+
+  /// 一份文档里最新的那个时间戳。
+  static Hlc? _maxStamp(Map<String, Hlc> stamps) {
+    Hlc? best;
+    for (final stamp in stamps.values) {
+      if (best == null || compareHlc(stamp, best) > 0) best = stamp;
+    }
+    return best;
   }
 
   /// The fields that changed since the local document was written.
