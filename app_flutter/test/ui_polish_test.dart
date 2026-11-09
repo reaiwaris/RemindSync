@@ -132,6 +132,27 @@ void main() {
       expect(fillInside(tester, find.byKey(const Key('composer_save'))),
           isNot(AppColors.ink));
     });
+
+    testWidgets('弹窗圆角是系统那一档，而且跟着「设置 → 圆角」走', (tester) async {
+      usePhoneViewport(tester);
+      AppRadius.base = 8;
+      await tester.pumpWidget(editor());
+      await tester.pumpAndSettle();
+
+      double sheetRadius() =>
+          tester.widget<GlassSurface>(find.byType(GlassSurface).first).radius;
+
+      // 基准圆角是默认的 8 时，弹窗正好是系统（Material 3）那一档 28。
+      expect(AppRadius.sheetRadius, 28);
+      expect(sheetRadius(), 28);
+
+      // 用户在设置里把圆角调大，弹窗跟着一起变。
+      AppRadius.base = 16;
+      await tester.pumpWidget(editor());
+      await tester.pumpAndSettle();
+      expect(sheetRadius(), AppRadius.sheetRadius);
+      expect(sheetRadius(), greaterThan(28));
+    });
   });
 
   group('最近删除', () {

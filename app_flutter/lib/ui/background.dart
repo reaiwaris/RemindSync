@@ -340,6 +340,8 @@ class GlassSurface extends StatelessWidget {
     this.border,
     this.height,
     this.topOnly = false,
+    this.elevation = 0,
+    this.shadowColor,
   });
 
   final Widget child;
@@ -352,6 +354,12 @@ class GlassSurface extends StatelessWidget {
 
   /// true = 只有上方左右圆角，下方是直角（贴着屏幕/键盘的弹层用）。
   final bool topOnly;
+
+  /// 投影高度：弹窗用一点投影，它才是「浮」在页面上的，而不是贴上去的。
+  final double elevation;
+
+  /// 投影颜色（默认用 Material 的那一档）。
+  final Color? shadowColor;
 
   @override
   Widget build(BuildContext context) {
@@ -372,6 +380,10 @@ class GlassSurface extends StatelessWidget {
 
     Widget inner = Material(
       color: fill,
+      elevation: elevation,
+      shadowColor: shadowColor,
+      // 投影本身就会把弹窗和背景分开，底色不能再被「表面色」染一层。
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: shape, side: side),
       clipBehavior: Clip.antiAlias,
       child: child,

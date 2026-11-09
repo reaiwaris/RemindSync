@@ -4,7 +4,6 @@ import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
-import 'app_icons.dart';
 import 'background.dart';
 import 'haptics.dart';
 import 'reminder_picker.dart';
@@ -424,10 +423,10 @@ class _ComposerSheetState extends State<ComposerSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 顶上那一行：左边是删除（只有编辑已有任务时才有），中间是把手。
-        _topRow(),
+        // 顶上只有那条把手：告诉用户这张纸可以往下划走。
+        const SheetHandle(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -448,11 +447,11 @@ class _ComposerSheetState extends State<ComposerSheet> {
         // 一条细线把「写的」和「按的」分开：上面是内容，下面是操作。
         // 以前两部分混在一块，标题、备注、按钮糊成一片。
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Divider(height: 1, thickness: 1, color: AppColors.divider),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
           child: ComposerToolbar(
             timeLabel: _dueLabel,
             onTime: _pickTime,
@@ -461,6 +460,10 @@ class _ComposerSheetState extends State<ComposerSheet> {
             onRepeat: _pickRepeat,
             onTag: _composer.insertTag,
             onSave: _saveAndClose,
+            // 删除也在底下这一排：它和别的按钮是同一族，不用跑到别处去。
+            leading: widget.onDelete == null
+                ? null
+                : _DeleteIconButton(onTap: _confirmDelete, size: touch),
             reminderActive: _reminders.isNotEmpty,
             priorityActive: _priority != Priority.none,
             repeatActive: _repeat != '不重复', // l10n-key
@@ -487,6 +490,9 @@ class _ComposerSheetState extends State<ComposerSheet> {
       radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: true,
+      // 一点柔和的投影：弹窗是浮在页面上的一张纸，不是一块贴上去的色块。
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -502,31 +508,6 @@ class _ComposerSheetState extends State<ComposerSheet> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
         child: sheet,
-      ),
-    );
-  }
-
-  /// 顶上那一行：左边一颗删除的小图标，中间是把手。
-  ///
-  /// 删除以前是工具栏上面一整行**红字**，又大又红，用户第一眼看到的是「删除」
-  /// 而不是「写完存下」。现在缩成角落里一颗灰色小图标：要用的时候找得到，
-  /// 不用的时候不会盯着它看。真正按下之后，确认弹窗里再红也不迟。
-  Widget _topRow() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: widget.onDelete == null
-                ? const SizedBox.shrink()
-                : _DeleteIconButton(onTap: _confirmDelete),
-          ),
-          // 左边那颗和右边这格一样宽，把手才落在整张纸的正中间。
-          const Expanded(child: Center(child: SheetHandle())),
-          const SizedBox(width: 32),
-        ],
       ),
     );
   }
@@ -593,15 +574,22 @@ class _ComposerSheetState extends State<ComposerSheet> {
   }
 }
 
-/// 删除：一颗灰色的小垃圾桶。
+/// 删除：底部那一排最左边的一颗灰色小图标。
 ///
-/// 用图标集里已有的那只（和铃铛、日历是同一套），不用 Material 的
-/// `Icons.delete_outline`——混在一排自绘图标旁边会显得是两套东西。
-/// 颜色是灰的：要删的时候再在确认弹窗里说红色。
+/// 以前是工具栏上面一整行**红字**，又大又红，用户第一眼看到的是「删除」
+/// 而不是「写完存下」。现在缩成一颗小图标，排在底下那排按钮的最左边：
+/// 和别的按钮是同一族（同样的灰底、同样的方角），要用的时候找得到，
+/// 不用的时候不会盯着它看。真正按下之后，确认弹窗里再红也不迟。
+///
+/// 用的是 Material 那只细线垃圾桶，不是图标集里那只实心的——实心的和
+/// 旁边一排描边图标放在一起，明显不是一路。
 class _DeleteIconButton extends StatelessWidget {
-  const _DeleteIconButton({required this.onTap});
+  const _DeleteIconButton({required this.onTap, required this.size});
 
   final VoidCallback onTap;
+
+  /// 和那一排按钮一样大（手机上 34，平板上 44）。
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -616,10 +604,18 @@ class _DeleteIconButton extends StatelessWidget {
             Haptics.medium();
             onTap();
           },
-          borderRadius: AppRadius.pill,
-          child: Center(
-            child: AppIcon(AppIcons.delete,
-                size: 17, color: AppColors.inkSecondary),
+          borderRadius: AppRadius.control,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: AppRadius.control,
+            ),
+            child: Center(
+              child: Icon(Icons.delete_outline,
+                  size: size >= 44 ? 22 : 18, color: AppColors.inkSecondary),
+            ),
           ),
         ),
       ),

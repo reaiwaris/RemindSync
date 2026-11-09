@@ -151,6 +151,20 @@ void main() {
     expect(find.byKey(const Key('composer_delete')), findsOneWidget);
   });
 
+  testWidgets('删除在底下那一排，和别的按钮并排', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, onDelete: (scope) {});
+
+    final delete = tester.getRect(find.byKey(const Key('composer_delete')));
+    final tag = tester.getRect(find.byKey(const Key('composer_tag')));
+    final title = tester.getRect(find.byKey(const Key('composer_title')));
+
+    // 和其它按钮同一排（同一行底部）。
+    expect(delete.center.dy, closeTo(tag.center.dy, 1));
+    // 在标题下面：删除是操作，不是内容。
+    expect(delete.top, greaterThan(title.bottom));
+  });
+
   testWidgets('点那颗删除图标：先问一句，点了才真删', (tester) async {
     usePhoneViewport(tester);
     final deleted = <DeleteScope>[];

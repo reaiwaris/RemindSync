@@ -417,6 +417,7 @@ class ComposerToolbar extends StatelessWidget {
     required this.onRepeat,
     required this.onTag,
     required this.onSave,
+    this.leading,
     this.reminderActive = false,
     this.priorityActive = false,
     this.repeatActive = false,
@@ -440,6 +441,12 @@ class ComposerToolbar extends StatelessWidget {
   /// 保存：右下角那颗对勾。
   final VoidCallback onSave;
 
+  /// 排在最左边的那颗（编辑已有任务时的「删除」）。
+  ///
+  /// 它和后面那几颗是同一排按钮，视觉上属于同一族；但它不跟时间挤在一起，
+  /// 免得「删掉一条任务」变成一次手滑。
+  final Widget? leading;
+
   final bool reminderActive;
   final bool priorityActive;
   final bool repeatActive;
@@ -457,6 +464,10 @@ class ComposerToolbar extends StatelessWidget {
     final touch = height;
     return Row(
       children: [
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: 6),
+        ],
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
@@ -688,10 +699,10 @@ class ComposerSaveButton extends StatelessWidget {
 class SheetHandle extends StatelessWidget {
   const SheetHandle({
     super.key,
-    this.margin = EdgeInsets.zero,
+    this.margin = const EdgeInsets.only(top: 10, bottom: 6),
   });
 
-  /// 把手四周的留白。放进已有的一行里时保持 `EdgeInsets.zero`。
+  /// 把手四周的留白。放进已有的一行里时传 `EdgeInsets.zero`。
   final EdgeInsets margin;
 
   @override
@@ -739,6 +750,9 @@ Future<String?> showChoiceSheet(
       radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: true,
+      // 和「一张纸」同款的柔和投影：这几个面板是同一家人，看上去就该一样。
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: Column(

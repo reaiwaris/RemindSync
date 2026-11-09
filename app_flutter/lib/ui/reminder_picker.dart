@@ -91,6 +91,9 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
       radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: widget.topOnly,
+      // 和「一张纸」同款的柔和投影：这几个面板是同一家人，看上去就该一样。
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
