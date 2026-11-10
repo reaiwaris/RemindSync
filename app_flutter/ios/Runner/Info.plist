@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Remindsync</string>
+	<string>RemindSync</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -70,5 +70,14 @@
 	<string>语音输入任务名称与描述。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>把说的话转成任务文字。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>选一张照片当任务列表的背景图。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>把选中的背景图保存到相册。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 </dict>
 </plist>

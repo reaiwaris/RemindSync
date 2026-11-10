@@ -1,4 +1,5 @@
 import '../data/license.dart';
+import '../data/platform_caps.dart';
 import 'background.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_locale.dart';
@@ -220,7 +221,9 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
                   ),
                 ),
                 // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
-                if (strongReminderAllowed) ...[
+                // iOS 上也没有全屏强提醒（见 `platform_caps.dart`），同样不出现。
+                if (strongReminderAllowed &&
+                    PlatformCaps.supportsStrongReminder) ...[
                   Divider(height: 20, color: AppColors.inkTertiary),
                   // 强提醒：锁屏或者应用在后台时直接亮屏提醒。
                   SwitchListTile(

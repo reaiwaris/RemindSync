@@ -8,6 +8,7 @@ import 'haptics.dart';
 
 import '../data/appearance_access.dart';
 import '../data/license.dart';
+import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'app_icons.dart';
@@ -780,7 +781,12 @@ class _MetaRow extends StatelessWidget {
     // 一颗红铃比「铃铛 + 闪电」两个图标更干净，也和桌面小组件保持一致。
     if (task.reminderCount > 0) {
       // 试用到期后强提醒按普通通知发：铃铛就不再标红，免得看起来会亮屏。
-      final strong = task.strongReminder && strongReminderAllowed;
+      // iOS 上没有全屏强提醒这回事（见 `platform_caps.dart`），同样不标红——
+      // 否则一条从安卓同步过来的任务会在 iOS 上显示一颗「会亮屏」的红铃，
+      // 结果永远只是普通通知。
+      final strong = task.strongReminder &&
+          strongReminderAllowed &&
+          PlatformCaps.supportsStrongReminder;
       pieces.add(
         AppIcon(
           AppIcons.bell,

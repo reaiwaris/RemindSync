@@ -16,6 +16,7 @@ import '../l10n/app_locale.dart';
 import '../l10n/docs_en.dart';
 import '../l10n/docs_i18n.dart';
 import '../data/license.dart';
+import '../data/platform_caps.dart';
 import '../data/reminder_service.dart';
 import '../data/theme_preference.dart';
 import '../model/task.dart';
@@ -390,7 +391,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     LicenseStore.instance.addListener(_onLicenseChanged);
     // 打开设置页就顺手看一眼有没有新版本：有的话「关于」那行亮一个小红点。
     // 只查这一次，不轮询、不弹窗。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _detectUpdate());
+    //
+    // iOS 上不查：那边没有「应用内更新」这条路径，查到了也装不了，
+    // 只会让用户点进一个空的更新页。
+    if (PlatformCaps.supportsInAppUpdate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _detectUpdate());
+    }
   }
 
   /// 进设置页时查一次有没有新版本。
@@ -872,12 +878,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
                     // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
                     // 这一行就是点了完全没反应。
-                    SettingsRow(
-                      title: tr('权限'),
-                      icon: AppIcons.shieldCheck,
-                      summary: tr('通知、闹钟、后台等'),
-                      onTap: _openPermissions,
-                    ),
+                    //
+                    // iOS 上没有「逐项权限」这回事：系统要用的时候自己弹窗询问，
+                    // 九项 Android 权限一项都不成立，画出来只会让人以为坏了。
+                    if (PlatformCaps.supportsPermissionsPage)
+                      SettingsRow(
+                        title: tr('权限'),
+                        icon: AppIcons.shieldCheck,
+                        summary: tr('通知、闹钟、后台等'),
+                        onTap: _openPermissions,
+                      ),
                   ],
                 ),
                 SettingsGroup(
@@ -2877,12 +2887,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _StatRow(label: tr('版本'), value: appVersion),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
         // 手动检查更新：只有点这一行才请求，启动/进设置页都不碰网络。
-        _AboutLink(
-          title: _checkingUpdate ? tr('正在检查更新…') : tr('检查更新'),
-          busy: _checkingUpdate,
-          onTap: _checkForUpdates,
-        ),
-        Divider(height: 1, thickness: 1, color: AppColors.divider),
+        //
+        // iOS 上不画这一行：应用的更新由 App Store / TestFlight 负责，
+        // 应用自己既不能下载安装包，也没有拉起安装器的通道。
+        if (PlatformCaps.supportsInAppUpdate) ...[
+          _AboutLink(
+            title: _checkingUpdate ? tr('正在检查更新…') : tr('检查更新'),
+            busy: _checkingUpdate,
+            onTap: _checkForUpdates,
+          ),
+          Divider(height: 1, thickness: 1, color: AppColors.divider),
+        ],
 
         const SizedBox(height: AppGap.gapSm),
         // 使用手册 / 隐私说明：和「设备名称 / 安全」同一套行样式，
@@ -2938,13 +2953,18 @@ class _LicenseCompare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const rows = <({String label, String free, String paid})>[
+    const allRows = <({String label, String free, String paid})>[
       (label: '本地待办 · 提醒 · 日历 · 小部件', free: '有', paid: '有'),
       (label: '导出 JSON / ICS', free: '有', paid: '有'),
       (label: '多设备同步（WebDAV 加密）', free: '—', paid: '有'),
       (label: '强提醒（到点全屏）', free: '—', paid: '有'),
       (label: '外观自定义（颜色 · 底部栏样式）', free: '—', paid: '有'),
     ];
+    // iOS 没有全屏强提醒（见 `platform_caps.dart`），这一行就不该出现：
+    // 摆着一项激活也拿不到的功能，比不摆更糟。
+    final rows = PlatformCaps.supportsStrongReminder
+        ? allRows
+        : allRows.where((r) => r.label != '强提醒（到点全屏）').toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -3118,7 +3138,9 @@ class ScheduledRemindersPage extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (entry.task.strongReminder)
+                      // iOS 上没有全屏强提醒，红铃不画（见 `platform_caps.dart`）。
+                      if (entry.task.strongReminder &&
+                          PlatformCaps.supportsStrongReminder)
                         Icon(Icons.notifications_active_rounded,
                             size: 16, color: const Color(0xFFE5484D)),
                     ],

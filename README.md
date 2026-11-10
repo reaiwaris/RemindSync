@@ -1,12 +1,13 @@
 ![输入图片说明](RemindSync.png)
 # RemindSync · 提醒同步
 
-一个**离线优先**的待办与提醒应用，两个客户端：
+一个**离线优先**的待办与提醒应用，安卓 / iOS / Windows 三个客户端：
 
 | 平台 | 技术 | 源码目录 | 当前版本 |
 |---|---|---|---|
 Windows | Electron + Vite + React + TypeScript | `desktop-app/` | 1.3.78 |
-Android 8.0+ | Flutter | `app_flutter/` | 1.85.33 |
+Android 8.0+ | Flutter | `app_flutter/` | 1.85.34 |
+iOS 15+ | Flutter | `app_flutter/ios/` | 随安卓同步（需在 Mac 上构建，见下） |
 
 数据默认只在你自己的设备上。要多设备同步时，填**你自己的 WebDAV 地址**（任何标准 WebDAV 服务都可以），
 文件在本地加密后才上传，服务端只能看到密文。
@@ -23,7 +24,7 @@ Android 8.0+ | Flutter | `app_flutter/` | 1.85.33 |
 | 平台 | 文件 |
 |---|---|
 Windows | `RemindSync-1.3.81-win-x64.zip.001` + `.002` + `一键合并并解压.bat` |
-Android | `RemindSync-1.85.33-android.apk` |
+Android | `RemindSync-1.85.34-android.apk` |
 
 **Windows 安装步骤**（Gitee 单个附件上限 100 MB，因此安装包分成两卷）：
 
@@ -32,6 +33,12 @@ Android | `RemindSync-1.85.33-android.apk` |
 3. 进入解压出的文件夹，双击 `RemindSync.exe`
 
 也可以手工合并：`copy /b xxx.zip.001 + xxx.zip.002 xxx.zip` 后再解压。
+
+**iOS 版本**：iOS 工程就在仓库里（`app_flutter/ios/`），核心功能与安卓共用同一套
+Flutter 代码。但 **`.ipa` 必须在 macOS + Xcode 上构建**（Apple 的工具链没有 Windows 版），
+这台机器出不了二进制。详细的构建步骤、分发路径（自装 / TestFlight / App Store）与
+平台差异见 [`app_flutter/docs/ios-交付说明.md`](app_flutter/docs/ios-交付说明.md)，
+或者直接跑 `app_flutter/tool/build_ios.sh`。
 
 ---
 

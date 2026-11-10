@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'app_settings_opener.dart';
 import 'license.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import '../l10n/app_locale.dart';
@@ -175,6 +176,9 @@ class ReminderService {
   }
 
   static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  /// iOS 端：通知权限问 `UNUserNotificationCenter`，强提醒没有等价物。
+  static bool get _isIOS => defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Android 端的具体实现。
   ///
@@ -447,7 +451,25 @@ class ReminderService {
   ///
   /// 之前设置页把这一项写死成 true，导致用户关掉通知后界面仍然显示「已允许」。
   /// 这里直接问系统；拿不到答案时按「未允许」处理，宁可提示过头也不误导。
+  ///
+  /// iOS 上要问的是 `UNUserNotificationCenter`：没授权的话本地通知根本不会弹，
+  /// 所以不能像以前那样在非 Android 分支上直接写「true」——那样 iOS 用户会
+  /// 以为提醒排好了，实际一条都收不到。
   static Future<bool> notificationsEnabled() async {
+    if (_isIOS) {
+      try {
+        await initialize();
+        final ios = _plugin.resolvePlatformSpecificImplementation<
+            fln.IOSFlutterLocalNotificationsPlugin>();
+        final options = await ios?.checkPermissions();
+        return options?.isEnabled ?? false;
+      } on PlatformException catch (error) {
+        debugPrint(tr('检查通知权限失败:{msg}', args: {'msg': '$error'}));
+        return false;
+      } on MissingPluginException {
+        return false;
+      }
+    }
     if (!_isAndroid) {
       return true;
     }
@@ -470,7 +492,28 @@ class ReminderService {
   ///
   /// [notificationsEnabled] 只是查询，用户从系统设置里刚打开通知时，应用级开关已开、
   /// 但运行时权限若从未申请过，系统仍会拦下通知。这里把两件事都做掉：先申请，再确认。
+  ///
+  /// iOS 同理：第一次排提醒时系统才会弹「允许通知吗」，不主动申请就等于没有提醒。
   static Future<bool> requestNotifications() async {
+    if (_isIOS) {
+      try {
+        await initialize();
+        final ios = _plugin.resolvePlatformSpecificImplementation<
+            fln.IOSFlutterLocalNotificationsPlugin>();
+        final granted = await ios?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        if (granted != null) return granted;
+        return await notificationsEnabled();
+      } on PlatformException catch (error) {
+        debugPrint(tr('申请通知权限失败:{msg}', args: {'msg': '$error'}));
+        return notificationsEnabled();
+      } on MissingPluginException {
+        return false;
+      }
+    }
     if (!_isAndroid) {
       return true;
     }
@@ -585,7 +628,14 @@ class ReminderService {
   /// 打开本应用在系统里的通知设置页。
   ///
   /// 那里列着每一个通知分类，可以逐个开关，也写着系统到底认了哪几条通知。
+  ///
+  /// iOS 不允许跳到系统的任意子页，只能跳到本应用自己的设置页——那里同样列着
+  /// 「允许通知」的开关，够用了。
   static Future<void> openNotificationSettings() async {
+    if (_isIOS) {
+      await AppSettingsOpener.openAppSettings();
+      return;
+    }
     if (!_isAndroid) {
       return;
     }
