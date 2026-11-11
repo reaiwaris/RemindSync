@@ -354,6 +354,48 @@ setx FLUTTER_STORAGE_BASE_URL https://storage.flutter-io.cn
 
 ---
 
+## 技术架构（速览）
+
+| 层 | 技术 | 规模 | 说明 |
+|---|---|---|---|
+| 界面 `ui/` | Flutter Widget | 24 文件 / ~18,700 行 | 不直接碰平台 API |
+| 数据 `data/` `model/` | Dart | 26 文件 / ~3,800 行 | 存储、提醒服务、授权、桥接 |
+| 同步 `sync/` | Dart | 9 文件 / ~2,960 行 | WebDAV + CRDT + 加密保险库 |
+| 密码学 `crypto/` `crdt/` | Dart | 6 文件 / ~830 行 | 信封加密、密钥派生、恢复词、HLC 合并 |
+| 国际化 `l10n/` | Dart | 7 文件 / ~5,260 行 | 八种语言词条 + 长文译文 |
+| 原生 `android/` | Kotlin | 12 文件 / 2,521 行 | 9 条 MethodChannel 的安卓实现 |
+
+**同步、加密、CRDT 全是纯 Dart，没有一行平台相关代码**——这是能低成本铺 iOS / 鸿蒙的唯一原因。
+
+原生层与 Flutter 之间只有 9 条 MethodChannel：
+
+| 通道 | 负责什么 |
+|---|---|
+| `app.remindsync/widgets` | 桌面小组件：写快照、触发重画 |
+| `app.remindsync/quickadd` | 悬浮窗快捷添加 + 无障碍监听「复制」 |
+| `app.remindsync/reminder` | 强提醒：精确闹钟、全屏意图、强震动 |
+| `app.remindsync/permissions` | 九项系统权限：查状态 + 跳设置页 |
+| `app.remindsync/apk` | 应用内更新：下载路径 + 拉起安装器 |
+| `app.remindsync/url` | 打开外部链接 |
+| `app.remindsync/strong` | 锁屏提醒页与原生互调 |
+| `app.remindsync/settings` | 打开系统设置页（iOS 侧） |
+
+能力差异集中在一个文件里，**界面直接隐藏入口，不画点了没反应的按钮**：
+
+| 能力 | Android | iOS |
+|---|---|---|
+| 核心（任务/清单/日历/搜索/提醒/同步/备份/八语言） | ✅ | ✅ |
+| 强提醒（亮屏 + 全屏弹窗） | ✅ | ❌ 需 Time Sensitive 特权 |
+| 九项权限页 | ✅ | ❌ 无逐项权限管理 |
+| 应用内 APK 更新 | ✅ | ❌ 走 App Store |
+| 跨应用剪贴板监听 | ✅ | ❌ 系统不允许 |
+| 桌面小组件 | ✅ AppWidget | ❌ 需另写 WidgetKit |
+| 固定节奏后台轮询 | ✅ | ❌ 频率由系统决定 |
+
+逐文件清单见 [`app_flutter/docs/安卓端框架总览.md`](app_flutter/docs/安卓端框架总览.md)。
+
+---
+
 ## 同步协议（两端一致）
 
 ```
