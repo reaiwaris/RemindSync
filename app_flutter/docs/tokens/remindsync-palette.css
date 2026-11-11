@@ -1,0 +1,139 @@
+/* ============================================================
+   RemindSync 设计令牌 · CSS 变量版
+   ------------------------------------------------------------
+   用法：
+     <html data-theme="light|dark">   手动指定
+     不写 data-theme 时跟随系统（prefers-color-scheme）
+   ------------------------------------------------------------
+   命名规则：--rs-<类别>-<角色>
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- 文字 ---------- */
+  --rs-ink:                #0A0A0A;  /* 主文字 */
+  --rs-ink-secondary:      #8A8A8A;  /* 次级文字 */
+  --rs-ink-tertiary:       #B0B0B0;  /* 三级文字 / 装饰 */
+  --rs-ink-meta:           #9A9A94;  /* 卡片第二行元信息 */
+
+  /* ---------- 面 ---------- */
+  --rs-page:               #FFFFFF;  /* 页面底（始终不透明） */
+  --rs-canvas:             #FFFFFF;  /* 主界面画布（开背景图时改透明） */
+  --rs-surface:            #F7F7F5;  /* 卡片底 */
+  --rs-surface-raised:     #FFFFFF;  /* 底部栏 / 大卡片 / 弹窗 */
+  --rs-surface-inset:      #E4E4E4;  /* 弹窗内板块 */
+  --rs-surface-control:    #E4E4E4;  /* 输入框与选择器（统一） */
+  --rs-surface-field:      #DEDEDE;  /* 输入框 / 下拉底 */
+  --rs-sheet:              #EDEDED;  /* 底部面板底 */
+  --rs-chip:               #EDEDED;  /* 识别出的时间段灰底 */
+
+  /* ---------- 线 ---------- */
+  --rs-border:             #EDEDEA;  /* 描边 */
+  --rs-divider:            #E8E8E8;  /* 分隔线 */
+
+  /* ---------- 文字压在色块上 ---------- */
+  --rs-on-ink:             #F7F7F5;
+
+  /* ---------- 优先级（全应用唯一彩色） ---------- */
+  --rs-priority-high:      #E5484D;
+  --rs-priority-medium:    #6B6B6B;
+  --rs-priority-low:       #5FB865;
+  --rs-priority-none:      #C9C9C9;
+
+  /* ---------- 状态 ---------- */
+  --rs-overdue:            #F0A020;  /* 逾期标记（唯一的橙） */
+
+  /* ---------- 毛玻璃透明度 ---------- */
+  --rs-glass-card-alpha:      0.80;  /* 卡片 0.10–0.80 */
+  --rs-glass-large-alpha:     0.80;  /* 大卡片 0.50–0.90 */
+  --rs-glass-min-alpha:       0.20;  /* 卡片下限（两主题统一） */
+  --rs-settings-min-alpha:    0.82;  /* 设置页卡片下限 */
+  --rs-settings-raised-min:   0.92;  /* 设置页抬起层下限 */
+}
+
+/* ---------- 深色 ---------- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --rs-ink:                #F2F2F2;
+  --rs-ink-secondary:      #A6A6A6;
+  --rs-ink-tertiary:       #6E6E6E;
+  --rs-ink-meta:           #8E8E93;
+
+  --rs-page:               #0A0A0A;
+  --rs-canvas:             #0A0A0A;
+  --rs-surface:            #17171A;
+  --rs-surface-raised:     #1E1E22;
+  --rs-surface-inset:      #2A2A30;
+  --rs-surface-control:    #2A2A30;
+  --rs-surface-field:      #141417;
+  --rs-sheet:              #141417;
+  --rs-chip:               #32323A;
+
+  --rs-border:             #2A2A2E;
+  --rs-divider:            #2C2C30;
+
+  --rs-on-ink:             #0A0A0A;
+
+  --rs-priority-high:      #E5484D;
+  --rs-priority-medium:    #9A9A9A;
+  --rs-priority-low:       #5FB865;
+  --rs-priority-none:      #4A4A4E;
+
+  --rs-overdue:            #F0A020;
+}
+
+/* 跟随系统（没有显式 data-theme 时生效） */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --rs-ink:                #F2F2F2;
+    --rs-ink-secondary:      #A6A6A6;
+    --rs-ink-tertiary:       #6E6E6E;
+    --rs-ink-meta:           #8E8E93;
+
+    --rs-page:               #0A0A0A;
+    --rs-canvas:             #0A0A0A;
+    --rs-surface:            #17171A;
+    --rs-surface-raised:     #1E1E22;
+    --rs-surface-inset:      #2A2A30;
+    --rs-surface-control:    #2A2A30;
+    --rs-surface-field:      #141417;
+    --rs-sheet:              #141417;
+    --rs-chip:               #32323A;
+
+    --rs-border:             #2A2A2E;
+    --rs-divider:            #2C2C30;
+
+    --rs-on-ink:             #0A0A0A;
+
+    --rs-priority-high:      #E5484D;
+    --rs-priority-medium:    #9A9A9A;
+    --rs-priority-low:       #5FB865;
+    --rs-priority-none:      #4A4A4E;
+  }
+}
+
+/* 有背景图 / 玻璃模式时，灰阶要压深一档，否则叠在照片上看不清 */
+:root[data-glass='on'] {
+  --rs-ink-secondary:      #5E5E5E;
+  --rs-ink-tertiary:       #7A7A7A;
+  --rs-ink-meta:           #6A6A66;
+}
+:root[data-theme='dark'][data-glass='on'],
+:root:not([data-theme='light'])[data-glass='on'] {
+  --rs-ink-secondary:      #C9C9C9;
+  --rs-ink-tertiary:       #AFAFAF;
+  --rs-ink-meta:           #B4B4B8;
+}
+
+/* 半透明填充：所有会透出背景的面都走这一个函数 */
+.rs-glass-fill {
+  background: color-mix(
+    in srgb,
+    var(--rs-surface) calc(var(--rs-glass-card-alpha) * 100%),
+    transparent
+  );
+}
