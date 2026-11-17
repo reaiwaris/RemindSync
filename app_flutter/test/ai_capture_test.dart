@@ -10,6 +10,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,8 +20,10 @@ import 'package:remindsync/data/ai_config.dart';
 import 'package:remindsync/data/appearance_sync.dart';
 import 'package:remindsync/data/file_bridge.dart';
 import 'package:remindsync/data/preferences.dart';
+import 'package:remindsync/data/speech_bridge.dart';
 import 'package:remindsync/l10n/app_locale.dart';
 import 'package:remindsync/model/task.dart';
+import 'package:remindsync/ui/ai_capture_sheet.dart';
 import 'package:remindsync/ui/ai_review_sheet.dart';
 
 void main() {
@@ -444,6 +447,136 @@ void main() {
       expect(draft.copyWith(title: '写周报').title, '写周报');
       expect(draft.copyWith(title: '写周报').dueAt, isNotNull);
       expect(draft.copyWith(clearDueAt: true).dueAt, isNull);
+    });
+  });
+
+  group('采集面板', () {
+    /// 把原生那一侧假装出来：可用性、权限、start/stop 都记下调用。
+    List<String> calls = <String>[];
+
+    void mockSpeech({bool available = true, bool startReturns = true}) {
+      calls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SpeechBridge.channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'isAvailable':
+            return available;
+          case 'hasPermission':
+            return true;
+          case 'start':
+            return startReturns;
+          default:
+            return null;
+        }
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SpeechBridge.channel, null);
+      });
+    }
+
+    /// 原生把一个事件推给 Dart（partial / final / error…）。
+    Future<void> pushSpeech(String method, {String text = '', String code = ''}) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+        SpeechBridge.channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(method, {'text': text, 'code': code}),
+        ),
+        (ByteData? _) {},
+      );
+    }
+
+    /// 打开采集面板。注意：波形动画一直在跑，不能用 pumpAndSettle（它会等到天荒地老）。
+    Future<void> openCapture(WidgetTester tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAiCaptureSheet(
+                  context,
+                  onRecognize: (text, attachments) async => const <AiTaskDraft>[],
+                ),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('打开'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+    }
+
+    testWidgets('打开面板就开始录，不用再点一下大圆钮', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      expect(calls, contains('isAvailable'));
+      expect(calls, contains('start'));
+      // 录音中：按钮从麦克风变成停止。
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    });
+
+    testWidgets('设备没有语音服务时就不画录音入口', (tester) async {
+      mockSpeech(available: false);
+      await openCapture(tester);
+      expect(calls, isNot(contains('start')));
+      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+      expect(
+        find.text('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('只留「选图片」和「选文件」两个按钮', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      expect(find.text('选图片'), findsOneWidget);
+      expect(find.text('选文件'), findsOneWidget);
+      expect(find.text('拍照'), findsNothing);
+    });
+
+    testWidgets('识别结果是累积的，后来的换掉前一段而不是再追加', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      await pushSpeech('partial', text: '买牛');
+      await tester.pump();
+      await pushSpeech('partial', text: '买牛奶');
+      await tester.pump();
+      await pushSpeech('partial', text: '买牛奶和鸡蛋');
+      await tester.pump();
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editable.controller.text, '买牛奶和鸡蛋');
+    });
+
+    testWidgets('没听清不算失败，说完接着听', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      await pushSpeech('error', code: 'ERROR_NO_MATCH');
+      await tester.pump();
+      expect(
+        find.text('没听清，再说一遍试试'),
+        findsOneWidget,
+      );
+      // 过一会儿自动接着听。
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      expect(calls.where((c) => c == 'start').length, greaterThanOrEqualTo(2));
+    });
+
+    testWidgets('连不上网络说的是网络，不是笼统的「没成功」', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      await pushSpeech('error', code: 'ERROR_NETWORK');
+      await tester.pump();
+      expect(
+        find.text('语音识别连不上网络，检查一下网络'),
+        findsOneWidget,
+      );
     });
   });
 

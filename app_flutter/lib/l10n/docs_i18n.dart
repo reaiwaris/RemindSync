@@ -65,9 +65,9 @@ RemindSync ユーザーガイド
 5. AI スマート入力（任意、既定ではオフ）：「設定 → AI スマート入力」で「追加方法」を
    「AI スマート入力」に切り替え、エンドポイント・API キー・モデル名を入力して保存します
    （OpenAI 互換プロトコルのサービスなら何でも可）。「テスト接続」で確認できます。
-   その後 ＋ をタップすると「スマート入力」のパネルが開きます。大きい丸いボタンを
-   タップして話す（もう一度タップで終了）、画像を選ぶ、写真を撮る、ファイルを選ぶ、
-   そのまま入力する —— テキストファイルの内容は自動的に本文へ入ります。
+   その後 ＋ をタップすると「スマート入力」のパネルが開き、**開いたと同時に録音が始まり**、
+   下の波形が動きます（丸いボタンをもう一度タップすると止まります）。画像を選ぶ、ファイルを
+   選ぶ、そのまま入力する ―― テキストファイルの内容は自動的に本文へ入ります。
    「リストに変換」をタップすると AI が内容を項目に分け、確認画面が出ます。
    項目ごとに見て、書き換えて、不要なものは外し、「n 件を追加」をタップして
    初めて登録されます。
@@ -165,12 +165,13 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
    Captura inteligente con IA» pon «Cómo añadir» en «Captura inteligente con IA»,
    escribe la dirección, la clave de API y el modelo (vale cualquier servicio
    compatible con OpenAI), guarda y opcionalmente pulsa «Test connection». A partir de
-   ahí, el + abre una hoja de «Captura inteligente»: toca el botón redondo grande para
-   hablar (tócalo otra vez para parar), elige una imagen, haz una foto o selecciona
-   un archivo; también puedes escribir directamente, y el contenido de un archivo de
-   texto se añade solo al texto. Tras «Convertir en una lista», la IA divide el
-   contenido en elementos y aparece una página de revisión: repásalos, edítalos,
-   desmarca lo que no quieras y solo «Añadir N elementos» los escribe en tu lista.
+   ahí, el + abre una hoja de «Captura inteligente» que **empieza a grabar al
+   instante** (una onda se mueve debajo): toca el botón redondo para parar. También
+   puedes elegir una imagen, seleccionar un archivo o escribir directamente; el
+   contenido de un archivo de texto se añade solo al texto. Tras «Convertir en una
+   lista», la IA divide el contenido en elementos y aparece una página de revisión:
+   repásalos, edítalos, desmarca lo que no quieras y solo «Añadir N elementos» los
+   escribe en tu lista.
 6. La dirección y la clave se quedan en este móvil y no se sincronizan con tu nube,
    así que en otro dispositivo tienes que escribirlas otra vez. La voz prefiere el
    reconocimiento en el propio dispositivo (la interfaz indica «Reconocimiento en el
@@ -272,10 +273,10 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
    Saisie intelligente par IA », mettez « Mode de saisie » sur « Saisie intelligente
    par IA », saisissez l’adresse, la clé d’API et le modèle (n’importe quel service
    compatible OpenAI), enregistrez et testez éventuellement avec « Test de connexion ».
-   Ensuite, le + ouvre une feuille « Saisie intelligente » : touchez le gros bouton
-   rond pour parler (une deuxième fois pour arrêter), choisissez une image, prenez une
-   photo ou sélectionnez un fichier ; vous pouvez aussi taper, et le contenu d’un
-   fichier texte est ajouté automatiquement au texte. Après « Transformer en liste »,
+   Ensuite, le + ouvre une feuille « Saisie intelligente » qui **démarre
+   l’enregistrement aussitôt** (une onde bouge sous le bouton) : touchez le bouton
+   rond pour arrêter. Vous pouvez aussi choisir une image, sélectionner un fichier
+   ou taper ; le contenu d’un fichier texte est ajouté automatiquement au texte. Après « Transformer en liste »,
    l’IA découpe le contenu en éléments et une page de vérification apparaît :
    parcourez-les, modifiez-les, décochez ce que vous ne voulez pas, et seul
    « Ajouter N éléments » les écrit dans votre liste.
@@ -381,10 +382,10 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
    Intelligente KI-Erfassung“ stelle „Art der Eingabe“ auf „Intelligente KI-Erfassung“,
    trage Adresse, API-Schlüssel und Modell ein (jeder OpenAI-kompatible Dienst geht),
    speichere und teste optional mit „Verbindung testen“. Danach öffnet das + ein Blatt
-   „Intelligente Erfassung“: Tippe auf den großen runden Knopf, um zu sprechen (noch
-   einmal tippen zum Stoppen), wähle ein Bild, mach ein Foto oder wähle eine Datei;
-   du kannst auch einfach tippen, und der Inhalt einer Textdatei landet automatisch im
-   Text. Nach „In eine Liste umwandeln“ teilt die KI den Inhalt in Einträge und es
+   „Intelligente Erfassung“, das **sofort mit der Aufnahme beginnt** (unter dem
+   Button bewegt sich eine Welle): Tippe auf den runden Knopf, um zu stoppen. Du
+   kannst auch ein Bild wählen, eine Datei auswählen oder einfach tippen; der Inhalt
+   einer Textdatei landet automatisch im Text. Nach „In eine Liste umwandeln“ teilt die KI den Inhalt in Einträge und es
    erscheint eine Prüfseite: geh sie durch, bearbeite sie, wähle ab, was du nicht
    willst, und erst „N Einträge hinzufügen“ schreibt sie in deine Liste.
 6. Adresse und Schlüssel bleiben auf diesem Handy und werden nie in deine Cloud

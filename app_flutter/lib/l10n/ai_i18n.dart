@@ -44,6 +44,25 @@ const Map<String, String> aiEn = {
   '没有识别出任务': 'No tasks were found',
   '识别失败：{msg}': 'Recognition failed: {msg}',
 
+  // —— 语音识别的具体报错 ——
+  // 「没听清」和「连不上语音服务」是两回事，用户要做的下一步也完全不同。
+  // 只回一句「语音识别没有成功」等于什么都没说。
+  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
+      'This device has no usable speech recognition — type it or pick a photo instead.',
+  '没听清，再说一遍试试': 'Did not catch that — try again',
+  '没有听到声音': 'No sound was picked up',
+  '语音识别连不上网络，检查一下网络':
+      'Speech recognition cannot reach the network — check your connection',
+  '系统语音服务暂时不可用': 'The system speech service is unavailable right now',
+  '语音识别被系统拒绝了': 'The system refused the speech recognition request',
+  '语音识别正忙，稍等一下': 'Speech recognition is busy — give it a moment',
+  '识别请求太频繁，稍后再试': 'Too many recognition requests — try again later',
+  '这台设备不支持这个语言的语音识别':
+      'This device does not support speech recognition for this language',
+  '麦克风没有声音': 'The microphone picked up nothing',
+  '系统说不准能不能用语音识别':
+      'The system cannot tell whether speech recognition works here',
+
   // —— 验收页 ——
   'AI 识别出 {n} 条': 'AI found {n} items',
   '全选': 'Select all',
@@ -102,6 +121,23 @@ const Map<String, String> aiJa = {
   '返回格式看不懂，再试一次': '応答を解釈できませんでした。もう一度お試しください',
   '没有识别出任务': 'タスクが抽出されませんでした',
   '识别失败：{msg}': '認識に失敗しました：{msg}',
+
+  // —— 语音识别的具体报错 ——
+  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
+      'この端末では音声認識を使えません。入力するか画像を選んでください。',
+  '没听清，再说一遍试试': 'うまく聞き取れませんでした。もう一度お試しください',
+  '没有听到声音': '音声を拾えませんでした',
+  '语音识别连不上网络，检查一下网络':
+      '音声認識がネットワークにつながらません。ネットワークを確認してください',
+  '系统语音服务暂时不可用': 'システムの音声サービスを現在利用できません',
+  '语音识别被系统拒绝了': 'システムが音声認識を拒否しました',
+  '语音识别正忙，稍等一下': '音声認識が混み合っています。少々お待ちください',
+  '识别请求太频繁，稍后再试': '認識リクエストが多すぎます。しばらくしてからお試しください',
+  '这台设备不支持这个语言的语音识别':
+      'この端末は、この言語の音声認識に対応していません',
+  '麦克风没有声音': 'マイクが音声を拾えませんでした',
+  '系统说不准能不能用语音识别':
+      'システムが音声認識を使えるか判断できません',
 
   // —— 验收页 ——
   'AI 识别出 {n} 条': 'AI が {n} 件を抽出しました',
@@ -162,6 +198,25 @@ const Map<String, String> aiEs = {
   '返回格式看不懂，再试一次': 'No se pudo leer la respuesta; inténtalo otra vez',
   '没有识别出任务': 'No se encontró ninguna tarea',
   '识别失败：{msg}': 'Falló el reconocimiento: {msg}',
+
+  // —— 语音识别的具体报错 ——
+  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
+      'Este móvil no tiene un reconocimiento de voz utilizable; escribe o elige una foto.',
+  '没听清，再说一遍试试': 'No se ha entendido; inténtalo otra vez',
+  '没有听到声音': 'No se ha recogido ningún sonido',
+  '语音识别连不上网络，检查一下网络':
+      'El reconocimiento de voz no llega a la red; revisa tu conexión',
+  '系统语音服务暂时不可用':
+      'El servicio de voz del sistema no está disponible ahora mismo',
+  '语音识别被系统拒绝了': 'El sistema rechazó el reconocimiento de voz',
+  '语音识别正忙，稍等一下': 'El reconocimiento de voz está ocupado; espera un momento',
+  '识别请求太频繁，稍后再试':
+      'Demasiadas peticiones de reconocimiento; inténtalo más tarde',
+  '这台设备不支持这个语言的语音识别':
+      'Este dispositivo no admite el reconocimiento de voz para este idioma',
+  '麦克风没有声音': 'El micrófono no recogió nada',
+  '系统说不准能不能用语音识别':
+      'El sistema no puede saber si el reconocimiento de voz funciona aquí',
 
   // —— 验收页 ——
   'AI 识别出 {n} 条': 'La IA encontró {n} elementos',
@@ -225,6 +280,25 @@ const Map<String, String> aiFr = {
   '没有识别出任务': 'Aucune tâche détectée',
   '识别失败：{msg}': 'Échec de la reconnaissance : {msg}',
 
+  // —— 语音识别的具体报错 ——
+  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
+      'Cet appareil n’a pas de reconnaissance vocale utilisable ; tapez ou choisissez une photo.',
+  '没听清，再说一遍试试': 'C’est mal passé, réessayez',
+  '没有听到声音': 'Aucun son n’a été capté',
+  '语音识别连不上网络，检查一下网络':
+      'La reconnaissance vocale n’atteint pas le réseau ; vérifiez votre connexion',
+  '系统语音服务暂时不可用':
+      'Le service vocal du système est indisponible pour le moment',
+  '语音识别被系统拒绝了': 'Le système a refusé la reconnaissance vocale',
+  '语音识别正忙，稍等一下': 'La reconnaissance vocale est occupée ; un instant',
+  '识别请求太频繁，稍后再试':
+      'Trop de demandes de reconnaissance ; réessayez plus tard',
+  '这台设备不支持这个语言的语音识别':
+      'Cet appareil ne prend pas en charge la reconnaissance vocale pour cette langue',
+  '麦克风没有声音': 'Le microphone n’a rien capté',
+  '系统说不准能不能用语音识别':
+      'Le système ne sait pas dire si la reconnaissance vocale fonctionne ici',
+
   // —— 验收页 ——
   'AI 识别出 {n} 条': 'L’IA a trouvé {n} éléments',
   '全选': 'Tout sélectionner',
@@ -286,6 +360,25 @@ const Map<String, String> aiDe = {
   '返回格式看不懂，再试一次': 'Antwort nicht lesbar – bitte erneut versuchen',
   '没有识别出任务': 'Keine Aufgaben erkannt',
   '识别失败：{msg}': 'Erkennung fehlgeschlagen: {msg}',
+
+  // —— 语音识别的具体报错 ——
+  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
+      'Dieses Gerät hat keine nutzbare Spracherkennung – tippe oder wähle ein Bild.',
+  '没听清，再说一遍试试': 'Das wurde nicht verstanden – bitte erneut versuchen',
+  '没有听到声音': 'Es wurde kein Ton aufgenommen',
+  '语音识别连不上网络，检查一下网络':
+      'Die Spracherkennung erreicht das Netzwerk nicht – prüfe deine Verbindung',
+  '系统语音服务暂时不可用':
+      'Der Sprachdienst des Systems ist gerade nicht verfügbar',
+  '语音识别被系统拒绝了': 'Das System hat die Spracherkennung abgelehnt',
+  '语音识别正忙，稍等一下': 'Die Spracherkennung ist beschäftigt – einen Moment',
+  '识别请求太频繁，稍后再试':
+      'Zu viele Erkennungsanfragen – bitte später erneut versuchen',
+  '这台设备不支持这个语言的语音识别':
+      'Dieses Gerät unterstützt keine Spracherkennung für diese Sprache',
+  '麦克风没有声音': 'Das Mikrofon hat nichts aufgenommen',
+  '系统说不准能不能用语音识别':
+      'Das System kann nicht sagen, ob Spracherkennung hier funktioniert',
 
   // —— 验收页 ——
   'AI 识别出 {n} 条': 'Die KI hat {n} Einträge gefunden',

@@ -30,6 +30,12 @@ import io.flutter.plugin.common.MethodChannel
  * 所以原生侧会把「这次是不是本机识别」告诉 Dart，界面照实写出来，
  * 不含糊成「完全离线」。
  *
+ * ## 为什么要把错误码翻译成名字
+ *
+ * 只回一个「识别失败」等于什么都没说：`ERROR_NO_MATCH`（没听清）和
+ * `ERROR_NETWORK`（连不上语音服务）是完全不同的两回事，用户要做的下一步
+ * 也不同。所以这里回**名字**（`ERROR_NETWORK` 这种），Dart 侧照着翻译成人话。
+ *
  * ## 事件怎么送回 Dart
  *
  * 识别过程中原生**反过来调用**同一个通道：`partial` / `final` / `error` /
@@ -51,6 +57,9 @@ object SpeechBridge {
 
     /** 这次是不是本机（离线）识别。 */
     private var onDevice = false
+
+    /** 本机识别器失败后换系统识别器重试过一次没有。 */
+    private var retriedWithSystem = false
 
     private var languageTag = "zh-CN"
 
@@ -118,6 +127,8 @@ object SpeechBridge {
                         arrayOf(Manifest.permission.RECORD_AUDIO),
                         PERMISSION_REQUEST_CODE,
                     )
+                    // 等权限结果：这时候「已经开始了」还说不准，Dart 侧先当
+                    // 「正在等权限」处理（见 onPermissionResult）。
                     result.success(false)
                     return
                 }
@@ -165,28 +176,23 @@ object SpeechBridge {
         val ctx = activity ?: return
         main.post {
             try {
+                // 这台设备上根本没有语音识别服务（有些定制 ROM、或者被用户
+                // 关掉了系统语音组件）。这时候建识别器会抛异常，界面只能显示
+                // 一句「没成功」，用户完全不知道该干嘛——所以先问一句。
+                if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+                    push("error", code = "unavailable")
+                    return@post
+                }
                 destroyRecognizer()
+                retriedWithSystem = false
                 val created = createRecognizer(ctx)
                 if (created == null) {
                     push("error", code = "unavailable")
                     return@post
                 }
                 recognizer = created
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(
-                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                    )
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
-                    if (onDevice) {
-                        // 本机识别就明确要求离线，别偷偷走网络。
-                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    }
-                }
                 created.setRecognitionListener(listener)
-                created.startListening(intent)
+                created.startListening(buildIntent())
             } catch (error: Exception) {
                 push("error", code = error.javaClass.simpleName)
             }
@@ -218,6 +224,21 @@ object SpeechBridge {
         }
     }
 
+    /** 识别请求。本机识别明确要求离线，别偷偷走网络。 */
+    private fun buildIntent(): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            if (onDevice) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
+        }
+
     private fun destroyRecognizer() {
         val current = recognizer
         recognizer = null
@@ -228,7 +249,15 @@ object SpeechBridge {
         }
     }
 
-    private val listener = object : RecognitionListener {
+    /**
+     * 识别回调。
+     *
+     * 类型必须**显式写出来**：`onError` 里要用到 `listener` 自己（换识别器
+     * 重试时要把它挂到新的识别器上），不写类型的话 Kotlin 会陷入
+     * 「推断自己的类型又要先推断自己」的死循环，编译直接报
+     * "Type checking has run into a recursive problem"。
+     */
+    private val listener: RecognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             push("ready", text = if (onDevice) "onDevice" else "system")
         }
@@ -242,7 +271,30 @@ object SpeechBridge {
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
-            push("error", code = error.toString())
+            val name = errorName(error)
+            // 本机识别器多半是这台设备没下中文语言包。换系统识别器再试一次，
+            // 往往就通了——比直接告诉用户「失败」有用得多。
+            if (onDevice && !retriedWithSystem && isRetryable(error)) {
+                retriedWithSystem = true
+                onDevice = false
+                main.post {
+                    runCatching {
+                        destroyRecognizer()
+                        val fallback = createSpeechRecognizerSafely()
+                        if (fallback == null) {
+                            push("error", code = name)
+                            return@post
+                        }
+                        recognizer = fallback
+                        fallback.setRecognitionListener(listener)
+                        fallback.startListening(buildIntent())
+                    }.onFailure {
+                        push("error", code = name)
+                    }
+                }
+                return
+            }
+            push("error", code = name)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
@@ -253,9 +305,50 @@ object SpeechBridge {
         override fun onResults(results: Bundle?) {
             val text = firstResult(results)
             push("final", text = text ?: "")
+            // 结果交出去就把识别器释放掉：麦克风立刻回到空闲，
+            // 下一次进面板不会撞上「识别器忙」。
+            main.post { destroyRecognizer() }
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
+    private fun createSpeechRecognizerSafely(): SpeechRecognizer? = try {
+        SpeechRecognizer.createSpeechRecognizer(activity ?: return null)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 这些错误换一种识别器还有救，值得重试一次。 */
+    private fun isRetryable(code: Int): Boolean = when (code) {
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+        SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT,
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+        SpeechRecognizer.ERROR_CLIENT,
+        -> true
+        else -> false
+    }
+
+    /** 系统的错误码 → 一个能看懂的名字。Dart 侧照着这个名字翻译成人话。 */
+    private fun errorName(code: Int): String = when (code) {
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ERROR_NETWORK_TIMEOUT"
+        SpeechRecognizer.ERROR_NETWORK -> "ERROR_NETWORK"
+        SpeechRecognizer.ERROR_AUDIO -> "ERROR_AUDIO"
+        SpeechRecognizer.ERROR_SERVER -> "ERROR_SERVER"
+        SpeechRecognizer.ERROR_CLIENT -> "ERROR_CLIENT"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ERROR_SPEECH_TIMEOUT"
+        SpeechRecognizer.ERROR_NO_MATCH -> "ERROR_NO_MATCH"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ERROR_RECOGNIZER_BUSY"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ERROR_INSUFFICIENT_PERMISSIONS"
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "ERROR_TOO_MANY_REQUESTS"
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "ERROR_SERVER_DISCONNECTED"
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "ERROR_LANGUAGE_NOT_SUPPORTED"
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "ERROR_LANGUAGE_UNAVAILABLE"
+        SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT -> "ERROR_CANNOT_CHECK_SUPPORT"
+        SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS ->
+            "ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS"
+        else -> "ERROR_$code"
     }
 
     private fun firstResult(bundle: Bundle?): String? {

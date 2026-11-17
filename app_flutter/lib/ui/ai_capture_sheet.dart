@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,6 +12,7 @@ import '../l10n/app_locale.dart';
 import 'haptics.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
+import 'wave_form.dart';
 
 /// 「AI 智能录入」的那张纸：说一段、拍张照、丢个文件，AI 拆成清单。
 ///
@@ -45,6 +46,11 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   /// 正在听。
   bool _listening = false;
 
+  /// 这台设备上有没有可用的语音识别服务。
+  ///
+  /// 没有的话就不画录音那一块——画了点了没反应，比没有更让人火大。
+  bool _available = true;
+
   /// 这次是不是本机（离线）识别。
   bool _onDevice = false;
 
@@ -62,22 +68,98 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
 
   Function()? _unsubscribe;
 
+  // —— 语音文字怎么进输入框 ——
+
+  /// 语音那一段在输入框里的区间 [start, end)。
+  ///
+  /// 系统给的 partial 是**累积**的（「买牛」→「买牛奶」→「买牛奶和鸡蛋」），
+  /// 直接往框里追加会把每一版都留在里面，攒成一堆重复的字。所以这里记住
+  /// 区间，后来的结果把这一段**换掉**，而不是再追加一段。
+  int _voiceStart = -1;
+  int _voiceEnd = -1;
+
+  /// 用户自己改过识别出来的那段之后，就不再自动覆盖：改过了就算他的。
+  bool _voiceFrozen = false;
+
+  /// 程序化改文本时，别把 onChanged 当成「用户打字」。
+  bool _suppressTextChange = false;
+
+  /// 上一版文本，用来算出用户这次改了哪一段。
+  String _lastText = '';
+
+  /// 说话强度（0~1），喂给波形动画。
+  double _level = 0;
+
+  /// 强度衰减用的计时器：说完一段之后波形要慢慢落下去。
+  Timer? _decay;
+
   @override
   void initState() {
     super.initState();
-    // 没有语音识别的平台（比如现在的 iOS）压根不挂监听：原生那边没有这个
-    // 实现，挂上去也只是等一个永远不会来的事件。
     if (PlatformCaps.supportsSpeechRecognition) {
       _unsubscribe = SpeechBridge.listen(_onSpeechEvent);
+      _prepareSpeech();
     }
   }
 
   @override
   void dispose() {
     _unsubscribe?.call();
+    _decay?.cancel();
     _text.dispose();
     _focus.dispose();
+    // 面板关了就别占着麦克风。
+    SpeechBridge.cancel();
     super.dispose();
+  }
+
+  /// 进面板就开录：不用再点一下那个大圆钮。
+  ///
+  /// 用户明说了「点加号就开始说话」。先问一句这台设备能不能识别——
+  /// 不能的话就别开录了，直接把打字和选图片留着。
+  Future<void> _prepareSpeech() async {
+    final available = await SpeechBridge.isAvailable();
+    if (!mounted) return;
+    setState(() => _available = available);
+    if (!available) return;
+    await _startListening();
+  }
+
+  /// 开始识别。
+  Future<void> _startListening() async {
+    setState(() {
+      _error = null;
+      _spoken = '';
+    });
+    await SpeechBridge.start(languageTag: _languageTag());
+    if (!mounted) return;
+    // 原生返回 false 多半是「麦克风权限弹窗刚弹出去，结果还没回来」。
+    // 这时候先按「在听」处理，等原生把 permissionDenied 或者 ready 推过来
+    // 再纠正——否则用户会看到一句「需要麦克风权限」，其实权限已经给了。
+    setState(() => _listening = true);
+    _startDecay();
+  }
+
+  void _stopListening() {
+    SpeechBridge.stop();
+    if (mounted) {
+      setState(() => _listening = false);
+    }
+    _stopDecay();
+  }
+
+  void _startDecay() {
+    _decay?.cancel();
+    _decay = Timer.periodic(const Duration(milliseconds: 120), (_) {
+      if (!mounted) return;
+      if (_level <= 0.02) return;
+      setState(() => _level = (_level - 0.09).clamp(0.0, 1.0));
+    });
+  }
+
+  void _stopDecay() {
+    _decay?.cancel();
+    _decay = null;
   }
 
   void _onSpeechEvent(SpeechEvent event) {
@@ -87,78 +169,138 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         setState(() {
           _onDevice = event.text == 'onDevice';
           _error = null;
+          _listening = true;
         });
       case 'partial':
+        final grew = event.text.length - _spoken.length;
         setState(() {
           _spoken = event.text;
+          _level = (_level + 0.25 + grew * 0.06).clamp(0.0, 1.0);
           _syncText();
         });
       case 'final':
         setState(() {
           _spoken = event.text;
           _listening = false;
+          _level = 0.15;
           _syncText();
         });
+        _stopDecay();
       case 'permissionDenied':
         setState(() {
           _listening = false;
+          _level = 0;
           _error = tr('需要麦克风权限');
         });
+        _stopDecay();
       case 'error':
         setState(() {
           _listening = false;
-          _error = tr('语音识别没有成功，请再试一次');
+          _level = 0;
+          _error = _messageForCode(event.code);
         });
+        _stopDecay();
+        // 「没听清」「没听到声音」这种不算失败，接着听就行——
+        // 用户往往只是停顿了一下，或者环境太吵。
+        if (_autoRestartCodes.contains(event.code)) {
+          Future<void>.delayed(const Duration(milliseconds: 500), () {
+            if (mounted && !_listening) _startListening();
+          });
+        }
     }
   }
 
-  /// 把「语音/文件里的文字」和「用户自己敲的字」合成一段。
+  /// 语音结果怎么进输入框。
   ///
-  /// 用户手动改过之后就不再覆盖他的编辑——说话写到一半把文字改了，
-  /// 结果被识别结果冲掉，比没识别还让人火大。
+  /// 语音那一段始终占据输入框里的同一段位置，后来的结果把它**换掉**；
+  /// 用户自己敲的字在前面或后面，原样留着。
   void _syncText() {
-    final current = _text.text.trim();
+    if (_voiceFrozen) return;
     final spoken = _spoken.trim();
-    if (current.isEmpty) {
-      _text.text = spoken;
-    } else if (spoken.isNotEmpty && !current.contains(spoken)) {
-      _text.text = '$current\n$spoken';
+    final text = _text.text;
+    if (_voiceStart < 0) {
+      // 第一段语音：插在光标处。
+      final selection = _text.selection;
+      final at = (selection.isValid && selection.start >= 0 && selection.start <= text.length)
+          ? selection.start
+          : text.length;
+      _voiceStart = at;
+      _voiceEnd = at;
     }
-    _text.selection = TextSelection.collapsed(offset: _text.text.length);
-  }
 
-  Future<void> _toggleListening() async {
-    Haptics.select();
-    if (_listening) {
-      await SpeechBridge.stop();
-      if (mounted) setState(() => _listening = false);
-      return;
-    }
-    setState(() {
-      _error = null;
-      _spoken = '';
-    });
-    final ok = await SpeechBridge.start(languageTag: _languageTag());
-    if (!mounted) return;
-    if (!ok) {
-      // 没权限：原生侧已经弹了授权框，等结果；如果原生不可用会推 error。
-      final has = await SpeechBridge.hasPermission();
-      if (!mounted) return;
-      if (!has) {
-        setState(() => _error = tr('需要麦克风权限'));
-        return;
+    var head = text.substring(0, _voiceStart);
+    var offset = _voiceStart;
+    if (spoken.isNotEmpty) {
+      if (head.isNotEmpty && !head.endsWith('\n')) {
+        head = '$head\n';
+        offset += 1;
       }
-      setState(() => _listening = true);
-      return;
+      head = '$head$spoken';
     }
-    setState(() => _listening = true);
+    var tail = text.substring(_voiceEnd);
+    if (tail.isNotEmpty && spoken.isNotEmpty && !head.endsWith('\n')) {
+      head = '$head\n';
+      offset += 1;
+    }
+
+    final next = '$head$tail';
+    _suppressTextChange = true;
+    _text.text = next;
+    _text.selection = TextSelection.collapsed(offset: next.length);
+    _suppressTextChange = false;
+    _lastText = next;
+    _voiceStart = offset;
+    _voiceEnd = offset + spoken.length;
   }
 
-  Future<void> _pickImage(ImageSource source) async {
+  /// 用户在输入框里打字：把语音那一段的区间挪对。
+  ///
+  /// 改在语音段外面 → 只是把它挪一挪；改在语音段里面 → 他改的就是识别
+  /// 出来的那几个字，算他的，我们从此不再自动覆盖。
+  void _adjustVoiceRange(String oldText, String newText) {
+    if (_voiceStart < 0) return;
+    var p = 0;
+    final maxP = oldText.length < newText.length ? oldText.length : newText.length;
+    while (p < maxP && oldText.codeUnitAt(p) == newText.codeUnitAt(p)) {
+      p++;
+    }
+    var s = 0;
+    while (s < maxP - p &&
+        oldText.codeUnitAt(oldText.length - 1 - s) ==
+            newText.codeUnitAt(newText.length - 1 - s)) {
+      s++;
+    }
+    final editFrom = p;
+    final editTo = oldText.length - s;
+    final touchesVoice = editFrom < _voiceEnd && editTo > _voiceStart;
+    if (touchesVoice) {
+      _voiceStart = -1;
+      _voiceEnd = -1;
+      _voiceFrozen = true;
+      return;
+    }
+    final delta = (newText.length - s - p) - (editTo - editFrom);
+    if (editFrom <= _voiceStart) {
+      _voiceStart += delta;
+      _voiceEnd += delta;
+    }
+  }
+
+  void _onTextChanged(String value) {
+    if (_suppressTextChange) {
+      _lastText = value;
+      return;
+    }
+    final old = _lastText;
+    _lastText = value;
+    _adjustVoiceRange(old, value);
+  }
+
+  Future<void> _pickImage() async {
     Haptics.select();
     try {
       final picked = await ImagePicker().pickImage(
-        source: source,
+        source: ImageSource.gallery,
         // 4K 以内足够 AI 看清，再大只是白占内存和流量。
         maxWidth: 2160,
         maxHeight: 2160,
@@ -263,6 +405,51 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     return tr('识别失败：{msg}', args: {'msg': '$error'});
   }
 
+  /// 语音识别的错误码 → 一句人话。
+  ///
+  /// 「没听清」和「连不上语音服务」是两回事，用户要做的下一步也完全不同。
+  /// 只回一句「识别失败」等于什么都没说。
+  String _messageForCode(String code) {
+    switch (code) {
+      case 'unavailable':
+        return tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。');
+      case 'ERROR_INSUFFICIENT_PERMISSIONS':
+        return tr('需要麦克风权限');
+      case 'ERROR_NO_MATCH':
+        return tr('没听清，再说一遍试试');
+      case 'ERROR_SPEECH_TIMEOUT':
+        return tr('没有听到声音');
+      case 'ERROR_NETWORK':
+      case 'ERROR_NETWORK_TIMEOUT':
+        return tr('语音识别连不上网络，检查一下网络');
+      case 'ERROR_SERVER':
+      case 'ERROR_SERVER_DISCONNECTED':
+        return tr('系统语音服务暂时不可用');
+      case 'ERROR_CLIENT':
+        return tr('语音识别被系统拒绝了');
+      case 'ERROR_RECOGNIZER_BUSY':
+        return tr('语音识别正忙，稍等一下');
+      case 'ERROR_TOO_MANY_REQUESTS':
+        return tr('识别请求太频繁，稍后再试');
+      case 'ERROR_LANGUAGE_NOT_SUPPORTED':
+      case 'ERROR_LANGUAGE_UNAVAILABLE':
+        return tr('这台设备不支持这个语言的语音识别');
+      case 'ERROR_AUDIO':
+        return tr('麦克风没有声音');
+      case 'ERROR_CANNOT_CHECK_SUPPORT':
+        return tr('系统说不准能不能用语音识别');
+      default:
+        return tr('语音识别没有成功，请再试一次');
+    }
+  }
+
+  /// 这些错误过一会儿接着听就行：多半只是停顿了一下。
+  static const Set<String> _autoRestartCodes = {
+    'ERROR_NO_MATCH',
+    'ERROR_SPEECH_TIMEOUT',
+    'ERROR_RECOGNIZER_BUSY',
+  };
+
   String _languageTag() {
     switch (resolveLocale(appLocale.value)) {
       case AppLocale.zhHans:
@@ -287,6 +474,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final showVoice = PlatformCaps.supportsSpeechRecognition && _available;
     return Material(
       color: AppColors.page,
       borderRadius: AppRadius.sheet,
@@ -332,10 +520,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   ),
                 ),
                 const SizedBox(height: AppGap.gapLg),
-                // 录音按钮只在这台设备真的支持语音识别时才画：画了点了没反应
-                // 比没有这个按钮更让人火大。
-                if (PlatformCaps.supportsSpeechRecognition) ...[
+                if (showVoice) ...[
                   _micButton(),
+                  const SizedBox(height: AppGap.gapSm),
+                  VoiceWaveform(
+                    active: _listening,
+                    level: _level,
+                    color: _listening ? AppColors.ink : AppColors.inkTertiary,
+                  ),
                   const SizedBox(height: AppGap.gapSm),
                   Center(
                     child: Text(
@@ -350,8 +542,18 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                       ),
                     ),
                   ),
+                ] else if (PlatformCaps.supportsSpeechRecognition) ...[
+                  Text(
+                    tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: AppColors.inkMeta,
+                    ),
+                  ),
+                  const SizedBox(height: AppGap.gapMd),
                 ],
-                const SizedBox(height: AppGap.gapLg),
                 TextField(
                   controller: _text,
                   focusNode: _focus,
@@ -359,6 +561,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   minLines: 3,
                   textInputAction: TextInputAction.newline,
                   style: const TextStyle(fontSize: 15, height: 1.4),
+                  onChanged: _onTextChanged,
                   decoration: InputDecoration(
                     hintText: tr('说的话会出现在这里，可以直接改'),
                     hintStyle: TextStyle(color: AppColors.inkTertiary),
@@ -423,7 +626,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   Widget _micButton() {
     return Center(
       child: GestureDetector(
-        onTap: _toggleListening,
+        onTap: () {
+          Haptics.select();
+          if (_listening) {
+            _stopListening();
+          } else {
+            _startListening();
+          }
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           width: 76,
@@ -448,8 +658,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       runSpacing: AppGap.gapSm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _chipButton(Icons.image_rounded, tr('选图片'), () => _pickImage(ImageSource.gallery)),
-        _chipButton(Icons.photo_camera_rounded, tr('拍照'), () => _pickImage(ImageSource.camera)),
+        _chipButton(Icons.image_rounded, tr('选图片'), _pickImage),
         _chipButton(Icons.attach_file_rounded, tr('选文件'), _pickFile),
         for (var i = 0; i < _attachmentNames.length; i++)
           InputChip(
@@ -533,7 +742,3 @@ Future<List<AiTaskDraft>?> showAiCaptureSheet(
     ),
   );
 }
-
-/// 供测试用：把字节包成附件。
-AiAttachment buildAttachment(Uint8List bytes, String mime) =>
-    AiAttachment(bytes: bytes, mime: mime);

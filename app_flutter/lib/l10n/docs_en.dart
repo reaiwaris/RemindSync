@@ -21,12 +21,13 @@ Last updated: 2026-10-23
 5. AI smart capture (optional, off by default): under Settings → AI smart capture
    set "How to add" to "AI smart capture", then fill in the endpoint, API key and
    model (any OpenAI-compatible service works), tap Save and optionally "Test
-   connection". From then on the + opens a "Smart capture" sheet: tap the big round
-   button to speak (tap again to stop), pick an image, take a photo or choose a
-   file — or just type; the contents of a text file are added to the text
-   automatically. After "Turn into a list" the AI splits the content into items and
-   a review page comes up: go through them, edit them, untick what you do not want,
-   and only "Add N items" writes them to your list.
+   connection". From then on the + opens a "Smart capture" sheet that **starts
+   recording right away** (a waveform moves below the button) — tap the round
+   button to stop. You can also pick an image, choose a file or just type; the
+   contents of a text file are added to the text automatically. After "Turn into a
+   list" the AI splits the content into items and a review page comes up: go
+   through them, edit them, untick what you do not want, and only "Add N items"
+   writes them to your list.
 6. The endpoint and key stay on this phone and are never synced to your drive, so
    on a new device you fill them in again. Speech prefers on-device recognition
    (the interface says "On-device recognition, no network"); when only the system
