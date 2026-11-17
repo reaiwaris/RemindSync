@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../data/ai_client.dart';
 import '../data/ai_config.dart';
 import '../data/file_bridge.dart';
+import '../data/link_reader.dart';
 import '../data/platform_caps.dart';
 import '../data/speech_bridge.dart';
 import '../l10n/app_locale.dart';
@@ -31,6 +32,7 @@ class AiCaptureSheet extends StatefulWidget {
     super.key,
     required this.onRecognize,
     this.onOpenSettings,
+    this.onReadLink = LinkReader.read,
   });
 
   /// 去 AI 那边把内容拆成任务草稿。抛异常时界面显示一句人话。
@@ -41,6 +43,12 @@ class AiCaptureSheet extends StatefulWidget {
 
   /// 「还没配置 AI」时给一个跳设置的入口。
   final VoidCallback? onOpenSettings;
+
+  /// 读一个网页链接，返回可交给模型的正文。
+  ///
+  /// 默认就是 [LinkReader.read]；留出参数是为了测试能塞一个假的进来，
+  /// 不必真的去访问网络。
+  final Future<LinkContent> Function(String url) onReadLink;
 
   @override
   State<AiCaptureSheet> createState() => _AiCaptureSheetState();
@@ -72,6 +80,12 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
 
   bool _busy = false;
   String? _error;
+
+  /// 正在下载剪贴板里那条链接的正文。
+  ///
+  /// 单独一个标志，不并进 [_busy]：读链接和「AI 正在拆」是两件事，界面要
+  /// 分别说清在等什么。读完了才轮到 AI。
+  bool _readingLink = false;
 
   Function()? _unsubscribe;
 
@@ -341,7 +355,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   void _scheduleAuto() {
     _auto?.cancel();
     _auto = null;
-    if (_busy || _picking) return;
+    if (_busy || _picking || _readingLink) return;
     if (!AiConfig.current.isConfigured) return;
     if (!_hasContent) return;
     _auto = Timer(_autoDelay, _autoRecognize);
@@ -479,10 +493,13 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     }
   }
 
-  /// 把剪贴板里的文字拿过来。
+  /// 把剪贴板里的内容拿过来。
   ///
-  /// 「复制链接」这一路走的是剪贴板：别处复制的那段话（订单号、地址、
-  /// 一个网页链接）直接贴进来让 AI 拆，不用手打。
+  /// 如果里面是一个**链接**，就先真的把那个网页读下来（见 [LinkReader]），
+  /// 把正文放进输入框，再由 AI 从正文里挑事。直接把 `https://…` 这串字符
+  /// 交给模型是没用的：它不能联网，只能猜，或者答「我无法访问链接」。
+  ///
+  /// 不是链接（或者链接读不出来）就退回原来的做法：把那句话贴进来。
   Future<void> _pasteFromClipboard() async {
     Haptics.select();
     final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -492,9 +509,59 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       setState(() => _error = tr('剪贴板里没有内容'));
       return;
     }
-    _appendText(text);
-    setState(() => _error = null);
-    _scheduleAuto();
+
+    final url = LinkReader.firstUrl(text);
+    if (url == null) {
+      _appendText(text);
+      setState(() => _error = null);
+      _scheduleAuto();
+      return;
+    }
+
+    // 有链接：先读页面。
+    setState(() {
+      _readingLink = true;
+      _error = null;
+    });
+    try {
+      final content = await widget.onReadLink(url);
+      if (!mounted) return;
+      setState(() => _readingLink = false);
+      // 链接以外的文字（微信那种「标题 + 链接」）留着，放在正文前面。
+      final extra = text.replaceFirst(url, '').trim();
+      final parts = <String>[
+        if (extra.isNotEmpty) extra,
+        if (content.title.trim().isNotEmpty) content.title.trim(),
+        content.text.trim(),
+      ];
+      _appendText(parts.join('\n\n'));
+      _scheduleAuto();
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _readingLink = false;
+        _error = _messageForLink(error);
+      });
+    }
+  }
+
+  /// 读链接失败 → 一句人话。
+  String _messageForLink(Object error) {
+    if (error is LinkException) {
+      switch (error.messageKey) {
+        case 'link.error.notUrl':
+          return tr('这不是一个能打开的链接');
+        case 'link.error.network':
+          return tr('打不开这个链接，检查一下网络');
+        case 'link.error.http':
+          return tr('这个链接打不开');
+        case 'link.error.notWebPage':
+          return tr('这个链接不是网页，读不了正文');
+        case 'link.error.empty':
+          return tr('这个页面没有可读的文字');
+      }
+    }
+    return tr('读不了这个链接：{msg}', args: {'msg': '$error'});
   }
 
   /// 往输入框末尾接一段字。
@@ -639,7 +706,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   ],
                   const SizedBox(height: AppGap.gapMd),
                   _toolRow(),
-                  if (_busy || _error != null || !AiConfig.current.isConfigured) ...[
+                  if (_readingLink ||
+                      _busy ||
+                      _error != null ||
+                      !AiConfig.current.isConfigured) ...[
                     const SizedBox(height: AppGap.gapSm),
                     _statusArea(),
                   ],
@@ -888,6 +958,24 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   /// 一切正常时这一行根本不画——「停下来就会自动识别」已经写在输入框
   /// 的提示里了，再单占一行只是噪音。
   Widget _statusArea() {
+    if (_readingLink) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 13,
+            height: 13,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: AppGap.gapSm),
+          Expanded(
+            child: Text(
+              tr('正在读取链接…'),
+              style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
+            ),
+          ),
+        ],
+      );
+    }
     if (_busy) {
       return Row(
         children: [
@@ -985,6 +1073,7 @@ Future<List<AiTaskDraft>?> showAiCaptureSheet(
     List<AiAttachment> attachments,
   ) onRecognize,
   VoidCallback? onOpenSettings,
+  Future<LinkContent> Function(String url)? onReadLink,
 }) {
   Haptics.select();
   return showSpringSheet<List<AiTaskDraft>>(
@@ -992,6 +1081,7 @@ Future<List<AiTaskDraft>?> showAiCaptureSheet(
     builder: (context) => AiCaptureSheet(
       onRecognize: onRecognize,
       onOpenSettings: onOpenSettings,
+      onReadLink: onReadLink ?? LinkReader.read,
     ),
   );
 }

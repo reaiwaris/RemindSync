@@ -19,6 +19,7 @@ import 'package:remindsync/data/ai_client.dart';
 import 'package:remindsync/data/ai_config.dart';
 import 'package:remindsync/data/appearance_sync.dart';
 import 'package:remindsync/data/file_bridge.dart';
+import 'package:remindsync/data/link_reader.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/speech_bridge.dart';
 import 'package:remindsync/l10n/app_locale.dart';
@@ -596,6 +597,7 @@ void main() {
         String text,
         List<AiAttachment> attachments,
       )? onRecognize,
+      Future<LinkContent> Function(String url)? onReadLink,
     }) async {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -606,6 +608,7 @@ void main() {
                   context,
                   onRecognize: onRecognize ??
                       (text, attachments) async => const <AiTaskDraft>[],
+                  onReadLink: onReadLink,
                 ),
                 child: const Text('打开'),
               ),
@@ -745,6 +748,91 @@ void main() {
         find.text('语音识别连不上网络，检查一下网络'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('剪贴板是链接时，先把网页读下来再交给 AI', (tester) async {
+      mockSpeech();
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return <String, dynamic>{
+            'text': '会议通知 https://example.com/notice 记得看',
+          };
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      final readUrls = <String>[];
+      String? sentText;
+      await openCapture(
+        tester,
+        onReadLink: (url) async {
+          readUrls.add(url);
+          return const LinkContent(
+            url: 'https://example.com/notice',
+            title: '会议通知',
+            text: '明天上午十点在二楼会议室开会。',
+          );
+        },
+        onRecognize: (text, attachments) async {
+          sentText = text;
+          return const [AiTaskDraft(title: '开会')];
+        },
+      );
+      await tester.tap(find.text('复制链接'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // 关键：真的去读了那个网址，而不是把 URL 原样丢给模型。
+      expect(readUrls, ['https://example.com/notice']);
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editable.controller.text, contains('明天上午十点在二楼会议室开会'));
+      expect(editable.controller.text, isNot(contains('https://')));
+
+      // 停下来之后自动识别，交给 AI 的是**正文**。
+      await tester.pump(const Duration(milliseconds: 1400));
+      await tester.pump();
+      expect(sentText, isNotNull);
+      expect(sentText, contains('明天上午十点在二楼会议室开会'));
+      expect(sentText, isNot(contains('https://')));
+    });
+
+    testWidgets('链接读不出来时说清原因，不会把链接丢给 AI', (tester) async {
+      mockSpeech();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return <String, dynamic>{'text': 'https://example.com/broken'};
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await openCapture(
+        tester,
+        onReadLink: (url) async =>
+            throw const LinkException('link.error.network'),
+      );
+      await tester.tap(find.text('复制链接'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('打不开这个链接，检查一下网络'), findsOneWidget);
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editable.controller.text, isEmpty);
     });
   });
 

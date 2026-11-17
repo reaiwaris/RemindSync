@@ -29,6 +29,14 @@ const Map<String, String> aiEn = {
   '停下来就会自动识别': 'It recognizes by itself once you stop',
   '重新识别': 'Try again',
   '剪贴板里没有内容': 'The clipboard is empty',
+  '正在读取链接…': 'Reading the link…',
+  '这不是一个能打开的链接': 'That is not a link that can be opened',
+  '打不开这个链接，检查一下网络':
+      'Could not open the link — check your network',
+  '这个链接打不开': 'That link will not open',
+  '这个链接不是网页，读不了正文': 'That link is not a web page, so there is no text to read',
+  '这个页面没有可读的文字': 'That page has no readable text',
+  '读不了这个链接：{msg}': 'Could not read the link: {msg}',
   'AI 接口还没配置，去设置里填一下':
       'The AI endpoint is not set up yet — fill it in under Settings',
   '内容会直接发给你填的接口，作者没有服务器。':
@@ -119,6 +127,15 @@ const Map<String, String> aiJa = {
   '停下来就会自动识别': '話したら自動で認識します',
   '重新识别': 'もう一度認識',
   '剪贴板里没有内容': 'クリップボードに内容がありません',
+  '正在读取链接…': 'リンクを読み込み中…',
+  '这不是一个能打开的链接': '開けるリンクではありません',
+  '打不开这个链接，检查一下网络':
+      'このリンクを開けません。ネットワークを確認してください',
+  '这个链接打不开': 'このリンクは開けません',
+  '这个链接不是网页，读不了正文':
+      'このリンクはウェブページではないため、本文を読めません',
+  '这个页面没有可读的文字': 'このページには読める文字がありません',
+  '读不了这个链接：{msg}': 'このリンクを読めません：{msg}',
   'AI 接口还没配置，去设置里填一下':
       'AI の接続先がまだ設定されていません。設定で入力してください',
   '内容会直接发给你填的接口，作者没有服务器。':
@@ -204,6 +221,15 @@ const Map<String, String> aiEs = {
   '停下来就会自动识别': 'Se reconoce solo cuando te detienes',
   '重新识别': 'Reintentar',
   '剪贴板里没有内容': 'El portapapeles está vacío',
+  '正在读取链接…': 'Leyendo el enlace…',
+  '这不是一个能打开的链接': 'Eso no es un enlace que se pueda abrir',
+  '打不开这个链接，检查一下网络':
+      'No se puede abrir el enlace; revisa tu red',
+  '这个链接打不开': 'Ese enlace no se abre',
+  '这个链接不是网页，读不了正文':
+      'Ese enlace no es una página web, así que no hay texto que leer',
+  '这个页面没有可读的文字': 'Esa página no tiene texto legible',
+  '读不了这个链接：{msg}': 'No se pudo leer el enlace: {msg}',
   'AI 接口还没配置，去设置里填一下':
       'El endpoint de IA aún no está configurado: rellénalo en Ajustes',
   '内容会直接发给你填的接口，作者没有服务器。':
@@ -295,6 +321,15 @@ const Map<String, String> aiFr = {
   '停下来就会自动识别': 'La reconnaissance démarre dès que vous vous arrêtez',
   '重新识别': 'Réessayer',
   '剪贴板里没有内容': 'Le presse-papiers est vide',
+  '正在读取链接…': 'Lecture du lien…',
+  '这不是一个能打开的链接': 'Ce n’est pas un lien ouvrable',
+  '打不开这个链接，检查一下网络':
+      'Impossible d’ouvrir ce lien ; vérifiez votre réseau',
+  '这个链接打不开': 'Ce lien ne s’ouvre pas',
+  '这个链接不是网页，读不了正文':
+      'Ce lien n’est pas une page web : il n’y a pas de texte à lire',
+  '这个页面没有可读的文字': 'Cette page n’a aucun texte lisible',
+  '读不了这个链接：{msg}': 'Impossible de lire ce lien : {msg}',
   'AI 接口还没配置，去设置里填一下':
       'Le point d’accès IA n’est pas encore configuré — remplissez-le dans les réglages',
   '内容会直接发给你填的接口，作者没有服务器。':
@@ -386,6 +421,15 @@ const Map<String, String> aiDe = {
   '停下来就会自动识别': 'Erkennt von selbst, sobald du aufhörst',
   '重新识别': 'Erneut versuchen',
   '剪贴板里没有内容': 'Die Zwischenablage ist leer',
+  '正在读取链接…': 'Link wird gelesen…',
+  '这不是一个能打开的链接': 'Das ist kein Link, der sich öffnen lässt',
+  '打不开这个链接，检查一下网络':
+      'Der Link lässt sich nicht öffnen – prüfe dein Netzwerk',
+  '这个链接打不开': 'Dieser Link lässt sich nicht öffnen',
+  '这个链接不是网页，读不了正文':
+      'Dieser Link ist keine Webseite, es gibt also keinen Text zu lesen',
+  '这个页面没有可读的文字': 'Diese Seite hat keinen lesbaren Text',
+  '读不了这个链接：{msg}': 'Link konnte nicht gelesen werden: {msg}',
   'AI 接口还没配置，去设置里填一下':
       'Der KI-Endpunkt ist noch nicht eingerichtet – trage ihn unter Einstellungen ein',
   '内容会直接发给你填的接口，作者没有服务器。':

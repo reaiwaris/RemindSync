@@ -24,11 +24,13 @@ Last updated: 2026-10-23
    connection". From then on the + opens a "Smart capture" sheet that **starts
    recording right away** (a waveform moves below the button) — tap the round
    button to stop. Four more ways in sit below the text box: **from a photo, take a
-   photo, from a file, paste a link**. You can also just type; a text file's
-   contents are added to the text automatically. **There is no button to press:**
-   once you stop talking or typing for a moment, the content goes off to the AI by
-   itself. The review page then comes up: go through the items, edit them, untick
-   what you do not want, and only "Add N items" writes them to your list.
+   photo, from a file, paste a link**. The last one is not just a paste: if the
+   clipboard holds a web address, the app **fetches that page**, pulls out the text
+   and works from it — a bare URL would only make the model guess. You can also just
+   type; a text file's contents are added to the text automatically. **There is no
+   button to press:** once you stop talking or typing for a moment, the content goes
+   off to the AI by itself. The review page then comes up: go through the items, edit
+   them, untick what you do not want, and only "Add N items" writes them to your list.
    The AI also decides how much each task matters: priority, whether it needs a
    strong (full-screen) reminder, and how early to warn you — "be at the airport
    two hours early" becomes a two-hour lead. Both are shown on the review page and
@@ -158,6 +160,12 @@ party.
   do not want, and only then confirm.
 - Files are picked through the system file picker, so no storage permission is
   needed; the app can read only the one file you chose.
+- "Paste a link" is different: if the clipboard holds a web address, the app
+  **downloads that page first**, strips scripts, styles and tags, and sends the
+  text on to the endpoint you entered. That step contacts the site directly, so
+  the site sees your IP; the content afterwards goes only to your own endpoint.
+  When the link cannot be read, the app says so instead of handing a bare URL to
+  the model to guess at.
 
 5. Is any usage data collected
 - No. No analytics, no crash reporting, no advertising SDK.

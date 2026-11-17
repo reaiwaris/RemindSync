@@ -67,7 +67,10 @@ RemindSync ユーザーガイド
    （OpenAI 互換プロトコルのサービスなら何でも可）。「テスト接続」で確認できます。
    その後 ＋ をタップすると「スマート入力」のパネルが開き、**開いたと同時に録音が始まり**、
    下の波形が動きます（丸いボタンをもう一度タップすると止まります）。入力欄の下には
-   **写真から・撮影・ファイルから・リンク貼付** の4つの入口があります。そのまま入力しても
+   **写真から・撮影・ファイルから・リンク貼付** の4つの入口があります。「リンク貼付」は
+   単なる貼り付けではありません：クリップボードが URL なら、アプリが**そのページを
+   取得して本文を取り出し**、そこから項目を拾います（URL の文字列だけではモデルは
+   推測するしかありません）。そのまま入力しても
    よく、テキストファイルの内容は自動的に本文へ入ります。
    **押すボタンはありません**：話すのをやめるか、入力を止めて少し経つと、内容が自動で
    AI へ送られます。AI が項目に分けると確認画面が出ます。項目ごとに見て、書き換えて、
@@ -174,8 +177,11 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
    ahí, el + abre una hoja de «Captura inteligente» que **empieza a grabar al
    instante** (una onda se mueve debajo): toca el botón redondo para parar. Debajo del
    cuadro de texto hay cuatro entradas: **desde una foto, hacer una foto, desde un
-   archivo, pegar un enlace**. También puedes escribir directamente; el contenido de
-   un archivo de texto se añade solo al texto. **No hay ningún botón que pulsar**: en
+   archivo, pegar un enlace**. Lo último no es solo pegar: si el portapapeles trae una
+   dirección web, la app **descarga esa página y saca el texto** para trabajar sobre
+   él (una URL suelta solo haría adivinar al modelo). También puedes escribir
+   directamente; el contenido de un archivo de texto se añade solo al texto.
+   **No hay ningún botón que pulsar**: en
    cuanto dejas de hablar o de escribir un momento, la IA divide el contenido en
    elementos y aparece una página de revisión: repásalos, edítalos, desmarca lo que
    no quieras y solo «Añadir N elementos» los escribe en tu lista. La IA también
@@ -286,7 +292,10 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
    Ensuite, le + ouvre une feuille « Saisie intelligente » qui **démarre
    l’enregistrement aussitôt** (une onde bouge sous le bouton) : touchez le bouton
    rond pour arrêter. Sous la zone de texte, quatre entrées : **depuis une photo,
-   prendre une photo, depuis un fichier, coller un lien**. Vous pouvez aussi taper ;
+   prendre une photo, depuis un fichier, coller un lien**. La dernière n’est pas un
+   simple collage : si le presse-papiers contient une adresse web, l’application
+   **télécharge cette page et en extrait le texte** pour travailler dessus (une URL
+   nue ne ferait que faire deviner le modèle). Vous pouvez aussi taper ;
    le contenu d’un fichier texte est ajouté automatiquement au texte.
    **Il n’y a aucun bouton à presser** : dès que vous arrêtez de parler ou d’écrire
    un instant, le contenu part tout seul vers l’IA. La page de vérification apparaît
@@ -400,7 +409,10 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
    „Intelligente Erfassung“, das **sofort mit der Aufnahme beginnt** (unter dem
    Button bewegt sich eine Welle): Tippe auf den runden Knopf, um zu stoppen. Unter
    dem Textfeld liegen vier Eingänge: **aus einem Foto, Foto aufnehmen, aus einer
-   Datei, Link einfügen**. Du kannst auch einfach tippen; der Inhalt einer Textdatei
+   Datei, Link einfügen**. Das Letzte ist kein bloßes Einfügen: steckt eine Webadresse
+   in der Zwischenablage, **lädt die App diese Seite herunter und zieht den Text
+   heraus**, um damit zu arbeiten (eine nackte URL ließe das Modell nur raten).
+   Du kannst auch einfach tippen; der Inhalt einer Textdatei
    landet automatisch im Text. **Es gibt keinen Knopf zu drücken**: sobald du mit
    Sprechen oder Tippen kurz aufhörst, teilt die KI den Inhalt in Einträge und es
    erscheint eine Prüfseite: geh sie durch, bearbeite sie, wähle ab, was du nicht
@@ -536,6 +548,12 @@ RemindSync プライバシー説明
      見て、書き換えて、不要なものは外してから、確定した分だけが登録されます。
    - ファイルはシステムのファイル選択で選ぶため、ストレージ権限は不要です。
      アプリが読めるのはあなたが選んだ 1 つだけです。
+   - 「リンク貼付」だけは別です：クリップボードが URL なら、アプリが**先にその
+     ページをダウンロード**し、スクリプト・スタイル・タグを除いた本文を取り出して、
+     設定した接続先へ送ります。この段階ではサイトへ直接アクセスするため、サイト側に
+     あなたの IP が見えます。取り出した内容は、その後は設定した接続先にだけ送られます。
+     読めないときはその旨を表示し、URL の文字列だけをモデルに渡して推測させることは
+     しません。
 
 5. 利用データを採取するか
    - しません。計測コードも、クラッシュ報告も、広告 SDK もありません。
@@ -615,6 +633,12 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
      no quieras y solo entonces se confirma.
    - Los archivos se eligen con el selector del sistema, así que no hace falta permiso
      de almacenamiento; la aplicación solo puede leer el que tú elegiste.
+   - «Pegar un enlace» es distinto: si el portapapeles tiene una dirección web, la
+     aplicación **descarga esa página primero**, quita scripts, estilos y etiquetas, y
+     envía el texto al endpoint que configuraste. Ese paso contacta directamente con el
+     sitio, así que el sitio ve tu IP; el contenido después va solo a tu endpoint.
+     Cuando el enlace no se puede leer, lo dice, en vez de entregar una URL suelta al
+     modelo para que adivine.
 
 5. ¿Se recogen datos de uso?
    - No. Sin analíticas, sin informes de fallos y sin SDK de publicidad.
@@ -703,6 +727,12 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
    - Les fichiers se choisissent via le sélecteur du système : aucune autorisation de
      stockage n’est nécessaire, et l’application ne peut lire que celui que vous avez
      choisi.
+   - « Coller un lien » est différent : si le presse-papiers contient une adresse web,
+     l’application **télécharge d’abord cette page**, retire les scripts, les styles et
+     les balises, puis envoie le texte au point d’accès que vous avez configuré. Cette
+     étape contacte directement le site, qui voit donc votre IP ; le contenu part
+     ensuite uniquement vers votre point d’accès. Si le lien est illisible,
+     l’application le dit, au lieu de donner une URL brute au modèle pour qu’il devine.
 
 5. Recueillons-nous des données d’usage
    - Non. Pas de mesure d’audience, pas de rapport d’incident, pas de SDK publicitaire.
@@ -789,6 +819,12 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
      nicht willst, und erst dann bestätigst.
    - Dateien werden über die Dateiauswahl des Systems gewählt, dafür braucht es keine
      Speicherberechtigung; die App kann nur die eine von dir gewählte Datei lesen.
+   - „Link einfügen“ ist etwas anderes: Steckt eine Webadresse in der Zwischenablage,
+     **lädt die App zuerst diese Seite herunter**, entfernt Skripte, Styles und Tags
+     und schickt den Text an den von dir eingerichteten Endpunkt. Dieser Schritt
+     kontaktiert die Seite direkt, sie sieht also deine IP; der Inhalt geht danach nur
+     an deinen Endpunkt. Lässt sich der Link nicht lesen, sagt die App das – statt dem
+     Modell eine nackte URL zum Raten zu geben.
 
 5. Werden Nutzungsdaten erhoben
    - Nein. Kein Tracking, keine Absturzberichte, kein Werbe-SDK.
