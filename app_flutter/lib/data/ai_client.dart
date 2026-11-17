@@ -29,11 +29,13 @@ class AiTaskDraft {
     required this.title,
     this.dueAt,
     this.dueText,
+    this.dueEnd,
     this.priority = Priority.none,
     this.tags = const [],
     this.notes,
     this.repeat = RepeatRule.none,
     this.remindMinutes = 0,
+    this.strongReminder = false,
   });
 
   final String title;
@@ -42,35 +44,52 @@ class AiTaskDraft {
   /// 原文中表示时间的那句话（AI 没能给出确定时间时留着，本地再解析一次）。
   final String? dueText;
 
+  /// 这件事占一整段时间（会议、课程）时的结束时间。
+  final DateTime? dueEnd;
+
   final Priority priority;
   final List<String> tags;
   final String? notes;
   final RepeatRule repeat;
 
   /// 提前多少分钟提醒，0 表示准点。
+  ///
+  /// 这个数不是用户填的，是 AI 按事情的关键程度自己定的：越是要紧、越是不
+  /// 能错过的事，提醒得越早（见 [AiClient._systemPrompt] 里的规则）。
   final int remindMinutes;
+
+  /// 要不要用**全屏通知**提醒。
+  ///
+  /// 强提醒是那种「错过了就出事」的事：就医、赶飞机、面试、缴费截止。
+  /// 普通的家务事用横幅就够了，不该把用户从别的应用里拽出来。
+  final bool strongReminder;
 
   AiTaskDraft copyWith({
     String? title,
     DateTime? dueAt,
     bool clearDueAt = false,
     String? dueText,
+    DateTime? dueEnd,
+    bool clearDueEnd = false,
     Priority? priority,
     List<String>? tags,
     String? notes,
     bool clearNotes = false,
     RepeatRule? repeat,
     int? remindMinutes,
+    bool? strongReminder,
   }) {
     return AiTaskDraft(
       title: title ?? this.title,
       dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
       dueText: dueText ?? this.dueText,
+      dueEnd: clearDueEnd ? null : (dueEnd ?? this.dueEnd),
       priority: priority ?? this.priority,
       tags: tags ?? this.tags,
       notes: clearNotes ? null : (notes ?? this.notes),
       repeat: repeat ?? this.repeat,
       remindMinutes: remindMinutes ?? this.remindMinutes,
+      strongReminder: strongReminder ?? this.strongReminder,
     );
   }
 }
@@ -100,6 +119,19 @@ class AiClient {
   /// 写成英文：模型对英文指令的遵守度更稳，而**输出语言由输入决定**——
   /// 最后一行明确要求「标题用和用户输入相同的语言」，所以中文输入出来的
   /// 仍然是中文标题。
+  ///
+  /// ## 为什么要把「判断」也交给模型
+  ///
+  /// 用户要的是「说一句，AI 就把它安排好」，而不是「AI 拆完还得自己填一遍
+  /// 优先级、提醒、强提醒」。所以这里不只让它拆标题和时间，还让它**替用户
+  /// 做决定**：
+  ///
+  /// * 优先级按「这件事错过会怎样」分；
+  /// * 强提醒只给那种「错过了真会出事」的（全屏弹窗很打扰，用滥了就等于没有）；
+  /// * 提前多少分钟提醒按两件事定：事情有多要紧、要不要留准备时间——
+  ///   「记得提前两小时去机场」这句话里的两小时就该直接变成提醒提前量。
+  ///
+  /// 规则写得越具体，模型的行为越可预期；用户也可以在验收页里改回来。
   static const String _systemPrompt = '''
 You turn a spoken sentence, a photo, or a screenshot into a todo list.
 Reply with a JSON array only. No prose, no Markdown fences, no code blocks.
@@ -107,11 +139,28 @@ Every element is an object with exactly these fields:
 - "title": string, required. The task itself, without time words, tags or priority words.
 - "due": string or null. Local time in ISO 8601 without timezone, e.g. "2026-11-17T09:30:00".
 - "dueText": string or null. The original wording of the time, kept for fallback parsing.
+- "dueEnd": string or null. End time in the same ISO 8601 format, only when the task spans a period (meeting, class, trip).
 - "priority": "high" | "medium" | "low" | "none".
 - "tags": array of strings, [] when there are none.
 - "notes": string or null. Extra details worth keeping.
 - "repeat": "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly".
 - "remindMinutes": integer, minutes before the due time; 0 means on time.
+- "strongReminder": boolean, true only for a full-screen alert.
+
+Judge the task, do not just transcribe it:
+- priority follows how much it matters. "high" when missing it causes real damage
+  (deadline, health, money, a person waiting on you); "medium" for ordinary errands
+  and appointments; "low" for optional chores; "none" when the user said nothing about it.
+- strongReminder is true only when the task is time-critical and costly to miss:
+  medical appointments, exams, flights, picking up someone at the airport,
+  payment deadlines, alarms, anything where being late has real consequences.
+  Never set it for chores, shopping or anything the user can still do later today.
+- remindMinutes scales with both importance and needed preparation:
+  0 for "do it right now"; 10 for routine appointments; 30 when you need to get ready;
+  60 for an hour of preparation; 1440 for the day before.
+  If the user says how early to be there ("be at the airport two hours early",
+  "leave half an hour early"), use exactly that number of minutes.
+  When the task has no time at all, use 0.
 Use the same language as the user's input for "title" and "notes".
 If the input contains several separate things to do, return one element for each.
 ''';
@@ -336,6 +385,7 @@ If the input contains several separate things to do, return one element for each
         dueAt = null;
       }
     }
+    final dueEnd = _parseIso(_string(raw['dueEnd']));
 
     final tags = <String>[];
     final rawTags = raw['tags'];
@@ -346,18 +396,59 @@ If the input contains several separate things to do, return one element for each
       }
     }
 
+    final priority = _priority(_string(raw['priority']));
+    final lead = _leadMinutes(raw['remindMinutes'], priority: priority, dueAt: dueAt);
+
     return AiTaskDraft(
       title: title,
       dueAt: dueAt,
       dueText: dueText.isEmpty ? null : dueText,
-      priority: _priority(_string(raw['priority'])),
+      dueEnd: dueEnd,
+      priority: priority,
       tags: tags,
       notes: _string(raw['notes']).trim().isEmpty
           ? null
           : _string(raw['notes']).trim(),
       repeat: _repeat(_string(raw['repeat'])),
-      remindMinutes: _int(raw['remindMinutes']),
+      remindMinutes: lead,
+      strongReminder: _bool(raw['strongReminder']),
     );
+  }
+
+  /// 提前多少分钟提醒。
+  ///
+  /// 模型自己会按事情的关键程度给一个数（「要准备一小时」就给 60），那个数
+  /// 优先用模型的。但模型经常偷懒——尤其是「就医」这种明显该提前的场合，
+  /// 它会图省事给 0。这里再兜一层：**模型给 0、但事情是重要且有确定时间的，
+  /// 就按优先级补一个**（高 30 分钟、中 10 分钟）。
+  ///
+  /// 这一步不依赖语言，判断依据只有「优先级」和「有没有时间」，所以中英文
+  /// 表现一致。
+  static int _leadMinutes(
+    Object? raw, {
+    required Priority priority,
+    required DateTime? dueAt,
+  }) {
+    final given = _int(raw);
+    if (given > 0) {
+      // 再离谱也别超过一周：提醒提前一周没有意义，只是让提醒排在很早以前。
+      return given.clamp(0, 60 * 24 * 7);
+    }
+    if (given < 0) return 0;
+    if (dueAt == null) return 0;
+    return switch (priority) {
+      Priority.high => 30,
+      Priority.medium => 10,
+      Priority.low => 0,
+      Priority.none => 0,
+    };
+  }
+
+  /// 模型给的是 true / false / "true" 都认；没有就当没有。
+  static bool _bool(Object? value) {
+    if (value is bool) return value;
+    final text = _string(value).trim().toLowerCase();
+    return text == 'true' || text == 'yes' || text == '1';
   }
 
   static String _string(Object? value) {

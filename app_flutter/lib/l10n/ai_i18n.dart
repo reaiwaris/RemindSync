@@ -20,11 +20,16 @@ const Map<String, String> aiEn = {
   '点一下开始说话': 'Tap to speak',
   '说的话会出现在这里，可以直接改':
       'What you said shows up here — edit it freely',
-  '选图片': 'Choose an image',
-  '拍照': 'Take a photo',
-  '选文件': 'Choose a file',
-  '识别成清单': 'Turn into a list',
+  '照片识别': 'From a photo',
+  '拍照识别': 'Take a photo',
+  '文件识别': 'From a file',
+  '复制链接': 'Paste a link',
   'AI 正在识别…': 'AI is reading…',
+  '停下来就会自动识别': 'It recognizes by itself once you stop',
+  '重新识别': 'Try again',
+  '剪贴板里没有内容': 'The clipboard is empty',
+  'AI 接口还没配置，去设置里填一下':
+      'The AI endpoint is not set up yet — fill it in under Settings',
   '内容会直接发给你填的接口，作者没有服务器。':
       'Content goes straight to the endpoint you entered — the author runs no server.',
   '需要麦克风权限': 'Microphone permission needed',
@@ -71,6 +76,10 @@ const Map<String, String> aiEn = {
       'Nothing is added until you confirm — fix anything right here.',
   '添加 {n} 条': 'Add {n} items',
   '没有时间': 'No time',
+  '到点提醒': 'Right on time',
+  '提前 {n} 分钟': '{n} min before',
+  '提前 {n} 小时': '{n} h before',
+  '提前 {n} 天': '{n} d before',
 
   // —— 设置页 ——
   'AI 智能录入': 'AI smart capture',
@@ -100,11 +109,16 @@ const Map<String, String> aiJa = {
   '本机识别，不联网': '端末内で認識（通信なし）',
   '点一下开始说话': 'タップして話す',
   '说的话会出现在这里，可以直接改': '話した内容がここに出ます。そのまま編集できます',
-  '选图片': '画像を選ぶ',
-  '拍照': '撮影',
-  '选文件': 'ファイルを選ぶ',
-  '识别成清单': 'リストに変換',
+  '照片识别': '写真から',
+  '拍照识别': '撮影',
+  '文件识别': 'ファイルから',
+  '复制链接': 'リンク貼付',
   'AI 正在识别…': 'AI が解析中…',
+  '停下来就会自动识别': '話したら自動で認識します',
+  '重新识别': 'もう一度認識',
+  '剪贴板里没有内容': 'クリップボードに内容がありません',
+  'AI 接口还没配置，去设置里填一下':
+      'AI の接続先がまだ設定されていません。設定で入力してください',
   '内容会直接发给你填的接口，作者没有服务器。':
       '内容は設定した接続先へ直接送られます。作者のサーバーは介在しません。',
   '需要麦克风权限': 'マイクの権限が必要です',
@@ -147,6 +161,10 @@ const Map<String, String> aiJa = {
       '確認するまで追加されません。書き直すならここで編集できます。',
   '添加 {n} 条': '{n} 件を追加',
   '没有时间': '時刻なし',
+  '到点提醒': '時間ちょうど',
+  '提前 {n} 分钟': '{n} 分前',
+  '提前 {n} 小时': '{n} 時間前',
+  '提前 {n} 天': '{n} 日前',
 
   // —— 设置页 ——
   'AI 智能录入': 'AI スマート入力',
@@ -175,11 +193,16 @@ const Map<String, String> aiEs = {
   '本机识别，不联网': 'Reconocimiento en el dispositivo, sin red',
   '点一下开始说话': 'Toca para hablar',
   '说的话会出现在这里，可以直接改': 'Lo que digas aparece aquí; puedes editarlo',
-  '选图片': 'Elegir imagen',
-  '拍照': 'Hacer una foto',
-  '选文件': 'Elegir archivo',
-  '识别成清单': 'Convertir en una lista',
+  '照片识别': 'Desde una foto',
+  '拍照识别': 'Hacer una foto',
+  '文件识别': 'Desde un archivo',
+  '复制链接': 'Pegar un enlace',
   'AI 正在识别…': 'La IA está leyendo…',
+  '停下来就会自动识别': 'Se reconoce solo cuando te detienes',
+  '重新识别': 'Reintentar',
+  '剪贴板里没有内容': 'El portapapeles está vacío',
+  'AI 接口还没配置，去设置里填一下':
+      'El endpoint de IA aún no está configurado: rellénalo en Ajustes',
   '内容会直接发给你填的接口，作者没有服务器。':
       'El contenido va directo al endpoint que indiques; el autor no tiene servidor.',
   '需要麦克风权限': 'Se necesita permiso de micrófono',
@@ -226,6 +249,10 @@ const Map<String, String> aiEs = {
       'No se añade nada hasta que confirmes; corrige aquí lo que quieras.',
   '添加 {n} 条': 'Añadir {n} elementos',
   '没有时间': 'Sin hora',
+  '到点提醒': 'Justo a la hora',
+  '提前 {n} 分钟': '{n} min antes',
+  '提前 {n} 小时': '{n} h antes',
+  '提前 {n} 天': '{n} d antes',
 
   // —— 设置页 ——
   'AI 智能录入': 'Captura inteligente con IA',
@@ -256,11 +283,16 @@ const Map<String, String> aiFr = {
   '点一下开始说话': 'Touchez pour parler',
   '说的话会出现在这里，可以直接改':
       'Ce que vous dites s’affiche ici ; vous pouvez le modifier',
-  '选图片': 'Choisir une image',
-  '拍照': 'Prendre une photo',
-  '选文件': 'Choisir un fichier',
-  '识别成清单': 'Transformer en liste',
+  '照片识别': 'Depuis une photo',
+  '拍照识别': 'Prendre une photo',
+  '文件识别': 'Depuis un fichier',
+  '复制链接': 'Coller un lien',
   'AI 正在识别…': 'L’IA analyse…',
+  '停下来就会自动识别': 'La reconnaissance démarre dès que vous vous arrêtez',
+  '重新识别': 'Réessayer',
+  '剪贴板里没有内容': 'Le presse-papiers est vide',
+  'AI 接口还没配置，去设置里填一下':
+      'Le point d’accès IA n’est pas encore configuré — remplissez-le dans les réglages',
   '内容会直接发给你填的接口，作者没有服务器。':
       'Le contenu part directement vers le point d’accès que vous avez saisi ; l’auteur n’a aucun serveur.',
   '需要麦克风权限': 'Autorisation de microphone requise',
@@ -307,6 +339,10 @@ const Map<String, String> aiFr = {
       'Rien n’est ajouté avant votre confirmation ; corrigez ici ce qu’il faut.',
   '添加 {n} 条': 'Ajouter {n} éléments',
   '没有时间': 'Pas d’heure',
+  '到点提醒': 'À l’heure exacte',
+  '提前 {n} 分钟': '{n} min avant',
+  '提前 {n} 小时': '{n} h avant',
+  '提前 {n} 天': '{n} j avant',
 
   // —— 设置页 ——
   'AI 智能录入': 'Saisie intelligente par IA',
@@ -337,11 +373,16 @@ const Map<String, String> aiDe = {
   '点一下开始说话': 'Tippen und sprechen',
   '说的话会出现在这里，可以直接改':
       'Was du sagst erscheint hier – ändere es direkt',
-  '选图片': 'Bild wählen',
-  '拍照': 'Foto aufnehmen',
-  '选文件': 'Datei wählen',
-  '识别成清单': 'In eine Liste umwandeln',
+  '照片识别': 'Vom Foto',
+  '拍照识别': 'Foto aufnehmen',
+  '文件识别': 'Von einer Datei',
+  '复制链接': 'Link einfügen',
   'AI 正在识别…': 'Die KI liest gerade…',
+  '停下来就会自动识别': 'Erkennt von selbst, sobald du aufhörst',
+  '重新识别': 'Erneut versuchen',
+  '剪贴板里没有内容': 'Die Zwischenablage ist leer',
+  'AI 接口还没配置，去设置里填一下':
+      'Der KI-Endpunkt ist noch nicht eingerichtet – trage ihn unter Einstellungen ein',
   '内容会直接发给你填的接口，作者没有服务器。':
       'Der Inhalt geht direkt an den von dir angegebenen Endpunkt; der Autor betreibt keinen Server.',
   '需要麦克风权限': 'Mikrofonzugriff erforderlich',
@@ -388,6 +429,10 @@ const Map<String, String> aiDe = {
       'Bis zur Bestätigung wird nichts hinzugefügt; ändere es direkt hier.',
   '添加 {n} 条': '{n} Einträge hinzufügen',
   '没有时间': 'Keine Uhrzeit',
+  '到点提醒': 'Pünktlich',
+  '提前 {n} 分钟': '{n} Min. vorher',
+  '提前 {n} 小时': '{n} Std. vorher',
+  '提前 {n} 天': '{n} T. vorher',
 
   // —— 设置页 ——
   'AI 智能录入': 'Intelligente KI-Erfassung',

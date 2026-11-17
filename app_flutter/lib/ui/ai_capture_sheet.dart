@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/ai_client.dart';
@@ -19,6 +20,12 @@ import 'wave_form.dart';
 /// 四路输入可以混着来：一边说一边补一张截图，最后一起交给 AI。
 /// 识别结果**不会直接进清单**——上层会先弹一张验收页，用户逐条看过、
 /// 改过、勾掉不要的，才真正落库。
+///
+/// ## 不用点按钮
+///
+/// 这里**没有**「识别成清单」那个按钮：内容一停下来（停手打字或说完一句），
+/// 就自动把内容送去识别（见 [_autoDelay]）。用户要做的只有「说」和「看」，
+/// 多一个按钮就多一次犹豫——按下去之前总会想「我再改一个字」。
 class AiCaptureSheet extends StatefulWidget {
   const AiCaptureSheet({
     super.key,
@@ -93,6 +100,29 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   /// 强度衰减用的计时器：说完一段之后波形要慢慢落下去。
   Timer? _decay;
 
+  // —— 自动识别 ——
+
+  /// 内容停下来多久就送去识别。
+  ///
+  /// 这个窗口要够长，长过「说完一句话之后系统还会再吐一两个 partial」这段
+  /// 时间：不然会对着一句半话连发三次请求。1.2 秒是个体感上「说完了」的
+  /// 停顿，打字的人也不会在 1.2 秒内一个字都不动。
+  static const Duration _autoDelay = Duration(milliseconds: 1200);
+
+  /// 自动识别的定时器。内容一变就重排。
+  Timer? _auto;
+
+  /// 上一次发请求时内容的签名（文字 + 附件数）。
+  ///
+  /// 同样的内容不重复发：识别失败时不至于一直重试，用户改了点什么才重来。
+  String? _lastSignature;
+
+  /// 正在挑文件/拍照：这时候不该发请求（相机都还没打开呢）。
+  bool _picking = false;
+
+  /// 上一次识别没成功：给一个「重新识别」的出口。
+  bool _failed = false;
+
   @override
   void initState() {
     super.initState();
@@ -106,6 +136,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   void dispose() {
     _unsubscribe?.call();
     _decay?.cancel();
+    _auto?.cancel();
     _text.dispose();
     _focus.dispose();
     // 面板关了就别占着麦克风。
@@ -178,6 +209,8 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           _level = (_level + 0.25 + grew * 0.06).clamp(0.0, 1.0);
           _syncText();
         });
+        // partial 也在改内容：重排自动识别，免得在半句话上就发请求。
+        _scheduleAuto();
       case 'final':
         setState(() {
           _spoken = event.text;
@@ -186,6 +219,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           _syncText();
         });
         _stopDecay();
+        _scheduleAuto();
       case 'permissionDenied':
         setState(() {
           _listening = false;
@@ -294,13 +328,97 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     final old = _lastText;
     _lastText = value;
     _adjustVoiceRange(old, value);
+    // 用户还在打字就别急着发：停手 1.2 秒才算说完。
+    _scheduleAuto();
   }
 
-  Future<void> _pickImage() async {
+  // —— 自动识别 ——
+
+  /// 内容变了就重排一次自动识别。
+  ///
+  /// 每次都重排（而不是「已经在等就不重排」）：打字的时候每个字都会把窗口
+  /// 往后推，所以只有**停下来**的那一段空白才会真的触发。
+  void _scheduleAuto() {
+    _auto?.cancel();
+    _auto = null;
+    if (_busy || _picking) return;
+    if (!AiConfig.current.isConfigured) return;
+    if (!_hasContent) return;
+    _auto = Timer(_autoDelay, _autoRecognize);
+  }
+
+  /// 有没有值得送去识别的内容。
+  ///
+  /// 只有一个字不算：环境里的一声「嗯」不该换来一次请求。
+  bool get _hasContent {
+    if (_attachments.isNotEmpty) return true;
+    return _text.text.trim().length >= 2;
+  }
+
+  /// 内容签名：文字 + 附件数量。一样的内容不重复发。
+  String get _signature => '${_text.text.trim()}|${_attachments.length}';
+
+  /// 到了：把内容送去识别。
+  Future<void> _autoRecognize() async {
+    if (_busy) return;
+    final signature = _signature;
+    if (signature == _lastSignature) return;
+    await _recognize();
+  }
+
+  /// 送去识别。失败时把签名清掉，好让用户能重来。
+  Future<void> _recognize({bool force = false}) async {
+    final text = _text.text.trim();
+    if (text.isEmpty && _attachments.isEmpty) {
+      setState(() => _error = tr('先说点什么，或者选一张图片'));
+      return;
+    }
+    if (!AiConfig.current.isConfigured) {
+      setState(() => _error = tr('AI 接口还没配置'));
+      return;
+    }
+    final signature = _signature;
+    if (!force && signature == _lastSignature) return;
+    _lastSignature = signature;
     Haptics.select();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _failed = false;
+    });
+    try {
+      final drafts = await widget.onRecognize(text, _attachments);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (drafts.isEmpty) {
+        setState(() {
+          _error = tr('没有识别出任务');
+          _failed = true;
+        });
+        return;
+      }
+      Navigator.of(context).pop(drafts);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _messageFor(error);
+        _failed = true;
+      });
+      // 签名**不**清掉：同样的内容不再自动重发。
+      // 接口报错时反复自动重试，等于拿用户的内容去打接口——要么用户改了点什么，
+      // 要么点那个「重新识别」按钮。
+    }
+  }
+
+  // —— 四路输入 ——
+
+  Future<void> _pickImage(ImageSource source) async {
+    Haptics.select();
+    _picking = true;
     try {
       final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
+        source: source,
         // 4K 以内足够 AI 看清，再大只是白占内存和流量。
         maxWidth: 2160,
         maxHeight: 2160,
@@ -316,72 +434,81 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         _attachmentNames.add(picked.name);
         _error = null;
       });
+      _scheduleAuto();
     } on Object catch (error) {
       if (!mounted) return;
       setState(() => _error = tr('选图片失败：{msg}', args: {'msg': '$error'}));
+    } finally {
+      _picking = false;
     }
   }
 
   Future<void> _pickFile() async {
     Haptics.select();
-    final file = await FileBridge.pick();
-    if (!mounted) return;
-    if (file == null) return;
-    if (file.isImage) {
-      setState(() {
-        _attachments.add(AiAttachment(bytes: file.bytes, mime: file.mime));
-        _attachmentNames.add(file.name);
-        _error = null;
-      });
-      return;
-    }
-    if (file.isText) {
-      final content = file.asText.trim();
-      if (content.isEmpty) {
-        setState(() => _error = tr('这个文件是空的'));
+    _picking = true;
+    try {
+      final file = await FileBridge.pick();
+      if (!mounted) return;
+      if (file == null) return;
+      if (file.isImage) {
+        setState(() {
+          _attachments.add(AiAttachment(bytes: file.bytes, mime: file.mime));
+          _attachmentNames.add(file.name);
+          _error = null;
+        });
+        _scheduleAuto();
         return;
       }
-      setState(() {
-        _spoken = _spoken.isEmpty ? content : '$_spoken\n$content';
-        _syncText();
-        _error = null;
-      });
-      return;
+      if (file.isText) {
+        final content = file.asText.trim();
+        if (content.isEmpty) {
+          setState(() => _error = tr('这个文件是空的'));
+          return;
+        }
+        setState(() {
+          _spoken = _spoken.isEmpty ? content : '$_spoken\n$content';
+          _syncText();
+          _error = null;
+        });
+        _scheduleAuto();
+        return;
+      }
+      setState(() => _error = tr('只支持图片和文本文件'));
+    } finally {
+      _picking = false;
     }
-    setState(() => _error = tr('只支持图片和文本文件'));
   }
 
-  Future<void> _submit() async {
-    final text = _text.text.trim();
-    if (text.isEmpty && _attachments.isEmpty) {
-      setState(() => _error = tr('先说点什么，或者选一张图片'));
-      return;
-    }
-    if (!AiConfig.current.isConfigured) {
-      setState(() => _error = tr('AI 接口还没配置'));
-      return;
-    }
+  /// 把剪贴板里的文字拿过来。
+  ///
+  /// 「复制链接」这一路走的是剪贴板：别处复制的那段话（订单号、地址、
+  /// 一个网页链接）直接贴进来让 AI 拆，不用手打。
+  Future<void> _pasteFromClipboard() async {
     Haptics.select();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final drafts = await widget.onRecognize(text, _attachments);
-      if (!mounted) return;
-      setState(() => _busy = false);
-      if (drafts.isEmpty) {
-        setState(() => _error = tr('没有识别出任务'));
-        return;
-      }
-      Navigator.of(context).pop(drafts);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = _messageFor(error);
-      });
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = (data?.text ?? '').trim();
+    if (text.isEmpty) {
+      setState(() => _error = tr('剪贴板里没有内容'));
+      return;
     }
+    _appendText(text);
+    setState(() => _error = null);
+    _scheduleAuto();
+  }
+
+  /// 往输入框末尾接一段字。
+  ///
+  /// 语音段在前面，所以接在末尾不会动到它——语音识别继续说话时，替换的
+  /// 还是原来那一段。
+  void _appendText(String value) {
+    final current = _text.text;
+    final next = current.trim().isEmpty ? value : '$current\n$value';
+    _suppressTextChange = true;
+    _text.text = next;
+    _text.selection = TextSelection.collapsed(offset: next.length);
+    _suppressTextChange = false;
+    _lastText = next;
   }
 
   /// 把异常翻译成一句人话：AI 那边抛的是词条 key。
@@ -471,10 +598,13 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     }
   }
 
+  // —— 界面 ——
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final showVoice = PlatformCaps.supportsSpeechRecognition && _available;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
     return Material(
       color: AppColors.page,
       borderRadius: AppRadius.sheet,
@@ -483,126 +613,57 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         top: false,
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _grabber(),
-                const SizedBox(height: AppGap.gapMd),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('智能录入'),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.close_rounded),
-                      color: AppColors.inkSecondary,
-                      tooltip: tr('关闭'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppGap.gapSm),
-                Text(
-                  tr('说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: AppColors.inkSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppGap.gapLg),
-                if (showVoice) ...[
-                  _micButton(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _grabber(),
+                  const SizedBox(height: AppGap.gapMd),
+                  _header(),
                   const SizedBox(height: AppGap.gapSm),
-                  VoiceWaveform(
-                    active: _listening,
-                    level: _level,
-                    color: _listening ? AppColors.ink : AppColors.inkTertiary,
-                  ),
-                  const SizedBox(height: AppGap.gapSm),
-                  Center(
-                    child: Text(
-                      _listening
-                          ? tr('正在听…（再点一下结束）')
-                          : (_onDevice
-                              ? tr('本机识别，不联网')
-                              : tr('点一下开始说话')),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.inkMeta,
-                      ),
-                    ),
-                  ),
-                ] else if (PlatformCaps.supportsSpeechRecognition) ...[
                   Text(
-                    tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+                    tr('说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: AppColors.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppGap.gapLg),
+                  if (showVoice) ...[
+                    _voiceCard(),
+                    const SizedBox(height: AppGap.gapMd),
+                  ] else if (PlatformCaps.supportsSpeechRecognition) ...[
+                    _noticeCard(
+                      tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+                    ),
+                    const SizedBox(height: AppGap.gapMd),
+                  ],
+                  _textField(),
+                  const SizedBox(height: AppGap.gapMd),
+                  _toolRow(),
+                  if (_attachmentNames.isNotEmpty) ...[
+                    const SizedBox(height: AppGap.gapSm),
+                    _attachmentChips(),
+                  ],
+                  const SizedBox(height: AppGap.gapMd),
+                  _statusArea(),
+                  const SizedBox(height: AppGap.gapSm),
+                  Text(
+                    tr('内容会直接发给你填的接口，作者没有服务器。'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 11.5,
                       height: 1.4,
                       color: AppColors.inkMeta,
                     ),
                   ),
-                  const SizedBox(height: AppGap.gapMd),
                 ],
-                TextField(
-                  controller: _text,
-                  focusNode: _focus,
-                  maxLines: 5,
-                  minLines: 3,
-                  textInputAction: TextInputAction.newline,
-                  style: const TextStyle(fontSize: 15, height: 1.4),
-                  onChanged: _onTextChanged,
-                  decoration: InputDecoration(
-                    hintText: tr('说的话会出现在这里，可以直接改'),
-                    hintStyle: TextStyle(color: AppColors.inkTertiary),
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.control,
-                      borderSide: BorderSide(color: AppColors.surfaceBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.control,
-                      borderSide: BorderSide(color: AppColors.surfaceBorder),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.control,
-                      borderSide: BorderSide(color: AppColors.ink),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppGap.gapMd),
-                _attachmentRow(),
-                if (_error != null) ...[
-                  const SizedBox(height: AppGap.gapMd),
-                  Text(
-                    _error!,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFFE5484D)),
-                  ),
-                ],
-                const SizedBox(height: AppGap.gapLg),
-                _primaryButton(),
-                const SizedBox(height: AppGap.gapSm),
-                Text(
-                  tr('内容会直接发给你填的接口，作者没有服务器。'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.4,
-                    color: AppColors.inkMeta,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -623,6 +684,85 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
+  Widget _header() {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            tr('智能录入'),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close_rounded),
+          color: AppColors.inkSecondary,
+          tooltip: tr('关闭'),
+        ),
+      ],
+    );
+  }
+
+  /// 语音那一块：状态、波形、大圆钮。
+  ///
+  /// 装在一张卡片里，而不是散在页面上：波形是个动画，浮在白底上会显得
+  /// 像贴上去的；卡片给了它一个自己的地盘。
+  Widget _voiceCard() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _dot(_listening ? const Color(0xFFE5484D) : AppColors.inkTertiary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  _listening
+                      ? tr('正在听…（再点一下结束）')
+                      : (_onDevice
+                          ? tr('本机识别，不联网')
+                          : tr('点一下开始说话')),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: _listening ? AppColors.ink : AppColors.inkMeta,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppGap.gapSm),
+          VoiceWaveform(
+            active: _listening,
+            level: _level,
+            color: _listening ? AppColors.ink : AppColors.inkTertiary,
+          ),
+          const SizedBox(height: AppGap.gapSm),
+          _micButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _dot(Color color) {
+    return Container(
+      width: 7,
+      height: 7,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+
   Widget _micButton() {
     return Center(
       child: GestureDetector(
@@ -636,15 +776,15 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          width: 76,
-          height: 76,
+          width: 68,
+          height: 68,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: _listening ? const Color(0xFFE5484D) : AppColors.ink,
           ),
           child: Icon(
             _listening ? Icons.stop_rounded : Icons.mic_rounded,
-            size: 32,
+            size: 30,
             color: AppColors.onInk,
           ),
         ),
@@ -652,14 +792,128 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  Widget _attachmentRow() {
+  Widget _noticeCard(String text) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 12.5,
+          height: 1.4,
+          color: AppColors.inkMeta,
+        ),
+      ),
+    );
+  }
+
+  Widget _textField() {
+    return TextField(
+      controller: _text,
+      focusNode: _focus,
+      maxLines: 5,
+      minLines: 3,
+      textInputAction: TextInputAction.newline,
+      style: const TextStyle(fontSize: 15, height: 1.4),
+      onChanged: _onTextChanged,
+      decoration: InputDecoration(
+        hintText: tr('说的话会出现在这里，可以直接改'),
+        hintStyle: TextStyle(color: AppColors.inkTertiary),
+        filled: true,
+        fillColor: AppColors.surface,
+        border: OutlineInputBorder(
+          borderRadius: AppRadius.control,
+          borderSide: BorderSide(color: AppColors.surfaceBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppRadius.control,
+          borderSide: BorderSide(color: AppColors.surfaceBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: AppRadius.control,
+          borderSide: BorderSide(color: AppColors.ink),
+        ),
+      ),
+    );
+  }
+
+  /// 四路输入：照片、拍照、文件、复制链接。
+  ///
+  /// 做成四个一样大的方块按钮，圆角走 [AppRadius.control]——和输入框、按钮
+  /// 同一套弧度，系统里改「圆角」设置时它们一起变。
+  Widget _toolRow() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _toolButton(
+          icon: Icons.image_rounded,
+          label: tr('照片识别'),
+          onTap: () => _pickImage(ImageSource.gallery),
+        ),
+        _toolButton(
+          icon: Icons.photo_camera_rounded,
+          label: tr('拍照识别'),
+          onTap: () => _pickImage(ImageSource.camera),
+        ),
+        _toolButton(
+          icon: Icons.attach_file_rounded,
+          label: tr('文件识别'),
+          onTap: _pickFile,
+        ),
+        _toolButton(
+          icon: Icons.link_rounded,
+          label: tr('复制链接'),
+          onTap: _pasteFromClipboard,
+        ),
+      ],
+    );
+  }
+
+  Widget _toolButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: _busy ? null : onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadius.control,
+                border: Border.all(color: AppColors.surfaceBorder),
+              ),
+              child: Icon(icon, size: 21, color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: AppColors.inkMeta),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _attachmentChips() {
     return Wrap(
       spacing: AppGap.gapSm,
       runSpacing: AppGap.gapSm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _chipButton(Icons.image_rounded, tr('选图片'), _pickImage),
-        _chipButton(Icons.attach_file_rounded, tr('选文件'), _pickFile),
         for (var i = 0; i < _attachmentNames.length; i++)
           InputChip(
             label: Text(
@@ -672,6 +926,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                 _attachments.removeAt(i);
                 _attachmentNames.removeAt(i);
               });
+              _scheduleAuto();
             },
             deleteIcon: const Icon(Icons.close_rounded, size: 16),
             backgroundColor: AppColors.surface,
@@ -681,43 +936,107 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  Widget _chipButton(IconData icon, String label, VoidCallback onTap) {
-    return ActionChip(
-      avatar: Icon(icon, size: 16, color: AppColors.inkSecondary),
-      label: Text(label, style: const TextStyle(fontSize: 12.5)),
-      onPressed: onTap,
-      backgroundColor: AppColors.surface,
-      side: BorderSide(color: AppColors.surfaceBorder),
-    );
-  }
-
-  Widget _primaryButton() {
-    final busy = _busy;
-    return SizedBox(
-      height: 48,
-      child: FilledButton(
-        onPressed: busy ? null : _submit,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.ink,
-          foregroundColor: AppColors.onInk,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.control),
-        ),
-        child: busy
-            ? Text(
-                tr('AI 正在识别…'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              )
-            : Text(
-                tr('识别成清单'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+  /// 底下那块状态区：正在识别、出了什么错、还是一切就绪。
+  ///
+  /// 以前这里是一个「识别成清单」的大按钮；现在按钮没了，这一块改成告诉
+  /// 用户**正在发生什么**——不然「我说了话怎么没反应」就变成了无解。
+  Widget _statusArea() {
+    if (_busy) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: AppGap.gapSm),
+          Text(
+            tr('AI 正在识别…'),
+            style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+          ),
+        ],
+      );
+    }
+    if (_error != null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFE5484D)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _error!,
+              style: const TextStyle(fontSize: 13, color: Color(0xFFE5484D)),
+            ),
+          ),
+          if (_failed)
+            GestureDetector(
+              onTap: () => _recognize(force: true),
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8, top: 1),
+                child: Text(
+                  tr('重新识别'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
-      ),
+            ),
+        ],
+      );
+    }
+    if (!AiConfig.current.isConfigured) {
+      return Row(
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 16,
+            color: AppColors.inkMeta,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              tr('AI 接口还没配置，去设置里填一下'),
+              style: TextStyle(fontSize: 13, color: AppColors.inkMeta),
+            ),
+          ),
+          if (widget.onOpenSettings != null)
+            GestureDetector(
+              onTap: widget.onOpenSettings,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  tr('去设置'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Icon(
+          Icons.auto_awesome_rounded,
+          size: 16,
+          color: AppColors.inkMeta,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            tr('停下来就会自动识别'),
+            style: TextStyle(fontSize: 13, color: AppColors.inkMeta),
+          ),
+        ),
+      ],
     );
   }
 }

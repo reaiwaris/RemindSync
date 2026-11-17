@@ -66,15 +66,21 @@ RemindSync ユーザーガイド
    「AI スマート入力」に切り替え、エンドポイント・API キー・モデル名を入力して保存します
    （OpenAI 互換プロトコルのサービスなら何でも可）。「テスト接続」で確認できます。
    その後 ＋ をタップすると「スマート入力」のパネルが開き、**開いたと同時に録音が始まり**、
-   下の波形が動きます（丸いボタンをもう一度タップすると止まります）。画像を選ぶ、ファイルを
-   選ぶ、そのまま入力する ―― テキストファイルの内容は自動的に本文へ入ります。
-   「リストに変換」をタップすると AI が内容を項目に分け、確認画面が出ます。
-   項目ごとに見て、書き換えて、不要なものは外し、「n 件を追加」をタップして
-   初めて登録されます。
+   下の波形が動きます（丸いボタンをもう一度タップすると止まります）。入力欄の下には
+   **写真から・撮影・ファイルから・リンク貼付** の4つの入口があります。そのまま入力しても
+   よく、テキストファイルの内容は自動的に本文へ入ります。
+   **押すボタンはありません**：話すのをやめるか、入力を止めて少し経つと、内容が自動で
+   AI へ送られます。AI が項目に分けると確認画面が出ます。項目ごとに見て、書き換えて、
+   不要なものは外し、「n 件を追加」をタップして初めて登録されます。
+   AI は重要度も判断します：優先度、強いリマインダー（全画面通知）が要るか、
+   どれだけ前に知らせるか（「空港に2時間前」なら120分前）。いずれも確認画面に出るので、
+   タップひとつで直せます。
 6. エンドポイントとキーはこの端末にだけ保存され、クラウドには同期されません。
    端末を替えるときはもう一度入力してください。音声はまず端末内で認識されます
    （画面には「端末内で認識（通信なし）」と表示）。システム認識しか使えない場合、
    音声はシステム音声サービス側で扱われる可能性があり、その旨も画面に表示されます。
+   端末に音声認識そのものが入っていない場合は画面にその旨が出て、他の入口はそのまま
+   使えます（マイクだけが使えないだけで、入力・写真・ファイルは使えます）。
 
 二、完了・編集・削除
 1. スマホ：カードの左の丸をタップすれば完了。カード本体をタップすると編集。
@@ -166,12 +172,16 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
    escribe la dirección, la clave de API y el modelo (vale cualquier servicio
    compatible con OpenAI), guarda y opcionalmente pulsa «Test connection». A partir de
    ahí, el + abre una hoja de «Captura inteligente» que **empieza a grabar al
-   instante** (una onda se mueve debajo): toca el botón redondo para parar. También
-   puedes elegir una imagen, seleccionar un archivo o escribir directamente; el
-   contenido de un archivo de texto se añade solo al texto. Tras «Convertir en una
-   lista», la IA divide el contenido en elementos y aparece una página de revisión:
-   repásalos, edítalos, desmarca lo que no quieras y solo «Añadir N elementos» los
-   escribe en tu lista.
+   instante** (una onda se mueve debajo): toca el botón redondo para parar. Debajo del
+   cuadro de texto hay cuatro entradas: **desde una foto, hacer una foto, desde un
+   archivo, pegar un enlace**. También puedes escribir directamente; el contenido de
+   un archivo de texto se añade solo al texto. **No hay ningún botón que pulsar**: en
+   cuanto dejas de hablar o de escribir un momento, la IA divide el contenido en
+   elementos y aparece una página de revisión: repásalos, edítalos, desmarca lo que
+   no quieras y solo «Añadir N elementos» los escribe en tu lista. La IA también
+   decide la importancia: prioridad, si hace falta un recordatorio intenso (pantalla
+   completa) y con cuánta antelación avisarte («dos horas antes del avión» son 120
+   minutos). Todo se ve en la página de revisión y se cambia con un toque.
 6. La dirección y la clave se quedan en este móvil y no se sincronizan con tu nube,
    así que en otro dispositivo tienes que escribirlas otra vez. La voz prefiere el
    reconocimiento en el propio dispositivo (la interfaz indica «Reconocimiento en el
@@ -275,11 +285,16 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
    compatible OpenAI), enregistrez et testez éventuellement avec « Test de connexion ».
    Ensuite, le + ouvre une feuille « Saisie intelligente » qui **démarre
    l’enregistrement aussitôt** (une onde bouge sous le bouton) : touchez le bouton
-   rond pour arrêter. Vous pouvez aussi choisir une image, sélectionner un fichier
-   ou taper ; le contenu d’un fichier texte est ajouté automatiquement au texte. Après « Transformer en liste »,
-   l’IA découpe le contenu en éléments et une page de vérification apparaît :
-   parcourez-les, modifiez-les, décochez ce que vous ne voulez pas, et seul
-   « Ajouter N éléments » les écrit dans votre liste.
+   rond pour arrêter. Sous la zone de texte, quatre entrées : **depuis une photo,
+   prendre une photo, depuis un fichier, coller un lien**. Vous pouvez aussi taper ;
+   le contenu d’un fichier texte est ajouté automatiquement au texte.
+   **Il n’y a aucun bouton à presser** : dès que vous arrêtez de parler ou d’écrire
+   un instant, le contenu part tout seul vers l’IA. La page de vérification apparaît
+   ensuite : parcourez-les, modifiez-les, décochez ce que vous ne voulez pas, et seul
+   « Ajouter N éléments » les écrit dans votre liste. L’IA juge aussi l’importance :
+   priorité, besoin ou non d’un rappel fort (plein écran), et combien de temps avant
+   vous prévenir (« deux heures avant l’avion » donne 120 minutes). Tout est affiché
+   sur la page de vérification et se corrige d’un geste.
 6. L’adresse et la clé restent sur ce téléphone et ne se synchronisent pas avec votre
    cloud : sur un autre appareil, saisissez-les à nouveau. La voix préfère la
    reconnaissance sur l’appareil (l’interface indique « Reconnaissance sur l’appareil,
@@ -383,11 +398,16 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
    trage Adresse, API-Schlüssel und Modell ein (jeder OpenAI-kompatible Dienst geht),
    speichere und teste optional mit „Verbindung testen“. Danach öffnet das + ein Blatt
    „Intelligente Erfassung“, das **sofort mit der Aufnahme beginnt** (unter dem
-   Button bewegt sich eine Welle): Tippe auf den runden Knopf, um zu stoppen. Du
-   kannst auch ein Bild wählen, eine Datei auswählen oder einfach tippen; der Inhalt
-   einer Textdatei landet automatisch im Text. Nach „In eine Liste umwandeln“ teilt die KI den Inhalt in Einträge und es
+   Button bewegt sich eine Welle): Tippe auf den runden Knopf, um zu stoppen. Unter
+   dem Textfeld liegen vier Eingänge: **aus einem Foto, Foto aufnehmen, aus einer
+   Datei, Link einfügen**. Du kannst auch einfach tippen; der Inhalt einer Textdatei
+   landet automatisch im Text. **Es gibt keinen Knopf zu drücken**: sobald du mit
+   Sprechen oder Tippen kurz aufhörst, teilt die KI den Inhalt in Einträge und es
    erscheint eine Prüfseite: geh sie durch, bearbeite sie, wähle ab, was du nicht
-   willst, und erst „N Einträge hinzufügen“ schreibt sie in deine Liste.
+   willst, und erst „N Einträge hinzufügen“ schreibt sie in deine Liste. Die KI
+   beurteilt auch die Wichtigkeit: Priorität, ob eine starke Erinnerung (Vollbild)
+   nötig ist und wie früh sie dich warnt („zwei Stunden vor dem Flug“ ergibt 120
+   Minuten). Alles steht auf der Prüfseite und lässt sich mit einem Tipp ändern.
 6. Adresse und Schlüssel bleiben auf diesem Handy und werden nie in deine Cloud
    synchronisiert; auf einem anderen Gerät trägst du sie erneut ein. Die Stimme nutzt
    bevorzugt die Erkennung auf dem Gerät (die Oberfläche zeigt „Erkennung auf dem
@@ -506,8 +526,9 @@ RemindSync プライバシー説明
 4. AI スマート入力が送信するもの
    - 任意の機能で、既定では無効です。設定 → AI スマート入力 で你自己にエンドポイント、
      API キー、モデル名を入力します（OpenAI 互換プロトコルのサービスなら何でも可）。
-   - 「リストに変換」をタップすると、認識されたテキストと、あなたが選んだ画像・ファイルは
-     **端末から入力したアドレスへ直接送られます**。当方にサーバーはなく、その内容を
+   - 話すのをやめるか、入力を止めて少し経つと、認識されたテキストと、あなたが選んだ
+     画像・ファイルは**端末から入力したアドレスへ直接送られます**（「リストに変換」という
+     ボタンはなく、自動で送られます）。当方にサーバーはなく、その内容を
      扱うことも、あなたのキーを見ることもありません。
    - API キーとエンドポイントはこの端末にだけ保存され、**クラウドには同期されません**。
      端末を替えるときはもう一度入力してください。
@@ -582,9 +603,11 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
    - Es una función opcional, desactivada por defecto: rellenas tú la dirección, la
      clave de API y el modelo en Ajustes → Captura inteligente con IA (vale cualquier
      servicio compatible con OpenAI).
-   - Al tocar «Convertir en una lista», el texto reconocido y las imágenes o archivos
-     que elegiste van **directamente del móvil a la dirección que escribiste**. El
-     autor no tiene servidor, nunca toca ese contenido y nunca ve tu clave.
+   - En cuanto dejas de hablar o de escribir un momento, el texto reconocido y las
+     imágenes o archivos que elegiste van **directamente del móvil a la dirección que
+     escribiste** (no hay ningún botón «Convertir en una lista»: el envío es
+     automático). El autor no tiene servidor, nunca toca ese contenido y nunca ve tu
+     clave.
    - La clave de API y la dirección viven solo en este dispositivo y **nunca se
      sincronizan con tu nube**: en otro dispositivo tienes que escribirlas otra vez.
    - Lo que devuelve el servicio **no entra en la lista directamente**: primero sale
@@ -666,10 +689,11 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
    - C’est une fonction facultative, désactivée par défaut : vous renseignez vous-même
      l’adresse, la clé d’API et le modèle dans Réglages → Saisie intelligente par IA
      (tout service compatible OpenAI convient).
-   - Lorsque vous touchez « Transformer en liste », le texte reconnu et les images ou
-     fichiers que vous avez choisis vont **directement du téléphone vers l’adresse que
-     vous avez saisie**. L’auteur n’a aucun serveur, ne voit jamais ce contenu et ne
-     voit jamais votre clé.
+   - Dès que vous arrêtez de parler ou d’écrire un instant, le texte reconnu et les
+     images ou fichiers que vous avez choisis vont **directement du téléphone vers
+     l’adresse que vous avez saisie** (il n’y a pas de bouton « Transformer en
+     liste », l’envoi est automatique). L’auteur n’a aucun serveur, ne voit jamais
+     ce contenu et ne voit jamais votre clé.
    - La clé d’API et l’adresse restent sur cet appareil et **ne sont jamais
      synchronisées avec votre cloud** : sur un autre appareil, il faut les saisir à
      nouveau.
@@ -753,10 +777,11 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
    - Das ist eine optionale Funktion, standardmäßig aus: Adresse, API-Schlüssel und
      Modell trägst du selbst unter Einstellungen → Intelligente KI-Erfassung ein
      (jeder OpenAI-kompatible Dienst geht).
-   - Tippst du auf „In eine Liste umwandeln“, gehen der erkannte Text und die von dir
-     gewählten Bilder oder Dateien **direkt vom Handy an die von dir eingetragene
-     Adresse**. Der Autor betreibt keinen Server, sieht diese Inhalte nie und sieht
-     deinen Schlüssel nie.
+   - Sobald du mit Sprechen oder Tippen kurz aufhörst, gehen der erkannte Text und die
+     von dir gewählten Bilder oder Dateien **direkt vom Handy an die von dir
+     eingetragene Adresse** (einen Knopf „In eine Liste umwandeln“ gibt es nicht, das
+     geht automatisch). Der Autor betreibt keinen Server, sieht diese Inhalte nie und
+     sieht deinen Schlüssel nie.
    - API-Schlüssel und Adresse liegen nur auf diesem Gerät und werden **nie in deine
      Cloud synchronisiert**: auf einem neuen Gerät trägst du sie erneut ein.
    - Was der Dienst zurückgibt, kommt **nicht direkt in die Liste**: zuerst kommt eine

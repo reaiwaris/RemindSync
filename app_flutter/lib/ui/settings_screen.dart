@@ -903,6 +903,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                   ],
                 ),
+                // 「AI 智能录入」自己一张卡片：它有自己的接口地址、密钥和模型，
+                // 塞在「通知」那张卡里会被一堆开关淹没。跟「同步」一样独立一张，
+                // 想改的时候点开就行，不改的时候不占地方。
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -914,8 +917,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       expandable: true,
                       expanded: _expanded == _aiCard,
                       onTap: () => _toggleCard(_aiCard),
+                      showDivider: false,
                       child: _buildAiBody(),
                     ),
+                  ],
+                ),
+                SettingsGroup(
+                  children: [
                     SettingsRow(
                       title: tr('settings.notifications'),
                       icon: AppIcons.bell,

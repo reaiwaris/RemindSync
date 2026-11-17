@@ -1482,6 +1482,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         text: text,
         attachments: attachments,
       ),
+      // 「还没配置接口」时，采集面板上那个「去设置」按钮走这里。
+      // 先把采集面板收掉再进设置：两个页面叠着推会打架。
+      onOpenSettings: () async {
+        Navigator.of(context).pop();
+        await Future<void>.delayed(const Duration(milliseconds: 260));
+        if (mounted) await _openSettings();
+      },
     );
     if (drafts == null || drafts.isEmpty || !mounted) return;
     final confirmed = await showAiReviewSheet(context, drafts: drafts);
@@ -1497,18 +1504,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     for (final draft in drafts) {
       final title = draft.title.trim();
       if (title.isEmpty) continue;
+      // 提前量是 AI 按事情的关键程度定下来的：0 表示准点提醒。
+      // 落库时补一个默认提前量都没有的提醒是不对的——用户没说准点提醒，
+      // 但也没说不要提醒。真的一个偏移量都没有时就不排提醒，让用户自己定。
       final offsets = draft.remindMinutes > 0 ? <int>[draft.remindMinutes] : <int>[];
       final task = TaskItem(
         id: 'ai-${now.microsecondsSinceEpoch}-${seq++}',
         title: title,
         listName: defaultList,
         dueAt: draft.dueAt,
+        dueEnd: draft.dueEnd,
         priority: draft.priority,
         reminderCount: offsets.length,
         reminderOffsets: offsets,
         tags: draft.tags,
         repeat: draft.repeat,
         notes: draft.notes,
+        // 强提醒=全屏通知：只有「错过了真会出事」的事才开。
+        strongReminder: draft.strongReminder,
         createdAt: now,
       );
       await _persist(task);

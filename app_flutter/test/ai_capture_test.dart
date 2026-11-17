@@ -92,6 +92,48 @@ void main() {
       expect(drafts[1].repeat, RepeatRule.yearly);
     });
 
+    test('模型判断错了关键程度时，本地按优先级补一个提前量', () {
+      // 模型偷懒给了 0，但这件事是高优先级、又有确定时间：不能真按「准点提醒」。
+      final drafts = AiClient.parseAiTasks('''
+[{"title":"去医院复查","due":"2026-11-17T09:30:00","priority":"high","remindMinutes":0}]
+''');
+      expect(drafts.single.remindMinutes, 30);
+      // 中优先级给 10 分钟。
+      final medium = AiClient.parseAiTasks('''
+[{"title":"交周报","due":"2026-11-17T09:30:00","priority":"medium","remindMinutes":0}]
+''');
+      expect(medium.single.remindMinutes, 10);
+      // 没有时间就没什么可提前的。
+      final noTime = AiClient.parseAiTasks('''
+[{"title":"买点菜","priority":"high","remindMinutes":0}]
+''');
+      expect(noTime.single.remindMinutes, 0);
+    });
+
+    test('模型给了提前量就照用，但离谱的会被挡住', () {
+      final drafts = AiClient.parseAiTasks('''
+[{"title":"赶飞机","due":"2026-11-17T09:30:00","remindMinutes":120}]
+''');
+      expect(drafts.single.remindMinutes, 120);
+      // 一周以上没有意义：提醒排在太早以前，用户只会觉得莫名其妙。
+      final crazy = AiClient.parseAiTasks('''
+[{"title":"x","due":"2026-11-17T09:30:00","remindMinutes":999999}]
+''');
+      expect(crazy.single.remindMinutes, 60 * 24 * 7);
+    });
+
+    test('强提醒和结束时间都能拆出来', () {
+      final drafts = AiClient.parseAiTasks('''
+[{"title":"牙医复诊","due":"2026-11-17T09:30:00","dueEnd":"2026-11-17T10:00:00","strongReminder":true}]
+''');
+      expect(drafts.single.strongReminder, isTrue);
+      expect(drafts.single.dueEnd, DateTime(2026, 11, 17, 10));
+      // 没给就是不要强提醒。
+      final plain = AiClient.parseAiTasks('[{"title":"买牛奶"}]');
+      expect(plain.single.strongReminder, isFalse);
+      expect(plain.single.dueEnd, isNull);
+    });
+
     test('完全看不懂时抛「格式不对」', () {
       expect(
         () => AiClient.parseAiTasks('今天天气不错'),
@@ -410,6 +452,65 @@ void main() {
       expect(button.onPressed, isNull);
     });
 
+    testWidgets('纸够高：至少半屏，按钮贴在最下面', (tester) async {
+      await openReview(tester, drafts: sample());
+      final screen =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final sheet = tester.getRect(find.byType(AiReviewSheet));
+      expect(
+        sheet.height,
+        greaterThanOrEqualTo(screen * 0.5 - 1),
+        reason: '验收纸至少要占屏幕的一半',
+      );
+      // 按钮固定在最下面：不是跟着内容浮在中间。
+      final button = tester.getRect(find.widgetWithText(FilledButton, '添加 2 条'));
+      expect(
+        sheet.bottom - button.bottom,
+        lessThan(40),
+        reason: '按钮要贴着纸的底部',
+      );
+    });
+
+    testWidgets('AI 判的强提醒和提前量都摆在明面上，点一下能改', (tester) async {
+      List<AiTaskDraft>? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showAiReviewSheet(
+                    context,
+                    drafts: const [
+                      AiTaskDraft(
+                        title: '去医院复查',
+                        priority: Priority.high,
+                        remindMinutes: 60,
+                        strongReminder: true,
+                      ),
+                    ],
+                  );
+                },
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      // 提前一小时 + 强提醒，都看得见。
+      expect(find.text('提前 1 小时'), findsOneWidget);
+      expect(find.text('强提醒'), findsOneWidget);
+      // 强提醒可以关掉——全屏通知太打扰，得让人能反悔。
+      await tester.tap(find.text('强提醒'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '添加 1 条'));
+      await tester.pumpAndSettle();
+      expect(result!.single.strongReminder, isFalse);
+      expect(result!.single.remindMinutes, 60);
+    });
+
     testWidgets('确认后交回勾上的那些条', (tester) async {
       List<AiTaskDraft>? result;
       await tester.pumpWidget(MaterialApp(
@@ -489,7 +590,13 @@ void main() {
     }
 
     /// 打开采集面板。注意：波形动画一直在跑，不能用 pumpAndSettle（它会等到天荒地老）。
-    Future<void> openCapture(WidgetTester tester) async {
+    Future<void> openCapture(
+      WidgetTester tester, {
+      Future<List<AiTaskDraft>> Function(
+        String text,
+        List<AiAttachment> attachments,
+      )? onRecognize,
+    }) async {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: Builder(
@@ -497,7 +604,8 @@ void main() {
               child: ElevatedButton(
                 onPressed: () => showAiCaptureSheet(
                   context,
-                  onRecognize: (text, attachments) async => const <AiTaskDraft>[],
+                  onRecognize: onRecognize ??
+                      (text, attachments) async => const <AiTaskDraft>[],
                 ),
                 child: const Text('打开'),
               ),
@@ -532,12 +640,72 @@ void main() {
       );
     });
 
-    testWidgets('只留「选图片」和「选文件」两个按钮', (tester) async {
+    testWidgets('四个入口都在：照片、拍照、文件、复制链接', (tester) async {
       mockSpeech();
       await openCapture(tester);
-      expect(find.text('选图片'), findsOneWidget);
-      expect(find.text('选文件'), findsOneWidget);
-      expect(find.text('拍照'), findsNothing);
+      for (final label in ['照片识别', '拍照识别', '文件识别', '复制链接']) {
+        expect(find.text(label), findsOneWidget, reason: '缺少「$label」这个入口');
+      }
+      // 「识别成清单」那个按钮去掉了：内容一停下来就自动识别。
+      expect(find.text('识别成清单'), findsNothing);
+    });
+
+    testWidgets('说完话停一下就自动识别，不用点按钮', (tester) async {
+      mockSpeech();
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
+      var calls = 0;
+      await openCapture(
+        tester,
+        onRecognize: (text, attachments) async {
+          calls++;
+          return const [AiTaskDraft(title: '买牛奶')];
+        },
+      );
+      await pushSpeech('partial', text: '买牛奶');
+      await tester.pump();
+      // 还没到防抖窗口，不该发请求。
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(calls, 0);
+      // 停下来超过窗口了：自动识别。
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump();
+      expect(calls, 1);
+    });
+
+    testWidgets('内容没变就不会重复发请求', (tester) async {
+      mockSpeech();
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
+      var calls = 0;
+      await openCapture(
+        tester,
+        onRecognize: (text, attachments) async {
+          calls++;
+          throw const AiException('ai.error.network');
+        },
+      );
+      await pushSpeech('partial', text: '买牛奶');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1400));
+      await tester.pump();
+      expect(calls, 1);
+      // 同样的内容再来一次（语音又吐了一遍同样的字）：不该重复发。
+      await pushSpeech('partial', text: '买牛奶');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1400));
+      await tester.pump();
+      expect(calls, 1);
     });
 
     testWidgets('识别结果是累积的，后来的换掉前一段而不是再追加', (tester) async {

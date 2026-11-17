@@ -23,16 +23,23 @@ Last updated: 2026-10-23
    model (any OpenAI-compatible service works), tap Save and optionally "Test
    connection". From then on the + opens a "Smart capture" sheet that **starts
    recording right away** (a waveform moves below the button) — tap the round
-   button to stop. You can also pick an image, choose a file or just type; the
-   contents of a text file are added to the text automatically. After "Turn into a
-   list" the AI splits the content into items and a review page comes up: go
-   through them, edit them, untick what you do not want, and only "Add N items"
-   writes them to your list.
+   button to stop. Four more ways in sit below the text box: **from a photo, take a
+   photo, from a file, paste a link**. You can also just type; a text file's
+   contents are added to the text automatically. **There is no button to press:**
+   once you stop talking or typing for a moment, the content goes off to the AI by
+   itself. The review page then comes up: go through the items, edit them, untick
+   what you do not want, and only "Add N items" writes them to your list.
+   The AI also decides how much each task matters: priority, whether it needs a
+   strong (full-screen) reminder, and how early to warn you — "be at the airport
+   two hours early" becomes a two-hour lead. Both are shown on the review page and
+   can be changed with one tap.
 6. The endpoint and key stay on this phone and are never synced to your drive, so
    on a new device you fill them in again. Speech prefers on-device recognition
    (the interface says "On-device recognition, no network"); when only the system
    recogniser is available, the audio may be handled by the system speech service,
-   and the interface says so.
+   and the interface says so. If the phone has no speech recogniser installed at
+   all, the sheet says so and keeps the other inputs — typo-free capture still
+   works, only the microphone is missing.
 
 2. Completing, editing, deleting
 1. Phone: tap the circle on the left of a card to complete; tap the body to edit.
@@ -140,9 +147,10 @@ party.
 - This is an optional feature, off by default. You fill in the endpoint, API key
   and model name yourself under Settings → AI smart capture (any OpenAI-compatible
   service works).
-- When you tap "Turn into a list", the recognised text and the pictures or files
-  you selected go **straight from the phone to the address you entered**. The
-  author runs no server, never touches that content and never sees your key.
+- When you stop talking or typing for a moment, the recognised text and the
+  pictures or files you selected go **straight from the phone to the address you
+  entered**. The author runs no server, never touches that content and never sees
+  your key.
 - The API key and endpoint live on this device only and are **never synced to
   your drive**: on a new device you fill them in again.
 - What the endpoint returns is **never added to your list directly**: a review
