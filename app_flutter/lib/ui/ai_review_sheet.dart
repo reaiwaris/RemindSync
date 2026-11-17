@@ -205,6 +205,10 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                   ),
                 ),
                 const SizedBox(height: AppGap.gapMd),
+                // 一条极细的分隔线：把「可滚动的内容」和「固定的动作」分开。
+                // 不加的话，列表滚到一半时那条按钮像是列表里的最后一项。
+                Container(height: 1, color: AppColors.divider),
+                const SizedBox(height: AppGap.gapMd),
                 _submitButton(),
               ],
             ),
@@ -304,127 +308,132 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
   Widget _row(int index) {
     final draft = _drafts[index];
     final checked = _checked[index];
-    return Material(
-      color: AppColors.surface,
-      borderRadius: AppRadius.card,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return Opacity(
+      // 勾掉的那条淡下去：一屏十来条时，「要不要」应该一眼看出来，
+      // 不用去辨认左边那个圈是实心还是空心。
+      opacity: checked ? 1 : 0.45,
+      child: Material(
+        color: AppColors.surface,
         borderRadius: AppRadius.card,
-        onTap: () => _toggle(index, !checked),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 3, color: _priorityColor(draft.priority)),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          checked
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 20,
-                          color: checked
-                              ? AppColors.ink
-                              : AppColors.inkTertiary,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: AppRadius.card,
+          onTap: () => _toggle(index, !checked),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 3, color: _priorityColor(draft.priority)),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            checked
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 20,
+                            color: checked
+                                ? AppColors.ink
+                                : AppColors.inkTertiary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextFormField(
-                              initialValue: draft.title,
-                              maxLines: 2,
-                              minLines: 1,
-                              style: TextStyle(
-                                fontSize: 15,
-                                height: 1.35,
-                                color: AppColors.ink,
-                              ),
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                              onChanged: (value) {
-                                _drafts[index] =
-                                    _drafts[index].copyWith(title: value);
-                              },
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                _metaButton(
-                                  icon: Icons.schedule_rounded,
-                                  label: draft.dueAt == null
-                                      ? tr('没有时间')
-                                      : _formatDue(draft),
-                                  onTap: () => _pickTime(index),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextFormField(
+                                initialValue: draft.title,
+                                maxLines: 2,
+                                minLines: 1,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  height: 1.35,
+                                  color: AppColors.ink,
                                 ),
-                                _metaButton(
-                                  icon: Icons.flag_rounded,
-                                  label: tr(_priorityLabel(draft.priority)),
-                                  onTap: () => _pickPriority(index),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.zero,
                                 ),
-                                // 0 分钟不必占位置：没有提醒比「到点提醒」更常见，
-                                // 只有 AI 真的给了提前量才显示这一颗。
-                                if (draft.remindMinutes > 0)
+                                onChanged: (value) {
+                                  _drafts[index] =
+                                      _drafts[index].copyWith(title: value);
+                                },
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
                                   _metaButton(
-                                    icon: Icons.notifications_none_rounded,
-                                    label: _leadLabel(draft.remindMinutes),
-                                    onTap: null,
+                                    icon: Icons.schedule_rounded,
+                                    label: draft.dueAt == null
+                                        ? tr('没有时间')
+                                        : _formatDue(draft),
+                                    onTap: () => _pickTime(index),
                                   ),
-                                _strongButton(index),
-                                for (final tag in draft.tags)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
+                                  _metaButton(
+                                    icon: Icons.flag_rounded,
+                                    label: tr(_priorityLabel(draft.priority)),
+                                    onTap: () => _pickPriority(index),
+                                  ),
+                                  // 0 分钟不必占位置：没有提醒比「到点提醒」更常见，
+                                  // 只有 AI 真的给了提前量才显示这一颗。
+                                  if (draft.remindMinutes > 0)
+                                    _metaButton(
+                                      icon: Icons.notifications_none_rounded,
+                                      label: _leadLabel(draft.remindMinutes),
+                                      onTap: null,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.chipFill,
-                                      borderRadius: AppRadius.pill,
-                                    ),
-                                    child: Text(
-                                      tag,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.inkMeta,
+                                  _strongButton(index),
+                                  for (final tag in draft.tags)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.chipFill,
+                                        borderRadius: AppRadius.pill,
+                                      ),
+                                      child: Text(
+                                        tag,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.inkMeta,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
-                            ),
-                            if (draft.notes != null &&
-                                draft.notes!.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                draft.notes!,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  height: 1.35,
-                                  color: AppColors.inkMeta,
-                                ),
+                                ],
                               ),
+                              if (draft.notes != null &&
+                                  draft.notes!.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  draft.notes!,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                    color: AppColors.inkMeta,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -651,20 +651,29 @@ void main() {
     testWidgets('打开面板就开始录，不用再点一下大圆钮', (tester) async {
       mockSpeech();
       await openCapture(tester);
-      expect(calls, contains('isAvailable'));
       expect(calls, contains('start'));
       // 录音中：按钮从麦克风变成停止。
       expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
       expect(find.byIcon(Icons.mic_rounded), findsNothing);
     });
 
-    testWidgets('设备没有语音服务时就不画录音入口', (tester) async {
+    testWidgets('查询说没有服务，也照样先试着开录', (tester) async {
+      // 有些国产 ROM 上 isAvailable 返回 false，但识别器其实建得起来。
+      // 所以不能拿它提前否决：一律先试，真失败等原生报 unavailable。
       mockSpeech(available: false);
       await openCapture(tester);
-      expect(calls, isNot(contains('start')));
+      expect(calls, contains('start'));
+    });
+
+    testWidgets('原生说没有引擎时，把录音区收掉并留一句说明', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      await pushSpeech('error', code: 'unavailable');
+      await tester.pump();
+      expect(find.byIcon(Icons.stop_rounded), findsNothing);
       expect(find.byIcon(Icons.mic_rounded), findsNothing);
       expect(
-        find.text('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+        find.text('这台手机没装语音识别引擎，装上后这里会自动出现录音'),
         findsOneWidget,
       );
     });

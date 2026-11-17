@@ -160,13 +160,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
 
   /// 进面板就开录：不用再点一下那个大圆钮。
   ///
-  /// 用户明说了「点加号就开始说话」。先问一句这台设备能不能识别——
-  /// 不能的话就别开录了，直接把打字和选图片留着。
+  /// **先尝试、再判死**。以前是先问 `isAvailable()`，答 false 就整块不画——
+  /// 但有些国产 ROM 上那个查询会返回 false（语音服务是厂商助手自带的，注册
+  /// 方式不是标准 `RecognitionService`），实际却能识别。那样等于把能用的机型
+  /// 也挡在门外了。
+  ///
+  /// 现在一律先试：真的建不起识别器，原议会推 `unavailable` 回来，这里再把
+  /// 录音区收掉并显示说明。
   Future<void> _prepareSpeech() async {
-    final available = await SpeechBridge.isAvailable();
-    if (!mounted) return;
-    setState(() => _available = available);
-    if (!available) return;
     await _startListening();
   }
 
@@ -242,10 +243,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         });
         _stopDecay();
       case 'error':
+        // 「unavailable」不是一次识别失败，是这台设备根本没有识别引擎：
+        // 把录音区整块收掉，别再让用户对着一个点不动的圆钮试。
+        final missing = event.code == 'unavailable';
         setState(() {
           _listening = false;
           _level = 0;
-          _error = _messageForCode(event.code);
+          if (missing) _available = false;
+          _error = missing ? null : _messageForCode(event.code);
         });
         _stopDecay();
         // 「没听清」「没听到声音」这种不算失败，接着听就行——
@@ -606,7 +611,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   String _messageForCode(String code) {
     switch (code) {
       case 'unavailable':
-        return tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。');
+        return tr('这台手机没装语音识别引擎，装上后这里会自动出现录音');
       case 'ERROR_INSUFFICIENT_PERMISSIONS':
         return tr('需要麦克风权限');
       case 'ERROR_NO_MATCH':
@@ -692,10 +697,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   const SizedBox(height: AppGap.gapLg),
                   if (showVoice) ...[
                     _voiceCard(),
-                    const SizedBox(height: AppGap.gapMd),
+                    const SizedBox(height: AppGap.gapLg),
                   ] else if (PlatformCaps.supportsSpeechRecognition) ...[
                     _noticeCard(
-                      tr('这台设备没有可用的语音识别服务，可以直接打字或选图片。'),
+                      tr('这台手机没装语音识别引擎，装上后这里会自动出现录音'),
                     ),
                     const SizedBox(height: AppGap.gapMd),
                   ],
@@ -704,13 +709,13 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                     const SizedBox(height: AppGap.gapSm),
                     _attachmentChips(),
                   ],
-                  const SizedBox(height: AppGap.gapMd),
+                  const SizedBox(height: AppGap.gapLg),
                   _toolRow(),
                   if (_readingLink ||
                       _busy ||
                       _error != null ||
                       !AiConfig.current.isConfigured) ...[
-                    const SizedBox(height: AppGap.gapSm),
+                    const SizedBox(height: AppGap.gapMd),
                     _statusArea(),
                   ],
                 ],
@@ -813,62 +818,67 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
+  /// 没有语音引擎时的一句话。
+  ///
+  /// 不再做成一张大卡片：这台设备上它是个**长期状态**，每次都占掉半屏，
+  /// 反而把真正能用的输入区挤下去了。一行小字说完就行。
   Widget _noticeCard(String text) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-      ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 12.5,
-          height: 1.4,
-          color: AppColors.inkMeta,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(
+            Icons.mic_off_rounded,
+            size: 15,
+            color: AppColors.inkTertiary,
+          ),
         ),
-      ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppColors.inkMeta,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  /// 输入区：**没有边框**的一张浅底卡片。
+  /// 输入区：**没有底色、没有边框**，就是一块可以直接写的空白。
   ///
-  /// 边框是这页以前最吵的东西：语音卡、输入框、四个按钮各自一圈描边，
-  /// 整页像被切成几块。现在只有底色和圆角，靠留白分区。
+  /// 上一版给它铺了一层浅灰底，结果和下面四个工具键抢眼——一个「写字的
+  /// 地方」不该长得像一个「能点的东西」。现在字直接落在页面上，靠上下留白
+  /// 和工具行分开。
   Widget _textCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-      ),
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        maxLines: 5,
-        minLines: 3,
-        textInputAction: TextInputAction.newline,
-        style: const TextStyle(fontSize: 15, height: 1.45),
-        onChanged: _onTextChanged,
-        decoration: InputDecoration(
-          hintText: tr('说点什么，会自动识别'),
-          hintStyle: TextStyle(color: AppColors.inkTertiary),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        ),
+    return TextField(
+      controller: _text,
+      focusNode: _focus,
+      maxLines: 6,
+      minLines: 4,
+      textInputAction: TextInputAction.newline,
+      style: const TextStyle(fontSize: 16, height: 1.5),
+      onChanged: _onTextChanged,
+      decoration: InputDecoration(
+        hintText: tr('说点什么，会自动识别'),
+        hintStyle: TextStyle(fontSize: 16, color: AppColors.inkTertiary),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 4),
       ),
     );
   }
 
   /// 四路输入：照片、拍照、文件、复制链接。
   ///
-  /// 只留图标和一行小字，**不再画方块**：四个方块加四条描边，会让这一排
-  /// 比输入框本身还抢眼。现在它们是等宽的四个点击区，按系统圆角撑起
-  /// 44dp 的触摸范围。
+  /// 这几个是**能点的东西**，所以给它们底色和系统圆角：一块 44 的浅色方块
+  /// 托着图标，按下去有明确的边界。输入框反过来不铺底——层级这样就分清了。
   Widget _toolRow() {
     return Row(
       children: [
@@ -905,21 +915,26 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       child: GestureDetector(
         onTap: _busy ? null : onTap,
         behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          height: 52,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 22, color: AppColors.ink),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: AppColors.inkMeta),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.chipFill,
+                borderRadius: AppRadius.control,
               ),
-            ],
-          ),
+              child: Icon(icon, size: 21, color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: AppColors.inkMeta),
+            ),
+          ],
         ),
       ),
     );

@@ -61,8 +61,8 @@ const Map<String, String> aiEn = {
   // —— 语音识别的具体报错 ——
   // 「没听清」和「连不上语音服务」是两回事，用户要做的下一步也完全不同。
   // 只回一句「语音识别没有成功」等于什么都没说。
-  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
-      'This device has no usable speech recognition — type it or pick a photo instead.',
+  '这台手机没装语音识别引擎，装上后这里会自动出现录音':
+      'This phone has no speech engine installed — once one is added, the recorder appears here',
   '没听清，再说一遍试试': 'Did not catch that — try again',
   '没有听到声音': 'No sound was picked up',
   '语音识别连不上网络，检查一下网络':
@@ -158,8 +158,8 @@ const Map<String, String> aiJa = {
   '识别失败：{msg}': '認識に失敗しました：{msg}',
 
   // —— 语音识别的具体报错 ——
-  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
-      'この端末では音声認識を使えません。入力するか画像を選んでください。',
+  '这台手机没装语音识别引擎，装上后这里会自动出现录音':
+      'この端末には音声認識エンジンが入っていません。入れるとここに録音が現れます',
   '没听清，再说一遍试试': 'うまく聞き取れませんでした。もう一度お試しください',
   '没有听到声音': '音声を拾えませんでした',
   '语音识别连不上网络，检查一下网络':
@@ -256,8 +256,8 @@ const Map<String, String> aiEs = {
   '识别失败：{msg}': 'Falló el reconocimiento: {msg}',
 
   // —— 语音识别的具体报错 ——
-  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
-      'Este móvil no tiene un reconocimiento de voz utilizable; escribe o elige una foto.',
+  '这台手机没装语音识别引擎，装上后这里会自动出现录音':
+      'Este móvil no tiene motor de voz; al instalarlo, aquí aparecerá la grabación',
   '没听清，再说一遍试试': 'No se ha entendido; inténtalo otra vez',
   '没有听到声音': 'No se ha recogido ningún sonido',
   '语音识别连不上网络，检查一下网络':
@@ -358,8 +358,8 @@ const Map<String, String> aiFr = {
   '识别失败：{msg}': 'Échec de la reconnaissance : {msg}',
 
   // —— 语音识别的具体报错 ——
-  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
-      'Cet appareil n’a pas de reconnaissance vocale utilisable ; tapez ou choisissez une photo.',
+  '这台手机没装语音识别引擎，装上后这里会自动出现录音':
+      'Cet appareil n’a pas de moteur vocal ; une fois installé, l’enregistrement apparaîtra ici',
   '没听清，再说一遍试试': 'C’est mal passé, réessayez',
   '没有听到声音': 'Aucun son n’a été capté',
   '语音识别连不上网络，检查一下网络':
@@ -460,8 +460,8 @@ const Map<String, String> aiDe = {
   '识别失败：{msg}': 'Erkennung fehlgeschlagen: {msg}',
 
   // —— 语音识别的具体报错 ——
-  '这台设备没有可用的语音识别服务，可以直接打字或选图片。':
-      'Dieses Gerät hat keine nutzbare Spracherkennung – tippe oder wähle ein Bild.',
+  '这台手机没装语音识别引擎，装上后这里会自动出现录音':
+      'Dieses Handy hat keine Spracherkennungs-Engine; ist eine installiert, erscheint hier die Aufnahme',
   '没听清，再说一遍试试': 'Das wurde nicht verstanden – bitte erneut versuchen',
   '没有听到声音': 'Es wurde kein Ton aufgenommen',
   '语音识别连不上网络，检查一下网络':

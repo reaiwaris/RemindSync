@@ -173,16 +173,20 @@ object SpeechBridge {
 
     /** 开始识别。识别器必须在主线程上创建。 */
     private fun startListening() {
-        val ctx = activity ?: return
+        if (activity == null) return
         main.post {
+            val ctx = activity ?: return@post
             try {
-                // 这台设备上根本没有语音识别服务（有些定制 ROM、或者被用户
-                // 关掉了系统语音组件）。这时候建识别器会抛异常，界面只能显示
-                // 一句「没成功」，用户完全不知道该干嘛——所以先问一句。
-                if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-                    push("error", code = "unavailable")
-                    return@post
-                }
+                // **不再用 isRecognitionAvailable 提前否决。**
+                //
+                // 有些国产 ROM 上这个查询会返回 false（语音服务是厂商助手自带的，
+                // 注册方式不是标准 RecognitionService，或者查询被系统限制），
+                // 但 createSpeechRecognizer 实际建得起来、也真的能识别。以前先查
+                // 一次等于把这批机型一刀切掉了，用户看到的就是「没有可用的语音
+                // 识别服务」——明明能用。
+                //
+                // 现在直接建：建不出来才算没有；建出来了就交给系统去识别，
+                // 真失败时 onError 会把原因报上来。
                 destroyRecognizer()
                 retriedWithSystem = false
                 val created = createRecognizer(ctx)
@@ -194,7 +198,8 @@ object SpeechBridge {
                 created.setRecognitionListener(listener)
                 created.startListening(buildIntent())
             } catch (error: Exception) {
-                push("error", code = error.javaClass.simpleName)
+                // 建不起来 / 立刻抛异常：这台设备确实没有可用的识别服务。
+                push("error", code = "unavailable")
             }
         }
     }
