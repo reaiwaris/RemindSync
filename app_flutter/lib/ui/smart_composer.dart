@@ -85,6 +85,7 @@ class SmartComposer extends StatefulWidget {
     this.autofocus = false,
     this.notesAlwaysVisible = false,
     this.onChanged,
+    this.trailing,
   });
 
   /// 外面那排按钮要用的把手。
@@ -106,6 +107,12 @@ class SmartComposer extends StatefulWidget {
 
   /// 每改一个字就报一次：标题、备注、解析结果。
   final ValueChanged<ComposerValue>? onChanged;
+
+  /// 紧贴标题右侧的一块（AI 识别 / 更多方式那两枚图标）。
+  ///
+  /// 放在**标题这一行**里而不是外面套一层 Row：这样它的垂直中心天然和标题
+  /// 对齐，不用靠手调 padding 去凑（凑出来的总差一两个像素）。
+  final Widget? trailing;
 
   @override
   State<SmartComposer> createState() => _SmartComposerState();
@@ -288,39 +295,54 @@ class _SmartComposerState extends State<SmartComposer> {
       mainAxisSize: MainAxisSize.min,
       children: [
         // 标题：认出来的那几段在文字背后画一层灰底圆角。
-        Stack(
+        //
+        // 外面这层 Row 只为了把 [trailing]（那两枚图标）放进来：它和标题
+        // 处在同一行，垂直居中由 Row 自己算，不靠手调 padding。
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: RecognisedUnderlay(
-                  text: _title.text,
-                  style: titleStyle,
-                  segments: _parsed.segments,
-                  textScaler: MediaQuery.textScalerOf(context),
-                  fill: AppColors.chipFill,
-                  textDirection: Directionality.of(context),
-                ),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: RecognisedUnderlay(
+                        text: _title.text,
+                        style: titleStyle,
+                        segments: _parsed.segments,
+                        textScaler: MediaQuery.textScalerOf(context),
+                        fill: AppColors.chipFill,
+                        textDirection: Directionality.of(context),
+                      ),
+                    ),
+                  ),
+                  TextField(
+                    key: const Key('composer_title'),
+                    controller: _title,
+                    focusNode: _titleFocus,
+                    autofocus: widget.autofocus,
+                    maxLines: null,
+                    minLines: 1,
+                    // 换行键留给「接着写备注」，所以这里必须是 newline 而不是 done。
+                    textInputAction: TextInputAction.newline,
+                    textAlignVertical: TextAlignVertical.top,
+                    style: titleStyle,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: tr('请输入标题'),
+                      hintStyle:
+                          titleStyle.copyWith(color: AppColors.inkTertiary),
+                    ),
+                  ),
+                ],
               ),
             ),
-            TextField(
-              key: const Key('composer_title'),
-              controller: _title,
-              focusNode: _titleFocus,
-              autofocus: widget.autofocus,
-              maxLines: null,
-              minLines: 1,
-              // 换行键留给「接着写备注」，所以这里必须是 newline 而不是 done。
-              textInputAction: TextInputAction.newline,
-              textAlignVertical: TextAlignVertical.top,
-              style: titleStyle,
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                hintText: tr('请输入标题'),
-                hintStyle: titleStyle.copyWith(color: AppColors.inkTertiary),
-              ),
-            ),
+            if (widget.trailing != null) ...[
+              const SizedBox(width: 6),
+              widget.trailing!,
+            ],
           ],
         ),
         // 备注：按了换行才冒出来，长出来的时候别一下子跳出来。

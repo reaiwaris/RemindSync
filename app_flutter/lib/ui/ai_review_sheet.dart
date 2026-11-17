@@ -183,7 +183,7 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
               mainAxisSize: MainAxisSize.max,
               children: [
                 _grabber(),
-                const SizedBox(height: AppGap.gapMd),
+                const SizedBox(height: AppGap.gapLg),
                 _header(allChecked),
                 const SizedBox(height: AppGap.gapXs),
                 Text(
@@ -194,10 +194,10 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                     color: AppColors.inkTertiary,
                   ),
                 ),
-                const SizedBox(height: AppGap.gapMd),
+                const SizedBox(height: AppGap.gapLg),
                 Expanded(
                   child: ListView.separated(
-                    padding: const EdgeInsets.only(bottom: AppGap.gapXs),
+                    padding: const EdgeInsets.only(bottom: AppGap.gapSm),
                     itemCount: _drafts.length,
                     separatorBuilder: (_, __) =>
                         const SizedBox(height: AppGap.gapSm),
@@ -326,7 +326,7 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                 Container(width: 3, color: _priorityColor(draft.priority)),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -342,7 +342,7 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                                 : AppColors.inkTertiary,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 11),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,8 +368,8 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                               ),
                               const SizedBox(height: 6),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 7,
+                                runSpacing: 7,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   _metaButton(

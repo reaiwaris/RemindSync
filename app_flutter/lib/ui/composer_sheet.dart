@@ -461,28 +461,22 @@ class _ComposerSheetState extends State<ComposerSheet> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: SmartComposer(
-                      controller: _composer,
-                      initialTitle: widget.task.title,
-                      initialNotes: widget.task.notes ?? '',
-                      autofocus: widget.autofocus,
-                      notesAlwaysVisible: widget.notesAlwaysVisible,
-                      onChanged: _onComposerChanged,
-                    ),
-                  ),
-                  // 输入框右侧那一列：AI 识别 + 「⋯」。只有配好 AI 的时候才出现，
-                  // 没配就还是原来那张干干净净的纸。
-                  if (AiConfig.current.isConfigured) _inputActions(),
-                ],
+              SmartComposer(
+                controller: _composer,
+                initialTitle: widget.task.title,
+                initialNotes: widget.task.notes ?? '',
+                autofocus: widget.autofocus,
+                notesAlwaysVisible: widget.notesAlwaysVisible,
+                onChanged: _onComposerChanged,
+                // 两枚图标直接交给标题那一行，垂直对齐由它负责，
+                // 不再在外面套一层 Row 靠 padding 凑。
+                trailing:
+                    AiConfig.current.isConfigured ? _inputActions() : null,
               ),
               if (widget.showTagChips) _tagChips(),
             ],
@@ -559,25 +553,22 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
   }
 
-  /// 输入框右侧那一行：「AI 识别」和「⋯」横排。
+  /// 标题右侧那两枚图标：**AI 识别** 和 **⋯**，横排。
   ///
-  /// 两个都是图标、都不带底色，横着并排才像输入框自己的动作；竖排会变成
-  /// 一列工具栏，把标题挤成两行。
+  /// 高度 34，和标题那一行的行高基本齐平；不带底色，只有图标本身——
+  /// 它们是标题的附属动作，不是工具栏里的按钮。
   Widget _inputActions() {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, top: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _tinyAction(
-            icon: Icons.auto_awesome_rounded,
-            tooltip: tr('AI 识别'),
-            onTap: _aiBusy ? null : _recognizeText,
-          ),
-          const SizedBox(width: 2),
-          _tinyMenuAction(),
-        ],
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _tinyAction(
+          icon: Icons.auto_awesome_rounded,
+          tooltip: tr('AI 识别'),
+          onTap: _aiBusy ? null : _recognizeText,
+        ),
+        const SizedBox(width: 2),
+        _tinyMenuAction(),
+      ],
     );
   }
 
