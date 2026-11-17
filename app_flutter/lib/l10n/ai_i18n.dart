@@ -24,6 +24,12 @@ const Map<String, String> aiEn = {
       'System recognition is unavailable — tap to record and transcribe',
   '录不了音，检查麦克风权限': 'Cannot record — check the microphone permission',
   '更多方式': 'More ways',
+  '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
+      'This endpoint has no speech-to-text; use one that has it, or install a speech engine',
+  '转写模型不对，检查设置里的「语音转文字模型」':
+      'The transcription model was rejected — check “Speech-to-text model” in Settings',
+  '填好下面这些，「+」里就能用语音、拍照和文件。':
+      'Fill these in and the “+” sheet gains speech, camera and files.',
   '添加': 'Add',
   '没有听清，再说一遍试试': 'Did not catch that — say it again',
   '本机识别，不联网': 'On-device recognition, no network',
@@ -140,6 +146,12 @@ const Map<String, String> aiJa = {
       '端末の音声認識が使えません。ここを押すと録音して文字にします',
   '录不了音，检查麦克风权限': '録音できません。マイクの権限を確認してください',
   '更多方式': 'その他の方法',
+  '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
+      'この接続先には音声→文字がありません。対応サービスに変えるか、音声認識エンジンを入れてください',
+  '转写模型不对，检查设置里的「语音转文字模型」':
+      '文字起こしモデルが拒否されました。設定の「音声→文字モデル」を確認してください',
+  '填好下面这些，「+」里就能用语音、拍照和文件。':
+      '以下を入力すると、「+」で音声・撮影・ファイルが使えます。',
   '添加': '追加',
   '没有听清，再说一遍试试': 'うまく聞き取れませんでした。もう一度お願いします',
   '本机识别，不联网': '端末内で認識（通信なし）',
@@ -249,6 +261,12 @@ const Map<String, String> aiEs = {
       'El reconocimiento del sistema no está disponible: toca para grabar y transcribir',
   '录不了音，检查麦克风权限': 'No se puede grabar; revisa el permiso de micrófono',
   '更多方式': 'Más formas',
+  '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
+      'Este endpoint no tiene voz a texto; usa uno que sí lo tenga o instala un motor de voz',
+  '转写模型不对，检查设置里的「语音转文字模型」':
+      'El modelo de transcripción fue rechazado; revisa «Modelo de voz a texto» en Ajustes',
+  '填好下面这些，「+」里就能用语音、拍照和文件。':
+      'Rellena esto y el «+» tendrá voz, cámara y archivos.',
   '添加': 'Añadir',
   '没有听清，再说一遍试试': 'No se ha entendido; dilo otra vez',
   '本机识别，不联网': 'Reconocimiento en el dispositivo, sin red',
@@ -366,6 +384,12 @@ const Map<String, String> aiFr = {
   '录不了音，检查麦克风权限':
       'Impossible d’enregistrer ; vérifiez l’autorisation du micro',
   '更多方式': 'Autres façons',
+  '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
+      'Ce point d’accès n’offre pas la transcription ; utilisez-en un qui le fait, ou installez un moteur vocal',
+  '转写模型不对，检查设置里的「语音转文字模型」':
+      'Le modèle de transcription a été refusé ; vérifiez « Modèle voix vers texte » dans les réglages',
+  '填好下面这些，「+」里就能用语音、拍照和文件。':
+      'Remplissez ceci et le « + » aura la voix, l’appareil photo et les fichiers.',
   '添加': 'Ajouter',
   '没有听清，再说一遍试试': 'C’est mal passé, répétez',
   '本机识别，不联网': 'Reconnaissance sur l’appareil, sans réseau',
@@ -484,6 +508,12 @@ const Map<String, String> aiDe = {
   '录不了音，检查麦克风权限':
       'Aufnahme nicht möglich – prüfe die Mikrofonberechtigung',
   '更多方式': 'Weitere Wege',
+  '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
+      'Dieser Endpunkt hat kein Sprache-zu-Text; nimm einen, der es kann, oder installiere eine Spracherkennung',
+  '转写模型不对，检查设置里的「语音转文字模型」':
+      'Das Transkriptionsmodell wurde abgelehnt; prüfe „Sprache-zu-Text-Modell“ in den Einstellungen',
+  '填好下面这些，「+」里就能用语音、拍照和文件。':
+      'Fülle das aus, dann hat das „+“ Sprache, Kamera und Dateien.',
   '添加': 'Hinzufügen',
   '没有听清，再说一遍试试': 'Nicht verstanden – bitte noch einmal',
   '本机识别，不联网': 'Erkennung auf dem Gerät, ohne Netzwerk',

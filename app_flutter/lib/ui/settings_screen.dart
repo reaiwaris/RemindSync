@@ -358,7 +358,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // —— AI 智能录入 ——
 
   /// 「加号」走哪条路。
-  late AddMode _addMode = AppPrefs.addMode;
 
   /// AI 接口地址、密钥、模型。
   ///
@@ -914,9 +913,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsRow(
                       title: tr('AI 智能录入'),
                       icon: AppIcons.hexagon,
-                      summary: _addMode == AddMode.ai
-                          ? tr('已开启')
-                          : tr('未开启'),
+                      summary: _aiEnabled ? tr('已开启') : tr('未开启'),
                       expandable: true,
                       expanded: _expanded == _aiCard,
                       onTap: () => _toggleCard(_aiCard),
@@ -2209,27 +2206,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          tr('添加方式'),
-          style: TextStyle(fontSize: 14.5, color: AppColors.ink),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tr('「+」点开之后走哪条路。手动输入就是一直以来的那张纸。'),
+          tr('填好下面这些，「+」里就能用语音、拍照和文件。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
         ),
-        const SizedBox(height: 8),
-        _AiModeRow(
-          label: tr('手动输入'),
-          selected: _addMode == AddMode.manual,
-          onTap: () => _setAddMode(AddMode.manual),
-        ),
-        _AiModeRow(
-          label: tr('AI 智能录入'),
-          selected: _addMode == AddMode.ai,
-          onTap: () => _setAddMode(AddMode.ai),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         _SwitchRow(
           label: tr('启用 AI 智能录入'),
           value: _aiEnabled,
@@ -2336,13 +2317,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// 切换「加号」的两种模式，并立刻存下来。
-  Future<void> _setAddMode(AddMode mode) async {
-    Haptics.select();
-    setState(() => _addMode = mode);
-    await AppPrefs.setAddMode(mode);
-  }
-
-  /// 把这一页填的东西写回本地。
   Future<void> _saveAiConfig() async {
     final config = AiConfig.current.copyWith(
       enabled: _aiEnabled,
@@ -4343,46 +4317,6 @@ class _SwitchRow extends StatelessWidget {
 ///
 /// 和「语言」那张卡用的是同一种写法（点一行就切，不做分段控件）——
 /// 两个选项用分段控件会挤成两半，还得再解释每半边是什么意思。
-class _AiModeRow extends StatelessWidget {
-  const _AiModeRow({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: SettingsMetrics.rowHeight,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 15, color: AppColors.ink),
-              ),
-            ),
-            if (selected)
-              Icon(
-                Icons.check_rounded,
-                size: SettingsMetrics.trailingIconSize,
-                color: AppColors.ink,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 危险操作按钮：一行说明加一个红色的按钮。
 class _DangerButton extends StatelessWidget {
   const _DangerButton({
     required this.label,

@@ -682,6 +682,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           return tr('没有听到声音');
         case 'ai.error.emptyTranscript':
           return tr('没有听清，再说一遍试试');
+        case 'ai.error.noAudioApi':
+          return tr('这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎');
+        case 'ai.error.badTranscribeModel':
+          return tr('转写模型不对，检查设置里的「语音转文字模型」');
       }
     }
     return tr('识别失败：{msg}', args: {'msg': '$error'});
@@ -1141,6 +1145,24 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(
                   tr('重新识别'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            )
+          else if (widget.onOpenSettings != null)
+            // 转写/接口类错误：多半是配置不对，给一个直接跳设置的入口，
+            // 比让用户自己去找「AI 智能录入」那张卡快得多。
+            GestureDetector(
+              onTap: widget.onOpenSettings,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  tr('去设置'),
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,

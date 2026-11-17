@@ -301,6 +301,20 @@ If the input contains several separate things to do, return one element for each
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      // 404 / 405 基本就是「这家服务没有音频转写这个接口」。把它和「密钥错」
+      // 分开报：用户要做的下一步完全不同——换服务商，而不是去翻密钥。
+      if (response.statusCode == 404 || response.statusCode == 405) {
+        throw AiException(
+          'ai.error.noAudioApi',
+          detail: 'HTTP ${response.statusCode}: ${response.body}',
+        );
+      }
+      if (response.statusCode == 400 || response.statusCode == 422) {
+        throw AiException(
+          'ai.error.badTranscribeModel',
+          detail: 'HTTP ${response.statusCode}: ${response.body}',
+        );
+      }
       throw AiException(
         'ai.error.http',
         detail: 'HTTP ${response.statusCode}: ${response.body}',

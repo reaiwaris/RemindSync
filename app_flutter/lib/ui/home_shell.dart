@@ -36,7 +36,6 @@ import 'empty_state.dart';
 import 'lists_and_calendar.dart';
 import 'particle_burst.dart';
 import 'permission_screen.dart';
-import 'quick_add.dart';
 import 'recent_screen.dart';
 import 'settings_screen.dart';
 import 'onboarding_guide.dart';
@@ -1426,16 +1425,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           title: '',
           dueAt: _defaultDueAt(day),
         );
-    // 新任务先给那张「一句话建一条」的纸：随手记一句就能存。编辑已有任务
-    // 仍然直接进详情页——那不是「记一件事」，是「改一件」。
+    // 新任务都走**同一张纸**：写一句话、说一句、或者从「⋯」里丢张图进来。
+    // 以前在设置里分成「手动输入 / AI 智能录入」两条路，用户得先想清楚自己
+    // 是哪种人；现在只有一个入口，语音和 AI 都在里面按需生效。
     if (isNew) {
-      // 「+」有两种走法，在设置里切：一直以来的手动输入，或者 AI 智能录入
-      // （说一段 / 拍张照 → AI 拆成清单 → 用户验收 → 才落库）。
-      if (AppPrefs.addMode == AddMode.ai) {
-        void_apply(_openAiCapture());
-        return;
-      }
-      _openQuickAdd(target);
+      void_apply(_openAiCapture());
       return;
     }
     showSpringSheet<void>(
@@ -1457,16 +1451,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           _deleteScoped(target, scope, day: _detailDay);
         },
       ),
-    );
-  }
-
-  /// 打开快捷添加栏，带着一份草稿（默认时间、可选的预填文字）。
-  void _openQuickAdd(TaskItem draft) {
-    showQuickAdd(
-      context,
-      draft: draft,
-      lists: _lists.skip(1).toList(),
-      onSave: (saved) => void_apply(_persist(saved)),
     );
   }
 

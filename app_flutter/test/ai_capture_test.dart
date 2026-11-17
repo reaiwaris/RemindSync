@@ -331,6 +331,44 @@ void main() {
       );
     });
 
+    test('接口没有转写能力时，报的是「没有语音转写」而不是「密钥错」', () async {
+      // 很多服务商（DeepSeek、Moonshot……）根本没有 /audio/transcriptions。
+      // 报「接口返回错误，检查密钥和模型名」会把人带偏。
+      final client = MockClient((_) async => http.Response('not found', 404));
+      await expectLater(
+        AiClient.transcribe(
+          config: const AiConfig(
+            enabled: true,
+            baseUrl: 'https://example.com/v1',
+            apiKey: 'k',
+            model: 'm',
+          ),
+          bytes: List<int>.filled(2048, 7),
+          client: client,
+        ),
+        throwsA(isA<AiException>()
+            .having((e) => e.messageKey, 'messageKey', 'ai.error.noAudioApi')),
+      );
+    });
+
+    test('接口不认这个转写模型时，单独报出来', () async {
+      final client = MockClient((_) async => http.Response('bad model', 400));
+      await expectLater(
+        AiClient.transcribe(
+          config: const AiConfig(
+            enabled: true,
+            baseUrl: 'https://example.com/v1',
+            apiKey: 'k',
+            model: 'm',
+          ),
+          bytes: List<int>.filled(2048, 7),
+          client: client,
+        ),
+        throwsA(isA<AiException>().having((e) => e.messageKey, 'messageKey',
+            'ai.error.badTranscribeModel')),
+      );
+    });
+
     test('没配好就不发请求', () async {
       await expectLater(
         AiClient.transcribe(
