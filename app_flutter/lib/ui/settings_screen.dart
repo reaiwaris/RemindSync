@@ -7,6 +7,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/ai_client.dart';
+import '../data/ai_config.dart';
 import '../data/apk_update.dart';
 import '../data/app_update.dart';
 import '../data/app_version.dart';
@@ -253,6 +255,7 @@ enum _UpdateChoice { installNow, openPage }
 class _SettingsScreenState extends State<SettingsScreen> {
   static const _licenseCard = 'license';
   static const _syncCard = 'sync';
+  static const _aiCard = 'ai';
   static const _themeCard = 'theme';
   static const _languageCard = 'language';
   static const _notificationsCard = 'notifications';
@@ -352,6 +355,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 设备名：同步时写进文档，用来分辨是哪台设备改的。
   final TextEditingController _deviceName = TextEditingController();
 
+  // —— AI 智能录入 ——
+
+  /// 「加号」走哪条路。
+  late AddMode _addMode = AppPrefs.addMode;
+
+  /// AI 接口地址、密钥、模型。
+  ///
+  /// 密钥只存在本机，不进网盘同步——同步只搬外观那几个数字。
+  final TextEditingController _aiBaseUrl = TextEditingController();
+  final TextEditingController _aiApiKey = TextEditingController();
+  final TextEditingController _aiModel = TextEditingController();
+  final TextEditingController _aiVisionModel = TextEditingController();
+
+  /// 密钥默认打码，右侧的眼睛才展开。
+  bool _showAiKey = false;
+
+  /// 「测试连接」正在跑。
+  bool _aiTesting = false;
+
+  /// 测试结果或保存回执。
+  String? _aiLabel;
+
+  /// AI 智能录入的总开关。
+  bool _aiEnabled = false;
+
   /// 「及时同步」开关已经删掉：检查永远开着，节奏固定 8 分钟。
   ///
   /// 权限状态是本页自己的可变状态：从系统设置里回来之后要就地刷新，
@@ -379,6 +407,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _recovery.text = saved.credential;
     // 设备名从同步设置里来。
     _deviceName.text = saved.deviceName;
+    // AI 接口：回填上一次填的，不然每次进来都要重打一遍密钥。
+    final ai = AiConfig.current;
+    _aiEnabled = ai.enabled;
+    _aiBaseUrl.text = ai.baseUrl;
+    _aiApiKey.text = ai.apiKey;
+    _aiModel.text = ai.model;
+    _aiVisionModel.text = ai.visionModel;
     // 必填项一填完就主动问一次网盘：界面要据此决定是「创建第一份」还是
     // 「填另一台的 12 词」。只在用户真的动过这几个框之后才问，见下面三个监听。
     for (final field in [_server, _account, _password, _directory]) {
@@ -435,6 +470,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _recovery.dispose();
     _newPassphrase.dispose();
     _newPassphraseAgain.dispose();
+    _aiBaseUrl.dispose();
+    _aiApiKey.dispose();
+    _aiModel.dispose();
+    _aiVisionModel.dispose();
     _masterPassphrase.dispose();
     _masterPassphraseAgain.dispose();
     super.dispose();
@@ -866,6 +905,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 SettingsGroup(
                   children: [
+                    SettingsRow(
+                      title: tr('AI 智能录入'),
+                      icon: AppIcons.hexagon,
+                      summary: _addMode == AddMode.ai
+                          ? tr('已开启')
+                          : tr('未开启'),
+                      expandable: true,
+                      expanded: _expanded == _aiCard,
+                      onTap: () => _toggleCard(_aiCard),
+                      child: _buildAiBody(),
+                    ),
                     SettingsRow(
                       title: tr('settings.notifications'),
                       icon: AppIcons.bell,
@@ -2139,6 +2189,186 @@ class _SettingsScreenState extends State<SettingsScreen> {
     controller.dispose();
   }
 
+  /// AI 智能录入：「加号」走哪条路，以及接口怎么填。
+  ///
+  /// 密钥只留在本机：它不进网盘同步（同步只搬外观那几个数字），也不给作者。
+  /// 用户填自己的接口，识别内容从设备直接发到那个接口。
+  Widget _buildAiBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('添加方式'),
+          style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr('「+」点开之后走哪条路。手动输入就是一直以来的那张纸。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 8),
+        _AiModeRow(
+          label: tr('手动输入'),
+          selected: _addMode == AddMode.manual,
+          onTap: () => _setAddMode(AddMode.manual),
+        ),
+        _AiModeRow(
+          label: tr('AI 智能录入'),
+          selected: _addMode == AddMode.ai,
+          onTap: () => _setAddMode(AddMode.ai),
+        ),
+        const SizedBox(height: 12),
+        _SwitchRow(
+          label: tr('启用 AI 智能录入'),
+          value: _aiEnabled,
+          onChanged: (value) {
+            Haptics.select();
+            setState(() => _aiEnabled = value);
+            _saveAiConfig();
+          },
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _aiBaseUrl,
+          hint: tr('接口地址'),
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _aiApiKey,
+          hint: tr('API 密钥'),
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.next,
+          obscureText: !_showAiKey,
+          trailing: [
+            IconButton(
+              onPressed: () => setState(() => _showAiKey = !_showAiKey),
+              icon: Icon(
+                _showAiKey
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
+                size: 20,
+                color: AppColors.inkSecondary,
+              ),
+              tooltip: _showAiKey ? tr('隐藏') : tr('显示'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _aiModel,
+          hint: tr('模型'),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: 10),
+        _WhiteField(
+          controller: _aiVisionModel,
+          hint: tr('看图模型（留空就用上面那个）'),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.done,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _SecondaryButton(
+                label: tr('保存'),
+                onPressed: _saveAiConfig,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _SecondaryButton(
+                label: _aiTesting ? tr('测试中…') : tr('测试连接'),
+                onPressed: _aiTesting ? null : _testAiConfig,
+              ),
+            ),
+          ],
+        ),
+        if (_aiLabel != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _aiLabel!,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.4,
+              color: _aiLabel!.startsWith('✓')
+                  ? AppColors.inkSecondary
+                  : const Color(0xFFE5484D),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text(
+          tr('内容会直接发到你填的接口，作者没有服务器；密钥只存在这台手机上，不会同步到网盘。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+      ],
+    );
+  }
+
+  /// 切换「加号」的两种模式，并立刻存下来。
+  Future<void> _setAddMode(AddMode mode) async {
+    Haptics.select();
+    setState(() => _addMode = mode);
+    await AppPrefs.setAddMode(mode);
+  }
+
+  /// 把这一页填的东西写回本地。
+  Future<void> _saveAiConfig() async {
+    final config = AiConfig.current.copyWith(
+      enabled: _aiEnabled,
+      baseUrl: _aiBaseUrl.text.trim(),
+      apiKey: _aiApiKey.text.trim(),
+      model: _aiModel.text.trim(),
+      visionModel: _aiVisionModel.text.trim(),
+    );
+    await AiConfig.save(config);
+    if (!mounted) return;
+    setState(() => _aiLabel = tr('已保存'));
+  }
+
+  /// 发一句最短的话过去：回得来就说明地址、密钥、模型都对。
+  Future<void> _testAiConfig() async {
+    final config = AiConfig.current.copyWith(
+      enabled: _aiEnabled,
+      baseUrl: _aiBaseUrl.text.trim(),
+      apiKey: _aiApiKey.text.trim(),
+      model: _aiModel.text.trim(),
+      visionModel: _aiVisionModel.text.trim(),
+    );
+    setState(() {
+      _aiTesting = true;
+      _aiLabel = null;
+    });
+    final error = await AiClient.testConnection(config);
+    if (!mounted) return;
+    setState(() {
+      _aiTesting = false;
+      _aiLabel = error == null
+          ? '✓ ${tr('连接正常')}'
+          : _aiErrorText(error);
+    });
+  }
+
+  String _aiErrorText(String key) {
+    switch (key) {
+      case 'ai.error.notConfigured':
+        return tr('AI 接口还没配置');
+      case 'ai.error.network':
+        return tr('连不上接口，检查一下网络');
+      case 'ai.error.http':
+        return tr('接口返回错误，检查密钥和模型名');
+      default:
+        return tr('测试失败');
+    }
+  }
+
+  /// 备份与恢复那张卡的内容。
   Widget _buildBackupBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4083,6 +4313,49 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
+/// 「添加方式」里的一个选项：一行字，选中的右边画一个对勾。
+///
+/// 和「语言」那张卡用的是同一种写法（点一行就切，不做分段控件）——
+/// 两个选项用分段控件会挤成两半，还得再解释每半边是什么意思。
+class _AiModeRow extends StatelessWidget {
+  const _AiModeRow({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        height: SettingsMetrics.rowHeight,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 15, color: AppColors.ink),
+              ),
+            ),
+            if (selected)
+              Icon(
+                Icons.check_rounded,
+                size: SettingsMetrics.trailingIconSize,
+                color: AppColors.ink,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 危险操作按钮：一行说明加一个红色的按钮。
 class _DangerButton extends StatelessWidget {
   const _DangerButton({
@@ -4292,6 +4565,15 @@ RemindSync 使用手册
    回到应用时会询问是否建任务；在 设置 → 权限 里开启「无障碍服务」后，在别的
    应用里复制也会弹一张快捷卡。多行文字第一行当标题、其余进备注；
    没有具体时间也能建，提醒默认一小时后，卡片上可改。
+5. AI 智能录入（可选，默认关闭）：在 设置 → AI 智能录入 里把「添加方式」切到
+   「AI 智能录入」，填好接口地址、API 密钥和模型名（任何 OpenAI 兼容协议的服务
+   都行），点「保存」，可以再点「测试连接」验一下。此后点 ＋ 换成一张「智能录入」
+   面板：点大圆钮说话（再点一下结束），可选图片、拍照、选文件，也可以直接打字；
+   文字文件的内容会自动并进正文。点「识别成清单」后 AI 把内容拆成若干条，先弹
+   一张验收页——逐条看过、改过、勾掉不要的，点「添加 N 条」才真正写进清单。
+6. 接口地址和密钥只存在这台手机上，不会同步到网盘，换设备要自己再填一次。
+   语音优先用本机识别（界面标注「本机识别，不联网」）；只能用系统识别时，
+   音频可能由系统语音服务处理，界面会如实标注。
 
 二、完成、编辑、删除
 1. 手机：点卡片左侧的圆圈打勾即完成；点卡片正文进入编辑。

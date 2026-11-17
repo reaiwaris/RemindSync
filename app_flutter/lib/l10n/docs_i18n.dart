@@ -62,6 +62,19 @@ RemindSync ユーザーガイド
    有効にしている場合は、他のアプリでコピーした際もクイックカードが表示されます。
    複数行の場合は1行目がタイトル、残りがメモになります。時刻がなくても作成でき、
    リマインダーの既定は1時間後です。カード上で変更できます。
+5. AI スマート入力（任意、既定ではオフ）：「設定 → AI スマート入力」で「追加方法」を
+   「AI スマート入力」に切り替え、エンドポイント・API キー・モデル名を入力して保存します
+   （OpenAI 互換プロトコルのサービスなら何でも可）。「テスト接続」で確認できます。
+   その後 ＋ をタップすると「スマート入力」のパネルが開きます。大きい丸いボタンを
+   タップして話す（もう一度タップで終了）、画像を選ぶ、写真を撮る、ファイルを選ぶ、
+   そのまま入力する —— テキストファイルの内容は自動的に本文へ入ります。
+   「リストに変換」をタップすると AI が内容を項目に分け、確認画面が出ます。
+   項目ごとに見て、書き換えて、不要なものは外し、「n 件を追加」をタップして
+   初めて登録されます。
+6. エンドポイントとキーはこの端末にだけ保存され、クラウドには同期されません。
+   端末を替えるときはもう一度入力してください。音声はまず端末内で認識されます
+   （画面には「端末内で認識（通信なし）」と表示）。システム認識しか使えない場合、
+   音声はシステム音声サービス側で扱われる可能性があり、その旨も画面に表示されます。
 
 二、完了・編集・削除
 1. スマホ：カードの左の丸をタップすれば完了。カード本体をタップすると編集。
@@ -148,6 +161,21 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
    aplicaciones también aparecerá una tarjeta de añadido rápido. La primera línea se
    convierte en el título y el resto en la nota; no hace falta indicar la hora (por
    defecto, una hora después) y se puede cambiar en la tarjeta.
+5. Captura inteligente con IA (opcional, desactivada por defecto): en «Ajustes →
+   Captura inteligente con IA» pon «Cómo añadir» en «Captura inteligente con IA»,
+   escribe la dirección, la clave de API y el modelo (vale cualquier servicio
+   compatible con OpenAI), guarda y opcionalmente pulsa «Test connection». A partir de
+   ahí, el + abre una hoja de «Captura inteligente»: toca el botón redondo grande para
+   hablar (tócalo otra vez para parar), elige una imagen, haz una foto o selecciona
+   un archivo; también puedes escribir directamente, y el contenido de un archivo de
+   texto se añade solo al texto. Tras «Convertir en una lista», la IA divide el
+   contenido en elementos y aparece una página de revisión: repásalos, edítalos,
+   desmarca lo que no quieras y solo «Añadir N elementos» los escribe en tu lista.
+6. La dirección y la clave se quedan en este móvil y no se sincronizan con tu nube,
+   así que en otro dispositivo tienes que escribirlas otra vez. La voz prefiere el
+   reconocimiento en el propio dispositivo (la interfaz indica «Reconocimiento en el
+   dispositivo, sin red»); si solo está disponible el reconocedor del sistema, el
+   audio puede pasar por ese servicio, y la interfaz lo dice.
 
 2. Completar, editar y eliminar
 1. Móvil: toca el círculo de la izquierda de la tarjeta para completarla; toca el cuerpo
@@ -240,6 +268,22 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
    Autorisations, une carte d’ajout rapide apparaît aussi quand vous copiez dans une
    autre application. La première ligne devient le titre, le reste la note ; l’heure est
    facultative (une heure plus tard par défaut) et se modifie sur la carte.
+5. Saisie intelligente par IA (facultative, désactivée par défaut) : dans « Réglages →
+   Saisie intelligente par IA », mettez « Mode de saisie » sur « Saisie intelligente
+   par IA », saisissez l’adresse, la clé d’API et le modèle (n’importe quel service
+   compatible OpenAI), enregistrez et testez éventuellement avec « Test de connexion ».
+   Ensuite, le + ouvre une feuille « Saisie intelligente » : touchez le gros bouton
+   rond pour parler (une deuxième fois pour arrêter), choisissez une image, prenez une
+   photo ou sélectionnez un fichier ; vous pouvez aussi taper, et le contenu d’un
+   fichier texte est ajouté automatiquement au texte. Après « Transformer en liste »,
+   l’IA découpe le contenu en éléments et une page de vérification apparaît :
+   parcourez-les, modifiez-les, décochez ce que vous ne voulez pas, et seul
+   « Ajouter N éléments » les écrit dans votre liste.
+6. L’adresse et la clé restent sur ce téléphone et ne se synchronisent pas avec votre
+   cloud : sur un autre appareil, saisissez-les à nouveau. La voix préfère la
+   reconnaissance sur l’appareil (l’interface indique « Reconnaissance sur l’appareil,
+   sans réseau ») ; si seul le reconnaisseur du système est disponible, l’audio peut
+   passer par ce service, et l’interface le dit.
 
 2. Terminer, modifier, supprimer
 1. Mobile : touchez le cercle à gauche de la carte pour terminer ; touchez le corps pour
@@ -333,6 +377,21 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
    Berechtigungen aktivierst, erscheint auch beim Kopieren in anderen Apps eine
    Schnellkarte. Die erste Zeile wird zum Titel, der Rest zur Notiz; eine Uhrzeit ist
    nicht nötig (standardmäßig in einer Stunde) und lässt sich auf der Karte ändern.
+5. Intelligente KI-Erfassung (optional, standardmäßig aus): unter „Einstellungen →
+   Intelligente KI-Erfassung“ stelle „Art der Eingabe“ auf „Intelligente KI-Erfassung“,
+   trage Adresse, API-Schlüssel und Modell ein (jeder OpenAI-kompatible Dienst geht),
+   speichere und teste optional mit „Verbindung testen“. Danach öffnet das + ein Blatt
+   „Intelligente Erfassung“: Tippe auf den großen runden Knopf, um zu sprechen (noch
+   einmal tippen zum Stoppen), wähle ein Bild, mach ein Foto oder wähle eine Datei;
+   du kannst auch einfach tippen, und der Inhalt einer Textdatei landet automatisch im
+   Text. Nach „In eine Liste umwandeln“ teilt die KI den Inhalt in Einträge und es
+   erscheint eine Prüfseite: geh sie durch, bearbeite sie, wähle ab, was du nicht
+   willst, und erst „N Einträge hinzufügen“ schreibt sie in deine Liste.
+6. Adresse und Schlüssel bleiben auf diesem Handy und werden nie in deine Cloud
+   synchronisiert; auf einem anderen Gerät trägst du sie erneut ein. Die Stimme nutzt
+   bevorzugt die Erkennung auf dem Gerät (die Oberfläche zeigt „Erkennung auf dem
+   Gerät, ohne Netzwerk“); ist nur die Systemerkennung verfügbar, kann das Audio über
+   diesen Dienst laufen, und die Oberfläche sagt das.
 
 2. Erledigen, bearbeiten, löschen
 1. Handy: Tippe links auf den Kreis der Karte, um sie zu erledigen; tippe auf den Text,
@@ -414,7 +473,7 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
 const String privacyJa = r"""
 RemindSync プライバシー説明
 対象バージョン：スマホ 1.85.x / デスクトップ 1.3.x
-最終更新：2026-11-09
+最終更新：2026-11-12
 
 一言で：本アプリにサーバーはなく、あなたのタスクはどの第三者も経由しません。
 
@@ -433,24 +492,50 @@ RemindSync プライバシー説明
      できません。キーを忘れた場合は、同期済みのデータを失うことになります。キーを
      知っている古い端末から再生成するしかありません。
 
-3. 利用データを採取するか
-   - しません。計測コードも、クラッシュ報告も、広告 SDK もありません。
-   - ネットワークを使うのは利用中のあなただけ：同期と、任意の AI 解析（自分の
-     API アドレスを入れている場合。リクエストはそのアドレスへ直接届き、当方を
-     経由しません）。
+3. 音声認識は誰が扱うか
+   - 録音は Android に組み込まれた音声認識サービスが担当します。アプリ自身が
+     音声をアップロードしたり、録音を保存したりすることはありません。
+   - 端末がオンデvice（オフライン）認識に対応している場合は音声が端末外に出ず、
+     画面には「端末内で認識（通信なし）」と表示されます。
+   - システム認識しか使えない場合、音声がそのシステムサービス側で扱われる可能性があります。
+     この段階はシステムとその事業者が決めることであり、本アプリが管理するものでは
+     ありません。画面にはその旨が表示され、联网を「オフライン」と称することはありません。
+   - 認識された文字は入力欄に表示され、使うかどうかはあなたの判断です。
 
-4. 権限は何に使うか
+4. AI スマート入力が送信するもの
+   - 任意の機能で、既定では無効です。設定 → AI スマート入力 で你自己にエンドポイント、
+     API キー、モデル名を入力します（OpenAI 互換プロトコルのサービスなら何でも可）。
+   - 「リストに変換」をタップすると、認識されたテキストと、あなたが選んだ画像・ファイルは
+     **端末から入力したアドレスへ直接送られます**。当方にサーバーはなく、その内容を
+     扱うことも、あなたのキーを見ることもありません。
+   - API キーとエンドポイントはこの端末にだけ保存され、**クラウドには同期されません**。
+     端末を替えるときはもう一度入力してください。
+   - 返ってきた内容は**そのままタスクに入りません**。先に確認画面が出て、項目ごとに
+     見て、書き換えて、不要なものは外してから、確定した分だけが登録されます。
+   - ファイルはシステムのファイル選択で選ぶため、ストレージ権限は不要です。
+     アプリが読めるのはあなたが選んだ 1 つだけです。
+
+5. 利用データを採取するか
+   - しません。計測コードも、クラッシュ報告も、広告 SDK もありません。
+   - ネットワークを使うのは利用中のあなただけ：同期と、上で説明した 2 つの任意機能
+     （音声認識、AI 解析）です。
+
+6. 権限は何に使うか
    - 通知 / アラームとリマインダー：設定した時刻に思い出させます。
    - 全画面通知：強いリマインダーのときに画面を点灯して表示します。
    - 起動時の自動起動（任意）：再起動後に未発動のリマインダーを補完します。
+   - マイク（任意）：AI スマート入力で録音するときだけ要求します。拒否しても
+     他の機能には影響しません。
    - アクセシビリティサービス（任意）：設定 → 権限 で有効にした場合のみ。あなたが
      「コピー」した時のテキストだけを使い、タスクの候補を提案します。他のアプリの
      入力欄は読みません。
    - クリップボード：アプリが前面に戻ったときに一度だけ読み、前回と内容が変わった
      ときだけ尋ねます。追加 をタップしたときだけ保存し、送信することはありません。
 
-5. あなたの管理権
+7. あなたの管理権
    - いつでも同期の解除、同期キーの消去、全タスクの JSON 書き出しができます。
+   - AI スマート入力はいつでも無効にできます：「追加方法」を「手動入力」に戻すか、
+     エンドポイントとキーを消してください。
    - 端末の記録を削除しても、その一覧から消えるだけで鍵は取り消されません。
      本当に取り消すには同期キーを再生成してください（古い端末は新しいデータを
      復号できなくなります）。
@@ -459,7 +544,7 @@ RemindSync プライバシー説明
 const String privacyEs = r"""
 Privacidad de RemindSync
 Versiones aplicables: móvil 1.85.x / escritorio 1.3.x
-Última actualización: 2026-11-09
+Última actualización: 2026-11-12
 
 En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un tercero.
 
@@ -481,18 +566,45 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
      datos ya sincronizados, y la única forma de recuperarlos es regenerar la clave
      desde un dispositivo antiguo que aún la conozca.
 
-3. ¿Se recogen datos de uso?
-   - No. Sin analíticas, sin informes de fallos y sin SDK de publicidad.
-   - Solo hay conexión mientras tú usas la aplicación: la sincronización y el análisis
-     opcional con IA (si indicas tu propia dirección de API, la petición va
-     directamente allí, sin pasar por nosotros).
+3. Quién se encarga del reconocimiento de voz
+   - La grabación la hace el servicio de voz integrado en Android. La aplicación no
+     sube audio ni guarda grabaciones.
+   - Si tu móvil admite el reconocimiento en el propio dispositivo (sin conexión), el
+     audio no sale del teléfono y la interfaz indica «Reconocimiento en el
+     dispositivo, sin red».
+   - Si solo está disponible el reconocedor del sistema, el audio puede ser tratado
+     por ese servicio: ese paso depende del sistema y de su proveedor, no de esta
+     aplicación. La interfaz lo dice; nunca llama «sin conexión» a una conexión.
+   - El texto reconocido aparece en el cuadro de texto y decides tú qué hacer con él.
 
-4. Para qué sirve cada permiso
+4. Qué envía la captura inteligente con IA
+   - Es una función opcional, desactivada por defecto: rellenas tú la dirección, la
+     clave de API y el modelo en Ajustes → Captura inteligente con IA (vale cualquier
+     servicio compatible con OpenAI).
+   - Al tocar «Convertir en una lista», el texto reconocido y las imágenes o archivos
+     que elegiste van **directamente del móvil a la dirección que escribiste**. El
+     autor no tiene servidor, nunca toca ese contenido y nunca ve tu clave.
+   - La clave de API y la dirección viven solo en este dispositivo y **nunca se
+     sincronizan con tu nube**: en otro dispositivo tienes que escribirlas otra vez.
+   - Lo que devuelve el servicio **no entra en la lista directamente**: primero sale
+     una página de revisión, donde miras los elementos, los editas, desmarcas lo que
+     no quieras y solo entonces se confirma.
+   - Los archivos se eligen con el selector del sistema, así que no hace falta permiso
+     de almacenamiento; la aplicación solo puede leer el que tú elegiste.
+
+5. ¿Se recogen datos de uso?
+   - No. Sin analíticas, sin informes de fallos y sin SDK de publicidad.
+   - Solo hay conexión mientras tú usas la aplicación: la sincronización y las dos
+     funciones opcionales de arriba (reconocimiento de voz y análisis con IA).
+
+6. Para qué sirve cada permiso
    - Notificaciones / alarmas y recordatorios: avisarte a la hora que elijas.
    - Notificación a pantalla completa: que un recordatorio importante ocupe la
      pantalla.
    - Inicio automático (opcional): reprogramar al arrancar las alertas que aún no
      han saltado.
+   - Micrófono (opcional): se pide solo mientras grabas en la captura inteligente con
+     IA; rechazarlo no afecta a nada más.
    - Servicio de accesibilidad (opcional): solo actúa si lo activas en Ajustes →
      Permisos; toma únicamente el texto del evento «copiar» para sugerir una tarea y
      nunca lee campos de otras aplicaciones.
@@ -500,9 +612,11 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
      pregunta si el contenido ha cambiado. Se guarda solo al tocar «Añadir» y nunca
      se envía.
 
-5. Tu control
+7. Tu control
    - Puedes desconectar la sincronización, borrar la clave o exportar todas las tareas
      como JSON cuando quieras.
+   - La captura inteligente con IA se puede apagar cuando quieras: vuelve «Cómo
+     añadir» a «Entrada manual» o borra la dirección y la clave.
    - Quitar un dispositivo de la lista solo deja de mostrarlo; no revoca la clave.
      Para cortar de verdad, genera una clave nueva: los dispositivos antiguos ya no
      podrán descifrar los datos nuevos.
@@ -511,7 +625,7 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
 const String privacyFr = r"""
 Confidentialité de RemindSync
 Versions concernées : mobile 1.85.x / bureau 1.3.x
-Dernière mise à jour : 2026-11-09
+Dernière mise à jour : 2026-11-12
 
 En une phrase : cette application n’a pas de serveur et vos tâches ne passent jamais par un tiers.
 
@@ -535,17 +649,48 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
      c’est perdre les données déjà synchronisées, et la seule façon de les récupérer
      est de régénérer la clé depuis un ancien appareil qui la connaît encore.
 
-3. Recueillons-nous des données d’usage
-   - Non. Pas de mesure d’audience, pas de rapport d’incident, pas de SDK publicitaire.
-   - Le réseau n’est utilisé que par vous : la synchronisation et, en option,
-     l’analyse par IA (si vous indiquez votre propre adresse d’API, la requête y va
-     directement, sans passer par nous).
+3. Qui s’occupe de la reconnaissance vocale
+   - L’enregistrement est assuré par le service vocal intégré à Android.
+     L’application n’envoie aucun audio et ne conserve aucune prise de son.
+   - Si votre téléphone prend en charge la reconnaissance sur l’appareil (hors ligne),
+     l’audio ne quitte pas le téléphone et l’interface indique « Reconnaissance sur
+     l’appareil, sans réseau ».
+   - Si seul le reconnaisseur du système est disponible, l’audio peut être traité par
+     ce service : cette étape dépend du système et de son fournisseur, pas de cette
+     application. L’interface le dit ; elle ne présente jamais une connexion comme
+     étant hors ligne.
+   - Le texte reconnu s’affiche dans la zone de saisie et vous décidez quoi en faire.
 
-4. À quoi servent les autorisations
+4. Ce que la saisie intelligente par IA envoie
+   - C’est une fonction facultative, désactivée par défaut : vous renseignez vous-même
+     l’adresse, la clé d’API et le modèle dans Réglages → Saisie intelligente par IA
+     (tout service compatible OpenAI convient).
+   - Lorsque vous touchez « Transformer en liste », le texte reconnu et les images ou
+     fichiers que vous avez choisis vont **directement du téléphone vers l’adresse que
+     vous avez saisie**. L’auteur n’a aucun serveur, ne voit jamais ce contenu et ne
+     voit jamais votre clé.
+   - La clé d’API et l’adresse restent sur cet appareil et **ne sont jamais
+     synchronisées avec votre cloud** : sur un autre appareil, il faut les saisir à
+     nouveau.
+   - Ce que renvoie le service **n’entre pas directement dans la liste** : un écran de
+     vérification s’affiche d’abord, où vous parcourez les éléments, les modifiez,
+     décochez ce que vous ne voulez pas, et ne validez qu’ensuite.
+   - Les fichiers se choisissent via le sélecteur du système : aucune autorisation de
+     stockage n’est nécessaire, et l’application ne peut lire que celui que vous avez
+     choisi.
+
+5. Recueillons-nous des données d’usage
+   - Non. Pas de mesure d’audience, pas de rapport d’incident, pas de SDK publicitaire.
+   - Le réseau n’est utilisé que par vous : la synchronisation et les deux fonctions
+     facultatives ci-dessus (reconnaissance vocale, analyse par IA).
+
+6. À quoi servent les autorisations
    - Notifications / alarmes et rappels : vous prévenir à l’heure choisie.
    - Notification plein écran : un rappel important peut prendre tout l’écran.
    - Démarrage automatique (facultatif) : reprogrammer au démarrage les alertes non
      encore déclenchées.
+   - Microphone (facultatif) : demandé uniquement pendant l’enregistrement dans la
+     saisie intelligente par IA ; le refuser n’affecte rien d’autre.
    - Service d’accessibilité (facultatif) : actif seulement si vous l’activez dans
      Réglages → Autorisations ; il ne récupère que le texte de l’événement « copier »
      pour proposer une tâche et ne lit jamais les champs des autres applications.
@@ -553,9 +698,11 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
      et la question n’est posée que si le contenu a changé. Enregistré uniquement
      quand vous touchez « Ajouter », jamais envoyé.
 
-5. Votre contrôle
+7. Votre contrôle
    - Vous pouvez à tout moment déconnecter la synchronisation, effacer la clé ou
      exporter toutes les tâches en JSON.
+   - La saisie intelligente par IA se désactive quand vous voulez : remettez « Mode
+     de saisie » sur « Saisie manuelle », ou effacez l’adresse et la clé.
    - Retirer un appareil de la liste ne fait que le retirer de l’affichage ; cela ne
      révoque pas la clé. Pour vraiment le couper, générez une nouvelle clé : les
      anciens appareils ne pourront plus déchiffrer les nouvelles données.
@@ -589,19 +736,48 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
      zurück ist, den Schlüssel auf einem älteren Gerät neu zu erzeugen, das ihn noch
      kennt.
 
-3. Werden Nutzungsdaten erhoben
-   - Nein. Kein Tracking, keine Absturzberichte, kein Werbe-SDK.
-   - Netzwerk nutzt nur du selbst: die Synchronisierung und optional die
-     KI-Auswertung (wenn du deine eigene API-Adresse einträgst, geht die Anfrage
-     direkt dorthin und nicht über uns).
+3. Wer kümmert sich um die Spracherkennung
+   - Die Aufnahme übernimmt der in Android eingebaute Sprachdienst. Die App selbst
+     lädt kein Audio hoch und speichert keine Aufnahme.
+   - Kann dein Gerät die Erkennung auf dem Gerät erledigen (offline), verlässt das
+     Audio das Handy nicht, und die Oberfläche zeigt „Erkennung auf dem Gerät, ohne
+     Netzwerk“.
+   - Ist nur die Systemerkennung verfügbar, kann das Audio von diesem Systemdienst
+     verarbeitet werden – dieser Schritt liegt beim System und seinem Anbieter, nicht
+     bei dieser App. Die Oberfläche sagt das; sie nennt einen Netzzugriff nie „offline“.
+   - Der erkannte Text erscheint im Textfeld, und du entscheidest, was damit
+     geschieht.
 
-4. Wofür die Berechtigungen da sind
+4. Was die intelligente KI-Erfassung sendet
+   - Das ist eine optionale Funktion, standardmäßig aus: Adresse, API-Schlüssel und
+     Modell trägst du selbst unter Einstellungen → Intelligente KI-Erfassung ein
+     (jeder OpenAI-kompatible Dienst geht).
+   - Tippst du auf „In eine Liste umwandeln“, gehen der erkannte Text und die von dir
+     gewählten Bilder oder Dateien **direkt vom Handy an die von dir eingetragene
+     Adresse**. Der Autor betreibt keinen Server, sieht diese Inhalte nie und sieht
+     deinen Schlüssel nie.
+   - API-Schlüssel und Adresse liegen nur auf diesem Gerät und werden **nie in deine
+     Cloud synchronisiert**: auf einem neuen Gerät trägst du sie erneut ein.
+   - Was der Dienst zurückgibt, kommt **nicht direkt in die Liste**: zuerst kommt eine
+     Prüfseite, auf der du die Einträge durchgehst, bearbeitest, abwählst, was du
+     nicht willst, und erst dann bestätigst.
+   - Dateien werden über die Dateiauswahl des Systems gewählt, dafür braucht es keine
+     Speicherberechtigung; die App kann nur die eine von dir gewählte Datei lesen.
+
+5. Werden Nutzungsdaten erhoben
+   - Nein. Kein Tracking, keine Absturzberichte, kein Werbe-SDK.
+   - Netzwerk nutzt nur du selbst: die Synchronisierung und die beiden optionalen
+     Funktionen oben (Spracherkennung, KI-Auswertung).
+
+6. Wofür die Berechtigungen da sind
    - Benachrichtigungen / Wecker und Erinnerungen: dich an die gewählte Zeit zu
      erinnern.
    - Vollbild-Benachrichtigung: eine starke Erinnerung kann den Bildschirm
      übernehmen.
    - Autostart (optional): nach dem Neustart Erinnerungen nachtragen, die noch nicht
      ausgelöst wurden.
+   - Mikrofon (optional): wird nur beim Aufnehmen in der intelligenten KI-Erfassung
+     angefragt; ein Nein beeinträchtigt nichts anderes.
    - Barrierefreiheitsdienst (optional): wirkt nur, wenn du ihn unter Einstellungen →
      Berechtigungen aktivierst; er nimmt ausschließlich den Text aus dem
      „Kopieren“-Ereignis, um eine Aufgabe vorzuschlagen, und liest nie Eingabefelder
@@ -610,9 +786,11 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
      fragt nur, wenn sich der Inhalt geändert hat. Gespeichert wird nur, wenn du auf
      „Hinzufügen“ tippst; gesendet wird nie.
 
-5. Deine Kontrolle
+7. Deine Kontrolle
    - Du kannst jederzeit die Synchronisierung trennen, den Schlüssel löschen oder alle
      Aufgaben als JSON exportieren.
+   - Die intelligente KI-Erfassung lässt sich jederzeit abschalten: Stelle „Art der
+     Eingabe“ wieder auf „Manuelle Eingabe“ oder lösche Adresse und Schlüssel.
    - Ein Gerät aus der Liste zu entfernen lässt es nur verschwinden; der Schlüssel
      wird dadurch nicht widerrufen. Um es wirklich abzuschneiden, erzeuge einen neuen
      Synchronisierungsschlüssel – ältere Geräte können die neuen Daten dann nicht

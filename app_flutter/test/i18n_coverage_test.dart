@@ -16,6 +16,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remindsync/l10n/ai_i18n.dart';
 import 'package:remindsync/l10n/app_locale.dart';
 import 'package:remindsync/l10n/docs_en.dart';
 import 'package:remindsync/l10n/docs_i18n.dart';
@@ -31,13 +32,18 @@ final RegExp _cjk = RegExp(r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]');
 final RegExp _interpolationVar = RegExp(r'\$[A-Za-z_][A-Za-z0-9_]*');
 
 void main() {
-  final english = <String, String>{...settingsEn, ...uiEn, ...syncEn};
+  final english = <String, String>{
+    ...settingsEn,
+    ...uiEn,
+    ...syncEn,
+    ...aiEn,
+  };
   final tables = <String, Map<String, String>>{
     'English': english,
-    '日本語': ja,
-    'Español': es,
-    'Français': fr,
-    'Deutsch': de,
+    '日本語': {...ja, ...aiJa},
+    'Español': {...es, ...aiEs},
+    'Français': {...fr, ...aiFr},
+    'Deutsch': {...de, ...aiDe},
   };
   final sources = _scanSources();
 
@@ -153,6 +159,11 @@ void main() {
         'settingsEn': settingsEn,
         'uiEn': uiEn,
         'syncEn': syncEn,
+        'aiEn': aiEn,
+        'aiJa': aiJa,
+        'aiEs': aiEs,
+        'aiFr': aiFr,
+        'aiDe': aiDe,
       };
       for (final table in all.entries) {
         for (final entry in table.value.entries) {

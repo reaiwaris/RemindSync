@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../data/preferences.dart';
+import 'ai_i18n.dart';
 import 'languages.dart';
 import 'settings_en.dart';
 import 'sync_en.dart';
@@ -103,13 +104,18 @@ String tr(String key, {Map<String, String> args = const {}}) {
   // 英文词条分成几块维护，按文件拆开，翻译时不用在一个巨表里翻。
   // 回退链：所选语言 → 英文 → 中文原文。
   // 语言表只覆盖「最显眼的一层」，其余落到英文；英文再缺就显示中文原文。
-  final english = <String, String>{...settingsEn, ...uiEn, ...syncEn};
+  final english = <String, String>{
+    ...settingsEn,
+    ...uiEn,
+    ...syncEn,
+    ...aiEn,
+  };
   final overrides = switch (locale) {
     AppLocale.zhHant => zhHant,
-    AppLocale.ja => ja,
-    AppLocale.es => es,
-    AppLocale.fr => fr,
-    AppLocale.de => de,
+    AppLocale.ja => <String, String>{...ja, ...aiJa},
+    AppLocale.es => <String, String>{...es, ...aiEs},
+    AppLocale.fr => <String, String>{...fr, ...aiFr},
+    AppLocale.de => <String, String>{...de, ...aiDe},
     _ => const <String, String>{},
   };
   final table = locale == AppLocale.zhHans

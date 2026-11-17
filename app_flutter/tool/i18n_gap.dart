@@ -9,6 +9,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:remindsync/l10n/ai_i18n.dart';
 import 'package:remindsync/l10n/languages.dart';
 import 'package:remindsync/l10n/settings_en.dart';
 import 'package:remindsync/l10n/sync_en.dart';
@@ -203,12 +204,12 @@ void main() {
   final all = <String>{...zhKeys, ...sourceKeys}.toList()..sort();
 
   final tables = <String, Map<String, String>>{
-    'en': {...settingsEn, ...uiEn, ...syncEn},
+    'en': {...settingsEn, ...uiEn, ...syncEn, ...aiEn},
     'zhHant': zhHant,
-    'ja': ja,
-    'es': es,
-    'fr': fr,
-    'de': de,
+    'ja': {...ja, ...aiJa},
+    'es': {...es, ...aiEs},
+    'fr': {...fr, ...aiFr},
+    'de': {...de, ...aiDe},
   };
 
   final report = <String, dynamic>{

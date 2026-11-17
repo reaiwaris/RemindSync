@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/ai_client.dart';
+import '../data/ai_config.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/clip_candidate.dart';
@@ -13,6 +15,8 @@ import '../data/onboarding.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
 import '../l10n/app_locale.dart';
+import 'ai_capture_sheet.dart';
+import 'ai_review_sheet.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
@@ -1425,6 +1429,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 新任务先给那张「一句话建一条」的纸：随手记一句就能存。编辑已有任务
     // 仍然直接进详情页——那不是「记一件事」，是「改一件」。
     if (isNew) {
+      // 「+」有两种走法，在设置里切：一直以来的手动输入，或者 AI 智能录入
+      // （说一段 / 拍张照 → AI 拆成清单 → 用户验收 → 才落库）。
+      if (AppPrefs.addMode == AddMode.ai) {
+        void_apply(_openAiCapture());
+        return;
+      }
       _openQuickAdd(target);
       return;
     }
@@ -1458,6 +1468,51 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       lists: _lists.skip(1).toList(),
       onSave: (saved) => void_apply(_persist(saved)),
     );
+  }
+
+  /// 「+」走 AI 智能录入：采集 → 识别 → 验收 → 落库。
+  ///
+  /// 中间那一步（验收）不能省：AI 拆错一条、把备注当标题、给错时间，
+  /// 都很常见，直接落库就没有退路了。
+  Future<void> _openAiCapture() async {
+    final drafts = await showAiCaptureSheet(
+      context,
+      onRecognize: (text, attachments) => AiClient.extractTasks(
+        config: AiConfig.current,
+        text: text,
+        attachments: attachments,
+      ),
+    );
+    if (drafts == null || drafts.isEmpty || !mounted) return;
+    final confirmed = await showAiReviewSheet(context, drafts: drafts);
+    if (confirmed == null || confirmed.isEmpty || !mounted) return;
+    await _persistAiDrafts(confirmed);
+  }
+
+  /// 把验收过的草稿一条条落库，提醒也各自排上。
+  Future<void> _persistAiDrafts(List<AiTaskDraft> drafts) async {
+    final now = DateTime.now();
+    final defaultList = _lists.length > 1 ? _lists[1] : null;
+    var seq = 0;
+    for (final draft in drafts) {
+      final title = draft.title.trim();
+      if (title.isEmpty) continue;
+      final offsets = draft.remindMinutes > 0 ? <int>[draft.remindMinutes] : <int>[];
+      final task = TaskItem(
+        id: 'ai-${now.microsecondsSinceEpoch}-${seq++}',
+        title: title,
+        listName: defaultList,
+        dueAt: draft.dueAt,
+        priority: draft.priority,
+        reminderCount: offsets.length,
+        reminderOffsets: offsets,
+        tags: draft.tags,
+        repeat: draft.repeat,
+        notes: draft.notes,
+        createdAt: now,
+      );
+      await _persist(task);
+    }
   }
 
   /// 新任务的默认时间：看的是哪一天就用哪一天的上午 10 点。

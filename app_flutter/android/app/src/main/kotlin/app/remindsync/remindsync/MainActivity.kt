@@ -30,6 +30,12 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        // 语音识别：系统自带的识别器，优先本机（离线）模式。
+        SpeechBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+
+        // 选文件（AI 智能录入）：系统 SAF 选择器，不需要存储权限。
+        FileBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+
         // 剪贴板快捷添加：悬浮窗把任务写进队列文件，这里交给 Flutter 落库。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/quickadd")
             .setMethodCallHandler { call, result ->
@@ -296,7 +302,37 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopVibration()
+        // 识别器持有麦克风：页面没了就得放掉，否则麦克风一直亮着。
+        SpeechBridge.detach()
+        FileBridge.detach()
         super.onDestroy()
+    }
+
+    /**
+     * 选文件的结果，转给文件桥。
+     *
+     * 用 `startActivityForResult` 而不是 Activity Result API：这个类是
+     * FlutterActivity，回调走 `onActivityResult` 最省事，也不用改基类。
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (FileBridge.onActivityResult(requestCode, resultCode, data)) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /**
+     * 麦克风权限的结果，转给语音识别那一侧。
+     *
+     * 识别器是应用自己建的，权限弹窗的结果不会自己回到它那里，得在这里转一手。
+     */
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        SpeechBridge.onPermissionResult(requestCode, grantResults)
     }
 
     private fun vibrator(): Vibrator? {

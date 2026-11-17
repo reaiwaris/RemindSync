@@ -4,6 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ui/theme.dart';
 
+/// 「加号」点开之后走哪条路。
+enum AddMode {
+  /// 现在这种：一句话建一条任务，手写。
+  manual,
+
+  /// AI 智能录入：说一段 / 拍张照 / 丢个文件，AI 拆成清单，确认后加入。
+  ai,
+}
+
 /// 应用里那些「改了立刻生效」的偏好。
 ///
 /// 放在一个全局对象里，而不是层层往下传：这些设置在各个页面都要用（卡片、
@@ -72,6 +81,38 @@ class AppPrefs {
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
   static bool clipboardQuickAdd = true;
+
+  /// 「加号」点开之后走哪条路。
+  ///
+  /// [AddMode.manual] 是现在这种：一句话建一条任务，手写。
+  /// [AddMode.ai] 是智能录入：说一段或拍张照，AI 拆成清单，确认后加入。
+  ///
+  /// 默认手动：老用户点「+」还是那张熟悉的纸，什么都没变。想用 AI 的人自己去
+  /// 设置里切一下。
+  static AddMode addMode = AddMode.manual;
+
+  /// 切换「加号」的两种模式。
+  static Future<void> setAddMode(AddMode value) async {
+    addMode = value;
+    // 存的是字符串，不是开关：`_save` 只收 bool，这里直接走 PrefsBackend。
+    await PrefsBackend.write('add_mode', _addModeValues[value] ?? 'manual');
+  }
+
+  /// 启动时读一次「加号」的模式。
+  static Future<AddMode> loadAddMode() async {
+    final raw = await PrefsBackend.read('add_mode');
+    addMode = _addModeFrom(raw);
+    return addMode;
+  }
+
+  static const Map<AddMode, String> _addModeValues = {
+    AddMode.manual: 'manual',
+    AddMode.ai: 'ai',
+  };
+
+  static AddMode _addModeFrom(String? raw) {
+    return raw == _addModeValues[AddMode.ai] ? AddMode.ai : AddMode.manual;
+  }
 
   /// 「轻量检查」的诊断信息：上一次检查是什么时候、查出了什么。
   ///

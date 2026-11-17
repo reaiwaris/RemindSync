@@ -194,6 +194,10 @@
     <!-- 强提醒要盖在其他应用之上：拿到这个权限后，系统才允许后台直接拉起提醒页。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- 语音识别（AI 智能录入）：麦克风。
+         用的是系统自带识别器，优先本机（离线）模型；应用自己不会上传音频。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- 忽略电池优化：权限页里那一项用它直接弹系统的「别优化我」页面。
          没有这个许可，ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 不会生效，
          跳过去只会是应用详情页。 -->

@@ -18,6 +18,20 @@ Last updated: 2026-10-23
    enabled in Settings → Permissions, copying in other apps also pops a quick-add
    card. The first line becomes the title, the rest the note; no time is fine
    (defaults to one hour later).
+5. AI smart capture (optional, off by default): under Settings → AI smart capture
+   set "How to add" to "AI smart capture", then fill in the endpoint, API key and
+   model (any OpenAI-compatible service works), tap Save and optionally "Test
+   connection". From then on the + opens a "Smart capture" sheet: tap the big round
+   button to speak (tap again to stop), pick an image, take a photo or choose a
+   file — or just type; the contents of a text file are added to the text
+   automatically. After "Turn into a list" the AI splits the content into items and
+   a review page comes up: go through them, edit them, untick what you do not want,
+   and only "Add N items" writes them to your list.
+6. The endpoint and key stay on this phone and are never synced to your drive, so
+   on a new device you fill them in again. Speech prefers on-device recognition
+   (the interface says "On-device recognition, no network"); when only the system
+   recogniser is available, the audio may be handled by the system speech service,
+   and the interface says so.
 
 2. Completing, editing, deleting
 1. Phone: tap the circle on the left of a card to complete; tap the body to edit.
@@ -89,7 +103,7 @@ immediately and survives a restart. The desktop offers the same three choices.
 const String privacyEn = r"""
 RemindSync Privacy
 Applies to: phone 1.85.x / desktop 1.3.x
-Last updated: 2026-11-09
+Last updated: 2026-11-12
 
 In one sentence: there is no server, and your tasks never pass through a third
 party.
@@ -111,21 +125,53 @@ party.
 - File names are derived too, so even the folder listing reveals nothing about your
   tasks.
 
-3. Which permissions are used, and why
+3. Who handles speech recognition
+- Recording is done by the speech service built into Android. The app itself
+  uploads no audio and keeps no recording.
+- When your phone supports on-device (offline) recognition, the audio never
+  leaves the phone and the interface says "On-device recognition, no network".
+- When only the system recogniser is available, the audio may be handled by that
+  system service — that step belongs to the system and its provider, not to this
+  app. The interface says so; it never calls a network round trip "offline".
+- The recognised text appears in the text box, and you decide what to do with it.
+
+4. What AI smart capture sends out
+- This is an optional feature, off by default. You fill in the endpoint, API key
+  and model name yourself under Settings → AI smart capture (any OpenAI-compatible
+  service works).
+- When you tap "Turn into a list", the recognised text and the pictures or files
+  you selected go **straight from the phone to the address you entered**. The
+  author runs no server, never touches that content and never sees your key.
+- The API key and endpoint live on this device only and are **never synced to
+  your drive**: on a new device you fill them in again.
+- What the endpoint returns is **never added to your list directly**: a review
+  page comes up first, where you go through the items, edit them, untick what you
+  do not want, and only then confirm.
+- Files are picked through the system file picker, so no storage permission is
+  needed; the app can read only the one file you chose.
+
+5. Is any usage data collected
+- No. No analytics, no crash reporting, no advertising SDK.
+- The app goes online only while you use it: for sync, and for the two optional
+  features described above (speech recognition, AI parsing).
+
+6. Which permissions are used, and why
 - Notifications: reminders.
 - Alarms & reminders: reminders arrive on time.
 - Full-screen notification / overlay: a strong reminder can take over the screen.
 - Vibration: reminder and haptic feedback (the latter can be turned off).
-- Microphone (voice input, if you use it): recognised on the device by the system
-  speech service; no audio is uploaded by the app.
+- Microphone (optional): asked for only while recording in AI smart capture;
+  declining it does not affect anything else.
 - Accessibility service (optional, only after you enable it in Settings →
   Permissions): only the text you copy is taken from the copy event to suggest a
   task; input fields in other apps are never read.
 - Clipboard: read once when the app comes to the foreground and only asks when the
   content changed. Saved only when you tap Add, never sent.
 
-4. Your control
+7. Your control
 - Disconnect sync, clear the sync key, or export everything as JSON at any time.
+- AI smart capture can be switched off whenever you like: set "How to add" back
+  to "Manual entry", or clear the endpoint and key.
 - Removing a device from the list only stops it showing there; it does not revoke
   the key. To really cut it off, generate a new sync key — older devices can no
   longer decrypt new data.

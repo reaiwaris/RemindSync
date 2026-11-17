@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/ai_config.dart';
 import 'data/appearance_access.dart';
 import 'data/license.dart';
 import 'data/onboarding.dart';
@@ -105,6 +106,10 @@ class _BootstrapState extends State<_Bootstrap> {
     await AppBackground.instance.load();
     await PriorityColors.load();
     await loadLocale();
+    // 「+」的两种走法（手动输入 / AI 智能录入）和 AI 接口配置，都要在首页建起来
+    // 之前读好：晚一步，用户点「+」时走的还是默认值，界面和设置页也对不上。
+    await AppPrefs.loadAddMode();
+    await AiConfig.load();
     // 新手引导看没看过。必须在建首页之前读出来：晚一步，老用户会先被引导
     // 挡一下、再被收回去。
     await OnboardingGuide.load();

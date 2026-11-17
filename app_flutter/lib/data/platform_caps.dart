@@ -49,4 +49,11 @@ class PlatformCaps {
   /// （`BGAppRefreshTask` 通常几十分钟才给一次，甚至不给），写死 8 分钟没有意义，
   /// 那边改成「打开应用时同步 + 系统给机会时补一轮」。
   static bool get supportsFixedBackgroundPolling => isAndroid;
+
+  /// 语音识别（AI 智能录入用）。
+  ///
+  /// 安卓用系统自带的 `SpeechRecognizer`，优先本机（离线）模型。
+  /// iOS 侧没有这套原生实现（`SFSpeechRecognizer` 要另写一个 Swift 扩展，
+  /// 而原生代码只能在 Mac 上编译验证），那边不画录音按钮。
+  static bool get supportsSpeechRecognition => isAndroid;
 }

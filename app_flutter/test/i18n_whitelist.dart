@@ -54,6 +54,12 @@ const Map<String, Map<String, String>> i18nLiteralWhitelist = {
     '中': '优先级 key，显示走 tr()。',
     '高': '优先级 key，显示走 tr()。',
   },
+  'lib/ui/ai_review_sheet.dart': {
+    '高': '优先级 key，显示走 tr()。',
+    '中': '优先级 key，显示走 tr()。',
+    '低': '优先级 key，显示走 tr()。',
+    '不': '优先级 key（“不”对应 none），显示走 tr()。',
+  },
   'lib/data/task_store.dart': {
     '收件箱': '默认清单名会写进数据库并参与同步，必须保持中文原值。',
     '工作': '默认清单名（存库值）。',
