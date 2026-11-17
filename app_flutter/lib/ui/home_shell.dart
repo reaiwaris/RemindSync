@@ -1491,15 +1491,31 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       },
     );
     if (drafts == null || drafts.isEmpty || !mounted) return;
+
+    // 只拆出一条时，验收页没什么可验收的：一张卡、一个按钮，点下去只是
+    // 「确认我确实想加」。直接进清单，再给一句能撤回的提示，比多一步更顺。
+    // 两条以上才值得逐条看——拆错、拆碎的可能都在这一步暴露。
+    if (drafts.length == 1) {
+      final created = await _persistAiDrafts(drafts);
+      if (!mounted || created.isEmpty) return;
+      final task = created.single;
+      _announce(
+        tr('已加入「{title}」', args: {'title': task.title}),
+        undo: () => _softDeleteTask(task),
+      );
+      return;
+    }
+
     final confirmed = await showAiReviewSheet(context, drafts: drafts);
     if (confirmed == null || confirmed.isEmpty || !mounted) return;
     await _persistAiDrafts(confirmed);
   }
 
-  /// 把验收过的草稿一条条落库，提醒也各自排上。
-  Future<void> _persistAiDrafts(List<AiTaskDraft> drafts) async {
+  /// 把验收过的草稿一条条落库，提醒也各自排上。返回真正写进去的那些。
+  Future<List<TaskItem>> _persistAiDrafts(List<AiTaskDraft> drafts) async {
     final now = DateTime.now();
     final defaultList = _lists.length > 1 ? _lists[1] : null;
+    final created = <TaskItem>[];
     var seq = 0;
     for (final draft in drafts) {
       final title = draft.title.trim();
@@ -1525,7 +1541,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         createdAt: now,
       );
       await _persist(task);
+      created.add(task);
     }
+    return created;
   }
 
   /// 新任务的默认时间：看的是哪一天就用哪一天的上午 10 点。

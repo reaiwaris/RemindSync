@@ -716,6 +716,51 @@ void main() {
       expect(calls, 1);
     });
 
+    testWidgets('选完图片就自动识别，不用再点输入框', (tester) async {
+      // 这条守的是一个真 bug：选图期间 _picking 为 true，_scheduleAuto 会被
+      // 自己挡掉；如果只在选完之后调一次而没在 finally 里重排，用户必须
+      // 再敲一下输入框才会触发识别。
+      mockSpeech();
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
+      var calls = 0;
+      await openCapture(
+        tester,
+        onRecognize: (text, attachments) async {
+          calls++;
+          return const [AiTaskDraft(title: '看截图')];
+        },
+      );
+      // 用文件通道塞一张图片：它和「照片识别」走的是同一条
+      // `_picking = true … finally 重排防抖」的路径，正好验证这个 bug。
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(FileBridge.channel, (call) async {
+        return <String, dynamic>{
+          'name': 'shot.png',
+          'mime': 'image/png',
+          'bytes': base64Encode(const [137, 80, 78, 71, 1, 2, 3]),
+        };
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(FileBridge.channel, null);
+      });
+
+      await tester.tap(find.text('文件识别'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // 还没到防抖窗口。
+      expect(calls, 0);
+      await tester.pump(const Duration(milliseconds: 1400));
+      await tester.pump();
+      expect(calls, 1, reason: '选完文件应当自己触发识别，不该等用户再点输入框');
+    });
+
     testWidgets('内容没变就不会重复发请求', (tester) async {
       mockSpeech();
       AiConfig.current = const AiConfig(

@@ -453,12 +453,15 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         _attachmentNames.add(picked.name);
         _error = null;
       });
-      _scheduleAuto();
     } on Object catch (error) {
       if (!mounted) return;
       setState(() => _error = tr('选图片失败：{msg}', args: {'msg': '$error'}));
     } finally {
       _picking = false;
+      // **必须在这里重排防抖**：选图期间 `_scheduleAuto` 会被 `_picking`
+      // 挡掉，之前只在选中后调一次，等于什么都没排——用户看到的
+      // 「拍完没反应，点一下输入框才开始识别」就是这么来的。
+      if (mounted) _scheduleAuto();
     }
   }
 
@@ -475,7 +478,6 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           _attachmentNames.add(file.name);
           _error = null;
         });
-        _scheduleAuto();
         return;
       }
       if (file.isText) {
@@ -489,12 +491,12 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           _syncText();
           _error = null;
         });
-        _scheduleAuto();
         return;
       }
       setState(() => _error = tr('只支持图片和文本文件'));
     } finally {
       _picking = false;
+      if (mounted) _scheduleAuto();
     }
   }
 

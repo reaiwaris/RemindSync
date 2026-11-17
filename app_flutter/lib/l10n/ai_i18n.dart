@@ -88,6 +88,7 @@ const Map<String, String> aiEn = {
   '确认后才加进清单，改错了直接在这里改':
       'Not added until you confirm — edit it right here',
   '添加 {n} 条': 'Add {n} items',
+  '已加入「{title}」': 'Added “{title}”',
   '没有时间': 'No time',
   '到点提醒': 'Right on time',
   '提前 {n} 分钟': '{n} min before',
@@ -187,6 +188,7 @@ const Map<String, String> aiJa = {
   '确认后才加进清单，改错了直接在这里改':
       '確認するまで追加されません。ここで直せます',
   '添加 {n} 条': '{n} 件を追加',
+  '已加入「{title}」': '「{title}」を追加しました',
   '没有时间': '時刻なし',
   '到点提醒': '時間ちょうど',
   '提前 {n} 分钟': '{n} 分前',
@@ -289,6 +291,7 @@ const Map<String, String> aiEs = {
   '确认后才加进清单，改错了直接在这里改':
       'No se añade nada hasta que confirmes; edítalo aquí',
   '添加 {n} 条': 'Añadir {n} elementos',
+  '已加入「{title}」': '«{title}» añadido',
   '没有时间': 'Sin hora',
   '到点提醒': 'Justo a la hora',
   '提前 {n} 分钟': '{n} min antes',
@@ -393,6 +396,7 @@ const Map<String, String> aiFr = {
   '确认后才加进清单，改错了直接在这里改':
       'Rien n’est ajouté avant votre confirmation ; corrigez-le ici',
   '添加 {n} 条': 'Ajouter {n} éléments',
+  '已加入「{title}」': '« {title} » ajouté',
   '没有时间': 'Pas d’heure',
   '到点提醒': 'À l’heure exacte',
   '提前 {n} 分钟': '{n} min avant',
@@ -497,6 +501,7 @@ const Map<String, String> aiDe = {
   '确认后才加进清单，改错了直接在这里改':
       'Erst nach dem Bestätigen in der Liste; hier direkt ändern',
   '添加 {n} 条': '{n} Einträge hinzufügen',
+  '已加入「{title}」': '„{title}“ hinzugefügt',
   '没有时间': 'Keine Uhrzeit',
   '到点提醒': 'Pünktlich',
   '提前 {n} 分钟': '{n} Min. vorher',
