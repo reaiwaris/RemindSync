@@ -559,14 +559,14 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
   }
 
-  /// 输入框右侧那一列：上面「AI 识别」，下面「⋯」。
+  /// 输入框右侧那一行：「AI 识别」和「⋯」横排。
   ///
-  /// 竖着放而不是横着挤在标题右边：手机上多两个图标，标题就少一截宽度；
-  /// 竖排只吃掉 40dp，标题几乎不受影响，视觉上也是「标题 + 它的两个动作」。
+  /// 两个都是图标、都不带底色，横着并排才像输入框自己的动作；竖排会变成
+  /// 一列工具栏，把标题挤成两行。
   Widget _inputActions() {
     return Padding(
       padding: const EdgeInsets.only(left: 4, top: 2),
-      child: Column(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _tinyAction(
@@ -574,7 +574,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
             tooltip: tr('AI 识别'),
             onTap: _aiBusy ? null : _recognizeText,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(width: 2),
           _tinyMenuAction(),
         ],
       ),
