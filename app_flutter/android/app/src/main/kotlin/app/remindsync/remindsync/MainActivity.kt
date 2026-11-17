@@ -30,11 +30,12 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // 语音识别：系统自带的识别器，优先本机（离线）模式。
-        SpeechBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
-
-        // 录音：系统识别不可用时，录一段送去用户自己的接口转写。
-        AudioBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        // 语音桥暂时不挂：语音模块已移除，manifest 里也不再声明 RECORD_AUDIO。
+        // 挂着它们只会在没人调用时白占两个通道（更糟的是：万一有代码误调
+        // `SpeechBridge.start`，会去申请一个已经不存在的权限）。
+        // 代码保留，语音回来时把这两行放开即可。
+        // SpeechBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        // AudioBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
 
         // 选文件（AI 智能录入）：系统 SAF 选择器，不需要存储权限。
         FileBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -305,7 +306,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopVibration()
-        // 识别器持有麦克风：页面没了就得放掉，否则麦克风一直亮着。
+        // 识别器/录音器持有麦克风：页面没了就得放掉。（桥暂时没挂，这里仍是
+        // 幂等的清理，将来放开 attach 也不用改。）
         SpeechBridge.detach()
         AudioBridge.detach()
         FileBridge.detach()

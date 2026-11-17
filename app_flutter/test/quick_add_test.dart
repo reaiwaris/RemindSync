@@ -48,6 +48,27 @@ void main() {
     return saved;
   }
 
+  testWidgets('rawText 保留被剥离的时间：发给 AI 的必须是原文', (tester) async {
+    // 标题里认出来的「明天早上八点半」会被 QuickParse 摘掉、画成灰底。
+    // 交给 AI 的若是剥离后的标题，模型就只能猜——之前三条任务全是
+    // 「没有时间」就是这个原因。
+    final controller = SmartComposerController();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SmartComposer(controller: controller),
+        ),
+      ),
+    ));
+    await tester.enterText(
+      find.byKey(const Key('composer_title')),
+      '明天早上八点半开会',
+    );
+    await tester.pump();
+    expect(controller.rawText, contains('明天早上八点半'));
+    expect(controller.rawText, isNot(isEmpty));
+  });
   testWidgets('点添加先给一张纸：标题栏 + 一排工具', (tester) async {
     usePhoneViewport(tester);
     await open(tester);

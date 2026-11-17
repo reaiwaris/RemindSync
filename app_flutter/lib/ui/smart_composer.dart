@@ -60,6 +60,13 @@ class SmartComposerController {
   /// 整条替换标题（AI 把图片读成一条任务时用）。
   void setTitle(String text) => _state?._setTitle(text);
 
+  /// 用户**原样打出来**的全文：标题 + 备注，没做任何剥离。
+  ///
+  /// 交给 AI 的必须是这个，而不是解析后的 `title`：解析会把「明天早上八点半」
+  /// 那一段从标题里摘掉、画成灰底，摘掉的正是模型最需要的时间信息。之前发
+  /// 的是剥离后的标题，AI 只能从剩下几个字里瞎猜，于是三条任务全是「没有时间」。
+  String get rawText => _state?._rawText ?? '';
+
   /// 把光标放回标题：用户点完标签按钮还想接着改标题时用。
   void focusTitle() => _state?._titleFocus.requestFocus();
 
@@ -252,6 +259,14 @@ class _SmartComposerState extends State<SmartComposer> {
     _reparse();
   }
 
+  /// 标题 + 备注的原文，不做任何剥离。
+  String get _rawText {
+    final title = _title.text.trim();
+    final notes = _notes.text.trim();
+    if (notes.isEmpty) return title;
+    return '$title\n$notes';
+  }
+
   /// 整条替换标题，光标放到末尾。
   void _setTitle(String value) {
     _syncing = true;
@@ -353,12 +368,18 @@ class _SmartComposerState extends State<SmartComposer> {
           child: _notesVisible
               ? Padding(
                   padding: const EdgeInsets.only(top: 10),
+                  // 备注自己滚，不把下面那排按钮顶下去。
+                  //
+                  // `maxLines: 5` 是**让 TextField 自己在框内滚动**的那个开关：
+                  // 给 null 它会一直长高（按钮就被推到屏幕外），外面再套一层
+                  // 限高只会把字裁掉。框内滚动不带滚动条，这一块本来也没有边框。
                   child: TextField(
                     key: const Key('composer_notes'),
                     controller: _notes,
                     focusNode: _notesFocus,
-                    maxLines: null,
+                    maxLines: 5,
                     minLines: 1,
+                    scrollPhysics: const ClampingScrollPhysics(),
                     textAlignVertical: TextAlignVertical.top,
                     style: TextStyle(
                       fontSize: 15,

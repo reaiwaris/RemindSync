@@ -608,7 +608,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       enabled: !_aiBusy,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
-      icon: Icon(Icons.more_horiz_rounded,
+      icon: Icon(Icons.more_vert_rounded,
           size: 20, color: AppColors.inkSecondary),
       color: AppColors.surfaceRaised,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
@@ -631,9 +631,14 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
   }
 
-  /// 把当前标题交给 AI 拆一遍（文字这条路）。
+  /// 把当前标题 + 备注交给 AI 拆一遍（文字这条路）。
+  ///
+  /// **用原文，不用解析后的标题**：`_title` 已经被 QuickParse 摘掉了
+  /// 「明天早上八点半」这种时间片段（它们在界面上画成灰底），发那个等于把
+  /// 模型最需要的信息先丢掉——之前三条任务全是「没有时间」就是这么来的。
   Future<void> _recognizeText() async {
-    final text = _title.trim();
+    final raw = _composer.rawText.trim();
+    final text = raw.isEmpty ? _title.trim() : raw;
     if (text.isEmpty) {
       setState(() => _aiError = tr('先说点什么，或者输入一句'));
       return;
