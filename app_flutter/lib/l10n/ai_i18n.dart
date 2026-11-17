@@ -83,6 +83,8 @@ const Map<String, String> aiEn = {
   '全不选': 'Clear all',
   '确认后才会加入清单，改错了直接在这里改。':
       'Nothing is added until you confirm — fix anything right here.',
+  '确认后才加进清单，改错了直接在这里改':
+      'Not added until you confirm — edit it right here',
   '添加 {n} 条': 'Add {n} items',
   '没有时间': 'No time',
   '到点提醒': 'Right on time',
@@ -178,6 +180,8 @@ const Map<String, String> aiJa = {
   '全不选': 'すべて解除',
   '确认后才会加入清单，改错了直接在这里改。':
       '確認するまで追加されません。書き直すならここで編集できます。',
+  '确认后才加进清单，改错了直接在这里改':
+      '確認するまで追加されません。ここで直せます',
   '添加 {n} 条': '{n} 件を追加',
   '没有时间': '時刻なし',
   '到点提醒': '時間ちょうど',
@@ -276,6 +280,8 @@ const Map<String, String> aiEs = {
   '全不选': 'Quitar todo',
   '确认后才会加入清单，改错了直接在这里改。':
       'No se añade nada hasta que confirmes; corrige aquí lo que quieras.',
+  '确认后才加进清单，改错了直接在这里改':
+      'No se añade nada hasta que confirmes; edítalo aquí',
   '添加 {n} 条': 'Añadir {n} elementos',
   '没有时间': 'Sin hora',
   '到点提醒': 'Justo a la hora',
@@ -376,6 +382,8 @@ const Map<String, String> aiFr = {
   '全不选': 'Tout désélectionner',
   '确认后才会加入清单，改错了直接在这里改。':
       'Rien n’est ajouté avant votre confirmation ; corrigez ici ce qu’il faut.',
+  '确认后才加进清单，改错了直接在这里改':
+      'Rien n’est ajouté avant votre confirmation ; corrigez-le ici',
   '添加 {n} 条': 'Ajouter {n} éléments',
   '没有时间': 'Pas d’heure',
   '到点提醒': 'À l’heure exacte',
@@ -476,6 +484,8 @@ const Map<String, String> aiDe = {
   '全不选': 'Alle abwählen',
   '确认后才会加入清单，改错了直接在这里改。':
       'Bis zur Bestätigung wird nichts hinzugefügt; ändere es direkt hier.',
+  '确认后才加进清单，改错了直接在这里改':
+      'Erst nach dem Bestätigen in der Liste; hier direkt ändern',
   '添加 {n} 条': '{n} Einträge hinzufügen',
   '没有时间': 'Keine Uhrzeit',
   '到点提醒': 'Pünktlich',

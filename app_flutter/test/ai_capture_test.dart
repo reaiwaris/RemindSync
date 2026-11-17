@@ -472,6 +472,32 @@ void main() {
       );
     });
 
+    testWidgets('内容再多也不越过顶部安全区', (tester) async {
+      // 造一个有刘海的屏幕：状态栏占 120 物理像素。
+      tester.view.viewPadding = const FakeViewPadding(top: 120);
+      tester.view.padding = const FakeViewPadding(top: 120);
+      addTearDown(() {
+        tester.view.resetPadding();
+        tester.view.resetViewPadding();
+      });
+
+      // 20 条，足够把纸撑到上限。
+      await openReview(
+        tester,
+        drafts: List.generate(20, (i) => AiTaskDraft(title: '任务 $i')),
+      );
+      final dpr = tester.view.devicePixelRatio;
+      final screen = tester.view.physicalSize.height / dpr;
+      final safeTop = tester.view.padding.top / dpr;
+      final sheet = tester.getRect(find.byType(AiReviewSheet));
+      expect(
+        sheet.top,
+        greaterThanOrEqualTo(safeTop - 0.5),
+        reason: '纸的上沿不能压到状态栏里',
+      );
+      expect(sheet.height, lessThanOrEqualTo(screen - safeTop + 0.5));
+    });
+
     testWidgets('AI 判的强提醒和提前量都摆在明面上，点一下能改', (tester) async {
       List<AiTaskDraft>? result;
       await tester.pumpWidget(MaterialApp(

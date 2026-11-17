@@ -154,10 +154,17 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
   @override
   Widget build(BuildContext context) {
     final allChecked = _selectedCount == _drafts.length;
-    final media = MediaQuery.of(context);
-    // 下限：屏幕的一半。上限：顶到安全区下面为止。
-    final minHeight = media.size.height * 0.5;
-    final maxHeight = media.size.height - media.padding.top;
+    // 高度必须用 **View 的原始 padding** 来算，不能用 MediaQuery：
+    // 底部面板内层的 MediaQuery.padding.top 经常是 0（路由会把它去掉），
+    // 拿它算上限就变成「整屏」，纸会一直顶到状态栏上——这正是之前的问题。
+    final view = View.of(context);
+    final dpr = view.devicePixelRatio <= 0 ? 1.0 : view.devicePixelRatio;
+    final screenHeight = view.physicalSize.height / dpr;
+    final safeTop = view.padding.top / dpr;
+    // 上线：到顶部安全区下沿为止（再往上就压到状态栏了）。
+    final maxHeight = screenHeight - safeTop;
+    // 下限：屏幕的一半。内容少时不至于缩成一条。
+    final minHeight = screenHeight * 0.5;
     return Material(
       color: AppColors.page,
       borderRadius: AppRadius.sheet,
@@ -170,99 +177,35 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
             maxHeight: maxHeight,
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
+                _grabber(),
                 const SizedBox(height: AppGap.gapMd),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('AI 识别出 {n} 条', args: {'n': '${_drafts.length}'}),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => _toggleAll(!allChecked),
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          allChecked ? tr('全不选') : tr('全选'),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: AppColors.inkSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppGap.gapSm),
+                _header(allChecked),
+                const SizedBox(height: AppGap.gapXs),
                 Text(
-                  tr('确认后才会加入清单，改错了直接在这里改。'),
+                  tr('确认后才加进清单，改错了直接在这里改'),
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     height: 1.4,
-                    color: AppColors.inkSecondary,
+                    color: AppColors.inkTertiary,
                   ),
                 ),
                 const SizedBox(height: AppGap.gapMd),
                 Expanded(
                   child: ListView.separated(
+                    padding: const EdgeInsets.only(bottom: AppGap.gapXs),
                     itemCount: _drafts.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: AppGap.gapSm),
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: AppGap.gapSm),
                     itemBuilder: (context, index) => _row(index),
                   ),
                 ),
-                const SizedBox(height: AppGap.gapLg),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: _selectedCount == 0
-                        ? null
-                        : () {
-                            Haptics.select();
-                            final chosen = <AiTaskDraft>[];
-                            for (var i = 0; i < _drafts.length; i++) {
-                              if (_checked[i]) chosen.add(_drafts[i]);
-                            }
-                            Navigator.of(context).pop(chosen);
-                          },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.ink,
-                      foregroundColor: AppColors.onInk,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppRadius.control,
-                      ),
-                    ),
-                    child: Text(
-                      tr('添加 {n} 条', args: {'n': '$_selectedCount'}),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
+                const SizedBox(height: AppGap.gapMd),
+                _submitButton(),
               ],
             ),
           ),
@@ -271,109 +214,214 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
     );
   }
 
+  Widget _grabber() {
+    return Center(
+      child: Container(
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: AppColors.divider,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+
+  /// 标题行：左边说清「拆出几条」，右边是全选开关。
+  ///
+  /// 全选做成一颗胶囊而不是一行灰字：它是个**能点的东西**，灰字看着像说明。
+  Widget _header(bool allChecked) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            tr('AI 识别出 {n} 条', args: {'n': '${_drafts.length}'}),
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
+          ),
+        ),
+        GestureDetector(
+          onTap: () => _toggleAll(!allChecked),
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.chipFill,
+              borderRadius: AppRadius.pill,
+            ),
+            child: Text(
+              allChecked ? tr('全不选') : tr('全选'),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _submitButton() {
+    return SizedBox(
+      height: 48,
+      child: FilledButton(
+        onPressed: _selectedCount == 0
+            ? null
+            : () {
+                Haptics.select();
+                final chosen = <AiTaskDraft>[];
+                for (var i = 0; i < _drafts.length; i++) {
+                  if (_checked[i]) chosen.add(_drafts[i]);
+                }
+                Navigator.of(context).pop(chosen);
+              },
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.ink,
+          foregroundColor: AppColors.onInk,
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.control),
+        ),
+        child: Text(
+          tr('添加 {n} 条', args: {'n': '$_selectedCount'}),
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 一条草稿。
+  ///
+  /// 左侧那条 3dp 的竖线是**优先级**——整套设计里只有优先级用颜色，卡片上
+  /// 摆一条就足够说明「这条要紧了」，不用再在文字里加感叹号。
   Widget _row(int index) {
     final draft = _drafts[index];
     final checked = _checked[index];
     return Material(
       color: AppColors.surface,
       borderRadius: AppRadius.card,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         borderRadius: AppRadius.card,
         onTap: () => _toggle(index, !checked),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: IntrinsicHeight(
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                  checked
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 20,
-                  color: checked ? AppColors.ink : AppColors.inkTertiary,
-                ),
-              ),
-              const SizedBox(width: 10),
+              Container(width: 3, color: _priorityColor(draft.priority)),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextFormField(
-                      initialValue: draft.title,
-                      maxLines: 2,
-                      minLines: 1,
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.35,
-                        color: AppColors.ink,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          checked
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 20,
+                          color: checked
+                              ? AppColors.ink
+                              : AppColors.inkTertiary,
+                        ),
                       ),
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                      onChanged: (value) {
-                        _drafts[index] = _drafts[index].copyWith(title: value);
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _metaButton(
-                          icon: Icons.schedule_rounded,
-                          label: draft.dueAt == null
-                              ? tr('没有时间')
-                              : _formatDue(draft),
-                          onTap: () => _pickTime(index),
-                        ),
-                        _metaButton(
-                          icon: Icons.flag_rounded,
-                          label: tr(_priorityLabel(draft.priority)),
-                          onTap: () => _pickPriority(index),
-                        ),
-                        _metaButton(
-                          icon: Icons.notifications_none_rounded,
-                          label: _leadLabel(draft.remindMinutes),
-                          onTap: null,
-                        ),
-                        _strongButton(index),
-                        for (final tag in draft.tags)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.chipFill,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              tag,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TextFormField(
+                              initialValue: draft.title,
+                              maxLines: 2,
+                              minLines: 1,
                               style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.inkMeta,
+                                fontSize: 15,
+                                height: 1.35,
+                                color: AppColors.ink,
                               ),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              onChanged: (value) {
+                                _drafts[index] =
+                                    _drafts[index].copyWith(title: value);
+                              },
                             ),
-                          ),
-                      ],
-                    ),
-                    if (draft.notes != null && draft.notes!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        draft.notes!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: AppColors.inkMeta,
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _metaButton(
+                                  icon: Icons.schedule_rounded,
+                                  label: draft.dueAt == null
+                                      ? tr('没有时间')
+                                      : _formatDue(draft),
+                                  onTap: () => _pickTime(index),
+                                ),
+                                _metaButton(
+                                  icon: Icons.flag_rounded,
+                                  label: tr(_priorityLabel(draft.priority)),
+                                  onTap: () => _pickPriority(index),
+                                ),
+                                // 0 分钟不必占位置：没有提醒比「到点提醒」更常见，
+                                // 只有 AI 真的给了提前量才显示这一颗。
+                                if (draft.remindMinutes > 0)
+                                  _metaButton(
+                                    icon: Icons.notifications_none_rounded,
+                                    label: _leadLabel(draft.remindMinutes),
+                                    onTap: null,
+                                  ),
+                                _strongButton(index),
+                                for (final tag in draft.tags)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.chipFill,
+                                      borderRadius: AppRadius.pill,
+                                    ),
+                                    child: Text(
+                                      tag,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.inkMeta,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (draft.notes != null &&
+                                draft.notes!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                draft.notes!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.35,
+                                  color: AppColors.inkMeta,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -381,6 +429,21 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
         ),
       ),
     );
+  }
+
+  /// 优先级对应的颜色。未设优先级时用一条极浅的线占位，保证每张卡左边
+  /// 都有同样的 3dp 边——不然有的卡片内容会整体左移 3dp，看起来没对齐。
+  Color _priorityColor(Priority priority) {
+    switch (priority) {
+      case Priority.high:
+        return AppColors.priorityHigh;
+      case Priority.medium:
+        return AppColors.priorityMedium;
+      case Priority.low:
+        return AppColors.priorityLow;
+      case Priority.none:
+        return AppColors.divider;
+    }
   }
 
   Widget _metaButton({
