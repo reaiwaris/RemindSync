@@ -20,6 +20,7 @@ const Map<String, String> aiEn = {
   '点一下开始说话': 'Tap to speak',
   '说的话会出现在这里，可以直接改':
       'What you said shows up here — edit it freely',
+  '说点什么，会自动识别': 'Say something — it recognizes by itself',
   '照片识别': 'From a photo',
   '拍照识别': 'Take a photo',
   '文件识别': 'From a file',
@@ -109,6 +110,7 @@ const Map<String, String> aiJa = {
   '本机识别，不联网': '端末内で認識（通信なし）',
   '点一下开始说话': 'タップして話す',
   '说的话会出现在这里，可以直接改': '話した内容がここに出ます。そのまま編集できます',
+  '说点什么，会自动识别': '話しかけると自動で認識します',
   '照片识别': '写真から',
   '拍照识别': '撮影',
   '文件识别': 'ファイルから',
@@ -193,6 +195,7 @@ const Map<String, String> aiEs = {
   '本机识别，不联网': 'Reconocimiento en el dispositivo, sin red',
   '点一下开始说话': 'Toca para hablar',
   '说的话会出现在这里，可以直接改': 'Lo que digas aparece aquí; puedes editarlo',
+  '说点什么，会自动识别': 'Di algo; se reconoce solo',
   '照片识别': 'Desde una foto',
   '拍照识别': 'Hacer una foto',
   '文件识别': 'Desde un archivo',
@@ -283,6 +286,7 @@ const Map<String, String> aiFr = {
   '点一下开始说话': 'Touchez pour parler',
   '说的话会出现在这里，可以直接改':
       'Ce que vous dites s’affiche ici ; vous pouvez le modifier',
+  '说点什么，会自动识别': 'Dites quelque chose ; la reconnaissance se lance seule',
   '照片识别': 'Depuis une photo',
   '拍照识别': 'Prendre une photo',
   '文件识别': 'Depuis un fichier',
@@ -373,6 +377,7 @@ const Map<String, String> aiDe = {
   '点一下开始说话': 'Tippen und sprechen',
   '说的话会出现在这里，可以直接改':
       'Was du sagst erscheint hier – ändere es direkt',
+  '说点什么，会自动识别': 'Sag etwas – es erkennt von selbst',
   '照片识别': 'Vom Foto',
   '拍照识别': 'Foto aufnehmen',
   '文件识别': 'Von einer Datei',

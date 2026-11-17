@@ -616,23 +616,12 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _grabber(),
-                  const SizedBox(height: AppGap.gapMd),
-                  _header(),
-                  const SizedBox(height: AppGap.gapSm),
-                  Text(
-                    tr('说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。'),
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      color: AppColors.inkSecondary,
-                    ),
-                  ),
                   const SizedBox(height: AppGap.gapLg),
                   if (showVoice) ...[
                     _voiceCard(),
@@ -643,25 +632,17 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                     ),
                     const SizedBox(height: AppGap.gapMd),
                   ],
-                  _textField(),
-                  const SizedBox(height: AppGap.gapMd),
-                  _toolRow(),
+                  _textCard(),
                   if (_attachmentNames.isNotEmpty) ...[
                     const SizedBox(height: AppGap.gapSm),
                     _attachmentChips(),
                   ],
                   const SizedBox(height: AppGap.gapMd),
-                  _statusArea(),
-                  const SizedBox(height: AppGap.gapSm),
-                  Text(
-                    tr('内容会直接发给你填的接口，作者没有服务器。'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.4,
-                      color: AppColors.inkMeta,
-                    ),
-                  ),
+                  _toolRow(),
+                  if (_busy || _error != null || !AiConfig.current.isConfigured) ...[
+                    const SizedBox(height: AppGap.gapSm),
+                    _statusArea(),
+                  ],
                 ],
               ),
             ),
@@ -684,49 +665,28 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  Widget _header() {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            tr('智能录入'),
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close_rounded),
-          color: AppColors.inkSecondary,
-          tooltip: tr('关闭'),
-        ),
-      ],
-    );
-  }
-
-  /// 语音那一块：状态、波形、大圆钮。
+  /// 语音那一块：左边圆钮，右边状态和波形。
   ///
-  /// 装在一张卡片里，而不是散在页面上：波形是个动画，浮在白底上会显得
-  /// 像贴上去的；卡片给了它一个自己的地盘。
+  /// 横着排而不是竖着堆：竖着堆会把面板撑得很高，而在一个「说一句就走」
+  /// 的界面里，麦克风应该是**最显眼的那一个**，波形只是它的反馈。
+  /// 整块装在一张卡里，两边留白对称，视觉重心落在中间。
   Widget _voiceCard() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _dot(_listening ? const Color(0xFFE5484D) : AppColors.inkTertiary),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
+          _micButton(),
+          const SizedBox(width: AppGap.gapLg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
                   _listening
                       ? tr('正在听…（再点一下结束）')
                       : (_onDevice
@@ -735,58 +695,49 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    color: _listening ? AppColors.ink : AppColors.inkMeta,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: _listening ? AppColors.ink : AppColors.inkSecondary,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                VoiceWaveform(
+                  active: _listening,
+                  level: _level,
+                  barCount: 18,
+                  height: 20,
+                  color: _listening ? AppColors.ink : AppColors.inkTertiary,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: AppGap.gapSm),
-          VoiceWaveform(
-            active: _listening,
-            level: _level,
-            color: _listening ? AppColors.ink : AppColors.inkTertiary,
-          ),
-          const SizedBox(height: AppGap.gapSm),
-          _micButton(),
         ],
       ),
     );
   }
 
-  Widget _dot(Color color) {
-    return Container(
-      width: 7,
-      height: 7,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
-
   Widget _micButton() {
-    return Center(
-      child: GestureDetector(
-        onTap: () {
-          Haptics.select();
-          if (_listening) {
-            _stopListening();
-          } else {
-            _startListening();
-          }
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _listening ? const Color(0xFFE5484D) : AppColors.ink,
-          ),
-          child: Icon(
-            _listening ? Icons.stop_rounded : Icons.mic_rounded,
-            size: 30,
-            color: AppColors.onInk,
-          ),
+    return GestureDetector(
+      onTap: () {
+        Haptics.select();
+        if (_listening) {
+          _stopListening();
+        } else {
+          _startListening();
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: _listening ? const Color(0xFFE5484D) : AppColors.ink,
+        ),
+        child: Icon(
+          _listening ? Icons.stop_rounded : Icons.mic_rounded,
+          size: 24,
+          color: AppColors.onInk,
         ),
       ),
     );
@@ -798,7 +749,6 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Text(
         text,
@@ -812,31 +762,33 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  Widget _textField() {
-    return TextField(
-      controller: _text,
-      focusNode: _focus,
-      maxLines: 5,
-      minLines: 3,
-      textInputAction: TextInputAction.newline,
-      style: const TextStyle(fontSize: 15, height: 1.4),
-      onChanged: _onTextChanged,
-      decoration: InputDecoration(
-        hintText: tr('说的话会出现在这里，可以直接改'),
-        hintStyle: TextStyle(color: AppColors.inkTertiary),
-        filled: true,
-        fillColor: AppColors.surface,
-        border: OutlineInputBorder(
-          borderRadius: AppRadius.control,
-          borderSide: BorderSide(color: AppColors.surfaceBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.control,
-          borderSide: BorderSide(color: AppColors.surfaceBorder),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.control,
-          borderSide: BorderSide(color: AppColors.ink),
+  /// 输入区：**没有边框**的一张浅底卡片。
+  ///
+  /// 边框是这页以前最吵的东西：语音卡、输入框、四个按钮各自一圈描边，
+  /// 整页像被切成几块。现在只有底色和圆角，靠留白分区。
+  Widget _textCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        maxLines: 5,
+        minLines: 3,
+        textInputAction: TextInputAction.newline,
+        style: const TextStyle(fontSize: 15, height: 1.45),
+        onChanged: _onTextChanged,
+        decoration: InputDecoration(
+          hintText: tr('说点什么，会自动识别'),
+          hintStyle: TextStyle(color: AppColors.inkTertiary),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
         ),
       ),
     );
@@ -844,11 +796,11 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
 
   /// 四路输入：照片、拍照、文件、复制链接。
   ///
-  /// 做成四个一样大的方块按钮，圆角走 [AppRadius.control]——和输入框、按钮
-  /// 同一套弧度，系统里改「圆角」设置时它们一起变。
+  /// 只留图标和一行小字，**不再画方块**：四个方块加四条描边，会让这一排
+  /// 比输入框本身还抢眼。现在它们是等宽的四个点击区，按系统圆角撑起
+  /// 44dp 的触摸范围。
   Widget _toolRow() {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _toolButton(
           icon: Icons.image_rounded,
@@ -883,26 +835,21 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       child: GestureDetector(
         onTap: _busy ? null : onTap,
         behavior: HitTestBehavior.opaque,
-        child: Column(
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.control,
-                border: Border.all(color: AppColors.surfaceBorder),
+        child: SizedBox(
+          height: 52,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 22, color: AppColors.ink),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: AppColors.inkMeta),
               ),
-              child: Icon(icon, size: 21, color: AppColors.ink),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: AppColors.inkMeta),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -936,23 +883,23 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  /// 底下那块状态区：正在识别、出了什么错、还是一切就绪。
+  /// 状态行：只在**真有事**的时候出现。
   ///
-  /// 以前这里是一个「识别成清单」的大按钮；现在按钮没了，这一块改成告诉
-  /// 用户**正在发生什么**——不然「我说了话怎么没反应」就变成了无解。
+  /// 一切正常时这一行根本不画——「停下来就会自动识别」已经写在输入框
+  /// 的提示里了，再单占一行只是噪音。
   Widget _statusArea() {
     if (_busy) {
       return Row(
         children: [
           const SizedBox(
-            width: 14,
-            height: 14,
+            width: 13,
+            height: 13,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
           const SizedBox(width: AppGap.gapSm),
           Text(
             tr('AI 正在识别…'),
-            style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
           ),
         ],
       );
@@ -961,12 +908,16 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.error_outline_rounded, size: 16, color: Color(0xFFE5484D)),
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 15,
+            color: Color(0xFFE5484D),
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               _error!,
-              style: const TextStyle(fontSize: 13, color: Color(0xFFE5484D)),
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFE5484D)),
             ),
           ),
           if (_failed)
@@ -974,11 +925,11 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
               onTap: () => _recognize(force: true),
               behavior: HitTestBehavior.opaque,
               child: Padding(
-                padding: const EdgeInsets.only(left: 8, top: 1),
+                padding: const EdgeInsets.only(left: 8),
                 child: Text(
                   tr('重新识别'),
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: AppColors.ink,
                   ),
@@ -988,54 +939,37 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         ],
       );
     }
-    if (!AiConfig.current.isConfigured) {
-      return Row(
-        children: [
-          Icon(
-            Icons.info_outline_rounded,
-            size: 16,
-            color: AppColors.inkMeta,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              tr('AI 接口还没配置，去设置里填一下'),
-              style: TextStyle(fontSize: 13, color: AppColors.inkMeta),
-            ),
-          ),
-          if (widget.onOpenSettings != null)
-            GestureDetector(
-              onTap: widget.onOpenSettings,
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text(
-                  tr('去设置'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    }
+    // 走到这里说明只剩一种情况：接口还没配置。
     return Row(
       children: [
         Icon(
-          Icons.auto_awesome_rounded,
-          size: 16,
+          Icons.info_outline_rounded,
+          size: 15,
           color: AppColors.inkMeta,
         ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            tr('停下来就会自动识别'),
-            style: TextStyle(fontSize: 13, color: AppColors.inkMeta),
+            tr('AI 接口还没配置，去设置里填一下'),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkMeta),
           ),
         ),
+        if (widget.onOpenSettings != null)
+          GestureDetector(
+            onTap: widget.onOpenSettings,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                tr('去设置'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
