@@ -366,7 +366,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _aiApiKey = TextEditingController();
   final TextEditingController _aiModel = TextEditingController();
   final TextEditingController _aiVisionModel = TextEditingController();
-  final TextEditingController _aiTranscribeModel = TextEditingController();
 
   /// 密钥默认打码，右侧的眼睛才展开。
   bool _showAiKey = false;
@@ -414,7 +413,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _aiApiKey.text = ai.apiKey;
     _aiModel.text = ai.model;
     _aiVisionModel.text = ai.visionModel;
-    _aiTranscribeModel.text = ai.transcribeModel;
     // 必填项一填完就主动问一次网盘：界面要据此决定是「创建第一份」还是
     // 「填另一台的 12 词」。只在用户真的动过这几个框之后才问，见下面三个监听。
     for (final field in [_server, _account, _password, _directory]) {
@@ -475,7 +473,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _aiApiKey.dispose();
     _aiModel.dispose();
     _aiVisionModel.dispose();
-    _aiTranscribeModel.dispose();
     _masterPassphrase.dispose();
     _masterPassphraseAgain.dispose();
     super.dispose();
@@ -2260,20 +2257,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: _aiVisionModel,
           hint: tr('看图模型（留空就用上面那个）'),
           keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.next,
-        ),
-        const SizedBox(height: 10),
-        _WhiteField(
-          controller: _aiTranscribeModel,
-          hint: tr('语音转文字模型（如 whisper-1）'),
-          keyboardType: TextInputType.text,
           textInputAction: TextInputAction.done,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          tr('系统语音识别用不了时，录音会发到上面这个接口转成文字。'),
-          style: TextStyle(
-              fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
         ),
         const SizedBox(height: 12),
         Row(
@@ -2324,7 +2308,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       apiKey: _aiApiKey.text.trim(),
       model: _aiModel.text.trim(),
       visionModel: _aiVisionModel.text.trim(),
-      transcribeModel: _aiTranscribeModel.text.trim(),
     );
     await AiConfig.save(config);
     if (!mounted) return;
@@ -2339,7 +2322,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       apiKey: _aiApiKey.text.trim(),
       model: _aiModel.text.trim(),
       visionModel: _aiVisionModel.text.trim(),
-      transcribeModel: _aiTranscribeModel.text.trim(),
     );
     setState(() {
       _aiTesting = true;

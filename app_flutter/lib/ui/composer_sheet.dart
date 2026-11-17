@@ -10,7 +10,6 @@ import '../voice/quick_parse.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'haptics.dart';
-import 'inline_voice_input.dart';
 import 'reminder_picker.dart';
 import 'ai_review_sheet.dart';
 import 'smart_composer.dart';
@@ -38,7 +37,6 @@ class ComposerSheet extends StatefulWidget {
     this.notesAlwaysVisible = false,
     this.showTagChips = false,
     this.onAiDrafts,
-    this.showVoice = false,
   });
 
   /// 初始任务。新建时标题是空的，详情页里是任务本身。
@@ -67,9 +65,6 @@ class ComposerSheet extends StatefulWidget {
   ///
   /// 只拆出一条时不走这里：直接填进这张纸，用户还能改。
   final Future<void> Function(List<AiTaskDraft> drafts)? onAiDrafts;
-
-  /// 显示语音条（快捷添加里开，编辑详情时不开——改一件东西不需要重说一遍）。
-  final bool showVoice;
 
   @override
   State<ComposerSheet> createState() => _ComposerSheetState();
@@ -109,7 +104,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
   String _notes = '';
 
   /// 语音/图片这一路报的错。
-  String? _voiceError;
+  String? _aiError;
 
   /// 「⋯」里正在等 AI 拆图。
   bool _aiBusy = false;
@@ -447,8 +442,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       children: [
         // 顶上只有那条把手：告诉用户这张纸可以往下划走。
         const SheetHandle(),
-        if (widget.showVoice) _voiceAndMore(),
-        if (_voiceError != null)
+        if (_aiError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Row(
@@ -458,7 +452,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    _voiceError!,
+                    _aiError!,
                     style: const TextStyle(
                         fontSize: 12, color: Color(0xFFE5484D)),
                   ),
@@ -524,7 +518,19 @@ class _ComposerSheetState extends State<ComposerSheet> {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) _saveOnExit();
       },
-      child: content,
+      // 「⋯」**绝对定位在右上角**：不占正文一行，也不和工具栏里那五个按钮
+      // 抢位置。放在 Stack 里，纸多高它就浮在纸的右上角。
+      child: Stack(
+        children: [
+          content,
+          if (AiConfig.current.isConfigured)
+            Positioned(
+              top: 6,
+              right: 8,
+              child: _aiMenuButton(),
+            ),
+        ],
+      ),
     );
 
     final sheet = GlassSurface(
@@ -553,64 +559,42 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
   }
 
-  /// 语音条 + 右边的「⋯」。
+  /// 右上角那颗「⋯」。
   ///
-  /// 这两样都长在**原来那张纸**上，而不是另开一个面板：用户要的是「写一句话
-  /// 建一条」的熟悉样子，语音和图片只是它多出来的两只手。
-  Widget _voiceAndMore() {
-    final configured = AiConfig.current.isConfigured;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: InlineVoiceInput(
-              onText: (text) => _composer.insertText(text),
-              onError: (message) {
-                if (mounted) setState(() => _voiceError = message);
-              },
-            ),
-          ),
-          if (configured) ...[
-            const SizedBox(width: 8),
-            PopupMenuButton<String>(
-              tooltip: tr('更多方式'),
-              enabled: !_aiBusy,
-              padding: EdgeInsets.zero,
-              icon: _aiBusy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(Icons.more_horiz_rounded,
-                      color: AppColors.inkSecondary),
-              color: AppColors.surfaceRaised,
-              shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
-              onSelected: (value) {
-                Haptics.select();
-                switch (value) {
-                  case 'photo':
-                    _readImage(fromCamera: false);
-                  case 'camera':
-                    _readImage(fromCamera: true);
-                  case 'file':
-                    _readFile();
-                }
-              },
-              itemBuilder: (context) => [
-                _aiMenuItem('photo', Icons.image_rounded, tr('照片识别')),
-                _aiMenuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
-                _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
-              ],
-            ),
-          ],
-        ],
-      ),
+  /// 里面只有 AI 才做得到的三件事：读图、拍照、读文件。它**浮在纸的右上角**
+  /// （见 build 里的 Positioned），不占正文一行，也不和工具栏那五个按钮抢位置。
+  Widget _aiMenuButton() {
+    return PopupMenuButton<String>(
+      tooltip: tr('更多方式'),
+      enabled: !_aiBusy,
+      padding: EdgeInsets.zero,
+      icon: _aiBusy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(Icons.more_horiz_rounded, color: AppColors.inkSecondary),
+      color: AppColors.surfaceRaised,
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+      onSelected: (value) {
+        Haptics.select();
+        switch (value) {
+          case 'photo':
+            _readImage(fromCamera: false);
+          case 'camera':
+            _readImage(fromCamera: true);
+          case 'file':
+            _readFile();
+        }
+      },
+      itemBuilder: (context) => [
+        _aiMenuItem('photo', Icons.image_rounded, tr('照片识别')),
+        _aiMenuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
+        _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
+      ],
     );
   }
-
   PopupMenuItem<String> _aiMenuItem(
       String value, IconData icon, String label) {
     return PopupMenuItem<String>(
@@ -643,7 +627,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
         AiAttachment(bytes: bytes, mime: picked.mimeType ?? 'image/jpeg'),
       ]);
     } on Object catch (error) {
-      if (mounted) setState(() => _voiceError = '$error');
+      if (mounted) setState(() => _aiError = '$error');
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
@@ -663,13 +647,13 @@ class _ComposerSheetState extends State<ComposerSheet> {
       if (file.isText) {
         final content = file.asText.trim();
         if (content.isEmpty) {
-          if (mounted) setState(() => _voiceError = tr('这个文件是空的'));
+          if (mounted) setState(() => _aiError = tr('这个文件是空的'));
           return;
         }
         _composer.insertText(content);
         return;
       }
-      if (mounted) setState(() => _voiceError = tr('只支持图片和文本文件'));
+      if (mounted) setState(() => _aiError = tr('只支持图片和文本文件'));
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
@@ -678,7 +662,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
   /// 把附件交给 AI，再按条数决定怎么收场。
   Future<void> _runAi(List<AiAttachment> attachments) async {
     if (!AiConfig.current.isConfigured) {
-      if (mounted) setState(() => _voiceError = tr('AI 接口还没配置'));
+      if (mounted) setState(() => _aiError = tr('AI 接口还没配置'));
       return;
     }
     try {
@@ -689,13 +673,13 @@ class _ComposerSheetState extends State<ComposerSheet> {
       );
       if (!mounted) return;
       if (drafts.isEmpty) {
-        setState(() => _voiceError = tr('没有识别出任务'));
+        setState(() => _aiError = tr('没有识别出任务'));
         return;
       }
       if (drafts.length == 1) {
         // 一条：直接填进这张纸，用户还能改时间、改标题。不弹验收。
         _applyDraft(drafts.single);
-        setState(() => _voiceError = null);
+        setState(() => _aiError = null);
         return;
       }
       // 多条：这张纸放不下，先让用户逐条过一遍，确认了再交上层落库。
@@ -710,7 +694,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       Navigator.of(context).maybePop();
       await onAiDrafts(confirmed);
     } on Object catch (error) {
-      if (mounted) setState(() => _voiceError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+      if (mounted) setState(() => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
     }
   }
 
