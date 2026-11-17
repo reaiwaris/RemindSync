@@ -299,6 +299,14 @@ object SpeechBridge {
                 }
                 return
             }
+            // 走到这里说明已经是系统识别器（或本机重试过了）。
+            // ERROR_CLIENT 在这种情形下几乎都是「系统里那个语音服务是个空壳」：
+            // 它答应接活，一开口就把请求拒了。这种情况对用户来说就是「没有
+            // 引擎」，报「被系统拒绝了」只会让人以为是自己点错了或者权限没给。
+            if (!onDevice && error == SpeechRecognizer.ERROR_CLIENT) {
+                push("error", code = "unavailable")
+                return
+            }
             push("error", code = name)
         }
 

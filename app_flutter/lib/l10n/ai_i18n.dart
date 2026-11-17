@@ -16,6 +16,8 @@ const Map<String, String> aiEn = {
   '说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。':
       'Say a sentence, snap a photo or drop a file — AI splits it into a list, then you confirm.',
   '正在听…（再点一下结束）': 'Listening… (tap again to stop)',
+  '正在听…': 'Listening…',
+  '已停止，点这里再说': 'Stopped — tap here to speak again',
   '本机识别，不联网': 'On-device recognition, no network',
   '点一下开始说话': 'Tap to speak',
   '说的话会出现在这里，可以直接改':
@@ -117,6 +119,8 @@ const Map<String, String> aiJa = {
   '说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。':
       '話す・撮る・ファイルを渡す。AI がリストに分けてくれるので、確認してから追加します。',
   '正在听…（再点一下结束）': '聞いています…（もう一度タップで終了）',
+  '正在听…': '聞いています…',
+  '已停止，点这里再说': '停止しました。ここを押すと再開します',
   '本机识别，不联网': '端末内で認識（通信なし）',
   '点一下开始说话': 'タップして話す',
   '说的话会出现在这里，可以直接改': '話した内容がここに出ます。そのまま編集できます',
@@ -213,6 +217,8 @@ const Map<String, String> aiEs = {
   '说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。':
       'Di algo, haz una foto o suelta un archivo; la IA lo divide en una lista y tú lo confirmas.',
   '正在听…（再点一下结束）': 'Escuchando… (toca otra vez para parar)',
+  '正在听…': 'Escuchando…',
+  '已停止，点这里再说': 'Detenido: toca aquí para volver a hablar',
   '本机识别，不联网': 'Reconocimiento en el dispositivo, sin red',
   '点一下开始说话': 'Toca para hablar',
   '说的话会出现在这里，可以直接改': 'Lo que digas aparece aquí; puedes editarlo',
@@ -314,6 +320,8 @@ const Map<String, String> aiFr = {
   '说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。':
       'Parlez, prenez une photo ou déposez un fichier ; l’IA le découpe en liste et vous confirmez.',
   '正在听…（再点一下结束）': 'À l’écoute… (touchez encore pour arrêter)',
+  '正在听…': 'À l’écoute…',
+  '已停止，点这里再说': 'Arrêté — touchez ici pour reprendre',
   '本机识别，不联网': 'Reconnaissance sur l’appareil, sans réseau',
   '点一下开始说话': 'Touchez pour parler',
   '说的话会出现在这里，可以直接改':
@@ -416,6 +424,8 @@ const Map<String, String> aiDe = {
   '说一段话、拍张照或丢个文件，AI 拆成清单后由你确认。':
       'Sag einen Satz, mach ein Foto oder wirf eine Datei hin – die KI zerlegt das in eine Liste, du bestätigst.',
   '正在听…（再点一下结束）': 'Ich höre zu… (noch einmal tippen zum Stoppen)',
+  '正在听…': 'Ich höre zu…',
+  '已停止，点这里再说': 'Gestoppt – hier tippen, um weiterzusprechen',
   '本机识别，不联网': 'Erkennung auf dem Gerät, ohne Netzwerk',
   '点一下开始说话': 'Tippen und sprechen',
   '说的话会出现在这里，可以直接改':

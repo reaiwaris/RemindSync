@@ -648,13 +648,14 @@ void main() {
       }
     }
 
-    testWidgets('打开面板就开始录，不用再点一下大圆钮', (tester) async {
+    testWidgets('打开面板就开始录，不用点任何按钮', (tester) async {
       mockSpeech();
       await openCapture(tester);
       expect(calls, contains('start'));
-      // 录音中：按钮从麦克风变成停止。
-      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+      // 没有圆钮，只有一行状态和波形。
       expect(find.byIcon(Icons.mic_rounded), findsNothing);
+      expect(find.byIcon(Icons.stop_rounded), findsNothing);
+      expect(find.text('正在听…'), findsOneWidget);
     });
 
     testWidgets('查询说没有服务，也照样先试着开录', (tester) async {
@@ -670,8 +671,7 @@ void main() {
       await openCapture(tester);
       await pushSpeech('error', code: 'unavailable');
       await tester.pump();
-      expect(find.byIcon(Icons.stop_rounded), findsNothing);
-      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+      expect(find.text('正在听…'), findsNothing);
       expect(
         find.text('这台手机没装语音识别引擎，装上后这里会自动出现录音'),
         findsOneWidget,

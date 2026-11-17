@@ -740,58 +740,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  /// 语音那一块：左边圆钮，右边状态和波形。
+  /// 语音那一块：**没有按钮**，只是一条会动的波形和一行动作说明。
   ///
-  /// 横着排而不是竖着堆：竖着堆会把面板撑得很高，而在一个「说一句就走」
-  /// 的界面里，麦克风应该是**最显眼的那一个**，波形只是它的反馈。
-  /// 整块装在一张卡里，两边留白对称，视觉重心落在中间。
+  /// 用户要的是「打开就开始说，关掉就结束」：中间再摆一个圆钮，等于每次
+  /// 都要先确认一遍「我现在能不能说」。所以这里只负责**显示状态**，开始和
+  /// 停止都由面板的生命周期决定（见 initState / dispose）。
+  ///
+  /// 整块仍然可以点：万一中途自己停了，点一下能接着听——但不再画成按钮。
   Widget _voiceCard() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-      ),
-      child: Row(
-        children: [
-          _micButton(),
-          const SizedBox(width: AppGap.gapLg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _listening
-                      ? tr('正在听…（再点一下结束）')
-                      : (_onDevice
-                          ? tr('本机识别，不联网')
-                          : tr('点一下开始说话')),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: _listening ? AppColors.ink : AppColors.inkSecondary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                VoiceWaveform(
-                  active: _listening,
-                  level: _level,
-                  barCount: 18,
-                  height: 20,
-                  color: _listening ? AppColors.ink : AppColors.inkTertiary,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _micButton() {
     return GestureDetector(
       onTap: () {
         Haptics.select();
@@ -801,18 +757,55 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           _startListening();
         }
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 54,
-        height: 54,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: _listening ? const Color(0xFFE5484D) : AppColors.ink,
+          color: AppColors.surface,
+          borderRadius: AppRadius.card,
         ),
-        child: Icon(
-          _listening ? Icons.stop_rounded : Icons.mic_rounded,
-          size: 24,
-          color: AppColors.onInk,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: _listening
+                        ? const Color(0xFFE5484D)
+                        : AppColors.inkTertiary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _listening
+                        ? tr('正在听…')
+                        : (_onDevice
+                            ? tr('本机识别，不联网')
+                            : tr('已停止，点这里再说')),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color:
+                          _listening ? AppColors.ink : AppColors.inkSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppGap.gapMd),
+            VoiceWaveform(
+              active: _listening,
+              level: _level,
+              color: _listening ? AppColors.ink : AppColors.inkTertiary,
+            ),
+          ],
         ),
       ),
     );
@@ -877,10 +870,12 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
 
   /// 四路输入：照片、拍照、文件、复制链接。
   ///
-  /// 这几个是**能点的东西**，所以给它们底色和系统圆角：一块 44 的浅色方块
-  /// 托着图标，按下去有明确的边界。输入框反过来不铺底——层级这样就分清了。
+  /// 四个方块**撑满整行**（等分内容宽度），两端的边缘和上面的输入区完全
+  /// 对齐——之前方块固定 46 宽居中，排头会往里缩 25dp，看着和文字开头错位。
+  /// 圆角走 [AppRadius.control]，和系统里改圆角一起变。
   Widget _toolRow() {
     return Row(
+      spacing: AppGap.gapSm,
       children: [
         _toolButton(
           icon: Icons.image_rounded,
@@ -919,8 +914,8 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 46,
               height: 46,
+              width: double.infinity,
               decoration: BoxDecoration(
                 color: AppColors.chipFill,
                 borderRadius: AppRadius.control,
