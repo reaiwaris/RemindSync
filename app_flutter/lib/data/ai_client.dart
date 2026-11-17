@@ -245,9 +245,94 @@ If the input contains several separate things to do, return one element for each
     return parseAiTasks(content);
   }
 
-  /// 试一下接口通不通。返回 null 表示通了，否则返回一句给用户看的话。
+  /// 把一段录音转成文字。
   ///
-  /// 用一句最短的话问回去：接口能回一个字就说明地址、密钥、模型都对。
+  /// 只有一条路会走到这里：**系统语音识别不可用**（很多国内机型没有识别引擎，
+  /// `SpeechRecognizer` 建得起来但一开口就报 `ERROR_CLIENT`）。那就自己录一段
+  /// 音频，发到用户填的那个接口的 `/audio/transcriptions`。
+  ///
+  /// 音频从这台手机直接发往用户自己的地址，作者仍然没有服务器。
+  static Future<String> transcribe({
+    required AiConfig config,
+    required List<int> bytes,
+    String mime = 'audio/m4a',
+    String? languageTag,
+    http.Client? client,
+  }) async {
+    if (!config.isConfigured) {
+      throw const AiException('ai.error.notConfigured');
+    }
+    final uri = Uri.tryParse(config.audioEndpoint);
+    if (uri == null || uri.toString().isEmpty) {
+      throw const AiException('ai.error.notConfigured');
+    }
+    if (bytes.isEmpty) {
+      throw const AiException('ai.error.emptyAudio');
+    }
+
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer ${config.apiKey.trim()}'
+      ..fields['model'] = config.transcribeModel.trim().isEmpty
+          ? AiConfig.defaultTranscribeModel
+          : config.transcribeModel.trim()
+      ..fields['response_format'] = 'json';
+    if (languageTag != null && languageTag.isNotEmpty) {
+      request.fields['language'] = languageTag.split('-').first;
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: mime.contains('wav') ? 'voice.wav' : 'voice.m4a',
+      ),
+    );
+
+    final httpClient = client ?? http.Client();
+    http.Response response;
+    try {
+      final streamed = await httpClient
+          .send(request)
+          .timeout(Duration(seconds: config.timeoutSeconds));
+      response = await http.Response.fromStream(streamed);
+    } on Object catch (error) {
+      throw AiException('ai.error.network', detail: '$error');
+    } finally {
+      if (client == null) httpClient.close();
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AiException(
+        'ai.error.http',
+        detail: 'HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    final text = _readTranscript(response.body);
+    if (text == null || text.trim().isEmpty) {
+      throw const AiException('ai.error.emptyTranscript');
+    }
+    return text.trim();
+  }
+
+  /// 从转写响应里取文字。
+  ///
+  /// 绝大多数服务回 `{"text": "..."}`；也有直接回纯文本的（`response_format=text`），
+  /// 所以两条都认。
+  static String? _readTranscript(String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) return null;
+    if (!trimmed.startsWith('{')) return trimmed;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map && decoded['text'] is String) {
+        return decoded['text'] as String;
+      }
+    } on FormatException {
+      return trimmed;
+    }
+    return null;
+  }
+
+  /// 试一下接口通不通。返回 null 表示通了，否则返回一句给用户看的话。
   ///
   /// [client] 只是给测试用的：真机上用的是自己的客户端。
   static Future<String?> testConnection(

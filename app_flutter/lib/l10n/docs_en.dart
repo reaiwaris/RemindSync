@@ -143,6 +143,11 @@ party.
 - When only the system recogniser is available, the audio may be handled by that
   system service — that step belongs to the system and its provider, not to this
   app. The interface says so; it never calls a network round trip "offline".
+- **When system recognition cannot be used at all** (many phones ship without a
+  recogniser), the app records a clip itself and sends it to the AI endpoint you
+  entered (`/audio/transcriptions`) to be turned into text. The audio goes only
+  from this phone to that address; the author never sees it. The temporary file
+  is deleted as soon as the transcript comes back, so no recording is kept.
 - The recognised text appears in the text box, and you decide what to do with it.
 
 4. What AI smart capture sends out

@@ -18,6 +18,7 @@ import 'package:http/testing.dart';
 import 'package:remindsync/data/ai_client.dart';
 import 'package:remindsync/data/ai_config.dart';
 import 'package:remindsync/data/appearance_sync.dart';
+import 'package:remindsync/data/audio_recorder.dart';
 import 'package:remindsync/data/file_bridge.dart';
 import 'package:remindsync/data/link_reader.dart';
 import 'package:remindsync/data/preferences.dart';
@@ -260,6 +261,84 @@ void main() {
           client: bad,
         ),
         'ai.error.http',
+      );
+    });
+  });
+
+  group('语音转写（系统识别不可用时的后路）', () {
+    test('发到 /audio/transcriptions，读回 text 字段', () async {
+      late http.BaseRequest seen;
+      final client = MockClient((request) async {
+        seen = request;
+        return http.Response(
+          jsonEncode({'text': '明天下午三点交周报'}),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final text = await AiClient.transcribe(
+        config: const AiConfig(
+          enabled: true,
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'secret',
+          model: 'gpt-4o-mini',
+          transcribeModel: 'whisper-1',
+        ),
+        bytes: List<int>.filled(2048, 7),
+        languageTag: 'zh-CN',
+        client: client,
+      );
+      expect(text, '明天下午三点交周报');
+      expect(seen.url.path, '/v1/audio/transcriptions');
+      expect(seen.headers['Authorization'], 'Bearer secret');
+    });
+
+    test('接口报错时抛「接口返回错误」', () async {
+      final client = MockClient((_) async => http.Response('nope', 401));
+      await expectLater(
+        AiClient.transcribe(
+          config: const AiConfig(
+            enabled: true,
+            baseUrl: 'https://example.com/v1',
+            apiKey: 'k',
+            model: 'm',
+          ),
+          bytes: List<int>.filled(2048, 7),
+          client: client,
+        ),
+        throwsA(isA<AiException>()
+            .having((e) => e.messageKey, 'messageKey', 'ai.error.http')),
+      );
+    });
+
+    test('返回里没有文字时说「没听清」', () async {
+      final client = MockClient(
+        (_) async => http.Response(jsonEncode({'text': '  '}), 200),
+      );
+      await expectLater(
+        AiClient.transcribe(
+          config: const AiConfig(
+            enabled: true,
+            baseUrl: 'https://example.com/v1',
+            apiKey: 'k',
+            model: 'm',
+          ),
+          bytes: List<int>.filled(2048, 7),
+          client: client,
+        ),
+        throwsA(isA<AiException>().having(
+            (e) => e.messageKey, 'messageKey', 'ai.error.emptyTranscript')),
+      );
+    });
+
+    test('没配好就不发请求', () async {
+      await expectLater(
+        AiClient.transcribe(
+          config: const AiConfig(),
+          bytes: List<int>.filled(2048, 7),
+        ),
+        throwsA(isA<AiException>().having(
+            (e) => e.messageKey, 'messageKey', 'ai.error.notConfigured')),
       );
     });
   });
@@ -648,6 +727,22 @@ void main() {
       }
     }
 
+    /// 打开右上角「⋯」菜单并点某一项。
+    ///
+    /// 图片 / 拍照 / 文件 / 链接 现在都收在这个菜单里：它们只有 AI 才做得到，
+    /// 不该在面板上和白底输入区抢位置。
+    Future<void> pickFromMenu(WidgetTester tester, String label) async {
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+      // 菜单是弹出动画：多推几帧，别用 pumpAndSettle（波形一直在动）。
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      await tester.tap(find.text(label).last);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+    }
+
     testWidgets('打开面板就开始录，不用点任何按钮', (tester) async {
       mockSpeech();
       await openCapture(tester);
@@ -666,26 +761,72 @@ void main() {
       expect(calls, contains('start'));
     });
 
-    testWidgets('原生说没有引擎时，把录音区收掉并留一句说明', (tester) async {
+    testWidgets('原生说没有引擎、又没配 AI 时，说清现状', (tester) async {
       mockSpeech();
       await openCapture(tester);
       await pushSpeech('error', code: 'unavailable');
       await tester.pump();
       expect(find.text('正在听…'), findsNothing);
       expect(
-        find.text('这台手机没装语音识别引擎，装上后这里会自动出现录音'),
+        find.text('系统识别不可用，点这里录音转文字'),
         findsOneWidget,
       );
     });
 
-    testWidgets('四个入口都在：照片、拍照、文件、复制链接', (tester) async {
+    testWidgets('系统识别没了就自动改用录音转写', (tester) async {
+      // 配好接口 → 有转写这条后路；系统一报 unavailable，应当立刻转成录音，
+      // 而不是把语音区收掉让用户干瞪眼。
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+        transcribeModel: 'whisper-1',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
+      mockSpeech();
+      final audioCalls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(AudioRecorder.channel, (call) async {
+        audioCalls.add(call.method);
+        return call.method == 'start' ? true : null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(AudioRecorder.channel, null);
+      });
+
+      await openCapture(tester);
+      await pushSpeech('error', code: 'unavailable');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(audioCalls, contains('start'));
+      expect(find.text('正在录音，说完点这里'), findsOneWidget);
+    });
+
+    testWidgets('四个入口收在「⋯」里：照片、拍照、文件、链接', (tester) async {
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
       mockSpeech();
       await openCapture(tester);
+      // 默认面板上看不到这四样：它们是「更多方式」，不该和白底输入区抢位置。
+      expect(find.text('照片识别'), findsNothing);
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+      await tester.pump(const Duration(milliseconds: 300));
       for (final label in ['照片识别', '拍照识别', '文件识别', '复制链接']) {
-        expect(find.text(label), findsOneWidget, reason: '缺少「$label」这个入口');
+        expect(find.text(label), findsOneWidget, reason: '菜单里缺少「$label」');
       }
-      // 「识别成清单」那个按钮去掉了：内容一停下来就自动识别。
-      expect(find.text('识别成清单'), findsNothing);
+    });
+
+    testWidgets('没配 AI 就不画「⋯」', (tester) async {
+      mockSpeech();
+      await openCapture(tester);
+      expect(find.byIcon(Icons.more_horiz_rounded), findsNothing);
     });
 
     testWidgets('说完话停一下就自动识别，不用点按钮', (tester) async {
@@ -751,7 +892,7 @@ void main() {
             .setMockMethodCallHandler(FileBridge.channel, null);
       });
 
-      await tester.tap(find.text('文件识别'));
+      await pickFromMenu(tester, '文件识别');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       // 还没到防抖窗口。
@@ -870,7 +1011,7 @@ void main() {
           return const [AiTaskDraft(title: '开会')];
         },
       );
-      await tester.tap(find.text('复制链接'));
+      await pickFromMenu(tester, '复制链接');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -889,6 +1030,13 @@ void main() {
     });
 
     testWidgets('链接读不出来时说清原因，不会把链接丢给 AI', (tester) async {
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        baseUrl: 'https://example.com/v1',
+        apiKey: 'k',
+        model: 'm',
+      );
+      addTearDown(() => AiConfig.current = const AiConfig());
       mockSpeech();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -907,7 +1055,7 @@ void main() {
         onReadLink: (url) async =>
             throw const LinkException('link.error.network'),
       );
-      await tester.tap(find.text('复制链接'));
+      await pickFromMenu(tester, '复制链接');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('打不开这个链接，检查一下网络'), findsOneWidget);

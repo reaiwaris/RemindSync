@@ -24,6 +24,12 @@ class PlatformCaps {
   /// 当前是不是 iOS。
   static bool get isIOS => defaultTargetPlatform == TargetPlatform.iOS;
 
+  /// 录音（`AudioBridge`）：系统语音识别不可用时，录一段送去用户自己的接口转写。
+  ///
+  /// iOS 那边还没写这个桥，先关掉；`AudioRecorder` 在缺少插件时会返回 false，
+  /// 界面自然不会画录音入口。
+  static bool get supportsAudioRecording => isAndroid;
+
   /// 强提醒：到点亮屏、全屏弹窗。
   static bool get supportsStrongReminder => isAndroid;
 

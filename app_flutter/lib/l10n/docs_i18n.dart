@@ -533,6 +533,11 @@ RemindSync プライバシー説明
    - システム認識しか使えない場合、音声がそのシステムサービス側で扱われる可能性があります。
      この段階はシステムとその事業者が決めることであり、本アプリが管理するものでは
      ありません。画面にはその旨が表示され、联网を「オフライン」と称することはありません。
+   - **端末の音声認識がまったく使えない場合**（認識エンジンが入っていない端末が
+     少なくありません）、アプリ自身が録音し、設定した AI の接続先
+     （`/audio/transcriptions`）へ送って文字にします。音声はこの端末からその
+     アドレスへ送られるだけで、作者は触れません。文字になった時点で一時ファイルは
+     削除され、録音は残りません。
    - 認識された文字は入力欄に表示され、使うかどうかはあなたの判断です。
 
 4. AI スマート入力が送信するもの
@@ -615,6 +620,11 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
    - Si solo está disponible el reconocedor del sistema, el audio puede ser tratado
      por ese servicio: ese paso depende del sistema y de su proveedor, no de esta
      aplicación. La interfaz lo dice; nunca llama «sin conexión» a una conexión.
+   - **Cuando el reconocimiento del sistema no se puede usar en absoluto** (muchos
+     móviles no traen motor), la aplicación graba un audio y lo envía al endpoint de IA
+     que configuraste (`/audio/transcriptions`) para convertirlo en texto. El audio va
+     solo de este móvil a esa dirección; el autor no lo ve. El archivo temporal se
+     borra en cuanto llega la transcripción, así que no queda ninguna grabación.
    - El texto reconocido aparece en el cuadro de texto y decides tú qué hacer con él.
 
 4. Qué envía la captura inteligente con IA
@@ -707,6 +717,12 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
      ce service : cette étape dépend du système et de son fournisseur, pas de cette
      application. L’interface le dit ; elle ne présente jamais une connexion comme
      étant hors ligne.
+   - **Quand la reconnaissance du système est totalement inutilisable** (beaucoup de
+     téléphones n’ont pas de moteur), l’application enregistre elle-même un extrait et
+     l’envoie au point d’accès IA que vous avez configuré (`/audio/transcriptions`)
+     pour le convertir en texte. L’audio ne va que de ce téléphone à cette adresse ;
+     l’auteur ne le voit jamais. Le fichier temporaire est supprimé dès que la
+     transcription arrive : aucun enregistrement n’est conservé.
    - Le texte reconnu s’affiche dans la zone de saisie et vous décidez quoi en faire.
 
 4. Ce que la saisie intelligente par IA envoie
@@ -800,6 +816,12 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
    - Ist nur die Systemerkennung verfügbar, kann das Audio von diesem Systemdienst
      verarbeitet werden – dieser Schritt liegt beim System und seinem Anbieter, nicht
      bei dieser App. Die Oberfläche sagt das; sie nennt einen Netzzugriff nie „offline“.
+   - **Wenn die Systemerkennung überhaupt nicht nutzbar ist** (viele Handys bringen
+     keine Engine mit), nimmt die App selbst eine Aufnahme auf und schickt sie an den
+     von dir eingerichteten KI-Endpunkt (`/audio/transcriptions`), um sie in Text
+     umzuwandeln. Das Audio geht nur von diesem Handy an diese Adresse; der Autor sieht
+     es nie. Die temporäre Datei wird gelöscht, sobald die Transkription da ist – es
+     bleibt keine Aufnahme zurück.
    - Der erkannte Text erscheint im Textfeld, und du entscheidest, was damit
      geschieht.
 

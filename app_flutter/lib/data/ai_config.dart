@@ -15,6 +15,7 @@ class AiConfig {
     this.apiKey = '',
     this.model = defaultModel,
     this.visionModel = '',
+    this.transcribeModel = defaultTranscribeModel,
     this.timeoutSeconds = 60,
   });
 
@@ -23,6 +24,9 @@ class AiConfig {
   static const String defaultBaseUrl = 'https://api.openai.com/v1';
 
   static const String defaultModel = 'gpt-4o-mini';
+
+  /// 默认转写模型。
+  static const String defaultTranscribeModel = 'whisper-1';
 
   /// 总开关。关掉时「加号」走原来的手动输入，跟以前一模一样。
   final bool enabled;
@@ -43,12 +47,22 @@ class AiConfig {
   /// 单次请求的超时秒数。
   final int timeoutSeconds;
 
+  /// 语音转写用的模型名。
+  ///
+  /// 只在「系统语音识别不可用」时才会用到：录一段音频发到
+  /// `/audio/transcriptions`，让这个模型把话转成文字。任何 OpenAI 兼容的
+  /// 转写模型都行（`whisper-1`、`gpt-4o-transcribe`、`sensevoice` 之类）。
+  final String transcribeModel;
+
   /// 能不能发请求：开关打开、地址、密钥、模型都齐了。
   bool get isConfigured =>
       enabled &&
       baseUrl.trim().isNotEmpty &&
       apiKey.trim().isNotEmpty &&
       model.trim().isNotEmpty;
+
+  /// 能不能做语音转写：接口配好了，而且填了转写模型。
+  bool get canTranscribe => isConfigured && transcribeModel.trim().isNotEmpty;
 
   /// 有没有单独配看图模型。
   bool get hasVisionModel => visionModel.trim().isNotEmpty;
@@ -71,12 +85,21 @@ class AiConfig {
     return '$trimmed/chat/completions';
   }
 
+  /// 语音转写的地址：同一个根地址下的 `/audio/transcriptions`。
+  String get audioEndpoint {
+    final base = baseUrl.trim();
+    if (base.isEmpty) return '';
+    final trimmed = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+    return '$trimmed/audio/transcriptions';
+  }
+
   AiConfig copyWith({
     bool? enabled,
     String? baseUrl,
     String? apiKey,
     String? model,
     String? visionModel,
+    String? transcribeModel,
     int? timeoutSeconds,
   }) {
     return AiConfig(
@@ -85,6 +108,7 @@ class AiConfig {
       apiKey: apiKey ?? this.apiKey,
       model: model ?? this.model,
       visionModel: visionModel ?? this.visionModel,
+      transcribeModel: transcribeModel ?? this.transcribeModel,
       timeoutSeconds: timeoutSeconds ?? this.timeoutSeconds,
     );
   }
@@ -96,6 +120,7 @@ class AiConfig {
   static const String _kApiKey = 'ai_api_key';
   static const String _kModel = 'ai_model';
   static const String _kVisionModel = 'ai_vision_model';
+  static const String _kTranscribeModel = 'ai_transcribe_model';
   static const String _kTimeout = 'ai_timeout';
 
   /// 当前配置。启动时读一次，之后由设置页改写。
@@ -108,6 +133,7 @@ class AiConfig {
     final apiKey = await PrefsBackend.read(_kApiKey);
     final model = await PrefsBackend.read(_kModel);
     final visionModel = await PrefsBackend.read(_kVisionModel);
+    final transcribeModel = await PrefsBackend.read(_kTranscribeModel);
     final timeout = int.tryParse((await PrefsBackend.read(_kTimeout)) ?? '');
     current = AiConfig(
       enabled: enabled,
@@ -115,6 +141,9 @@ class AiConfig {
       apiKey: apiKey ?? '',
       model: (model == null || model.isEmpty) ? defaultModel : model,
       visionModel: visionModel ?? '',
+      transcribeModel: (transcribeModel == null || transcribeModel.isEmpty)
+          ? defaultTranscribeModel
+          : transcribeModel,
       timeoutSeconds: (timeout == null || timeout <= 0) ? 60 : timeout,
     );
     return current;
@@ -128,6 +157,7 @@ class AiConfig {
     await PrefsBackend.write(_kApiKey, config.apiKey);
     await PrefsBackend.write(_kModel, config.model);
     await PrefsBackend.write(_kVisionModel, config.visionModel);
+    await PrefsBackend.write(_kTranscribeModel, config.transcribeModel);
     await PrefsBackend.write(_kTimeout, config.timeoutSeconds.toString());
   }
 }

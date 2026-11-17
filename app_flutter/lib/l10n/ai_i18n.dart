@@ -18,6 +18,14 @@ const Map<String, String> aiEn = {
   '正在听…（再点一下结束）': 'Listening… (tap again to stop)',
   '正在听…': 'Listening…',
   '已停止，点这里再说': 'Stopped — tap here to speak again',
+  '正在转写…': 'Transcribing…',
+  '正在录音，说完点这里': 'Recording — tap here when you are done',
+  '系统识别不可用，点这里录音转文字':
+      'System recognition is unavailable — tap to record and transcribe',
+  '录不了音，检查麦克风权限': 'Cannot record — check the microphone permission',
+  '更多方式': 'More ways',
+  '添加': 'Add',
+  '没有听清，再说一遍试试': 'Did not catch that — say it again',
   '本机识别，不联网': 'On-device recognition, no network',
   '点一下开始说话': 'Tap to speak',
   '说的话会出现在这里，可以直接改':
@@ -107,6 +115,10 @@ const Map<String, String> aiEn = {
   '模型': 'Model',
   '看图模型（留空就用上面那个）':
       'Vision model (leave empty to reuse the one above)',
+  '语音转文字模型（如 whisper-1）':
+      'Speech-to-text model (e.g. whisper-1)',
+  '系统语音识别用不了时，录音会发到上面这个接口转成文字。':
+      'When system speech recognition cannot be used, the recording goes to this endpoint to be transcribed.',
   '测试中…': 'Testing…',
   '连接正常': 'Connection is fine',
   '测试失败': 'Test failed',
@@ -122,6 +134,14 @@ const Map<String, String> aiJa = {
   '正在听…（再点一下结束）': '聞いています…（もう一度タップで終了）',
   '正在听…': '聞いています…',
   '已停止，点这里再说': '停止しました。ここを押すと再開します',
+  '正在转写…': '文字に変換中…',
+  '正在录音，说完点这里': '録音中。話し終えたらここを押してください',
+  '系统识别不可用，点这里录音转文字':
+      '端末の音声認識が使えません。ここを押すと録音して文字にします',
+  '录不了音，检查麦克风权限': '録音できません。マイクの権限を確認してください',
+  '更多方式': 'その他の方法',
+  '添加': '追加',
+  '没有听清，再说一遍试试': 'うまく聞き取れませんでした。もう一度お願いします',
   '本机识别，不联网': '端末内で認識（通信なし）',
   '点一下开始说话': 'タップして話す',
   '说的话会出现在这里，可以直接改': '話した内容がここに出ます。そのまま編集できます',
@@ -206,6 +226,8 @@ const Map<String, String> aiJa = {
   'API 密钥': 'API キー',
   '模型': 'モデル',
   '看图模型（留空就用上面那个）': '画像用モデル（空欄なら上のモデル）',
+  '语音转文字模型（如 whisper-1）': '音声→文字モデル（例：whisper-1）',
+  '系统语音识别用不了时，录音会发到上面这个接口转成文字。': '端末の音声認識が使えないときは、録音がこの接続先へ送られて文字になります。',
   '测试中…': 'テスト中…',
   '连接正常': '接続は正常です',
   '测试失败': 'テストに失敗しました',
@@ -221,6 +243,14 @@ const Map<String, String> aiEs = {
   '正在听…（再点一下结束）': 'Escuchando… (toca otra vez para parar)',
   '正在听…': 'Escuchando…',
   '已停止，点这里再说': 'Detenido: toca aquí para volver a hablar',
+  '正在转写…': 'Transcribiendo…',
+  '正在录音，说完点这里': 'Grabando: toca aquí al terminar',
+  '系统识别不可用，点这里录音转文字':
+      'El reconocimiento del sistema no está disponible: toca para grabar y transcribir',
+  '录不了音，检查麦克风权限': 'No se puede grabar; revisa el permiso de micrófono',
+  '更多方式': 'Más formas',
+  '添加': 'Añadir',
+  '没有听清，再说一遍试试': 'No se ha entendido; dilo otra vez',
   '本机识别，不联网': 'Reconocimiento en el dispositivo, sin red',
   '点一下开始说话': 'Toca para hablar',
   '说的话会出现在这里，可以直接改': 'Lo que digas aparece aquí; puedes editarlo',
@@ -310,6 +340,10 @@ const Map<String, String> aiEs = {
   '模型': 'Modelo',
   '看图模型（留空就用上面那个）':
       'Modelo de visión (déjalo vacío para reutilizar el de arriba)',
+  '语音转文字模型（如 whisper-1）':
+      'Modelo de voz a texto (p. ej. whisper-1)',
+  '系统语音识别用不了时，录音会发到上面这个接口转成文字。':
+      'Cuando el reconocimiento del sistema no sirve, la grabación va a este endpoint para transcribirse.',
   '测试中…': 'Probando…',
   '连接正常': 'La conexión funciona',
   '测试失败': 'La prueba falló',
@@ -325,6 +359,15 @@ const Map<String, String> aiFr = {
   '正在听…（再点一下结束）': 'À l’écoute… (touchez encore pour arrêter)',
   '正在听…': 'À l’écoute…',
   '已停止，点这里再说': 'Arrêté — touchez ici pour reprendre',
+  '正在转写…': 'Transcription…',
+  '正在录音，说完点这里': 'Enregistrement — touchez ici quand vous avez fini',
+  '系统识别不可用，点这里录音转文字':
+      'La reconnaissance du système est indisponible — touchez pour enregistrer et transcrire',
+  '录不了音，检查麦克风权限':
+      'Impossible d’enregistrer ; vérifiez l’autorisation du micro',
+  '更多方式': 'Autres façons',
+  '添加': 'Ajouter',
+  '没有听清，再说一遍试试': 'C’est mal passé, répétez',
   '本机识别，不联网': 'Reconnaissance sur l’appareil, sans réseau',
   '点一下开始说话': 'Touchez pour parler',
   '说的话会出现在这里，可以直接改':
@@ -415,6 +458,10 @@ const Map<String, String> aiFr = {
   '模型': 'Modèle',
   '看图模型（留空就用上面那个）':
       'Modèle vision (laissez vide pour réutiliser celui du dessus)',
+  '语音转文字模型（如 whisper-1）':
+      'Modèle voix vers texte (p. ex. whisper-1)',
+  '系统语音识别用不了时，录音会发到上面这个接口转成文字。':
+      'Quand la reconnaissance du système est inutilisable, l’enregistrement part vers ce point d’accès pour être transcrit.',
   '测试中…': 'Test en cours…',
   '连接正常': 'La connexion fonctionne',
   '测试失败': 'Échec du test',
@@ -430,6 +477,15 @@ const Map<String, String> aiDe = {
   '正在听…（再点一下结束）': 'Ich höre zu… (noch einmal tippen zum Stoppen)',
   '正在听…': 'Ich höre zu…',
   '已停止，点这里再说': 'Gestoppt – hier tippen, um weiterzusprechen',
+  '正在转写…': 'Wird umgeschrieben…',
+  '正在录音，说完点这里': 'Aufnahme läuft – hier tippen, wenn du fertig bist',
+  '系统识别不可用，点这里录音转文字':
+      'Systemerkennung nicht verfügbar – hier tippen zum Aufnehmen und Umschreiben',
+  '录不了音，检查麦克风权限':
+      'Aufnahme nicht möglich – prüfe die Mikrofonberechtigung',
+  '更多方式': 'Weitere Wege',
+  '添加': 'Hinzufügen',
+  '没有听清，再说一遍试试': 'Nicht verstanden – bitte noch einmal',
   '本机识别，不联网': 'Erkennung auf dem Gerät, ohne Netzwerk',
   '点一下开始说话': 'Tippen und sprechen',
   '说的话会出现在这里，可以直接改':
@@ -520,6 +576,10 @@ const Map<String, String> aiDe = {
   '模型': 'Modell',
   '看图模型（留空就用上面那个）':
       'Vision-Modell (leer lassen, um das obige zu verwenden)',
+  '语音转文字模型（如 whisper-1）':
+      'Sprache-zu-Text-Modell (z. B. whisper-1)',
+  '系统语音识别用不了时，录音会发到上面这个接口转成文字。':
+      'Wenn die Systemerkennung nicht nutzbar ist, geht die Aufnahme an diesen Endpunkt und wird dort umgeschrieben.',
   '测试中…': 'Wird getestet…',
   '连接正常': 'Die Verbindung funktioniert',
   '测试失败': 'Test fehlgeschlagen',

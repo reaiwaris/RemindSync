@@ -6,11 +6,14 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/ai_client.dart';
 import '../data/ai_config.dart';
+import '../data/audio_recorder.dart';
 import '../data/file_bridge.dart';
 import '../data/link_reader.dart';
 import '../data/platform_caps.dart';
 import '../data/speech_bridge.dart';
 import '../l10n/app_locale.dart';
+import '../model/task.dart';
+import '../voice/quick_parse.dart';
 import 'haptics.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
@@ -58,13 +61,17 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   final TextEditingController _text = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  /// 正在听。
+  /// 正在听（系统识别）。
   bool _listening = false;
 
-  /// 这台设备上有没有可用的语音识别服务。
-  ///
-  /// 没有的话就不画录音那一块——画了点了没反应，比没有更让人火大。
+  /// 系统识别彻底不可用：改成录音 + AI 转写。
   bool _available = true;
+
+  /// 正在录音（给 AI 转写用）。
+  bool _recording = false;
+
+  /// 正在把录音送去转写。
+  bool _transcribing = false;
 
   /// 这次是不是本机（离线）识别。
   bool _onDevice = false;
@@ -155,18 +162,19 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     _focus.dispose();
     // 面板关了就别占着麦克风。
     SpeechBridge.cancel();
+    AudioRecorder.cancel();
     super.dispose();
   }
 
-  /// 进面板就开录：不用再点一下那个大圆钮。
+  /// 有没有「录音 → AI 转写」这条后路。
+  bool get _canTranscribe =>
+      PlatformCaps.supportsAudioRecording && AiConfig.current.canTranscribe;
+
+  /// 进面板就开始。
   ///
-  /// **先尝试、再判死**。以前是先问 `isAvailable()`，答 false 就整块不画——
-  /// 但有些国产 ROM 上那个查询会返回 false（语音服务是厂商助手自带的，注册
-  /// 方式不是标准 `RecognitionService`），实际却能识别。那样等于把能用的机型
-  /// 也挡在门外了。
-  ///
-  /// 现在一律先试：真的建不起识别器，原议会推 `unavailable` 回来，这里再把
-  /// 录音区收掉并显示说明。
+  /// 顺序是：**先让系统识别**（免费、离线、最快），它当场报「没有引擎」时再
+  /// 退到自己录音 + 用户接口转写。之所以不先问 `isRecognitionAvailable`：那个
+  /// 查询在很多国产 ROM 上会误报 false，而有些机型即使报 false 也能识别。
   Future<void> _prepareSpeech() async {
     await _startListening();
   }
@@ -243,8 +251,20 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
         });
         _stopDecay();
       case 'error':
-        // 「unavailable」不是一次识别失败，是这台设备根本没有识别引擎：
-        // 把录音区整块收掉，别再让用户对着一个点不动的圆钮试。
+        // 「unavailable」不是一次识别失败，是这台设备根本没有识别引擎。
+        // 这时候如果有 AI 转写这条后路，就直接切过去继续听——用户说的是
+        // 「我要把话变成字」，不该因为系统少个组件就卡住。
+        if (event.code == 'unavailable' && _canTranscribe) {
+          setState(() {
+            _available = false;
+            _listening = false;
+            _level = 0;
+            _error = null;
+          });
+          _stopDecay();
+          _startRecording();
+          return;
+        }
         final missing = event.code == 'unavailable';
         setState(() {
           _listening = false;
@@ -263,8 +283,65 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     }
   }
 
-  /// 语音结果怎么进输入框。
-  ///
+  /// 开始录音（给 AI 转写用）。
+  Future<void> _startRecording() async {
+    final ok = await AudioRecorder.start();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _error = tr('录不了音，检查麦克风权限'));
+      return;
+    }
+    setState(() {
+      _recording = true;
+      _level = 0;
+      _error = null;
+    });
+    _startDecay();
+  }
+
+  /// 停止录音并送去转写。
+  Future<void> _finishRecording() async {
+    final audio = await AudioRecorder.stop();
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _level = 0;
+    });
+    _stopDecay();
+    if (audio == null) {
+      setState(() => _error = tr('没有听到声音'));
+      return;
+    }
+    setState(() {
+      _transcribing = true;
+      _error = null;
+    });
+    try {
+      final text = await AiClient.transcribe(
+        config: AiConfig.current,
+        bytes: audio.bytes,
+        mime: audio.mime,
+        languageTag: _languageTag(),
+      );
+      if (!mounted) return;
+      setState(() => _transcribing = false);
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) {
+        setState(() => _error = tr('没有听清，再说一遍试试'));
+        return;
+      }
+      _appendText(trimmed);
+      _scheduleAuto();
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _transcribing = false;
+        _error = _messageFor(error);
+      });
+    }
+  }
+
+
   /// 语音那一段始终占据输入框里的同一段位置，后来的结果把它**换掉**；
   /// 用户自己敲的字在前面或后面，原样留着。
   void _syncText() {
@@ -601,6 +678,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
           return tr('返回格式看不懂，再试一次');
         case 'ai.error.emptyResult':
           return tr('没有识别出任务');
+        case 'ai.error.emptyAudio':
+          return tr('没有听到声音');
+        case 'ai.error.emptyTranscript':
+          return tr('没有听清，再说一遍试试');
       }
     }
     return tr('识别失败：{msg}', args: {'msg': '$error'});
@@ -677,8 +758,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final showVoice = PlatformCaps.supportsSpeechRecognition && _available;
+    // 系统识别坏了、但 AI 能转写时，仍然要显示语音区（走录音那条路）。
+    final showVoice = PlatformCaps.supportsSpeechRecognition || _canTranscribe;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
+    final configured = AiConfig.current.isConfigured;
     return Material(
       color: AppColors.page,
       borderRadius: AppRadius.sheet,
@@ -695,30 +778,28 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _grabber(),
+                  _topBar(configured),
                   const SizedBox(height: AppGap.gapLg),
                   if (showVoice) ...[
                     _voiceCard(),
                     const SizedBox(height: AppGap.gapLg),
-                  ] else if (PlatformCaps.supportsSpeechRecognition) ...[
-                    _noticeCard(
-                      tr('这台手机没装语音识别引擎，装上后这里会自动出现录音'),
-                    ),
-                    const SizedBox(height: AppGap.gapMd),
                   ],
                   _textCard(),
                   if (_attachmentNames.isNotEmpty) ...[
                     const SizedBox(height: AppGap.gapSm),
                     _attachmentChips(),
                   ],
-                  const SizedBox(height: AppGap.gapLg),
-                  _toolRow(),
                   if (_readingLink ||
                       _busy ||
+                      _transcribing ||
                       _error != null ||
-                      !AiConfig.current.isConfigured) ...[
+                      !configured) ...[
                     const SizedBox(height: AppGap.gapMd),
                     _statusArea(),
+                  ],
+                  if (!configured) ...[
+                    const SizedBox(height: AppGap.gapMd),
+                    _localSubmitButton(),
                   ],
                 ],
               ),
@@ -729,32 +810,107 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  Widget _grabber() {
-    return Center(
-      child: Container(
-        width: 36,
-        height: 4,
-        decoration: BoxDecoration(
-          color: AppColors.divider,
-          borderRadius: BorderRadius.circular(2),
-        ),
+  /// 顶上那一行：把手居中，右边一个「⋯」。
+  ///
+  /// 这个「⋯」里装的是**只有 AI 才做得到**的三件事：读图、拍照、读文件。
+  /// 没配接口时整颗按钮都不画——点开是一片「没配置」的菜单，比没有更烦。
+  Widget _topBar(bool configured) {
+    return SizedBox(
+      height: 40,
+      child: Stack(
+        children: [
+          Align(alignment: Alignment.center, child: _grabber()),
+          if (configured)
+            Align(
+              alignment: Alignment.centerRight,
+              child: PopupMenuButton<String>(
+                tooltip: tr('更多方式'),
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: AppColors.inkSecondary,
+                ),
+                color: AppColors.surfaceRaised,
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+                onSelected: (value) {
+                  Haptics.select();
+                  switch (value) {
+                    case 'photo':
+                      _pickImage(ImageSource.gallery);
+                    case 'camera':
+                      _pickImage(ImageSource.camera);
+                    case 'file':
+                      _pickFile();
+                    case 'link':
+                      _pasteFromClipboard();
+                  }
+                },
+                itemBuilder: (context) => [
+                  _menuItem('photo', Icons.image_rounded, tr('照片识别')),
+                  _menuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
+                  _menuItem('file', Icons.attach_file_rounded, tr('文件识别')),
+                  _menuItem('link', Icons.link_rounded, tr('复制链接')),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  /// 语音那一块：**没有按钮**，只是一条会动的波形和一行动作说明。
+  PopupMenuItem<String> _menuItem(String value, IconData icon, String label) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 44,
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: AppColors.inkSecondary),
+          const SizedBox(width: 10),
+          Text(label, style: const TextStyle(fontSize: 14)),
+        ],
+      ),
+    );
+  }
+
+  Widget _grabber() {
+    return Container(
+      width: 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: AppColors.divider,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+
+  /// 语音那一块：**没有按钮**，只有波形和一行状态。
   ///
-  /// 用户要的是「打开就开始说，关掉就结束」：中间再摆一个圆钮，等于每次
-  /// 都要先确认一遍「我现在能不能说」。所以这里只负责**显示状态**，开始和
-  /// 停止都由面板的生命周期决定（见 initState / dispose）。
+  /// 两种模式共用这一块：
+  /// * 系统识别能用 → 显示「正在听…」，音频交给系统的识别器；
+  /// * 系统识别当场报「没有引擎」→ 自动换成自己录音，说完点一下，音频送到
+  ///   用户自己的接口转写成文字。
   ///
-  /// 整块仍然可以点：万一中途自己停了，点一下能接着听——但不再画成按钮。
+  /// 整块都可以点：系统模式点一下是停/继续，录音模式点一下是「说完了」。
   Widget _voiceCard() {
+    final active = _listening || _recording;
+    final status = _transcribing
+        ? tr('正在转写…')
+        : _recording
+            ? tr('正在录音，说完点这里')
+            : _listening
+                ? tr('正在听…')
+                : (_available
+                    ? (_onDevice ? tr('本机识别，不联网') : tr('已停止，点这里再说'))
+                    : tr('系统识别不可用，点这里录音转文字'));
     return GestureDetector(
       onTap: () {
+        if (_transcribing) return;
         Haptics.select();
-        if (_listening) {
+        if (_recording) {
+          _finishRecording();
+        } else if (_listening) {
           _stopListening();
+        } else if (!_available && _canTranscribe) {
+          _startRecording();
         } else {
           _startListening();
         }
@@ -775,7 +931,7 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: _listening
+                    color: active
                         ? const Color(0xFFE5484D)
                         : AppColors.inkTertiary,
                     shape: BoxShape.circle,
@@ -784,28 +940,29 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    _listening
-                        ? tr('正在听…')
-                        : (_onDevice
-                            ? tr('本机识别，不联网')
-                            : tr('已停止，点这里再说')),
+                    status,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
-                      color:
-                          _listening ? AppColors.ink : AppColors.inkSecondary,
+                      color: active ? AppColors.ink : AppColors.inkSecondary,
                     ),
                   ),
                 ),
+                if (_transcribing)
+                  const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
               ],
             ),
             const SizedBox(height: AppGap.gapMd),
             VoiceWaveform(
-              active: _listening,
+              active: active,
               level: _level,
-              color: _listening ? AppColors.ink : AppColors.inkTertiary,
+              color: active ? AppColors.ink : AppColors.inkTertiary,
             ),
           ],
         ),
@@ -813,35 +970,57 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  /// 没有语音引擎时的一句话。
+  /// 没配 AI 时，把输入框这一句话直接变成一条任务。
   ///
-  /// 不再做成一张大卡片：这台设备上它是个**长期状态**，每次都占掉半屏，
-  /// 反而把真正能用的输入区挤下去了。一行小字说完就行。
-  Widget _noticeCard(String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(
-            Icons.mic_off_rounded,
-            size: 15,
-            color: AppColors.inkTertiary,
-          ),
+  /// 「只走一种样式」的另一半：没有接口也能用这张纸。语音（如果系统支持）
+  /// 或手打一句，点一下就是一条，不必先去设置里填一堆东西。
+  Widget _localSubmitButton() {
+    final enabled = _text.text.trim().isNotEmpty;
+    return SizedBox(
+      height: 46,
+      child: FilledButton(
+        onPressed: enabled ? _submitLocally : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.ink,
+          foregroundColor: AppColors.onInk,
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.control),
         ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: AppColors.inkMeta,
-            ),
-          ),
+        child: Text(
+          tr('添加'),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
-      ],
+      ),
     );
+  }
+
+  void _submitLocally() {
+    final text = _text.text.trim();
+    if (text.isEmpty) return;
+    Haptics.select();
+    final parsed = QuickParse.parse(text);
+    final title = parsed.title.trim().isEmpty ? text : parsed.title.trim();
+    Navigator.of(context).pop(<AiTaskDraft>[
+      AiTaskDraft(
+        title: title,
+        dueAt: parsed.dueAt,
+        priority: _priorityFromName(parsed.priority),
+        tags: parsed.tags,
+        remindMinutes: (parsed.reminderOffsetSecs ?? 0) ~/ 60,
+      ),
+    ]);
+  }
+
+  static Priority _priorityFromName(String name) {
+    switch (name) {
+      case 'high':
+        return Priority.high;
+      case 'medium':
+        return Priority.medium;
+      case 'low':
+        return Priority.low;
+      default:
+        return Priority.none;
+    }
   }
 
   /// 输入区：**没有底色、没有边框**，就是一块可以直接写的空白。
@@ -870,72 +1049,6 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     );
   }
 
-  /// 四路输入：照片、拍照、文件、复制链接。
-  ///
-  /// 四个方块**撑满整行**（等分内容宽度），两端的边缘和上面的输入区完全
-  /// 对齐——之前方块固定 46 宽居中，排头会往里缩 25dp，看着和文字开头错位。
-  /// 圆角走 [AppRadius.control]，和系统里改圆角一起变。
-  Widget _toolRow() {
-    return Row(
-      spacing: AppGap.gapSm,
-      children: [
-        _toolButton(
-          icon: Icons.image_rounded,
-          label: tr('照片识别'),
-          onTap: () => _pickImage(ImageSource.gallery),
-        ),
-        _toolButton(
-          icon: Icons.photo_camera_rounded,
-          label: tr('拍照识别'),
-          onTap: () => _pickImage(ImageSource.camera),
-        ),
-        _toolButton(
-          icon: Icons.attach_file_rounded,
-          label: tr('文件识别'),
-          onTap: _pickFile,
-        ),
-        _toolButton(
-          icon: Icons.link_rounded,
-          label: tr('复制链接'),
-          onTap: _pasteFromClipboard,
-        ),
-      ],
-    );
-  }
-
-  Widget _toolButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: _busy ? null : onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              height: 46,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.chipFill,
-                borderRadius: AppRadius.control,
-              ),
-              child: Icon(icon, size: 21, color: AppColors.ink),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: AppColors.inkMeta),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _attachmentChips() {
     return Wrap(
