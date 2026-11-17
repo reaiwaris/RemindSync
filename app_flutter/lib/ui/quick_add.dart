@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/ai_client.dart';
 import '../model/task.dart';
 import 'adaptive.dart';
 import 'composer_sheet.dart';
@@ -22,12 +23,18 @@ Future<void> showQuickAdd(
   required TaskItem draft,
   required List<String> lists,
   required ValueChanged<TaskItem> onSave,
+  Future<void> Function(List<AiTaskDraft> drafts)? onAiDrafts,
 }) {
   Haptics.select();
   Widget builder(BuildContext context) => ComposerSheet(
         task: draft,
         lists: lists,
         onSave: onSave,
+        onAiDrafts: onAiDrafts,
+        // 快捷添加里带语音条：「先说一句，再改两个字」比纯打字快。
+        // 编辑已有任务那张纸不带——改一件东西不需要重说一遍。
+        showVoice: true,
+        // 键盘照旧自动弹：这张纸的本职是「打一句话」，语音是它多出来的一只手。
         autofocus: true,
       );
   // 平板上仍然是底部面板：快捷添加是「随手记一句」，从屏幕中间弹出来

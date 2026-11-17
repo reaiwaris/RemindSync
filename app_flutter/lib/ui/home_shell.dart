@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 import '../data/ai_client.dart';
-import '../data/ai_config.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/clip_candidate.dart';
@@ -15,8 +14,6 @@ import '../data/onboarding.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
 import '../l10n/app_locale.dart';
-import 'ai_capture_sheet.dart';
-import 'ai_review_sheet.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
@@ -44,6 +41,7 @@ import 'sync_status_dialog.dart';
 import 'task_card.dart';
 import 'task_detail_sheet.dart';
 import 'spring_sheet.dart';
+import 'quick_add.dart';
 import 'theme.dart';
 import 'swipe_coordinator.dart';
 import 'toast_overlay.dart';
@@ -1425,11 +1423,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           title: '',
           dueAt: _defaultDueAt(day),
         );
-    // 新任务都走**同一张纸**：写一句话、说一句、或者从「⋯」里丢张图进来。
-    // 以前在设置里分成「手动输入 / AI 智能录入」两条路，用户得先想清楚自己
-    // 是哪种人；现在只有一个入口，语音和 AI 都在里面按需生效。
+    // 新任务都走**原来那张纸**（「一句话建一条」）：写一句、说一句，或者从
+    // 右上「⋯」丢张图进来。语音在纸上自己开录，系统识别不行时自动用 AI 转写。
     if (isNew) {
-      void_apply(_openAiCapture());
+      showQuickAdd(
+        context,
+        draft: target,
+        lists: _lists.skip(1).toList(),
+        onSave: (saved) => void_apply(_persist(saved)),
+        onAiDrafts: _persistAiDrafts,
+      );
       return;
     }
     showSpringSheet<void>(
@@ -1452,47 +1455,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         },
       ),
     );
-  }
-
-  /// 「+」走 AI 智能录入：采集 → 识别 → 验收 → 落库。
-  ///
-  /// 中间那一步（验收）不能省：AI 拆错一条、把备注当标题、给错时间，
-  /// 都很常见，直接落库就没有退路了。
-  Future<void> _openAiCapture() async {
-    final drafts = await showAiCaptureSheet(
-      context,
-      onRecognize: (text, attachments) => AiClient.extractTasks(
-        config: AiConfig.current,
-        text: text,
-        attachments: attachments,
-      ),
-      // 「还没配置接口」时，采集面板上那个「去设置」按钮走这里。
-      // 先把采集面板收掉再进设置：两个页面叠着推会打架。
-      onOpenSettings: () async {
-        Navigator.of(context).pop();
-        await Future<void>.delayed(const Duration(milliseconds: 260));
-        if (mounted) await _openSettings();
-      },
-    );
-    if (drafts == null || drafts.isEmpty || !mounted) return;
-
-    // 只拆出一条时，验收页没什么可验收的：一张卡、一个按钮，点下去只是
-    // 「确认我确实想加」。直接进清单，再给一句能撤回的提示，比多一步更顺。
-    // 两条以上才值得逐条看——拆错、拆碎的可能都在这一步暴露。
-    if (drafts.length == 1) {
-      final created = await _persistAiDrafts(drafts);
-      if (!mounted || created.isEmpty) return;
-      final task = created.single;
-      _announce(
-        tr('已加入「{title}」', args: {'title': task.title}),
-        undo: () => _softDeleteTask(task),
-      );
-      return;
-    }
-
-    final confirmed = await showAiReviewSheet(context, drafts: drafts);
-    if (confirmed == null || confirmed.isEmpty || !mounted) return;
-    await _persistAiDrafts(confirmed);
   }
 
   /// 把验收过的草稿一条条落库，提醒也各自排上。返回真正写进去的那些。

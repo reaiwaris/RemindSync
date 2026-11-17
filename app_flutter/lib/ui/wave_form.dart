@@ -47,10 +47,18 @@ class _VoiceWaveformState extends State<VoiceWaveform>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1100),
-  )..repeat();
+  );
 
   /// 平滑过的强度：识别结果是跳着来的，直接用会一格一格地顿。
   double _level = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // **没在说话时不要空转**：一条永不结束的动画会让所有 `pumpAndSettle`
+    // 卡死（测试里最难查的那种超时），也让设备白白刷新一帧。
+    if (widget.active) _controller.repeat();
+  }
 
   @override
   void didUpdateWidget(VoiceWaveform oldWidget) {

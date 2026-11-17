@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../data/ai_client.dart';
+import '../data/ai_config.dart';
+import '../data/file_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'haptics.dart';
+import 'inline_voice_input.dart';
 import 'reminder_picker.dart';
+import 'ai_review_sheet.dart';
 import 'smart_composer.dart';
 import 'theme.dart';
 
@@ -31,6 +37,8 @@ class ComposerSheet extends StatefulWidget {
     this.autofocus = false,
     this.notesAlwaysVisible = false,
     this.showTagChips = false,
+    this.onAiDrafts,
+    this.showVoice = false,
   });
 
   /// 初始任务。新建时标题是空的，详情页里是任务本身。
@@ -54,6 +62,14 @@ class ComposerSheet extends StatefulWidget {
   ///
   /// 快捷添加里不列：标签就在标题里（带灰底），再列一遍是重复。
   final bool showTagChips;
+
+  /// 「⋯」里图片/文件被 AI 拆成多条时，交给上层去落库。
+  ///
+  /// 只拆出一条时不走这里：直接填进这张纸，用户还能改。
+  final Future<void> Function(List<AiTaskDraft> drafts)? onAiDrafts;
+
+  /// 显示语音条（快捷添加里开，编辑详情时不开——改一件东西不需要重说一遍）。
+  final bool showVoice;
 
   @override
   State<ComposerSheet> createState() => _ComposerSheetState();
@@ -91,6 +107,12 @@ class _ComposerSheetState extends State<ComposerSheet> {
   /// 认完之后剩下的标题、备注。
   String _title = '';
   String _notes = '';
+
+  /// 语音/图片这一路报的错。
+  String? _voiceError;
+
+  /// 「⋯」里正在等 AI 拆图。
+  bool _aiBusy = false;
 
   /// 现在生效的标签。
   List<String> _tags = [];
@@ -425,6 +447,25 @@ class _ComposerSheetState extends State<ComposerSheet> {
       children: [
         // 顶上只有那条把手：告诉用户这张纸可以往下划走。
         const SheetHandle(),
+        if (widget.showVoice) _voiceAndMore(),
+        if (_voiceError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded,
+                    size: 14, color: Color(0xFFE5484D)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _voiceError!,
+                    style: const TextStyle(
+                        fontSize: 12, color: Color(0xFFE5484D)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
           child: Column(
@@ -510,6 +551,190 @@ class _ComposerSheetState extends State<ComposerSheet> {
         child: sheet,
       ),
     );
+  }
+
+  /// 语音条 + 右边的「⋯」。
+  ///
+  /// 这两样都长在**原来那张纸**上，而不是另开一个面板：用户要的是「写一句话
+  /// 建一条」的熟悉样子，语音和图片只是它多出来的两只手。
+  Widget _voiceAndMore() {
+    final configured = AiConfig.current.isConfigured;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: InlineVoiceInput(
+              onText: (text) => _composer.insertText(text),
+              onError: (message) {
+                if (mounted) setState(() => _voiceError = message);
+              },
+            ),
+          ),
+          if (configured) ...[
+            const SizedBox(width: 8),
+            PopupMenuButton<String>(
+              tooltip: tr('更多方式'),
+              enabled: !_aiBusy,
+              padding: EdgeInsets.zero,
+              icon: _aiBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(Icons.more_horiz_rounded,
+                      color: AppColors.inkSecondary),
+              color: AppColors.surfaceRaised,
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+              onSelected: (value) {
+                Haptics.select();
+                switch (value) {
+                  case 'photo':
+                    _readImage(fromCamera: false);
+                  case 'camera':
+                    _readImage(fromCamera: true);
+                  case 'file':
+                    _readFile();
+                }
+              },
+              itemBuilder: (context) => [
+                _aiMenuItem('photo', Icons.image_rounded, tr('照片识别')),
+                _aiMenuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
+                _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _aiMenuItem(
+      String value, IconData icon, String label) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 44,
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: AppColors.inkSecondary),
+          const SizedBox(width: 10),
+          Text(label, style: const TextStyle(fontSize: 14)),
+        ],
+      ),
+    );
+  }
+
+  /// 走 AI 读一张图（相册或相机）。
+  Future<void> _readImage({required bool fromCamera}) async {
+    Haptics.select();
+    setState(() => _aiBusy = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 2160,
+        maxHeight: 2160,
+        imageQuality: 88,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await _runAi([
+        AiAttachment(bytes: bytes, mime: picked.mimeType ?? 'image/jpeg'),
+      ]);
+    } on Object catch (error) {
+      if (mounted) setState(() => _voiceError = '$error');
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  /// 走 AI 读一个文件（图片当图，文本并进标题）。
+  Future<void> _readFile() async {
+    Haptics.select();
+    setState(() => _aiBusy = true);
+    try {
+      final file = await FileBridge.pick();
+      if (file == null) return;
+      if (file.isImage) {
+        await _runAi([AiAttachment(bytes: file.bytes, mime: file.mime)]);
+        return;
+      }
+      if (file.isText) {
+        final content = file.asText.trim();
+        if (content.isEmpty) {
+          if (mounted) setState(() => _voiceError = tr('这个文件是空的'));
+          return;
+        }
+        _composer.insertText(content);
+        return;
+      }
+      if (mounted) setState(() => _voiceError = tr('只支持图片和文本文件'));
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  /// 把附件交给 AI，再按条数决定怎么收场。
+  Future<void> _runAi(List<AiAttachment> attachments) async {
+    if (!AiConfig.current.isConfigured) {
+      if (mounted) setState(() => _voiceError = tr('AI 接口还没配置'));
+      return;
+    }
+    try {
+      final drafts = await AiClient.extractTasks(
+        config: AiConfig.current,
+        text: _title,
+        attachments: attachments,
+      );
+      if (!mounted) return;
+      if (drafts.isEmpty) {
+        setState(() => _voiceError = tr('没有识别出任务'));
+        return;
+      }
+      if (drafts.length == 1) {
+        // 一条：直接填进这张纸，用户还能改时间、改标题。不弹验收。
+        _applyDraft(drafts.single);
+        setState(() => _voiceError = null);
+        return;
+      }
+      // 多条：这张纸放不下，先让用户逐条过一遍，确认了再交上层落库。
+      final onAiDrafts = widget.onAiDrafts;
+      if (onAiDrafts == null) {
+        _applyDraft(drafts.first);
+        return;
+      }
+      final confirmed = await showAiReviewSheet(context, drafts: drafts);
+      if (confirmed == null || confirmed.isEmpty) return;
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+      await onAiDrafts(confirmed);
+    } on Object catch (error) {
+      if (mounted) setState(() => _voiceError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+    }
+  }
+
+  /// 把一条 AI 草稿填进当前这张纸。
+  void _applyDraft(AiTaskDraft draft) {
+    if (draft.title.trim().isNotEmpty) {
+      _composer.setTitle(draft.title.trim());
+      _title = draft.title.trim();
+    }
+    setState(() {
+      if (draft.dueAt != null) {
+        _pickedDue = draft.dueAt;
+        _pickedAllDay = false;
+      }
+      if (draft.priority != Priority.none) _pickedPriority = draft.priority;
+      if (draft.remindMinutes > 0) _reminders = {draft.remindMinutes};
+      _strong = draft.strongReminder;
+      if (draft.tags.isNotEmpty) {
+        _tags = [...{..._tags, ...draft.tags}];
+        _composer.setTitle(
+          [draft.title.trim(), ..._tags.map((t) => '#$t')].join(' '),
+        );
+      }
+    });
   }
 
   /// 标签排成一排小片，点一下就删掉。

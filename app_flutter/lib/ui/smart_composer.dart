@@ -54,6 +54,12 @@ class SmartComposerController {
   /// 就是分隔——几个井号就是几个标签。
   void insertTag() => _state?._insertTag();
 
+  /// 把一段文字接到标题光标处（语音识别出来的话走这里）。
+  void insertText(String text) => _state?._insertText(text);
+
+  /// 整条替换标题（AI 把图片读成一条任务时用）。
+  void setTitle(String text) => _state?._setTitle(text);
+
   /// 把光标放回标题：用户点完标签按钮还想接着改标题时用。
   void focusTitle() => _state?._titleFocus.requestFocus();
 
@@ -212,6 +218,41 @@ class _SmartComposerState extends State<SmartComposer> {
     );
     _syncing = false;
     _titleFocus.requestFocus();
+    _reparse();
+  }
+
+  /// 把一段文字（语音识别结果）接到光标处。
+  ///
+  /// 和插入井号同一个路子：先按光标切开，拼上，再把光标放到新文字后面。
+  /// 不聚焦标题——用户可能还在说话，弹键盘会把这张纸顶得老高。
+  void _insertText(String value) {
+    final insert = value.trim();
+    if (insert.isEmpty) return;
+    final text = _title.text;
+    final selection = _title.selection;
+    final offset = selection.isValid ? selection.start : text.length;
+    final before = text.substring(0, offset);
+    final after = text.substring(offset);
+    final needsSpace = before.isNotEmpty && !before.endsWith(' ');
+    final piece = needsSpace ? ' $insert' : insert;
+    final next = '$before$piece$after';
+    _syncing = true;
+    _title.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: before.length + piece.length),
+    );
+    _syncing = false;
+    _reparse();
+  }
+
+  /// 整条替换标题，光标放到末尾。
+  void _setTitle(String value) {
+    _syncing = true;
+    _title.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    _syncing = false;
     _reparse();
   }
 
