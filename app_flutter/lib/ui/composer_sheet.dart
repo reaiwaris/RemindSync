@@ -461,18 +461,28 @@ class _ComposerSheetState extends State<ComposerSheet> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              SmartComposer(
-                controller: _composer,
-                initialTitle: widget.task.title,
-                initialNotes: widget.task.notes ?? '',
-                autofocus: widget.autofocus,
-                notesAlwaysVisible: widget.notesAlwaysVisible,
-                onChanged: _onComposerChanged,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SmartComposer(
+                      controller: _composer,
+                      initialTitle: widget.task.title,
+                      initialNotes: widget.task.notes ?? '',
+                      autofocus: widget.autofocus,
+                      notesAlwaysVisible: widget.notesAlwaysVisible,
+                      onChanged: _onComposerChanged,
+                    ),
+                  ),
+                  // 输入框右侧那一列：AI 识别 + 「⋯」。只有配好 AI 的时候才出现，
+                  // 没配就还是原来那张干干净净的纸。
+                  if (AiConfig.current.isConfigured) _inputActions(),
+                ],
               ),
               if (widget.showTagChips) _tagChips(),
             ],
@@ -518,19 +528,9 @@ class _ComposerSheetState extends State<ComposerSheet> {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) _saveOnExit();
       },
-      // 「⋯」**绝对定位在右上角**：不占正文一行，也不和工具栏里那五个按钮
-      // 抢位置。放在 Stack 里，纸多高它就浮在纸的右上角。
-      child: Stack(
-        children: [
-          content,
-          if (AiConfig.current.isConfigured)
-            Positioned(
-              top: 6,
-              right: 8,
-              child: _aiMenuButton(),
-            ),
-        ],
-      ),
+      // 「⋯」和 AI 识别现在长在标题输入框右侧（见上面那一段），这里不再
+      // 需要浮层。
+      child: content,
     );
 
     final sheet = GlassSurface(
@@ -559,22 +559,66 @@ class _ComposerSheetState extends State<ComposerSheet> {
     );
   }
 
-  /// 右上角那颗「⋯」。
+  /// 输入框右侧那一列：上面「AI 识别」，下面「⋯」。
   ///
-  /// 里面只有 AI 才做得到的三件事：读图、拍照、读文件。它**浮在纸的右上角**
-  /// （见 build 里的 Positioned），不占正文一行，也不和工具栏那五个按钮抢位置。
-  Widget _aiMenuButton() {
+  /// 竖着放而不是横着挤在标题右边：手机上多两个图标，标题就少一截宽度；
+  /// 竖排只吃掉 40dp，标题几乎不受影响，视觉上也是「标题 + 它的两个动作」。
+  Widget _inputActions() {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _tinyAction(
+            icon: Icons.auto_awesome_rounded,
+            tooltip: tr('AI 识别'),
+            onTap: _aiBusy ? null : _recognizeText,
+          ),
+          const SizedBox(height: 2),
+          _tinyMenuAction(),
+        ],
+      ),
+    );
+  }
+
+  /// 输入框右侧的小图标按钮：没有底色，只有图标本身。
+  Widget _tinyAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.control,
+        child: SizedBox(
+          width: 36,
+          height: 34,
+          child: _aiBusy
+              ? const Center(
+                  child: SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Center(
+                  child: Icon(icon, size: 20, color: AppColors.inkSecondary),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tinyMenuAction() {
     return PopupMenuButton<String>(
       tooltip: tr('更多方式'),
       enabled: !_aiBusy,
       padding: EdgeInsets.zero,
-      icon: _aiBusy
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Icon(Icons.more_horiz_rounded, color: AppColors.inkSecondary),
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+      icon: Icon(Icons.more_horiz_rounded,
+          size: 20, color: AppColors.inkSecondary),
       color: AppColors.surfaceRaised,
       shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
       onSelected: (value) {
@@ -594,6 +638,39 @@ class _ComposerSheetState extends State<ComposerSheet> {
         _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
       ],
     );
+  }
+
+  /// 把当前标题交给 AI 拆一遍（文字这条路）。
+  Future<void> _recognizeText() async {
+    final text = _title.trim();
+    if (text.isEmpty) {
+      setState(() => _aiError = tr('先说点什么，或者输入一句'));
+      return;
+    }
+    if (!AiConfig.current.isConfigured) {
+      setState(() => _aiError = tr('AI 接口还没配置'));
+      return;
+    }
+    Haptics.select();
+    setState(() {
+      _aiBusy = true;
+      _aiError = null;
+    });
+    try {
+      final drafts = await AiClient.extractTasks(
+        config: AiConfig.current,
+        text: text,
+      );
+      if (!mounted) return;
+      await _handleDrafts(drafts);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(
+            () => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+      }
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
   }
   PopupMenuItem<String> _aiMenuItem(
       String value, IconData icon, String label) {
@@ -672,30 +749,37 @@ class _ComposerSheetState extends State<ComposerSheet> {
         attachments: attachments,
       );
       if (!mounted) return;
-      if (drafts.isEmpty) {
-        setState(() => _aiError = tr('没有识别出任务'));
-        return;
-      }
-      if (drafts.length == 1) {
-        // 一条：直接填进这张纸，用户还能改时间、改标题。不弹验收。
-        _applyDraft(drafts.single);
-        setState(() => _aiError = null);
-        return;
-      }
-      // 多条：这张纸放不下，先让用户逐条过一遍，确认了再交上层落库。
-      final onAiDrafts = widget.onAiDrafts;
-      if (onAiDrafts == null) {
-        _applyDraft(drafts.first);
-        return;
-      }
-      final confirmed = await showAiReviewSheet(context, drafts: drafts);
-      if (confirmed == null || confirmed.isEmpty) return;
-      if (!mounted) return;
-      Navigator.of(context).maybePop();
-      await onAiDrafts(confirmed);
+      await _handleDrafts(drafts);
     } on Object catch (error) {
       if (mounted) setState(() => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
     }
+  }
+
+  /// AI 返回之后怎么收场：一条填进来，多条弹验收。
+  ///
+  /// 文字识别和图片识别共用这一段——两边只差「交给 AI 的是什么」。
+  Future<void> _handleDrafts(List<AiTaskDraft> drafts) async {
+    if (drafts.isEmpty) {
+      setState(() => _aiError = tr('没有识别出任务'));
+      return;
+    }
+    if (drafts.length == 1) {
+      // 一条：直接填进这张纸，用户还能改时间、改标题。不弹验收。
+      _applyDraft(drafts.single);
+      setState(() => _aiError = null);
+      return;
+    }
+    // 多条：这张纸放不下，先让用户逐条过一遍，确认了再交上层落库。
+    final onAiDrafts = widget.onAiDrafts;
+    if (onAiDrafts == null) {
+      _applyDraft(drafts.first);
+      return;
+    }
+    final confirmed = await showAiReviewSheet(context, drafts: drafts);
+    if (confirmed == null || confirmed.isEmpty) return;
+    if (!mounted) return;
+    Navigator.of(context).maybePop();
+    await onAiDrafts(confirmed);
   }
 
   /// 把一条 AI 草稿填进当前这张纸。

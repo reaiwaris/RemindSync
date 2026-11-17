@@ -24,6 +24,8 @@ const Map<String, String> aiEn = {
       'System recognition is unavailable — tap to record and transcribe',
   '录不了音，检查麦克风权限': 'Cannot record — check the microphone permission',
   '更多方式': 'More ways',
+  'AI 识别': 'Read with AI',
+  '先说点什么，或者输入一句': 'Type or say something first',
   '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
       'This endpoint has no speech-to-text; use one that has it, or install a speech engine',
   '转写模型不对，检查设置里的「语音转文字模型」':
@@ -148,6 +150,8 @@ const Map<String, String> aiJa = {
       '端末の音声認識が使えません。ここを押すと録音して文字にします',
   '录不了音，检查麦克风权限': '録音できません。マイクの権限を確認してください',
   '更多方式': 'その他の方法',
+  'AI 识别': 'AI で読み取る',
+  '先说点什么，或者输入一句': 'まず何か入力するか話してください',
   '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
       'この接続先には音声→文字がありません。対応サービスに変えるか、音声認識エンジンを入れてください',
   '转写模型不对，检查设置里的「语音转文字模型」':
@@ -265,6 +269,8 @@ const Map<String, String> aiEs = {
       'El reconocimiento del sistema no está disponible: toca para grabar y transcribir',
   '录不了音，检查麦克风权限': 'No se puede grabar; revisa el permiso de micrófono',
   '更多方式': 'Más formas',
+  'AI 识别': 'Leer con IA',
+  '先说点什么，或者输入一句': 'Escribe o di algo primero',
   '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
       'Este endpoint no tiene voz a texto; usa uno que sí lo tenga o instala un motor de voz',
   '转写模型不对，检查设置里的「语音转文字模型」':
@@ -390,6 +396,8 @@ const Map<String, String> aiFr = {
   '录不了音，检查麦克风权限':
       'Impossible d’enregistrer ; vérifiez l’autorisation du micro',
   '更多方式': 'Autres façons',
+  'AI 识别': 'Lire avec l’IA',
+  '先说点什么，或者输入一句': 'Écrivez ou dites d’abord quelque chose',
   '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
       'Ce point d’accès n’offre pas la transcription ; utilisez-en un qui le fait, ou installez un moteur vocal',
   '转写模型不对，检查设置里的「语音转文字模型」':
@@ -516,6 +524,8 @@ const Map<String, String> aiDe = {
   '录不了音，检查麦克风权限':
       'Aufnahme nicht möglich – prüfe die Mikrofonberechtigung',
   '更多方式': 'Weitere Wege',
+  'AI 识别': 'Mit KI lesen',
+  '先说点什么，或者输入一句': 'Sag oder tippe zuerst etwas',
   '这个接口没有语音转写，换一个支持的服务，或装个语音识别引擎':
       'Dieser Endpunkt hat kein Sprache-zu-Text; nimm einen, der es kann, oder installiere eine Spracherkennung',
   '转写模型不对，检查设置里的「语音转文字模型」':
