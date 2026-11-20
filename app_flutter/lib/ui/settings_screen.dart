@@ -2809,7 +2809,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 「关于 → 检查更新」：只在用户点的时候请求一次，没有后台轮询。
   ///
   /// 三种结果都只说人话：已是最新 / 有新版本（弹窗给下载页）/ 检查失败。
-  /// 网络、超时、接口格式这些细节只进日志，不往界面上抛。
+  /// 失败时**按原因分开说**——「连不上」和「服务器返回 503」是两件完全不同
+  /// 的事，一句「请稍后重试」让用户只能反复点。
   Future<void> _checkForUpdates() async {
     if (_checkingUpdate) return;
     Haptics.select();
@@ -2830,7 +2831,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     switch (result.status) {
       case UpdateStatus.failed:
-        showToast(context, tr('检查失败，请稍后重试'));
+        showToast(context, _updateFailureText(result));
         return;
       case UpdateStatus.upToDate:
         showToast(
@@ -2854,8 +2855,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// 有新版时的弹窗：当前版本 → 最新版本，以及「立即更新 / 打开下载页 / 稍后」。
+  /// 检查失败时说什么。
   ///
+  /// 一句「请稍后重试」把所有情况都说成同一件事：用户没法判断是自己网断了、
+  /// 还是服务器那边出毛病，只能反复点。这里按原因说清卡在哪一步。
+  String _updateFailureText(UpdateCheckResult result) {
+    switch (result.failure) {
+      case UpdateFailure.timeout:
+        return tr('更新服务器没响应（超时），稍后再试');
+      case UpdateFailure.badStatus:
+        return tr('更新服务器返回 {code}，稍后再试',
+            args: {'code': '${result.statusCode ?? 0}'});
+      case UpdateFailure.badResponse:
+        return tr('更新服务器返回的内容看不懂，稍后再试');
+      case UpdateFailure.offline:
+      case null:
+        return tr('连不上更新服务器，检查一下网络再试');
+    }
+  }
+
+  /// 有新版时的弹窗：当前版本 → 最新版本，以及「立即更新 / 打开下载页 / 稍后」。
   /// 三个按钮纵向排列：主按钮在上、次要按钮在中间、「稍后」是文字按钮垫底。
   /// 以前是一排横着的 Material actions，和下面的下载进度框一个横一个竖，用户
   /// 看两次弹窗像两个应用。现在两个弹窗共用 [_UpdateDialogFrame]：内边距 20、

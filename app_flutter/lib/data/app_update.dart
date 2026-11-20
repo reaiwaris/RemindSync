@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -12,8 +13,11 @@ const String apkAssetSuffix = '.apk';
 const String latestReleaseApi =
     'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases/latest';
 
-/// 用户点「检查更新」后最多等 8 秒：超时就当失败，界面给一句人话提示。
-const Duration updateCheckTimeout = Duration(seconds: 8);
+/// 用户点「检查更新」后最多等 12 秒：超时就当失败，界面给一句人话提示。
+///
+/// 12 而不是 8：国内移动网络第一次 TLS 握手偶尔要好几秒，8 秒会把「其实
+/// 能通」的请求判成超时，用户看到的就是一句莫名的「检查失败」。
+const Duration updateCheckTimeout = Duration(seconds: 12);
 
 /// 接口没给 `html_url` 时的兜底下载页（Gitee 的 release 列表）。
 const String releasePageFallback =
@@ -47,6 +51,29 @@ class ReleaseInfo {
 /// 手动检查更新的结果。
 enum UpdateStatus { upToDate, updateAvailable, failed }
 
+/// 检查更新为什么失败。
+///
+/// 以前所有失败都收成一句「检查失败，请稍后重试」——用户看不出是**自己没网**、
+/// 还是**服务器那边出问题**，只能反复点。四种原因分开，界面就能说清卡在哪一步：
+///
+///   * [offline]     —— 根本没连上（DNS 解析不了、无网、TLS 握手失败）；
+///   * [timeout]     —— 连上了，但服务器太久没回话；
+///   * [badStatus]   —— 服务器回了，状态码不是 200（404 / 403 / 5xx）；
+///   * [badResponse] —— 回了 200，但内容不是预期的 JSON（接口变了、被劫持）。
+enum UpdateFailure {
+  /// 连不上服务器。
+  offline,
+
+  /// 服务器没在限定时间内回话。
+  timeout,
+
+  /// 服务器返回了非 200 的状态码。
+  badStatus,
+
+  /// 返回的内容解析不出 release 信息。
+  badResponse,
+}
+
 @immutable
 class UpdateCheckResult {
   const UpdateCheckResult._({
@@ -55,6 +82,8 @@ class UpdateCheckResult {
     this.latestVersion,
     this.downloadUrl,
     this.apkUrl,
+    this.failure,
+    this.statusCode,
   });
 
   const UpdateCheckResult.upToDate({
@@ -79,8 +108,16 @@ class UpdateCheckResult {
           apkUrl: apkUrl,
         );
 
-  const UpdateCheckResult.failed({required String currentVersion})
-      : this._(status: UpdateStatus.failed, currentVersion: currentVersion);
+  const UpdateCheckResult.failed({
+    required String currentVersion,
+    UpdateFailure failure = UpdateFailure.offline,
+    int? statusCode,
+  }) : this._(
+          status: UpdateStatus.failed,
+          currentVersion: currentVersion,
+          failure: failure,
+          statusCode: statusCode,
+        );
 
   final UpdateStatus status;
 
@@ -95,6 +132,12 @@ class UpdateCheckResult {
 
   /// 应用内下载用的 APK 直链；release 里没有 APK 资产时为 null。
   final String? apkUrl;
+
+  /// 失败原因；成功时为 null。
+  final UpdateFailure? failure;
+
+  /// 服务器返回的状态码（只有 [UpdateFailure.badStatus] 时有值）。
+  final int? statusCode;
 }
 
 /// 把 `v1.85.15`、`1.85.15+1864`、` 1.85.15 ` 统一成 `1.85.15`。
@@ -202,15 +245,31 @@ Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
   try {
     final response = await client.get(
       Uri.parse(latestReleaseApi),
-      headers: const {'Accept': 'application/json'},
+      // 带上 UA：Gitee 前面的 CDN 会拦「一个 UA 都没有」的请求（浏览器和 curl
+      // 都自带一个，所以从电脑上试总是好的，手机上却可能被挡）。
+      headers: const {
+        'Accept': 'application/json',
+        'User-Agent': 'RemindSync/$appVersion (Android)',
+      },
+      // 国内移动网络第一次 TLS 握手偶尔要好几秒，8 秒会把「其实能通」的请求
+      // 判成超时。12 秒仍然是一个用户愿意等的长度。
     ).timeout(updateCheckTimeout);
 
     if (response.statusCode != 200) {
-      return UpdateCheckResult.failed(currentVersion: currentVersion);
+      debugPrint('update check bad status: ${response.statusCode}');
+      return UpdateCheckResult.failed(
+        currentVersion: currentVersion,
+        failure: UpdateFailure.badStatus,
+        statusCode: response.statusCode,
+      );
     }
     final release = parseLatestRelease(response.body);
     if (release == null) {
-      return UpdateCheckResult.failed(currentVersion: currentVersion);
+      debugPrint('update check unparsable body (${response.body.length} chars)');
+      return UpdateCheckResult.failed(
+        currentVersion: currentVersion,
+        failure: UpdateFailure.badResponse,
+      );
     }
     if (isNewerVersion(release.version, currentVersion)) {
       return UpdateCheckResult.updateAvailable(
@@ -224,10 +283,19 @@ Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
       currentVersion: currentVersion,
       latestVersion: release.version,
     );
+  } on TimeoutException catch (error) {
+    debugPrint('update check timed out: $error');
+    return UpdateCheckResult.failed(
+      currentVersion: currentVersion,
+      failure: UpdateFailure.timeout,
+    );
   } on Object catch (error) {
-    // TimeoutException / SocketException / FormatException 都在这里收口。
+    // SocketException / HandshakeException / FormatException 都在这里收口。
     debugPrint('update check failed: $error');
-    return UpdateCheckResult.failed(currentVersion: currentVersion);
+    return UpdateCheckResult.failed(
+      currentVersion: currentVersion,
+      failure: UpdateFailure.offline,
+    );
   } finally {
     if (httpClient == null) client.close();
   }

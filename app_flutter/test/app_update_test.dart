@@ -199,8 +199,46 @@ void main() {
       }
     });
 
-    test('超时上限是 8 秒', () {
-      expect(updateCheckTimeout, const Duration(seconds: 8));
+    test('失败原因分开说：无网 / 超时 / 状态码 / 内容看不懂', () async {
+      // 用户看到的是「检查失败，请稍后重试」——这一句把所有情况说成同一件事，
+      // 他没法和「自己网断了」区分开。四种原因必须能分辨出来。
+      final offline = await run(
+        MockClient((_) async => throw const SocketException('offline')),
+      );
+      expect(offline.failure, UpdateFailure.offline);
+
+      final timedOut = await run(
+        MockClient((_) async {
+          // 比 updateCheckTimeout 拖得久就一定会走到 TimeoutException。
+          await Future<void>.delayed(updateCheckTimeout + const Duration(seconds: 1));
+          return http.Response('{}', 200);
+        }),
+      );
+      expect(timedOut.failure, UpdateFailure.timeout);
+
+      final notFound = await run(MockClient((_) async => http.Response('nope', 404)));
+      expect(notFound.failure, UpdateFailure.badStatus);
+      expect(notFound.statusCode, 404);
+
+      final garbage = await run(MockClient((_) async => http.Response('not json', 200)));
+      expect(garbage.failure, UpdateFailure.badResponse);
+    });
+
+    test('请求带上 User-Agent：CDN 会拦「一个 UA 都没有」的请求', () async {
+      String? seenUa;
+      await run(MockClient((request) async {
+        seenUa = request.headers['User-Agent'] ??
+            request.headers['user-agent'];
+        return http.Response('{}', 200);
+      }));
+      expect(seenUa, isNotNull);
+      expect(seenUa, contains('RemindSync'));
+    });
+
+    test('超时上限是 12 秒', () {
+      // 12 而不是 8：国内移动网络第一次 TLS 握手偶尔要好几秒，8 秒会把
+      // 「其实能通」的请求判成超时。
+      expect(updateCheckTimeout, const Duration(seconds: 12));
     });
   });
 

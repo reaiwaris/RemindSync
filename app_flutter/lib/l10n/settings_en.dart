@@ -74,6 +74,14 @@ final Map<String, String> settingsEn = {
   '正在检查更新…': 'Checking for updates…',
   '已是最新版本（当前 {version}）': 'You’re up to date (current {version})',
   '检查失败，请稍后重试': 'Check failed — please try again later',
+  '连不上更新服务器，检查一下网络再试':
+      'Can’t reach the update server — check your connection and try again',
+  '更新服务器没响应（超时），稍后再试':
+      'The update server didn’t respond in time — try again later',
+  '更新服务器返回 {code}，稍后再试':
+      'The update server returned {code} — try again later',
+  '更新服务器返回的内容看不懂，稍后再试':
+      'The update server sent something unreadable — try again later',
   '发现新版本': 'Update available',
   '当前 {current} → 最新 {latest}': 'Current {current} → Latest {latest}',
   '打开下载页': 'Open download page',

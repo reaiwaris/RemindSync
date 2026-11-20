@@ -379,8 +379,10 @@ void main() {
     usePhoneViewport(tester);
     await tester.pumpWidget(MaterialApp(
       home: buildScreen(
-        onCheckUpdate: () async =>
-            const UpdateCheckResult.failed(currentVersion: '1.85.14'),
+        onCheckUpdate: () async => const UpdateCheckResult.failed(
+          currentVersion: '1.85.14',
+          failure: UpdateFailure.offline,
+        ),
       ),
     ));
     await tester.pumpAndSettle();
@@ -388,9 +390,65 @@ void main() {
     await openAbout(tester);
     await tapVisible(tester, find.text('检查更新'));
 
-    expect(find.text('检查失败，请稍后重试'), findsOneWidget);
+    // 连不上就说「连不上」，不再是一句笼统的「检查失败，请稍后重试」。
+    expect(find.text('连不上更新服务器，检查一下网络再试'), findsOneWidget);
     // 还能继续点，说明页面没有卡在「检查中」。
     expect(find.text('检查更新'), findsOneWidget);
+  });
+
+  testWidgets('超时：说「没响应（超时）」', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.failed(
+          currentVersion: '1.85.14',
+          failure: UpdateFailure.timeout,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+
+    expect(find.text('更新服务器没响应（超时），稍后再试'), findsOneWidget);
+  });
+
+  testWidgets('状态码异常：把码报出来', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.failed(
+          currentVersion: '1.85.14',
+          failure: UpdateFailure.badStatus,
+          statusCode: 503,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+
+    expect(find.text('更新服务器返回 503，稍后再试'), findsOneWidget);
+  });
+
+  testWidgets('内容看不懂：说「看不懂」', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: buildScreen(
+        onCheckUpdate: () async => const UpdateCheckResult.failed(
+          currentVersion: '1.85.14',
+          failure: UpdateFailure.badResponse,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await openAbout(tester);
+    await tapVisible(tester, find.text('检查更新'));
+
+    expect(find.text('更新服务器返回的内容看不懂，稍后再试'), findsOneWidget);
   });
 
   testWidgets('注入实现直接抛异常时也只提示检查失败', (tester) async {
@@ -405,7 +463,8 @@ void main() {
     await openAbout(tester);
     await tapVisible(tester, find.text('检查更新'));
 
-    expect(find.text('检查失败，请稍后重试'), findsOneWidget);
+    // 注入实现炸了也要落到「连不上」这一档，而不是白屏或卡住。
+    expect(find.text('连不上更新服务器，检查一下网络再试'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
