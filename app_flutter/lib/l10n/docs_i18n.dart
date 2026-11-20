@@ -125,7 +125,7 @@ RemindSync ユーザーガイド
 1. 設定 → テーマ：ライト / ダーク / システムに従う。ライトかダークを選ぶと
    システムには追従しなくなり、選択は記憶されます。システムに従うを選んだ場合は
    システムの設定に合わせて即座に切り替わります。
-2. 設定 → 角丸：スライダーは 0–20、初期値は 8。「角丸を初期化」で 8 に戻せます。
+2. 設定 → 角丸：スライダーは 8–32、初期値は 8。「角丸を初期化」で 8 に戻せます。
 
 七、デスクトップウィジェット（Android）
 1. ホーム画面を長押し → ウィジェット → RemindSync で 1×4 / 2×2 / 4×2 / 4×4 から選べます。
@@ -237,7 +237,7 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
 6. Apariencia
 1. Ajustes → Tema: claro / oscuro / seguir al sistema. Si eliges claro u oscuro, deja de
    seguir al sistema; la elección se recuerda.
-2. Ajustes → Esquinas: deslizador 0–20, valor por defecto 8; «Restablecer esquinas»
+2. Ajustes → Esquinas: deslizador 8–32, valor por defecto 8; «Restablecer esquinas»
    vuelve a 8.
 
 7. Widget de inicio (Android)
@@ -351,7 +351,7 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
 6. Apparence
 1. Réglages → Thème : clair / sombre / suivre le système. Choisir clair ou sombre
    arrête de suivre le système ; le choix est mémorisé.
-2. Réglages → Arrondi : curseur 0–20, valeur par défaut 8 ; « Réinitialiser les angles »
+2. Réglages → Arrondi : curseur 8–32, valeur par défaut 8 ; « Réinitialiser les angles »
    ramène à 8.
 
 7. Widget d’écran d’accueil (Android)
@@ -472,7 +472,7 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
 6. Erscheinungsbild
 1. Einstellungen → Design: hell / dunkel / Systemeinstellung. Hell oder dunkel hält
    sich nicht mehr an das System; die Wahl wird gemerkt.
-2. Einstellungen → Ecken: Regler 0–20, Standardwert 8; „Ecken zurücksetzen“ bringt es
+2. Einstellungen → Ecken: Regler 8–32, Standardwert 8; „Ecken zurücksetzen“ bringt es
    auf 8.
 
 7. Startbildschirm-Widget (Android)

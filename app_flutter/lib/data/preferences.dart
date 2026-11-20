@@ -31,6 +31,14 @@ class AppPrefs {
   static const bool defaultFloatingTabBar = false;
   static const double defaultFloatingBarRadius = 24;
 
+  /// 圆角滑块的取值范围。
+  ///
+  /// 下限是 8：0 和 4 出来的是一张方方正正的卡片，在圆角矩形为主的界面里
+  /// 看着像「没画完」，不是一种风格。上限 32：再大卡片就变成胶囊，标题和
+  /// 时间挤在圆弧里，字反而不好读。中间这一段才是真正好看的那一段。
+  static const double minRadius = 8;
+  static const double maxRadius = 32;
+
   /// 动画效果。关掉之后粒子、弹跳这些花活都不做，界面变成纯静态。
   ///
   /// 这里是**存储值**：用户选的，永远不动。界面要读生效值（授权降级后是
@@ -281,15 +289,18 @@ class AppPrefs {
 
   /// 保存圆角。改完立刻作用到 [AppRadius.base]，界面下一次重建就生效。
   static Future<void> setRadius(double value) async {
-    radius = value;
-    await PrefsBackend.write('radius', value.toString());
+    radius = value.clamp(minRadius, maxRadius);
+    await PrefsBackend.write('radius', radius.toString());
   }
 
   /// 读圆角（数据库优先）。
+  ///
+  /// 读出来也夹到 [minRadius]–[maxRadius]：老版本存过 0–20 之间的值，升级
+  /// 之后不能让一个「0」留在库里把整屏画成方块。
   static Future<double> loadRadius() async {
     final raw = await PrefsBackend.read('radius');
     final parsed = double.tryParse(raw ?? '');
-    if (parsed != null) radius = parsed;
+    if (parsed != null) radius = parsed.clamp(minRadius, maxRadius);
     return radius;
   }
 

@@ -1,14 +1,14 @@
-/// 「今日页 / 清单页合并」之后的行为。
+/// 今日页 / 搜索页现在的样子。
 ///
-/// 用户报的是：今日页和清单页长得一模一样，看着像同一个功能写了两遍。
-/// 于是清单页去掉，搜索挪到顶栏，今日页列出**全部**待办，标签筛选变成看得见
-/// 的一排筛选片。
+/// 用户先报「今日和清单页是不是重复了」，于是两页合并、搜索挪进顶栏；接着又
+/// 说「今日页面顶部标签来筛选这个块去掉」——那一排筛选片挡住了列表、也不是
+/// 每天要用的东西，现在由搜索页承担「按什么找」。
 ///
-/// 这些断言守的就是那几件新事：
+/// 这些断言守的就是那几件事：
 ///   · 今日页能看到「近十五日」那一组（以前它在清单页里，清单页没了就没地方
 ///     看了）；
-///   · 标签筛选片画在明面上，点一下就换一组；
-///   · 搜索是一整页，空输入时给几颗能直接点的快捷词。
+///   · 今日页顶部**没有**标签筛选片了；
+///   · 搜索页：返回键在最上、搜索框在它下面、没有取消按钮，还留着历史搜索。
 library;
 
 import 'package:flutter/material.dart';
@@ -17,34 +17,6 @@ import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/home_shell.dart';
 import 'package:remindsync/ui/search_screen.dart';
 import 'package:remindsync/ui/tag_filter_bar.dart';
-
-/// 筛选状态住在外面（和 HomeShell 一样）：换一颗片，整页跟着重画。
-class _Host extends StatefulWidget {
-  const _Host({required this.tasks, required this.tags});
-
-  final List<TaskItem> tasks;
-  final List<String> tags;
-
-  @override
-  State<_Host> createState() => _HostState();
-}
-
-class _HostState extends State<_Host> {
-  String selected = '';
-
-  @override
-  Widget build(BuildContext context) {
-    return TodayList(
-      tasks: widget.tasks,
-      tags: widget.tags,
-      selectedTag: selected,
-      onSelectTag: (tag) => setState(() => selected = tag),
-      onComplete: (_, __) {},
-      onDelete: (_) {},
-      onEdit: (_) {},
-    );
-  }
-}
 
 void main() {
   void usePhoneViewport(WidgetTester tester) {
@@ -92,46 +64,63 @@ void main() {
     expect(find.text('半个月以后的事'), findsWidgets);
   });
 
-  testWidgets('标签筛选片画在明面上：全部 + 每个标签都看得见', (tester) async {
-    usePhoneViewport(tester);
-    await tester.pumpWidget(wrap(_Host(
-      tasks: [
-        task('w', '工作的事', tags: const ['工作']),
-        task('l', '生活的事', tags: const ['生活']),
-      ],
-      tags: const ['工作', '生活'],
-    )));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(TagFilterBar), findsOneWidget);
-    expect(find.text('全部'), findsOneWidget);
-    expect(find.text('#工作'), findsOneWidget);
-    expect(find.text('#生活'), findsOneWidget);
-  });
-
-  testWidgets('点一颗筛选片：只剩那一组的任务', (tester) async {
+  testWidgets('今日页顶部没有标签筛选片了', (tester) async {
     usePhoneViewport(tester);
     final now = DateTime.now();
-    await tester.pumpWidget(wrap(_Host(
+    await tester.pumpWidget(wrap(TodayList(
       tasks: [
         task('w', '工作的事',
             due: now.add(const Duration(days: 1)), tags: const ['工作']),
         task('l', '生活的事',
             due: now.add(const Duration(days: 2)), tags: const ['生活']),
       ],
-      tags: const ['工作', '生活'],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
     )));
     await tester.pumpAndSettle();
 
-    // 两张卡都在。
+    // 那排筛选片整个不在了：不画 TagFilterBar，也没有「全部」「#工作」这些字。
+    expect(find.byType(TagFilterBar), findsNothing);
+    expect(find.text('全部'), findsNothing);
+    expect(find.text('#工作'), findsNothing);
+
+    // 两条任务本身还在（筛选块去掉不等于列表被砍）。
     expect(find.text('工作的事'), findsWidgets);
     expect(find.text('生活的事'), findsWidgets);
+  });
 
-    await tester.tap(find.text('#工作'));
+  testWidgets('搜索页：返回键在最上，搜索框在它下面', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(wrap(TaskSearchScreen(
+      tasks: const [],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
     await tester.pumpAndSettle();
 
-    expect(find.text('工作的事'), findsWidgets);
-    expect(find.text('生活的事'), findsNothing);
+    final back = tester.getRect(find.byTooltip('返回'));
+    final field = tester.getRect(find.byKey(const Key('search_field')));
+
+    // 搜索框在返回键下方：以前两者挤在同一行，输入框只剩一半宽。
+    expect(field.top, greaterThanOrEqualTo(back.bottom - 1));
+    // 搜索框比返回键宽得多：这才是「独占一行」。
+    expect(field.width, greaterThan(back.width * 3));
+  });
+
+  testWidgets('搜索页：没有取消按钮', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(wrap(TaskSearchScreen(
+      tasks: const [],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    // 左上角那颗返回键做的是同一件事，取消是多余的第二颗。
+    expect(find.text('取消'), findsNothing);
   });
 
   testWidgets('搜索页：空输入时给三颗快捷词', (tester) async {
@@ -148,6 +137,52 @@ void main() {
     expect(find.text('逾期'), findsOneWidget);
     expect(find.text('今天'), findsOneWidget);
     expect(find.text('已完成'), findsOneWidget);
+  });
+
+  testWidgets('搜索页：回车之后那个词进历史，可以一键再搜', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(wrap(TaskSearchScreen(
+      tasks: [task('a', '买菜')],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('search_field')), '买菜');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    // 清掉输入框：回到「没输入」的状态，历史这时才画出来。
+    await tester.enterText(find.byKey(const Key('search_field')), '');
+    await tester.pumpAndSettle();
+
+    expect(find.text('历史搜索'), findsOneWidget);
+    // 历史项和快捷词里都有「买菜」以外的东西，这里只确认词确实记下来了。
+    expect(find.text('买菜'), findsOneWidget);
+  });
+
+  testWidgets('搜索页：搜不到时就地给一颗「新建」按钮', (tester) async {
+    usePhoneViewport(tester);
+    String? created;
+    await tester.pumpWidget(wrap(TaskSearchScreen(
+      tasks: const [],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+      onCreate: (title) => created = title,
+    )));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('search_field')), '买个新键盘');
+    await tester.pumpAndSettle();
+
+    // 搜不到最常见的结局是「这件事我还没记」，所以给一条直接建的路。
+    expect(find.text('新建「买个新键盘」'), findsOneWidget);
+    await tester.tap(find.text('新建「买个新键盘」'));
+    await tester.pumpAndSettle();
+
+    expect(created, '买个新键盘');
   });
 
   testWidgets('搜索页：点「逾期」直接搜出逾期的那批', (tester) async {

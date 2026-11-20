@@ -1729,10 +1729,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         Slider(
-          value: _radius.clamp(0, 20),
-          min: 0,
-          max: 20,
-          divisions: 20,
+          value: _radius.clamp(AppPrefs.minRadius, AppPrefs.maxRadius),
+          min: AppPrefs.minRadius,
+          max: AppPrefs.maxRadius,
+          divisions: (AppPrefs.maxRadius - AppPrefs.minRadius).round(),
           activeColor: AppColors.ink,
           onChanged: (value) async {
             setState(() => _radius = value);
@@ -4550,7 +4550,7 @@ RemindSync 使用手册
 六、外观
 1. 设置 → 主题：浅色 / 深色 / 跟随系统。选浅色或深色后不再跟系统变；
    选跟随系统则随系统设置即时切换。选择会被记住。
-2. 设置 → 圆角：滑块 0–20，默认 8；「恢复默认」一键回到 8。
+2. 设置 → 圆角：滑块 8–32，默认 8；「恢复默认」一键回到 8。
 
 七、桌面小组件（Android）
 1. 长按桌面 → 小组件 → RemindSync，可选 1×4 / 2×2 / 4×2 / 4×4。

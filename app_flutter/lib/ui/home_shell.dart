@@ -1977,7 +1977,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       child: ConstrainedBox(
                         constraints:
                             BoxConstraints(maxWidth: layout.contentMaxWidth),
-                        child: _body(),
+                        child: _tabTransition(_body()),
                       ),
                     ),
             ),
@@ -2128,13 +2128,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       onSaveEdit: _saveFromCalendar,
                     )
                   // 今日 tab：右栏是「今天要做的事」，其余各组在左栏。
-                  // 筛选片只画在左栏那一份，右栏跟着左栏的筛选走。
                   : TodayList(
                       tasks: _tasks,
-                      tags: _taskTags,
-                      selectedTag: _selectedTag,
-                      onSelectTag: _selectTag,
-                      showTagFilter: false,
                       onlyToday: true,
                       onComplete: _complete,
                       onDelete: _delete,
@@ -2153,6 +2148,43 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ? Colors.transparent
             : AppColors.divider,
       );
+
+  /// tab 切换的过渡：新内容淡入 + 从下方 6dp 升上来。
+  ///
+  /// ## 为什么不保留旧内容做交叉淡出
+  ///
+  /// 日历页挂着 [_calendarKey]（「今」按钮要调它的 `goToToday`）。交叉淡出
+  /// 会让旧日和新的日历在退场的那 200ms 里同时挂在树上——两个相同 GlobalKey，
+  /// 直接报错。用户连点两下 tab 就能撞上。
+  ///
+  /// 所以这里用 [AnimatedSwitcher.layoutBuilder] 只留当前这一份：旧内容立刻
+  /// 让位，新内容自己淡进来。眼睛看到的仍然是「换页了」，而且没有残留的旧
+  /// 列表在底下闪。
+  ///
+  /// 动画在「设置 → 动画效果」关掉时不做：那一档的用户要的就是纯静态。
+  Widget _tabTransition(Widget child) {
+    if (!AppearanceAccess.motionEnabled) return child;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeIn,
+      // 只留当前 child：见上面的 GlobalKey 说明。
+      layoutBuilder: (current, previous) => current ?? const SizedBox.shrink(),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.02),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      // key 跟着 tab 走：tab 内的 setState（勾一条、删一条）不会重放这段动画，
+      // 只有真正换页时才播。
+      child: KeyedSubtree(key: ValueKey<String>('tab_$_tab'), child: child),
+    );
+  }
 
   /// 剪贴板那条卡片：问一句要不要把刚复制的文字建成任务。
   ///
@@ -2266,9 +2298,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // 那些任务就再没有地方能看到了——一屏之内看全，才是这一页该做的事。
         return TodayList(
           tasks: _tasks,
-          tags: _taskTags,
-          selectedTag: _selectedTag,
-          onSelectTag: _selectTag,
           onComplete: _complete,
           onDelete: _delete,
           onEdit: (task) => _openEditor(task),
@@ -2295,9 +2324,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onDelete: _delete,
             // 编辑在搜索页之上弹出来：关掉它，回到搜索，搜的那一批还在原地。
             onEdit: (task) => _openEditor(task),
+            // 搜不到就地新建：那句话已经在输入框里了，不用再打一遍。
+            onCreate: (title) => _openEditorAt(title),
           ),
         ),
       ),
+    );
+  }
+
+  /// 带着一个标题打开「随手记一条」那张纸。
+  ///
+  /// 只用于「搜索没搜到 → 就用这个词新建」：标题已经定了，光标落在末尾，
+  /// 用户接着补时间和清单就行。
+  void _openEditorAt(String title) {
+    final draft = TaskItem(
+      id: 'new-${DateTime.now().microsecondsSinceEpoch}',
+      title: title.trim(),
+      dueAt: _defaultDueAt(null),
+    );
+    showQuickAdd(
+      context,
+      draft: draft,
+      lists: _lists.skip(1).toList(),
+      onSave: (saved) => void_apply(_persist(saved)),
+      onAiDrafts: _persistAiDrafts,
     );
   }
 
@@ -2510,7 +2560,6 @@ class _Header extends StatelessWidget {
 ///
 /// It now carries the whole backlog — overdue, today, the next three days, the
 /// next week, the next fortnight — because the separate Lists page is gone.
-/// The tag chips on top narrow it down to one tag.
 class TodayList extends StatelessWidget {
   const TodayList({
     super.key,
@@ -2519,10 +2568,6 @@ class TodayList extends StatelessWidget {
     required this.onDelete,
     required this.onEdit,
     this.onRefresh,
-    this.tags = const [],
-    this.selectedTag = '',
-    this.onSelectTag,
-    this.showTagFilter = true,
     this.onlyToday = false,
   });
 
@@ -2533,21 +2578,6 @@ class TodayList extends StatelessWidget {
 
   /// 往下拉的时候去网盘上取一次数据。
   final Future<void> Function()? onRefresh;
-
-  /// 任务上出现过的标签：筛选片的选项。
-  final List<String> tags;
-
-  /// 当前选中的标签（空串 = 全部）。
-  final String selectedTag;
-
-  /// 选了别的标签。
-  final ValueChanged<String>? onSelectTag;
-
-  /// 这块面板画不画那排筛选片。
-  ///
-  /// 平板三栏里左栏已经画了一份，右栏就不画第二份：同一屏上两个筛选条，
-  /// 用户会以为它们能各筛各的。
-  final bool showTagFilter;
 
   /// 只列「今日」这一组。
   ///
@@ -2636,103 +2666,67 @@ class TodayList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 筛选：只看选中的那一个标签。没选就是全部。
-    final tag = selectedTag;
-    final visible = tag.isEmpty
-        ? tasks
-        : tasks.where((task) => task.tags.contains(tag)).toList();
-
     // 全部分组：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
     //
     // 以前今日页只到「近七日」，更远的在清单页；清单页去掉之后，那些任务
     // 再没有地方能看到了。
-    final groups = groupTasks(visible, onlyToday: onlyToday);
+    final groups = groupTasks(tasks, onlyToday: onlyToday);
 
-    // 筛选片：放在列表上面，一眼看到有哪些标签、当前在看哪一组。
-    final filter = showTagFilter && onSelectTag != null && tags.isNotEmpty
-        ? Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 2),
-            child: TagFilterBar(
-              tags: tags,
-              selected: tag,
-              onSelect: onSelectTag!,
-            ),
-          )
-        : null;
-
-    final Widget content;
     if (groups.isEmpty) {
       // 空列表也要能下拉刷新：那里套一层可滚动的空壳，好让「今天没有待办」
       // 的时候也拉得出网盘上的新任务。
       final empty = EmptyState(
-        title: tag.isEmpty
-            ? tr('今天没有待办')
-            : tr('这个标签下还没有任务'),
+        title: tr('今天没有待办'),
         hint: tr('轻触右下角的加号添一条，提醒会准时响。'),
         icon: AppIcons.listCheck,
       );
-      if (onRefresh == null) {
-        content = empty;
-      } else {
-        content = RefreshIndicator(
-          onRefresh: onRefresh!,
-          color: AppColors.ink,
-          backgroundColor: AppColors.canvas,
-          displacement: 28,
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(minHeight: constraints.maxHeight),
-                child: empty,
-              ),
+      if (onRefresh == null) return empty;
+      return RefreshIndicator(
+        onRefresh: onRefresh!,
+        color: AppColors.ink,
+        backgroundColor: AppColors.canvas,
+        displacement: 28,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: empty,
             ),
           ),
-        );
-      }
-    } else {
-      // 最该处理的那一条：贴在顶部，往下翻也一直在。
-      final urgent = mostUrgent(visible);
-      final banner = urgent == null ? null : _UrgentBanner(task: urgent);
-      final list = SwipeResetOnScroll(
-        child: ListView(
-          // 夹住边缘（内容装得下就拖不动），但仍然允许下拉刷新：
-          // RefreshIndicator 需要「可滚动」才会响应手势。
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: ClampingScrollPhysics(),
-          ),
-          padding:
-              EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
-          children: [
-            if (banner != null) ...[
-              banner,
-              const SizedBox(height: 12),
-            ],
-            _groupBlocks(context, groups),
-          ],
         ),
       );
-      content = onRefresh == null
-          ? list
-          // 下拉刷新：指示器包在可滚动的部件外面，靠它收到的滚动通知判断用户是不是
-          // 在往下拉。
-          : RefreshIndicator(
-              onRefresh: onRefresh!,
-              color: AppColors.ink,
-              backgroundColor: AppColors.canvas,
-              displacement: 28,
-              child: list,
-            );
     }
 
-    if (filter == null) return content;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        filter,
-        Expanded(child: content),
-      ],
+    // 最该处理的那一条：贴在顶部，往下翻也一直在。
+    final urgent = mostUrgent(tasks);
+    final banner = urgent == null ? null : _UrgentBanner(task: urgent);
+    final list = SwipeResetOnScroll(
+      child: ListView(
+        // 夹住边缘（内容装得下就拖不动），但仍然允许下拉刷新：
+        // RefreshIndicator 需要「可滚动」才会响应手势。
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        padding: EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
+        children: [
+          if (banner != null) ...[
+            banner,
+            const SizedBox(height: 12),
+          ],
+          _groupBlocks(context, groups),
+        ],
+      ),
+    );
+    if (onRefresh == null) return list;
+    // 下拉刷新：指示器包在可滚动的部件外面，靠它收到的滚动通知判断用户是不是
+    // 在往下拉。
+    return RefreshIndicator(
+      onRefresh: onRefresh!,
+      color: AppColors.ink,
+      backgroundColor: AppColors.canvas,
+      displacement: 28,
+      child: list,
     );
   }
 }
@@ -2893,8 +2887,12 @@ class TabBarFloating extends StatelessWidget {
     ];
 
     if (AppearanceAccess.floatingTabBar) {
-      // 悬浮样式：三个图标装在一个胶囊里，加号是旁边独立的圆钮，
-      // 中间留 12dp 的空隙，底下的内容能透出来。
+      // 悬浮样式：图标装在一个胶囊里，加号是旁边独立的圆钮，中间留 10dp，
+      // 底下的内容能透出来。
+      //
+      // **胶囊按内容宽度给，不拉满**：以前这里用 Expanded，两个 tab 的时候
+      // 胶囊被撑到整屏宽（「悬浮状态有点长」）。现在是「几个 tab × 一颗的
+      // 宽度」，tab 少了胶囊自然变短。
       // 读生效值：试用到期后回到默认的通栏，激活后自动恢复悬浮。
       final radius = AppearanceAccess.floatingBarRadius;
       // 悬浮胶囊里的图标小一号。
@@ -2919,8 +2917,12 @@ class TabBarFloating extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + inset),
         color: Colors.transparent,
         child: Row(
+          // 整条居中：胶囊按内容宽、加号固定 52，两者加起来不会铺满整屏。
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Expanded(
+            // 一颗 tab 占 56dp 的触摸宽度，左右各留 6dp 的胶囊内边距。
+            SizedBox(
+              width: compactTabs.length * 56.0 + 12,
               // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
               child: GlassSurface(
                 radius: radius,
@@ -2943,8 +2945,8 @@ class TabBarFloating extends StatelessWidget {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(radius),
                     onTap: onAdd,
-                    child:
-                        Icon(Icons.add_rounded, size: 26, color: AppColors.ink),
+                    child: Icon(Icons.add_rounded,
+                        size: 26, color: AppColors.ink),
                   ),
                 ),
               ),
@@ -2964,7 +2966,9 @@ class TabBarFloating extends StatelessWidget {
         topOnly: true,
         // 栏比卡片再透一档：不然 0.8 的白几乎看不出磨砂。
         color: AppColors.barGlass,
-        border: Border(top: BorderSide(color: AppColors.surfaceBorder)),
+        // 通栏不描边：它贴着屏幕底边、宽度拉满，上面那条线只会在页面和栏
+        // 之间多出一道缝。层次交给「栏比页面浅一档」的底色差，不用线。
+        border: const Border(),
         child: Padding(
           padding: EdgeInsets.only(bottom: inset),
           child: Row(
@@ -3044,7 +3048,10 @@ class _AddButton extends StatelessWidget {
 }
 
 /// The add glyph: the design's thin plus, drawn from SVG on a 32×32 grid so it
-/// renders at exactly the same box as the three tab icons (also 32dp).
+/// renders at exactly the same box as the tab icons (also 32dp).
+///
+/// 颜色跟「没被选中的 tab」用同一个 [AppColors.inkTertiary]：以前这里是
+/// inkSecondary，比两边的 tab 更黑一档，加号看着像「已经选中」的那一个。
 class _ThinPlus extends StatelessWidget {
   const _ThinPlus({this.size = 32});
 
@@ -3056,7 +3063,7 @@ class _ThinPlus extends StatelessWidget {
       key: const ValueKey('plus_sizing'), // for tab_bar_test.dart
       width: size,
       height: size,
-      child: AppIcon(AppIcons.plus, size: size, color: AppColors.inkSecondary),
+      child: AppIcon(AppIcons.plus, size: size, color: AppColors.inkTertiary),
     );
   }
 }

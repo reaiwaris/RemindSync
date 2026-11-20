@@ -80,7 +80,7 @@ Last updated: 2026-10-23
 6. Appearance
 1. Settings → Theme: light / dark / follow system. Choosing light or dark stops
    following the system; the choice is remembered.
-2. Settings → Appearance: bottom bar style, corner radius (0–20, default 8), density,
+2. Settings → Appearance: bottom bar style, corner radius (8–32, default 8), density,
    week start, animations, haptics and the four priority colours.
 3. Text size follows the system setting.
 
