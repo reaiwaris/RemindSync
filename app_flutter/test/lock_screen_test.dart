@@ -500,4 +500,119 @@ void main() {
           reason: '没排上就留在页面上，用户还能再点一次或直接完成');
     });
   });
+
+  group('E · 震动、通知与优先级颜色', () {
+    const vibrationPath =
+        'android/app/src/main/kotlin/app/remindsync/remindsync/StrongVibration.kt';
+
+    test('强震动换成多段不同频率的节奏，不再是一声长嗡', () {
+      final source = _read(vibrationPath);
+      expect(source, isNotEmpty, reason: '震动的节奏单独放一个文件里');
+
+      // 三段：高频三连滴 / 中频两下 / 低频长震。
+      expect(source.contains('private val STEPS = listOf('), isTrue,
+          reason: '要有多段节奏轮流上，而不是一段固定波形');
+      expect(RegExp(r'Step\(').allMatches(source).length >= 3, isTrue,
+          reason: '至少三段');
+      // 力度也要起伏（Android 8+ 的 amplitudes）。
+      expect(source.contains('amplitudes = intArrayOf('), isTrue,
+          reason: '光换疏密不够，力度也得有强有弱');
+      expect(source.contains('createWaveform(step.timings, step.amplitudes'),
+          isTrue);
+      // 循环播放，直到用户处理掉。
+      expect(source.contains('handler.postDelayed'), isTrue);
+      expect(source.contains('fun stop('), isTrue);
+    });
+
+    test('两个 Activity 用的是同一段强震动', () {
+      for (final path in [
+        _mainKtPath,
+        _activityPath,
+      ]) {
+        final source = _read(path);
+        expect(source.contains('StrongVibration.start('), isTrue,
+            reason: '$path 要用同一段节奏');
+        expect(source.contains('StrongVibration.stop('), isTrue);
+        // 旧的那段单频率长震不许再出现。
+        expect(source.contains('longArrayOf(0, 1200, 400, 900'), isFalse,
+            reason: '$path 里还留着旧节奏');
+      }
+    });
+
+    test('通知栏的震动也跟着换（新渠道 + 有起伏的节奏）', () {
+      final alarm = _read(_alarmPath);
+      expect(alarm.contains('reminders_strong_lock_v2'), isTrue,
+          reason: '渠道属性建好就不能改，换节奏只能另开一条渠道');
+      expect(alarm.contains('deleteNotificationChannel(OLD_CHANNEL_ID)'), isTrue,
+          reason: '旧渠道要删掉，免得系统设置里出现两个相近的名字');
+      expect(alarm.contains('vibrationPattern = longArrayOf(0, 70, 80, 70'),
+          isTrue,
+          reason: '通知的震动也要换：短促三连 + 两下 + 一记长震');
+    });
+
+    test('点通知只把应用打开，不再顺手弹一次强提醒页', () {
+      final alarm = _read(_alarmPath);
+      // 打开应用的那个 Intent 不带任务 id：带了，Dart 侧就会再弹一次全屏页。
+      final open = _functionBlock(alarm, 'internal fun notifyStrong(');
+      expect(open, isNotEmpty);
+      final openApp = _functionBlock(open, 'val openApp = Intent(');
+      expect(openApp, isNotEmpty, reason: '通知的点击目标是打开应用');
+      expect(openApp.contains('EXTRA_TASK_ID'), isFalse,
+          reason: '带了任务 id，用户点完通知应用里就会又冒出强提醒页');
+      expect(openApp.contains('MainActivity::class.java'), isTrue);
+    });
+
+    test('优先级和它的颜色一路带到提醒页', () {
+      final service = _read('lib/data/reminder_service.dart');
+      expect(service.contains("'priority': priority"), isTrue,
+          reason: '排闹钟时就把优先级交过去');
+      expect(service.contains("'priorityColor': priorityColor"), isTrue);
+
+      final alarm = _read(_alarmPath);
+      expect(alarm.contains('EXTRA_PRIORITY'), isTrue);
+      expect(alarm.contains('EXTRA_PRIORITY_COLOR'), isTrue);
+      expect(alarm.contains('setColor(color)'), isTrue,
+          reason: '通知本体的图标也要染上优先级颜色');
+
+      final activity = _read(_activityPath);
+      expect(activity.contains('"priority" to'), isTrue,
+          reason: '提醒页要拿到优先级');
+      expect(activity.contains('"priorityColor" to'), isTrue);
+
+      final entry = _read(_entryPath);
+      expect(entry.contains('_priorityOf(data['), isTrue);
+      expect(entry.contains('_colorOf(data['), isTrue);
+    });
+
+    testWidgets('锁屏提醒页标题上面那条线是优先级颜色，不再一律是灰的',
+        (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_pageChannel, (call) async {
+        if (call.method == 'getData') {
+          return <String, dynamic>{
+            ..._sampleData(),
+            'priority': 'high',
+            'priorityColor': '#E5484D',
+          };
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(_reminderChannel, (call) async => true);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(_pageChannel, null);
+        messenger.setMockMethodCallHandler(_reminderChannel, null);
+      });
+
+      await tester.pumpWidget(const StrongReminderLockApp());
+      await tester.pumpAndSettle();
+
+      final bar = tester.widget<Container>(
+        find.byKey(const ValueKey('strong-reminder-priority-bar')),
+      );
+      final color = (bar.decoration! as BoxDecoration).color;
+      expect(color, const Color(0xFFE5484D),
+          reason: '高优先级的色条应该是红的，不是灰的');
+    });
+  });
 }

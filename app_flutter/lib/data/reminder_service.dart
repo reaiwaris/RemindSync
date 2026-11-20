@@ -13,6 +13,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../model/task.dart';
+import 'priority_color.dart';
 
 /// 系统通知与精确闹钟。
 ///
@@ -101,17 +102,17 @@ class ReminderService {
   ///
   /// 系统设置页按渠道列出这些分类，所以这里同时也是界面里展示给用户看的清单。
   static List<({String id, String name, String description})> get channels => [
-    (
-      id: channelId,
-      name: channelName,
-      description: channelDescription,
-    ),
-    (
-      id: otherChannelId,
-      name: otherChannelName,
-      description: otherChannelDescription,
-    ),
-  ];
+        (
+          id: channelId,
+          name: channelName,
+          description: channelDescription,
+        ),
+        (
+          id: otherChannelId,
+          name: otherChannelName,
+          description: otherChannelDescription,
+        ),
+      ];
 
   /// 与 `android/app/build.gradle.kts` 里的 `applicationId` 保持一致。
   static const String androidPackage = 'app.remindsync';
@@ -230,23 +231,23 @@ class ReminderService {
   /// 「其他通知」渠道的细节：安静一些，不出声不震动。
   static fln.NotificationDetails get _otherNotificationDetails =>
       fln.NotificationDetails(
-    android: fln.AndroidNotificationDetails(
-      otherChannelId,
-      otherChannelName,
-      channelDescription: otherChannelDescription,
-      importance: fln.Importance.defaultImportance,
-      priority: fln.Priority.defaultPriority,
-      playSound: false,
-      enableVibration: false,
-    ),
-    iOS: fln.DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: false,
-      presentSound: false,
-      presentBanner: true,
-      presentList: true,
-    ),
-  );
+        android: fln.AndroidNotificationDetails(
+          otherChannelId,
+          otherChannelName,
+          channelDescription: otherChannelDescription,
+          importance: fln.Importance.defaultImportance,
+          priority: fln.Priority.defaultPriority,
+          playSound: false,
+          enableVibration: false,
+        ),
+        iOS: fln.DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: false,
+          presentSound: false,
+          presentBanner: true,
+          presentList: true,
+        ),
+      );
 
   /// 强提醒的细节。
   ///
@@ -257,29 +258,29 @@ class ReminderService {
   /// category=alarm 的通知本体。
   static fln.NotificationDetails get _strongNotificationDetails =>
       fln.NotificationDetails(
-    android: fln.AndroidNotificationDetails(
-      strongChannelId,
-      strongChannelName,
-      channelDescription: strongChannelDescription,
-      importance: fln.Importance.max,
-      priority: fln.Priority.max,
-      playSound: true,
-      enableVibration: true,
-      category: fln.AndroidNotificationCategory.alarm,
-      visibility: fln.NotificationVisibility.public,
-      // 全屏交给原生的 StrongReminderFlutterActivity；这里一旦设 true，锁屏上
-      // 被拉起的就可能是整个应用，而不是只有提醒页。
-      fullScreenIntent: false,
-    ),
-    iOS: fln.DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-      presentBanner: true,
-      presentList: true,
-      interruptionLevel: fln.InterruptionLevel.timeSensitive,
-    ),
-  );
+        android: fln.AndroidNotificationDetails(
+          strongChannelId,
+          strongChannelName,
+          channelDescription: strongChannelDescription,
+          importance: fln.Importance.max,
+          priority: fln.Priority.max,
+          playSound: true,
+          enableVibration: true,
+          category: fln.AndroidNotificationCategory.alarm,
+          visibility: fln.NotificationVisibility.public,
+          // 全屏交给原生的 StrongReminderFlutterActivity；这里一旦设 true，锁屏上
+          // 被拉起的就可能是整个应用，而不是只有提醒页。
+          fullScreenIntent: false,
+        ),
+        iOS: fln.DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+          presentBanner: true,
+          presentList: true,
+          interruptionLevel: fln.InterruptionLevel.timeSensitive,
+        ),
+      );
 
   /// 这条强提醒实际要不要按「强提醒」发。
   ///
@@ -294,7 +295,9 @@ class ReminderService {
   /// 界面和排程都从这里取，别直接拿 `_strongNotificationDetails`——
   /// 否则「界面上写着强提醒、实际按普通通知发」这种不一致会再次出现。
   static fln.NotificationDetails detailsFor({required bool strong}) =>
-      strongEnabledFor(strong) ? _strongNotificationDetails : _notificationDetails;
+      strongEnabledFor(strong)
+          ? _strongNotificationDetails
+          : _notificationDetails;
 
   /// 初始化插件、时区数据并创建通知渠道。重复调用是安全的。
   static Future<void> initialize() async {
@@ -335,15 +338,18 @@ class ReminderService {
     bool ready = false;
     try {
       ready = await _plugin.initialize(
-        settings,
-        // 点通知（包括强提醒的全屏意图）时把任务 id 交给应用，
-        // 应用据此打开全屏提醒页。
-        onDidReceiveNotificationResponse: (response) {
-          final payload = response.payload;
-          if (payload == null || payload.isEmpty || payload == 'test') return;
-          onReminderOpened?.call(payload);
-        },
-      ) ?? false;
+            settings,
+            // 点通知（包括强提醒的全屏意图）时把任务 id 交给应用，
+            // 应用据此打开全屏提醒页。
+            onDidReceiveNotificationResponse: (response) {
+              final payload = response.payload;
+              if (payload == null || payload.isEmpty || payload == 'test') {
+                return;
+              }
+              onReminderOpened?.call(payload);
+            },
+          ) ??
+          false;
     } on PlatformException catch (error) {
       debugPrint(tr('系统通知初始化失败:{msg}', args: {'msg': '$error'}));
     } catch (error) {
@@ -749,6 +755,10 @@ class ReminderService {
           title: title,
           body: _bodyFor(task, entry.offset),
           dueAt: dueAt,
+          // 优先级和颜色一起交过去：锁屏上弹的那一页，标题上面那条线
+          // 就按任务自己的优先级画，不再一律是灰的。
+          priority: task.priority.name,
+          priorityColor: priorityColorHex(task.priority),
         );
         alarmIndex += 1;
       }
@@ -960,7 +970,6 @@ class ReminderService {
     }
   }
 
-
   /// 强提醒的「锁屏全屏」通道：参数是原生 MethodChannel。
   static const MethodChannel _native = MethodChannel('app.remindsync/reminder');
 
@@ -969,6 +978,10 @@ class ReminderService {
   ///
   /// 内容在这里就交过去：闹钟到点时 Dart 可能已经不在了，原生侧没法再取标题。
   /// [dueAt] 是任务本身的时间（提醒页上显示的那个），`at` 是实际响的提前量时刻。
+  ///
+  /// [priority] 和 [priorityColor] 是这条任务的优先级（'high' / 'medium' / …）
+  /// 和它的颜色（`#RRGGBB`）：提醒页标题上方那条色条、通知图标的染色都用它们。
+  /// 闹钟响的时候 Dart 不在了，原生侧没法回头再问，只能用这一刻交过去的值。
   static Future<void> scheduleStrongAlarm(
     String taskId,
     DateTime at, {
@@ -976,6 +989,8 @@ class ReminderService {
     String title = '',
     String body = '',
     DateTime? dueAt,
+    String priority = 'none',
+    String priorityColor = '',
   }) async {
     if (!_isAndroid) return;
     // 最后一道闸：未激活时任何调用方都不该把「到点拉起页面」的原生闹钟排进去。
@@ -990,6 +1005,8 @@ class ReminderService {
         'key': key ?? taskId,
         'title': title,
         'body': body,
+        'priority': priority,
+        'priorityColor': priorityColor,
       });
     } catch (_) {
       // 没有权限/通道不可用时忽略：通知那条路还在。
@@ -1079,8 +1096,13 @@ class ReminderService {
     final body = tr('{n} 分钟后再提醒你', args: {'n': '$minutes'});
     final strong = strongEnabledFor(task.strongReminder);
     if (strong) {
-      await scheduleStrongAlarm(task.id, when, key: 'snooze:${task.id}',
-          title: title, body: body, dueAt: when);
+      await scheduleStrongAlarm(task.id, when,
+          key: 'snooze:${task.id}',
+          title: title,
+          body: body,
+          dueAt: when,
+          priority: task.priority.name,
+          priorityColor: priorityColorHex(task.priority));
       return;
     }
     await _scheduleAt(
@@ -1254,8 +1276,9 @@ class ReminderService {
       return tr('任务提醒');
     }
     final when = _formatDue(task, dueAt);
-    final lead =
-        offsetMinutes <= 0 ? '' : tr('提前 {n} 分钟', args: {'n': '$offsetMinutes'});
+    final lead = offsetMinutes <= 0
+        ? ''
+        : tr('提前 {n} 分钟', args: {'n': '$offsetMinutes'});
     // 通知里只要「标题 + 提醒时间」：清单名、备注、标签都不进正文，
     // 展开成收件箱样式（多行列表）也一并去掉。
     if (lead.isEmpty) return when;

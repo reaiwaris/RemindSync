@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../model/task.dart';
-import '../ui/theme.dart';
+import 'priority_color.dart';
 
 /// 桌面小组件的数据源。
 ///
@@ -31,23 +31,28 @@ class WidgetBridge {
     final tomorrow = today.add(const Duration(days: 1));
     final dayAfter = today.add(const Duration(days: 2));
 
+    // 每条任务在组件里代表「哪一次发生」。
+    //
+    // 重复任务的 dueAt 是**整串重复的起点**（3 月 6 日），不是它今天几点发生。
+    // 以前直接拿 dueAt 去比「是不是今天」，于是「每天 07:00」那条只有起点
+    // 恰好是今天时才露脸，其余时候整个消失——用户看到的现象就是「桌面上
+    // 只有不重复的清单，重复的一条都不显示」。
+    //
+    // 这里把重复任务投影到它**当前这一次**（今天这一次，没做完就是今天；
+    // 今天已经做完了就顺延到下一次），和非重复任务放在一起比。
     final pending = <TaskItem>[
       for (final task in tasks)
-        if (!task.done &&
-            task.dueAt != null &&
-            // 重复任务当天勾掉后 done 仍是 false：这里先排除，
-            // 后面的逾期数、今日数、卡片列表都不会再把它算进去。
-            !(task.repeat != RepeatRule.none &&
-                isCompletedOn(task, task.dueAt!)))
-          task,
+        if (!task.done && task.dueAt != null) ..._project(task, now),
     ];
 
     final todayAll = <TaskItem>[
       for (final task in pending)
-        if (!task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow)) task,
+        if (!task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
+          task,
     ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
 
-    final upcoming = todayAll.where((task) => !task.dueAt!.isBefore(now)).toList();
+    final upcoming =
+        todayAll.where((task) => !task.dueAt!.isBefore(now)).toList();
     final overdueToday =
         todayAll.where((task) => task.dueAt!.isBefore(now)).toList();
 
@@ -64,7 +69,8 @@ class WidgetBridge {
     } else {
       final tomorrowTasks = <TaskItem>[
         for (final task in pending)
-          if (!task.dueAt!.isBefore(tomorrow) && task.dueAt!.isBefore(dayAfter)) task,
+          if (!task.dueAt!.isBefore(tomorrow) && task.dueAt!.isBefore(dayAfter))
+            task,
       ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
       if (tomorrowTasks.isNotEmpty) {
         hero = tomorrowTasks.first;
@@ -75,7 +81,8 @@ class WidgetBridge {
     // 4×4 额外要一条「最近的逾期」和最近三条。
     final nearestOverdue = overdueToday.isEmpty ? null : overdueToday.last;
     final rows = <Map<String, Object?>>[
-      for (final task in todayAll.where((task) => !identical(task, hero)).take(3))
+      for (final task
+          in todayAll.where((task) => !identical(task, hero)).take(3))
         _row(task, now),
     ];
 
@@ -95,7 +102,8 @@ class WidgetBridge {
       'kind': kind,
       'overdueHero': nearestOverdue == null ? null : _row(nearestOverdue, now),
       'othersCount': rows.length,
-      'othersText': _othersText(todayAll.where((task) => !identical(task, hero)).toList()),
+      'othersText': _othersText(
+          todayAll.where((task) => !identical(task, hero)).toList()),
       'stats': tr('今天 {n} 件 · 已完成 {done}',
           args: {'n': '${todayAll.length}', 'done': '$doneToday'}),
       // 2×2 下面两个方块要的两个数：今天逾期的条数、今天还没做完的条数。
@@ -124,6 +132,40 @@ class WidgetBridge {
     await push(payload);
   }
 
+  /// 把一条任务投影到它在组件里代表的那一次。
+  ///
+  /// * 不重复：就是它自己。
+  /// * 重复：今天这一次（今天发生、还没做完、也没被跳过）就落在今天；今天
+  ///   已经做完了，或者今天本来就不是重复日，就顺延到下一次还没到的发生时间。
+  ///
+  /// 算不出下一次（规则被改坏、或者往后所有日子都被跳过了）就退回它原本的
+  /// dueAt —— **绝不把重复任务从组件上抹掉**：「凭空消失」比「时间不太准」
+  /// 更糟。
+  static List<TaskItem> _project(TaskItem task, DateTime now) {
+    final due = task.dueAt!;
+    if (task.repeat == RepeatRule.none) return [task];
+    final today = DateTime(now.year, now.month, now.day);
+    if (occursOn(task, today) && !isCompletedOn(task, today)) {
+      return [
+        task.copyWith(
+          dueAt: DateTime(
+              today.year, today.month, today.day, due.hour, due.minute),
+          done: false,
+          clearCompletedAt: true,
+        ),
+      ];
+    }
+    final next = nextFutureOccurrence(task, after: now);
+    if (next == null) return [task];
+    return [
+      task.copyWith(
+        dueAt: DateTime(next.year, next.month, next.day, due.hour, due.minute),
+        done: false,
+        clearCompletedAt: true,
+      ),
+    ];
+  }
+
   /// 一条任务在小组件里的样子：和应用卡片上的三行一一对应。
   static Map<String, Object?> _row(TaskItem task, DateTime now) => {
         'title': task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
@@ -132,40 +174,49 @@ class WidgetBridge {
         // 清单已经移除：不再往小组件传清单名。
         'strong': task.strongReminder,
         'priority': task.priority.name,
-        'priorityColor': _priorityHex(task.priority),
+        'priorityColor': priorityColorHex(task.priority),
         'overdue': task.dueAt!.isBefore(now),
       };
 
   /// 卡片第二行的前半段：逾期/今天/明天 + 时间，和应用卡片上那一行同构。
+  ///
+  /// 重复任务在前面加一句重复规则（「每天 · 18:00」）：组件上分不出「这条
+  /// 每天都会来」和「今天才有这一件」，写清楚用户才不会被同一条天天出现
+  /// 弄糊涂。规则名用的是现成的翻译（[RepeatRuleInfo.label]），不多造词条。
   static String _metaFor(TaskItem task, DateTime now) {
     final due = task.dueAt!;
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(due.year, due.month, due.day);
     final gap = day.difference(today).inDays;
     final clock = _clock(due);
-    if (due.isBefore(now)) return tr('逾期 · {clock}', args: {'clock': '$clock'});
-    return switch (gap) {
+    final base = switch (gap) {
+      _ when due.isBefore(now) => tr('逾期 · {clock}', args: {'clock': '$clock'}),
       0 => clock,
       1 => tr('明天 {clock}', args: {'clock': '$clock'}),
       _ => tr('{month}月{day}日 {clock}', args: {
-        'month': '${due.month}',
-        'day': '${due.day}',
-        'clock': clock,
-      }),
+          'month': '${due.month}',
+          'day': '${due.day}',
+          'clock': clock,
+        }),
     };
+    if (task.repeat == RepeatRule.none) return base;
+    return '${task.repeat.label} · $base';
   }
 
   /// 「今天还有 4 件 · 逾期 2 件」：4×1 下方那一行和 2×2 的第二张卡都用它。
   static String _othersText(List<TaskItem> rest) {
     if (rest.isEmpty) return tr('今天没有别的安排了');
     final live = rest.where(
-      (task) => !(task.repeat != RepeatRule.none && isCompletedOn(task, task.dueAt!)),
+      (task) =>
+          !(task.repeat != RepeatRule.none && isCompletedOn(task, task.dueAt!)),
     );
     final overdue =
         live.where((task) => task.dueAt!.isBefore(DateTime.now())).length;
     final total = live.length;
-    return overdue > 0 ? tr('今天还有 {total} 件 · 逾期 {overdue} 件',
-        args: {'total': '$total', 'overdue': '$overdue'}) : tr('今天还有 {total} 件', args: {'total': '$total'});
+    return overdue > 0
+        ? tr('今天还有 {total} 件 · 逾期 {overdue} 件',
+            args: {'total': '$total', 'overdue': '$overdue'})
+        : tr('今天还有 {total} 件', args: {'total': '$total'});
   }
 
   /// 把快照交给原生，并让它重画。
@@ -184,21 +235,9 @@ class WidgetBridge {
     try {
       await _channel.invokeMethod<void>('refresh');
     } on MissingPluginException {
-    } on PlatformException {
-    }
+    } on PlatformException {}
   }
 
   static String _clock(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-}
-
-/// 优先级色（和用户在外观里选的四个颜色一致），传给小组件画左侧色条。
-String _priorityHex(Priority priority) {
-  final color = switch (priority) {
-    Priority.high => AppColors.priorityHigh,
-    Priority.medium => AppColors.priorityMedium,
-    Priority.low => AppColors.priorityLow,
-    Priority.none => AppColors.priorityNone,
-  };
-  return '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
 }

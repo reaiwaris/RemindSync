@@ -36,6 +36,7 @@ class ComposerSheet extends StatefulWidget {
     this.autofocus = false,
     this.notesAlwaysVisible = false,
     this.showTagChips = false,
+    this.showCaptureActions = true,
     this.onAiDrafts,
   });
 
@@ -60,6 +61,14 @@ class ComposerSheet extends StatefulWidget {
   ///
   /// 快捷添加里不列：标签就在标题里（带灰底），再列一遍是重复。
   final bool showTagChips;
+
+  /// 标题右边那两枚图标（**AI 识别** 和 **⋯**）要不要露出来。
+  ///
+  /// 只有「随手记一条」这个入口需要：AI 识别是把内容拆成任务，**⋯** 是从
+  /// 照片 / 文件里认。这两件事都是**采集**，不是**编辑**——右滑一张卡片改它
+  /// 的时候，标题旁边挂着一枚「AI 识别」既没意义（改的是已有的一条）又占
+  /// 位置。所以编辑已有任务时整排图标都不画。
+  final bool showCaptureActions;
 
   /// 「⋯」里图片/文件被 AI 拆成多条时，交给上层去落库。
   ///
@@ -436,84 +445,127 @@ class _ComposerSheetState extends State<ComposerSheet> {
     final isTablet = AppLayout.of(context).isTablet;
     final touch = isTablet ? 44.0 : 34.0;
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 顶上只有那条把手：告诉用户这张纸可以往下划走。
-        const SheetHandle(),
-        if (_aiError != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline_rounded,
-                    size: 14, color: Color(0xFFE5484D)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _aiError!,
-                    style: const TextStyle(
-                        fontSize: 12, color: Color(0xFFE5484D)),
+    // 这张纸的最低高度。
+    //
+    // 以前它有多高就多高：编辑一条已有任务时（标题 + 一排按钮）本来就短，
+    // 整张纸只有屏幕最底下薄薄一条，上面大半张屏空着，看上去像一块补丁。
+    //
+    // 现在给一个下限：按**还能用的高度**（屏幕减去键盘）取一小截。键盘弹着
+    // 时自然矮下去（「随手记一句」就该矮），键盘没弹时给足呼吸——编辑已有
+    // 任务正是这种情形。
+    //
+    // 比例别取太大：多出来的高度是落在「写」和「按」之间的空当，取大了
+    // 那块空当就变成一个洞（用户看到的是「中间空了一大块」）。
+    final screen = MediaQuery.sizeOf(context).height;
+    final usable = (screen - keyboard).clamp(180.0, double.infinity);
+    final minHeight = (usable * 0.26).clamp(200.0, 380.0);
+
+    // 下限高度 + spaceBetween：纸矮的时候上下两块自然贴在一起；纸高的时候
+    // 多出来的那一截落在「写」和「按」之间，上面是内容，下面是操作，
+    // 中间透一口气——不再是一张挤在屏幕底边的补丁。
+    final content = ConstrainedBox(
+      key: const Key('composer_sheet_body'),
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── 上半：写的地方 ───────────────────────────────────────────
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 顶上只有那条把手：告诉用户这张纸可以往下划走。
+              const SheetHandle(),
+              if (_aiError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline_rounded,
+                          size: 14, color: Color(0xFFE5484D)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _aiError!,
+                          style: const TextStyle(
+                              fontSize: 12, color: Color(0xFFE5484D)),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 12, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SmartComposer(
-                controller: _composer,
-                initialTitle: widget.task.title,
-                initialNotes: widget.task.notes ?? '',
-                autofocus: widget.autofocus,
-                notesAlwaysVisible: widget.notesAlwaysVisible,
-                onChanged: _onComposerChanged,
-                // 两枚图标直接交给标题那一行，垂直对齐由它负责，
-                // 不再在外面套一层 Row 靠 padding 凑。
-                trailing:
-                    AiConfig.current.isConfigured ? _inputActions() : null,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 12, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SmartComposer(
+                      controller: _composer,
+                      initialTitle: widget.task.title,
+                      initialNotes: widget.task.notes ?? '',
+                      autofocus: widget.autofocus,
+                      notesAlwaysVisible: widget.notesAlwaysVisible,
+                      onChanged: _onComposerChanged,
+                      // 两枚图标直接交给标题那一行，垂直对齐由它负责，
+                      // 不再在外面套一层 Row 靠 padding 凑。
+                      //
+                      // 编辑已有任务时整排都不画：那是「采集」用的入口，改一条
+                      // 已经存在的任务用不上它们（详见 [showCaptureActions]）。
+                      trailing: (widget.showCaptureActions &&
+                              AiConfig.current.isConfigured)
+                          ? _inputActions()
+                          : null,
+                    ),
+                    if (widget.showTagChips) _tagChips(),
+                  ],
+                ),
               ),
-              if (widget.showTagChips) _tagChips(),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        // 一条细线把「写的」和「按的」分开：上面是内容，下面是操作。
-        // 以前两部分混在一块，标题、备注、按钮糊成一片。
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Divider(height: 1, thickness: 1, color: AppColors.divider),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: ComposerToolbar(
-            timeLabel: _dueLabel,
-            onTime: _pickTime,
-            onReminder: _pickReminder,
-            onPriority: _pickPriority,
-            onRepeat: _pickRepeat,
-            onTag: _composer.insertTag,
-            onSave: _saveAndClose,
-            // 删除也在底下这一排：它和别的按钮是同一族，不用跑到别处去。
-            leading: widget.onDelete == null
-                ? null
-                : _DeleteIconButton(onTap: _confirmDelete, size: touch),
-            reminderActive: _reminders.isNotEmpty,
-            priorityActive: _priority != Priority.none,
-            repeatActive: _repeat != '不重复', // l10n-key
-            tagActive: _tags.isNotEmpty,
-            saveEnabled: _title.trim().isNotEmpty,
-            // 新建时那颗对勾是「加进去」，编辑时是「存下来」。
-            saveLabel: widget.onDelete == null ? tr('添加任务') : tr('保存'),
-            height: touch,
+
+          // ── 下半：按的地方 ───────────────────────────────────────────
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 一条细线把「写的」和「按的」分开：上面是内容，下面是操作。
+              // 以前两部分混在一块，标题、备注、按钮糊成一片。
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child:
+                    Divider(height: 1, thickness: 1, color: AppColors.divider),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                child: ComposerToolbar(
+                  timeLabel: _dueLabel,
+                  onTime: _pickTime,
+                  onReminder: _pickReminder,
+                  onPriority: _pickPriority,
+                  onRepeat: _pickRepeat,
+                  onTag: _composer.insertTag,
+                  onSave: _saveAndClose,
+                  // 删除也在底下这一排：它和别的按钮是同一族，不用跑到别处去。
+                  leading: widget.onDelete == null
+                      ? null
+                      : _DeleteIconButton(onTap: _confirmDelete, size: touch),
+                  reminderActive: _reminders.isNotEmpty,
+                  priorityActive: _priority != Priority.none,
+                  repeatActive: _repeat != '不重复', // l10n-key
+                  tagActive: _tags.isNotEmpty,
+                  saveEnabled: _title.trim().isNotEmpty,
+                  // 新建时那颗对勾是「加进去」，编辑时是「存下来」。
+                  saveLabel: widget.onDelete == null ? tr('添加任务') : tr('保存'),
+                  height: touch,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     // 退出（返回键 / 点外面 / 往下划）时把改动存下来。
@@ -661,15 +713,14 @@ class _ComposerSheetState extends State<ComposerSheet> {
       await _handleDrafts(drafts);
     } on Object catch (error) {
       if (mounted) {
-        setState(
-            () => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+        setState(() => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
       }
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
   }
-  PopupMenuItem<String> _aiMenuItem(
-      String value, IconData icon, String label) {
+
+  PopupMenuItem<String> _aiMenuItem(String value, IconData icon, String label) {
     return PopupMenuItem<String>(
       value: value,
       height: 44,
@@ -747,7 +798,9 @@ class _ComposerSheetState extends State<ComposerSheet> {
       if (!mounted) return;
       await _handleDrafts(drafts);
     } on Object catch (error) {
-      if (mounted) setState(() => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+      if (mounted) {
+        setState(() => _aiError = tr('识别失败：{msg}', args: {'msg': '$error'}));
+      }
     }
   }
 
@@ -793,7 +846,9 @@ class _ComposerSheetState extends State<ComposerSheet> {
       if (draft.remindMinutes > 0) _reminders = {draft.remindMinutes};
       _strong = draft.strongReminder;
       if (draft.tags.isNotEmpty) {
-        _tags = [...{..._tags, ...draft.tags}];
+        _tags = [
+          ...{..._tags, ...draft.tags}
+        ];
         _composer.setTitle(
           [draft.title.trim(), ..._tags.map((t) => '#$t')].join(' '),
         );

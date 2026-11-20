@@ -45,7 +45,8 @@ class StrongReminderPalette {
   final bool dense;
 
   /// 按明暗取一套。浅色那套是白底 + 深字，白底上的次要文字对比度 6.5:1。
-  static StrongReminderPalette of(Brightness brightness, {bool dense = false}) =>
+  static StrongReminderPalette of(Brightness brightness,
+          {bool dense = false}) =>
       brightness == Brightness.dark
           ? StrongReminderPalette(
               brightness: Brightness.dark,
@@ -82,6 +83,7 @@ class StrongReminderScreen extends StatefulWidget {
     required this.onComplete,
     required this.onSnooze,
     this.snoozeMinutes = defaultSnoozeMinutes,
+    this.priorityColor,
   });
 
   final TaskItem task;
@@ -97,6 +99,14 @@ class StrongReminderScreen extends StatefulWidget {
 
   /// 稍后多少分钟。默认 5，调用方可以改（分钟数只在这里定义一次）。
   final int snoozeMinutes;
+
+  /// 标题上方那条优先级色条的颜色。
+  ///
+  /// 不给就按 [TaskItem.priority] 自己算（主应用里那一页走的就是这条）。
+  /// 锁屏上那个**独立引擎**给不了这一档颜色：它在另一个进程里，读不到用户
+  /// 在外观里改过的优先级配色（那些值在主应用的内存里）。所以那里把颜色
+  /// 本身带过来（十六进制），提醒页直接用——不然锁屏上的那条线永远是一档灰。
+  final Color? priorityColor;
 
   /// 「稍后」的默认分钟数。
   static const int defaultSnoozeMinutes = 5;
@@ -199,7 +209,8 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
       // 往上滑才有效；往下按 20% 跟手（阻尼）。上限跟着屏幕高度走：以前写死
       // -260，而关闭需要滑过屏幕的 60%，于是永远达不到——「上滑划不掉」的根因。
       final limit = -MediaQuery.sizeOf(context).height;
-      _dragUp = (_dragUp + (delta < 0 ? delta : delta * 0.2)).clamp(limit, 40.0);
+      _dragUp =
+          (_dragUp + (delta < 0 ? delta : delta * 0.2)).clamp(limit, 40.0);
     });
   }
 
@@ -326,9 +337,11 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                   children: [
                     const Spacer(flex: 3),
                     Container(
+                      key: const ValueKey('strong-reminder-priority-bar'),
                       height: 10,
                       decoration: BoxDecoration(
-                        color: _priorityColor(task.priority, palette.brightness),
+                        color: widget.priorityColor ??
+                            _priorityColor(task.priority, palette.brightness),
                         borderRadius: BorderRadius.circular(5),
                       ),
                     ),

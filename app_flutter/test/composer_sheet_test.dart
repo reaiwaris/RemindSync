@@ -11,8 +11,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:remindsync/data/ai_config.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/composer_sheet.dart';
+import 'package:remindsync/ui/task_editor.dart';
 
 void main() {
   void usePhoneViewport(WidgetTester tester) {
@@ -26,6 +28,8 @@ void main() {
     WidgetTester tester, {
     TaskItem? task,
     ValueChanged<DeleteScope>? onDelete,
+    bool captureActions = false,
+    bool asEditor = false,
   }) async {
     final saved = <TaskItem>[];
     await tester.pumpWidget(MaterialApp(
@@ -37,14 +41,23 @@ void main() {
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: Colors.transparent,
-                builder: (context) => ComposerSheet(
-                  task: task ??
-                      const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
-                  lists: const ['收件箱'],
-                  onSave: saved.add,
-                  onDelete: onDelete,
-                  showTagChips: true,
-                ),
+                builder: (context) => asEditor
+                    ? TaskEditorSheet(
+                        task: task ??
+                            const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
+                        lists: const ['收件箱'],
+                        onSave: saved.add,
+                        onDelete: onDelete,
+                      )
+                    : ComposerSheet(
+                        task: task ??
+                            const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
+                        lists: const ['收件箱'],
+                        onSave: saved.add,
+                        onDelete: onDelete,
+                        showTagChips: true,
+                        showCaptureActions: captureActions,
+                      ),
               ),
               child: const Text('打开'),
             ),
@@ -181,5 +194,64 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(deleted, hasLength(1));
+  });
+
+  group('采集入口那两枚图标', () {
+    setUp(() {
+      // AI 配好了才有那两枚图标；不配的话这条断言什么也证明不了。
+      AiConfig.current = const AiConfig(
+        enabled: true,
+        apiKey: 'test-key',
+      );
+    });
+
+    tearDown(() {
+      AiConfig.current = const AiConfig();
+    });
+
+    testWidgets('随手记一条的时候：AI 识别和 ⋮ 都在', (tester) async {
+      usePhoneViewport(tester);
+      await open(tester, captureActions: true);
+
+      expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget,
+          reason: 'AI 识别的入口');
+      expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget,
+          reason: '照片 / 拍照 / 文件的入口');
+    });
+
+    testWidgets('右滑编辑已有任务的时候：AI 识别和 ⋮ 都不在', (tester) async {
+      usePhoneViewport(tester);
+      await open(tester, asEditor: true);
+
+      expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing,
+          reason: '改一条已经存在的任务不需要 AI 重新认一遍');
+      expect(find.byIcon(Icons.more_vert_rounded), findsNothing,
+          reason: '「⋯」是采集用的入口，编辑时不该挂在那儿');
+    });
+  });
+
+  testWidgets('编辑弹窗不是一薄条：有一块能写字的高度', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, asEditor: true);
+
+    final body = tester.getRect(find.byKey(const Key('composer_sheet_body')));
+    // 1200×2600 / dpr 3 = 400×866 逻辑像素。纸至少要有一块能写字的高度，
+    // 否则标题和备注挤在屏幕最底下的一小条里。
+    expect(body.height, greaterThan(200));
+    // 但也不能是一整屏：多出来的高度是落在「写」和「按」之间的空当，
+    // 空当过大就成了一个洞。
+    expect(body.height, lessThan(400));
+  });
+
+  testWidgets('编辑时备注一直摆着，不用先按换行把它「召唤」出来',
+      (tester) async {
+    usePhoneViewport(tester);
+    await open(
+      tester,
+      task: const TaskItem(id: 'd3', title: '写周报'),
+      asEditor: true,
+    );
+
+    expect(find.byKey(const Key('composer_notes')), findsOneWidget);
   });
 }

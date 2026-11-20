@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -45,8 +46,25 @@ object StrongAlarm {
     /** 任务本身的时间（不是提前量那一刻），提醒页用来显示「17:09」。 */
     const val EXTRA_DUE_AT = "strongDueAt"
 
-    /** 全屏强提醒专用渠道：独立于插件那套，属性能完全由我们决定。 */
-    private const val CHANNEL_ID = "reminders_strong_lock"
+    /** 优先级（high / medium / low / none）：提醒页标题上方那条色条按它取色。 */
+    const val EXTRA_PRIORITY = "strongPriority"
+
+    /** 优先级颜色的十六进制（#RRGGBB）：用户可以在外观里改，这里带的是改过之后的那一档。 */
+    const val EXTRA_PRIORITY_COLOR = "strongPriorityColor"
+
+    /**
+     * 全屏强提醒专用渠道：独立于插件那套，属性能完全由我们决定。
+     *
+     * 渠道 id 后面缀 `_v2`：**通知渠道的震动/声音一旦创建就不能再改**（系统
+     * 会保留用户在那页里做过的设置）。原来那条渠道里写死的是一段单频率的
+     * 长震（`0,800,400,800`），想换成新节奏就只能另开一条渠道——名字和说明
+     * 照旧，用户在系统设置里看到的还是「强提醒（锁屏全屏）」。
+     */
+    private const val CHANNEL_ID = "reminders_strong_lock_v2"
+
+    /** 上一版渠道：留着会被系统通知设置列成两个相近的名字，这里建新渠道时删掉。 */
+    private const val OLD_CHANNEL_ID = "reminders_strong_lock"
+
     private const val CHANNEL_NAME = "强提醒（锁屏全屏）"
     private const val CHANNEL_DESC = "到点在锁屏上全屏弹出提醒，可以直接完成或稍后"
 
@@ -89,10 +107,15 @@ object StrongAlarm {
         title: String = "",
         body: String = "",
         dueAtMillis: Long = 0L,
+        priority: String = "none",
+        priorityColor: String = "",
     ): Boolean {
         if (atMillis <= System.currentTimeMillis()) return false
         if (taskId.isEmpty() || key.isEmpty()) return false
-        remember(context, taskId, atMillis, key, title, body, dueAtMillis)
+        remember(
+            context, taskId, atMillis, key, title, body, dueAtMillis,
+            priority, priorityColor,
+        )
         setAlarm(context, atMillis, key)
         return true
     }
@@ -131,6 +154,8 @@ object StrongAlarm {
         title: String,
         body: String,
         dueAt: Long,
+        priority: String,
+        priorityColor: String,
     ) {
         val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val array = JSONArray()
@@ -149,7 +174,11 @@ object StrongAlarm {
                 .put("key", key)
                 .put("title", title)
                 .put("body", body)
-                .put("due", dueAt),
+                .put("due", dueAt)
+                // 优先级和它的颜色一起记下来：闹钟响的时候 Dart 可能早就不在了，
+                // 原生侧没法回头去问，只能用这一刻存下来的值。
+                .put("priority", priority)
+                .put("priorityColor", priorityColor),
         )
         prefs.edit().putString("list", array.toString()).apply()
     }
@@ -216,7 +245,9 @@ object StrongAlarm {
                 description = CHANNEL_DESC
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
-                vibrationPattern = longArrayOf(0, 800, 400, 800)
+                // 这一条也换成**有起伏**的节奏：短促三连 + 两下 + 一记长震，
+                // 和锁屏页面上那段强震动是同一套想法，不再是单频率的嗡鸣。
+                vibrationPattern = longArrayOf(0, 70, 80, 70, 80, 70, 260, 220, 120, 120, 240, 520, 420)
                 setSound(
                     soundUri,
                     AudioAttributes.Builder()
@@ -230,11 +261,21 @@ object StrongAlarm {
                 }
             }
             // 旧版本用 Dart 侧建的 reminders_strong 渠道，现在强提醒统一走这条原生渠道；
-    // 删掉旧的，免得系统通知设置里出现两个名字相近的「强提醒」。
-    runCatching { manager.deleteNotificationChannel("reminders_strong") }
-    manager.createNotificationChannel(channel)
+            // 删掉旧的，免得系统通知设置里出现两个名字相近的「强提醒」。
+            runCatching { manager.deleteNotificationChannel("reminders_strong") }
+            // 上一版这条原生渠道写死了单频率的长震，渠道属性建好就不能再改，
+            // 只能删掉重新建（id 换了 → 系统当成新渠道）。
+            runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+            manager.createNotificationChannel(channel)
         }
         return manager
+    }
+
+    /** 把 `#RRGGBB` 解析成颜色；不是合法颜色就返回 null（通知里就不设颜色）。 */
+    private fun parseColor(hex: String): Int? {
+        val text = hex.trim()
+        if (!text.startsWith("#") || text.length != 7) return null
+        return runCatching { Color.parseColor(text) }.getOrNull()
     }
 
     /** 发一条**原生全屏 Intent 通知**：锁屏上弹出的只有提醒页，不是整个应用。 */
@@ -245,19 +286,29 @@ object StrongAlarm {
         title: String,
         body: String,
         dueAt: Long,
+        priority: String,
+        priorityColor: String,
     ) {
         val manager = ensureChannel(context) ?: return
         val notificationId = notificationIdFor(key)
+        val color = parseColor(priorityColor)
 
         val fullScreen = PendingIntent.getActivity(
             context,
             notificationId,
-            StrongReminderFlutterActivity.intent(context, taskId, key, title, body, dueAt),
+            StrongReminderFlutterActivity.intent(
+                context, taskId, key, title, body, dueAt, priority, priorityColor,
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // 点通知**只把应用打开**，不再顺手弹一次强提醒页。
+        //
+        // 以前这里带着任务 id：用户点一下通知 → MainActivity 读到 id → Dart
+        // 侧再弹一次全屏提醒页。用户看到的现象就是「点完通知，应用里又冒出
+        // 一整页强提醒，还得再处理一次」。到点那一下本来就该弹的已经弹过了，
+        // 点通知只是「我要进应用看看」，所以这里不带任何 id。
         val openApp = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(EXTRA_TASK_ID, taskId)
         }
         val content = PendingIntent.getActivity(
             context,
@@ -278,6 +329,11 @@ object StrongAlarm {
             .setAutoCancel(true)
             .setContentIntent(content)
             .setFullScreenIntent(fullScreen, true)
+        // 通知本体也带上优先级颜色：Android 8+ 用它给通知的图标染色，
+        // 锁屏上一眼就能分出「高 / 中 / 低」。
+        if (color != null) {
+            builder.setColor(color)
+        }
         // 「穿透勿扰」在 Android 8+ 是**渠道**属性（见 ensureChannel 里的
         // setBypassDnd），NotificationCompat 上没有对应的 setter；通知本身
         // 的重要性、类别和可见性已经按系统闹钟那一档设置了。
@@ -291,7 +347,10 @@ object StrongAlarm {
     /** 设置页的「测试强提醒」：立刻发一条同样的全屏通知。 */
     fun showTest(context: Context, title: String, body: String) {
         val now = System.currentTimeMillis()
-        notifyStrong(context, "test-strong", "test-strong-$now", title, body, now)
+        notifyStrong(
+            context, "test-strong", "test-strong-$now", title, body, now,
+            "none", "",
+        )
     }
 
     /** 是否拿到了「显示在其他应用上层」：没有它，后台直接拉起页面会被系统拦下。 */
@@ -328,10 +387,16 @@ class StrongReminderReceiver : BroadcastReceiver() {
         val title = record?.optString("title").orEmpty()
         val body = record?.optString("body").orEmpty()
         val dueAt = record?.optLong("due") ?: 0L
+        // 优先级和颜色：记在排闹钟那一刻的值。响的时候 Dart 可能早就不在了，
+        // 原生侧没法回头去问，只能用存下来的这份。
+        val priority = record?.optString("priority").orEmpty().ifEmpty { "none" }
+        val priorityColor = record?.optString("priorityColor").orEmpty()
 
         // 这是「到点」那一条：先从待重排记录里删掉，再发通知。
         StrongAlarm.forget(context, key)
-        StrongAlarm.notifyStrong(context, taskId, key, title, body, dueAt)
+        StrongAlarm.notifyStrong(
+            context, taskId, key, title, body, dueAt, priority, priorityColor,
+        )
         // 解锁状态下全屏 Intent 会被系统降级成横幅，所以这时直接拉起页面，
         // 保证「到点就看见」。锁屏时交给通知的全屏 Intent，避免重复启动。
         val keyguard =
@@ -346,6 +411,8 @@ class StrongReminderReceiver : BroadcastReceiver() {
                         title,
                         body,
                         dueAt,
+                        priority,
+                        priorityColor,
                     ).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     },

@@ -7,9 +7,6 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -54,6 +51,8 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         const val EXTRA_TITLE = StrongAlarm.EXTRA_TITLE
         const val EXTRA_BODY = StrongAlarm.EXTRA_BODY
         const val EXTRA_DUE_AT = StrongAlarm.EXTRA_DUE_AT
+        const val EXTRA_PRIORITY = StrongAlarm.EXTRA_PRIORITY
+        const val EXTRA_PRIORITY_COLOR = StrongAlarm.EXTRA_PRIORITY_COLOR
 
         /** Dart 侧 `strong_reminder_main.dart` 里的 entrypoint 函数名。 */
         const val DART_ENTRYPOINT = "strongReminderMain"
@@ -71,12 +70,17 @@ class StrongReminderFlutterActivity : FlutterActivity() {
             title: String,
             body: String,
             dueAtMillis: Long,
+            priority: String = "none",
+            priorityColor: String = "",
         ): Intent = Intent(context, StrongReminderFlutterActivity::class.java).apply {
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_KEY, key)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_BODY, body)
             putExtra(EXTRA_DUE_AT, dueAtMillis)
+            // 优先级和它的颜色：提醒页标题上方那条色条按这个画。
+            putExtra(EXTRA_PRIORITY, priority)
+            putExtra(EXTRA_PRIORITY_COLOR, priorityColor)
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -214,6 +218,9 @@ class StrongReminderFlutterActivity : FlutterActivity() {
             "title" to current.getStringExtra(EXTRA_TITLE).orEmpty(),
             "body" to current.getStringExtra(EXTRA_BODY).orEmpty(),
             "dueAt" to current.getLongExtra(EXTRA_DUE_AT, 0L),
+            // 优先级和颜色：标题上方那条色条就按它画，不再一律是灰的。
+            "priority" to current.getStringExtra(EXTRA_PRIORITY).orEmpty().ifEmpty { "none" },
+            "priorityColor" to current.getStringExtra(EXTRA_PRIORITY_COLOR).orEmpty(),
         )
     }
 
@@ -260,6 +267,9 @@ class StrongReminderFlutterActivity : FlutterActivity() {
             body = current.getStringExtra(EXTRA_BODY).orEmpty(),
             // 下一次响的时候，页面上显示的就是「几分钟后」这个时刻。
             dueAtMillis = at,
+            // 优先级和颜色一起带走：稍后那一次的头顶上还是同一条色条。
+            priority = current.getStringExtra(EXTRA_PRIORITY).orEmpty().ifEmpty { "none" },
+            priorityColor = current.getStringExtra(EXTRA_PRIORITY_COLOR).orEmpty(),
         )
         StrongActions.append(
             this,
@@ -280,29 +290,18 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         // FlutterActivity 自己创建的引擎默认随 Activity 销毁，这里不用手动 destroy。
     }
 
-    private fun vibrator(): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-
-    /** 和 Flutter 那一页同一段「叫醒」节奏：1.2 秒震、0.4 秒停，循环到处理为止。 */
+    /**
+     * 强震动：三段不同频率轮流上，循环到用户处理为止。
+     *
+     * 以前只有一段 1.2 秒的长震（同一频率、同一力度），耳朵很快就适应了，
+     * 「响了但没醒」。现在换成一串**疏密和力度都在变**的节奏：高频三连滴 →
+     * 中频两下 → 低频长震，一轮约两秒，循环播放。细节见 [StrongVibration]。
+     */
     private fun vibrateStrong() {
-        val vibrator = vibrator() ?: return
-        if (!vibrator.hasVibrator()) return
-        val pattern = longArrayOf(0, 1200, 400, 900, 400, 1200, 800)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, 0)
-        }
+        StrongVibration.start(this)
     }
 
     private fun stopVibration() {
-        runCatching { vibrator()?.cancel() }
+        StrongVibration.stop(this)
     }
 }

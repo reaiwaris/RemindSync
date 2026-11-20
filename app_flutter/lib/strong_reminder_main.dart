@@ -80,6 +80,30 @@ class _StrongReminderHost extends StatefulWidget {
 class _StrongReminderHostState extends State<_StrongReminderHost> {
   Map<String, dynamic>? _data;
 
+  /// 原生带来的优先级名（'high' / 'medium' / 'low' / 'none'）。
+  static Priority _priorityOf(Object? raw) {
+    switch (raw) {
+      case 'high':
+        return Priority.high;
+      case 'medium':
+        return Priority.medium;
+      case 'low':
+        return Priority.low;
+      default:
+        return Priority.none;
+    }
+  }
+
+  /// 原生带来的优先级颜色（`#RRGGBB`）。不是合法颜色就当没有。
+  static Color? _colorOf(Object? raw) {
+    if (raw is! String) return null;
+    final text = raw.trim();
+    if (!text.startsWith('#') || text.length != 7) return null;
+    final value = int.tryParse(text.substring(1), radix: 16);
+    if (value == null) return null;
+    return Color(0xFF000000 | value);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -123,7 +147,8 @@ class _StrongReminderHostState extends State<_StrongReminderHost> {
       statusBarColor: Colors.transparent,
       systemNavigationBarColor: Colors.transparent,
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-      systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
     ));
   }
@@ -143,16 +168,22 @@ class _StrongReminderHostState extends State<_StrongReminderHost> {
     }
     final dueMillis = (data['dueAt'] as num?)?.toInt() ?? 0;
     final title = (data['title'] as String?)?.trim() ?? '';
+    // 优先级：原生在排闹钟那一刻就带过来了（响的时候 Dart 不在了，问不到）。
+    final priority = _priorityOf(data['priority']);
+    // 颜色同理：这个独立引擎读不到用户在外观里改过的优先级配色，
+    // 只能把颜色本身带过来——不然标题上方那条线永远是一档灰。
+    final priorityColor = _colorOf(data['priorityColor']);
     final task = TaskItem(
       id: (data['taskId'] as String?) ?? '',
       title: title.isEmpty ? tr('强提醒') : title,
-      dueAt: dueMillis > 0
-          ? DateTime.fromMillisecondsSinceEpoch(dueMillis)
-          : null,
+      dueAt:
+          dueMillis > 0 ? DateTime.fromMillisecondsSinceEpoch(dueMillis) : null,
+      priority: priority,
       strongReminder: true,
     );
     return StrongReminderScreen(
       task: task,
+      priorityColor: priorityColor,
       onComplete: () async {
         await _pageChannel.invokeMethod<void>('complete').catchError((_) {});
       },

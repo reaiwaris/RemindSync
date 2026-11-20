@@ -38,9 +38,14 @@ class TaskEditorSheet extends StatelessWidget {
       lists: lists,
       onSave: onSave,
       onDelete: onDelete,
-      // 备注有就摆出来，没有就只剩标题；要加备注就在标题里按一次换行。
-      notesAlwaysVisible: false,
+      // 备注一直摆着：这张纸现在有固定高度了，空出来的那一截正好是备注
+      // 的位置——要写备注不用再在标题里按一次换行「召唤」它。
+      notesAlwaysVisible: true,
       showTagChips: true,
+      // 标题右边那两枚图标（AI 识别 / ⋮）**不画**：它们是「采集」用的入口
+      // （把一句话、一张照片拆成任务），改一条已经存在的任务用不上，
+      // 挂在那里只会让人以为编辑也能被 AI 重写。
+      showCaptureActions: false,
     );
   }
 }

@@ -3,12 +3,8 @@ package app.remindsync.remindsync
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -239,6 +235,10 @@ class MainActivity : FlutterActivity() {
                         // 任务本身的时间：提醒页显示的就是它，不是提前量那一刻。
                         val dueAt =
                             call.argument<Number>("dueAt")?.toLong() ?: at ?: 0L
+                        // 优先级和它的颜色：提醒页标题上方那条色条、通知图标的
+                        // 染色都用它们。
+                        val priority = call.argument<String>("priority") ?: "none"
+                        val priorityColor = call.argument<String>("priorityColor") ?: ""
                         if (taskId != null && at != null) {
                             StrongAlarm.schedule(
                                 applicationContext,
@@ -248,6 +248,8 @@ class MainActivity : FlutterActivity() {
                                 title,
                                 body,
                                 dueAt,
+                                priority,
+                                priorityColor,
                             )
                         }
                         result.success(true)
@@ -342,40 +344,19 @@ class MainActivity : FlutterActivity() {
         AudioBridge.onPermissionResult(requestCode, grantResults)
     }
 
-    private fun vibrator(): Vibrator? {
-        val context = applicationContext
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            manager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-    }
-
     /**
-     * 强震动：长脉冲 + 短间隔，循环到用户处理为止。
+     * 强震动：三段不同频率轮流上（高频三连滴 → 中频两下 → 低频长震）。
      *
-     * 睡着的人对短促的「滴」几乎没反应，需要有间隔的长震：1.2 秒震、0.4 秒停、
-     * 再来一次长震、然后 0.8 秒的长间隔，形成一个「叫醒」节奏而不是连续的嗡鸣。
-     * 重复 0 表示无限循环，直到 stopVibration 为止。
+     * 节奏本身在 [StrongVibration] 里，这里只负责起停——应用内这一页和锁屏上
+     * 那个独立引擎用的是**同一段**节奏，两边听起来才是一回事。
      */
     private fun vibrateStrong() {
-        val vibrator = vibrator() ?: return
-        if (!vibrator.hasVibrator()) return
-        val pattern = longArrayOf(0, 1200, 400, 900, 400, 1200, 800)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(pattern, 0)
-        }
+        StrongVibration.start(this)
     }
 
     private fun stopVibration() {
-        vibrator()?.cancel()
+        StrongVibration.stop(this)
     }
-
     /** 本应用的无障碍服务是否已经在系统里打开。 */
     private fun isAccessibilityOn(): Boolean = AppPermissions.accessibilityEnabled(this)
 }
