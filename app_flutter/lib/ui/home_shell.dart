@@ -2595,13 +2595,15 @@ class TodayList extends StatelessWidget {
   /// 二百出头——标题被截断，第二行（逾期 / 时间 / 铃铛 / 标签）直接溢出。
   /// 手机上 threePane 为 false，永远是单列，和以前一模一样。
   Widget _groupBlocks(BuildContext context, List<TaskGroup> groups) {
-    Widget block(TaskGroup group) {
+    // 第一组的标题不再往上空一段：列表顶部已经有 14 的内边距（有置顶横幅时
+    // 再加 12），标题自己再来 12 就成了「逾期上面空一大块」。
+    Widget block(TaskGroup group, {required bool first}) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 分组标题：名字加粗、件数做成胶囊、右边补一段日期范围
           // （「近三日」这种相对的说法要变成具体的日子才看得清）。
-          TaskGroupHeader(group: group),
+          TaskGroupHeader(group: group, first: first),
           for (final task in group.tasks)
             Padding(
               // 同一位置换了任务时，让 Element 按 id 重新配对：
@@ -2634,24 +2636,30 @@ class TodayList extends StatelessWidget {
         if (!twoColumns) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final group in groups) block(group)],
+            children: [
+              for (var i = 0; i < groups.length; i++)
+                block(groups[i], first: i == 0),
+            ],
           );
         }
 
         // 两列：成对的放一行，落单的那个占一整行。
+        //
+        // 第一行里的两个标题都算「第一组」：它们在屏幕顶端那一排，
+        // 上方同样不该多空一段。
         final rows = <Widget>[];
         for (var i = 0; i < groups.length; i += 2) {
           if (i + 1 >= groups.length) {
-            rows.add(block(groups[i]));
+            rows.add(block(groups[i], first: i == 0));
             continue;
           }
           rows.add(
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: block(groups[i])),
+                Expanded(child: block(groups[i], first: i == 0)),
                 const SizedBox(width: 14),
-                Expanded(child: block(groups[i + 1])),
+                Expanded(child: block(groups[i + 1], first: i == 0)),
               ],
             ),
           );
@@ -2926,10 +2934,11 @@ class TabBarFloating extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + inset),
         color: Colors.transparent,
         child: Row(
-          // 整条居中：胶囊按内容宽、加号固定 52，两者加起来不会铺满整屏。
-          mainAxisAlignment: MainAxisAlignment.center,
+          // 左边放导航、右边放加号，中间用 spaceBetween 撑开：
+          // 两个动作分属两端，拇指往左够导航、往右够加号，不会点错。
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // 一颗 tab 占 68dp 的触摸格；两颗之间靠 spaceBetween 拉开。
+            // 一颗 tab 占 68dp 的触摸格；两颗之间靠胶囊内的 spaceBetween 拉开。
             SizedBox(
               width: compactTabs.length * 68.0 + 14,
               // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
@@ -2950,7 +2959,6 @@ class TabBarFloating extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
             GlassSurface(
               radius: radius,
               height: 52,
@@ -2984,12 +2992,13 @@ class TabBarFloating extends StatelessWidget {
         topOnly: true,
         // 栏比卡片再透一档：不然 0.8 的白几乎看不出磨砂。
         color: AppColors.barGlass,
-        // 通栏不描边：它贴着屏幕底边、宽度拉满，上面那条线只会在页面和栏
-        // 之间多出一道缝。层次交给「栏比页面浅一档」的底色差，不用线。
-        //
-        // 注意这里必须用 showBorder，不能传一个空 Border：空 Border 的
-        // top 是 BorderSide.none，它的颜色是黑色，「没有边」会画成一圈黑边。
-        showBorder: false,
+        // 通栏**留边框，只去掉底边**：左右随手势滑、上边把栏和列表分开，
+        // 底边贴着屏幕边缘，画出来只是屏幕最底下多一条线。
+        border: Border(
+          top: BorderSide(color: AppColors.surfaceBorder),
+          left: BorderSide(color: AppColors.surfaceBorder),
+          right: BorderSide(color: AppColors.surfaceBorder),
+        ),
         child: Padding(
           padding: EdgeInsets.only(bottom: inset),
           child: Row(

@@ -32,6 +32,7 @@ class TaskGroupHeader extends StatelessWidget {
     super.key,
     required this.group,
     this.showRange = true,
+    this.first = false,
   });
 
   final TaskGroup group;
@@ -40,6 +41,13 @@ class TaskGroupHeader extends StatelessWidget {
   ///
   /// 搜索结果是平铺的（没有分组），那用不着；关掉即可。
   final bool showRange;
+
+  /// 是不是列表里的**第一组**。
+  ///
+  /// 第一组上方不需要再空开一段：列表自己已经有顶部内边距（14）和置顶横幅
+  /// 后面的那 12，再加标题自己的 12 就成了「逾期上面空一大块」。中间那些组
+  /// 才需要这段留白把两组分开。
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +58,13 @@ class TaskGroupHeader extends StatelessWidget {
       // 上下留白跟着卡片的间距走（卡片之间是 10）。以前这里是 top 18 /
       // bottom 8：组与组之间被撑成 36，比一张卡片还高，列表看着断成一截一截。
       // 现在组间 = 上一张卡的 10 + 这里的 12，只比卡片间距多一点，标题仍然
-      // 一眼能扫到。
-      padding: const EdgeInsets.only(left: 4, right: 4, top: 12, bottom: 6),
+      // 一眼能扫到。第一组不再加这 12（见 [first]）。
+      padding: EdgeInsets.only(
+        left: 4,
+        right: 4,
+        top: first ? 0 : 12,
+        bottom: 6,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

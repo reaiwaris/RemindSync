@@ -383,17 +383,16 @@ class GlassSurface extends StatelessWidget {
 
     // 用 Material 而不是 DecoratedBox：ListTile 的点击水波要画在最近的
     // Material 上，套一层带底色的 DecoratedBox 会触发 Flutter 的断言。
-    // 描边：浅色模式下底栏/卡片和页面底色太接近，只靠填充色分不出边界，
-    // 会看起来「和背景同色」。这里统一加一条细边（调用方传入 border 时用它的颜色）。
     //
-    // [showBorder] 为 false 时明说「没有边」：不能靠传空 Border 来表达，因为
-    // `Border().top` 是 BorderSide.none，它的颜色是黑色。
-    final side = !showBorder
-        ? BorderSide.none
-        : BorderSide(
-            color: border?.top.color ?? AppColors.surfaceBorder,
-            width: 1,
-          );
+    // 描边**不挂在 Material.shape.side 上**：那个只能给一条边，四条边一样，
+    // 而通栏底部栏要的是「有边框、只去掉底边」。所以这里用一层前层的
+    // [DecoratedBox] 自己画，逐边控制。
+    //
+    // 默认（调用方没给 border）是四边一条 surfaceBorder 细线：浅色模式下
+    // 底栏/卡片和页面底色太接近，只靠填充色分不出边界。
+    final Border? stroke = !showBorder
+        ? null
+        : (border ?? Border.all(color: AppColors.surfaceBorder));
 
     Widget inner = Material(
       color: fill,
@@ -401,10 +400,20 @@ class GlassSurface extends StatelessWidget {
       shadowColor: shadowColor,
       // 投影本身就会把弹窗和背景分开，底色不能再被「表面色」染一层。
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: shape, side: side),
+      shape: RoundedRectangleBorder(borderRadius: shape),
       clipBehavior: Clip.antiAlias,
       child: child,
     );
+
+    if (stroke != null) {
+      // DecorationPosition.foreground 画在内容之上；Decoration 不参与命中
+      // 测试，不需要额外包 IgnorePointer。
+      inner = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(borderRadius: shape, border: stroke),
+        child: inner,
+      );
+    }
 
     // 读生效值：降级后没有背景图，也就不需要这层磨砂。
     if (!bg.effectiveEnabled) {

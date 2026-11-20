@@ -125,16 +125,16 @@ void main() {
     AppPrefs.floatingBarRadius = 18;
     await pumpBar(tester);
 
-    // 整个 bar 是 48 + 上下留白(8+12) + 系统 inset。
+    // 整个 bar 是 52 + 上下留白(8+12) + 系统 inset。
     expect(tester.getSize(find.byType(TabBarFloating)).height, 52 + 20 + inset);
 
-    // 胶囊本身是一块玻璃面（GlassSurface）：高度 48、圆角来自设置。
+    // 胶囊本身是一块玻璃面（GlassSurface）：高度 52、圆角来自设置。
     final glasses = tester.widgetList<GlassSurface>(find.byType(GlassSurface)).toList();
     expect(glasses, isNotEmpty);
     expect(glasses.first.radius, 18);
     expect(tester.getSize(find.byType(GlassSurface).first).height, 52);
 
-    // 图标缩到 26：48dp 的胶囊里 32 会挤。
+    // 图标缩到 26：52dp 的胶囊里 32 会挤。
     for (final icon in tester.widgetList<AppIcon>(find.byType(AppIcon))) {
       expect(icon.size, 26);
     }
@@ -153,26 +153,55 @@ void main() {
     // 中心距至少 54dp：以前胶囊按「tab 数 × 56 + 12」给宽度、又用 Expanded
     // 均分，两颗图标只隔 36dp，看着是贴在一起的。
     expect(right.dx - left.dx, greaterThan(54));
-
-    // 但整条胶囊也不该铺满屏幕（「悬浮状态有点长」就是这个）。
-    final glass = tester.getSize(find.byType(GlassSurface).first);
-    expect(glass.width, lessThan(screen.width * 0.6));
   });
 
-  testWidgets('通栏不描边：以前空 Border 会画出一圈黑边', (tester) async {
-    await pumpBar(tester);
-    // 通栏走 showBorder: false。断言这一位是真值，而不是靠传空 Border 表达
-    // 「没有边」——空 Border 的 top 是 BorderSide.none，颜色是黑色。
-    final bar = tester.widget<GlassSurface>(find.byType(GlassSurface).first);
-    expect(bar.showBorder, isFalse);
-  });
-
-  testWidgets('悬浮胶囊描边还在', (tester) async {
+  testWidgets('悬浮样式：导航在左、加号在右，中间用 spaceBetween 撑开',
+      (tester) async {
     AppPrefs.floatingTabBar = true;
     await pumpBar(tester);
-    // 悬浮是浮在内容上的，需要那圈细边才看得出边界。
-    for (final glass in tester.widgetList<GlassSurface>(find.byType(GlassSurface))) {
+
+    final glasses = tester.widgetList<GlassSurface>(find.byType(GlassSurface)).toList();
+    expect(glasses.length, 2, reason: '左边一颗导航胶囊，右边一颗加号胶囊');
+
+    final nav = tester.getRect(find.byType(GlassSurface).first);
+    final add = tester.getRect(find.byType(GlassSurface).last);
+    final barRect = tester.getRect(find.byType(TabBarFloating));
+
+    // 导航贴左边、加号贴右边（各自只留 16dp 的外边距）。
+    expect(nav.left - barRect.left, lessThan(20));
+    expect(barRect.right - add.right, lessThan(20));
+    // 中间确实被撑开了，不是两块挤在一起。
+    expect(add.left - nav.right, greaterThan(60));
+  });
+
+  testWidgets('通栏：有边框，只去掉底边', (tester) async {
+    await pumpBar(tester);
+    final bar = tester.widget<GlassSurface>(find.byType(GlassSurface).first);
+
+    expect(bar.showBorder, isTrue);
+    final border = bar.border!;
+    // 上左右都要有线：以前整条 border 去掉之后，栏和列表之间那道界没了。
+    expect(border.top.style, BorderStyle.solid);
+    expect(border.left.style, BorderStyle.solid);
+    expect(border.right.style, BorderStyle.solid);
+    // 底边贴着屏幕边缘，画出来只是屏幕最底下多一条线。
+    expect(border.bottom.style, BorderStyle.none);
+
+    // 而且颜色是那条浅灰线，不是黑：空 Border 的 top 是 BorderSide.none，
+    // 它的颜色是黑色——上一版「黑边」就是这么来的。
+    expect(border.top.color, isNot(const Color(0xFF000000)));
+  });
+
+  testWidgets('悬浮胶囊四边都有边框', (tester) async {
+    AppPrefs.floatingTabBar = true;
+    await pumpBar(tester);
+    // 悬浮是浮在内容上的，需要整圈细边才看得出边界。
+    for (final glass in tester
+        .widgetList<GlassSurface>(find.byType(GlassSurface))) {
       expect(glass.showBorder, isTrue);
+      final border = glass.border!;
+      expect(border.top.style, BorderStyle.solid);
+      expect(border.bottom.style, BorderStyle.solid);
     }
   });
 }

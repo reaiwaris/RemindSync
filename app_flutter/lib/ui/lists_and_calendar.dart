@@ -237,7 +237,7 @@ class _ListsScreenState extends State<ListsScreen> {
   /// 只剩 545），右栏只有 2/5（1024 屏上 363）。用整屏宽判断会把卡片压到
   /// 二百出头，标题截断、元信息行溢出。
   Widget _groupBlocks(BuildContext context, List<TaskGroup> groups) {
-    Widget block(TaskGroup group) {
+    Widget block(TaskGroup group, {required bool first}) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -247,7 +247,8 @@ class _ListsScreenState extends State<ListsScreen> {
           //
           // 标题的样子和今日页是同一套（名字加粗、件数胶囊、右侧日期范围）：
           // 两页长得不一样，用户会以为是两个功能。
-          if (group.label.isNotEmpty) TaskGroupHeader(group: group),
+          if (group.label.isNotEmpty)
+            TaskGroupHeader(group: group, first: first),
           for (final task in group.tasks)
             Padding(
               // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
@@ -274,12 +275,18 @@ class _ListsScreenState extends State<ListsScreen> {
       if (!twoColumns) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [for (final group in groups) block(group)],
+          children: [
+            for (var i = 0; i < groups.length; i++)
+              block(groups[i], first: i == 0),
+          ],
         );
       }
 
       // 左栏清单板块：先填满左列再填右列。逾期 / 今日 / 近三日 一列，
       // 近七日 / 近十五日 一列——从上往下读就是从近到远，不用在两列之间跳。
+      //
+      // 两列的**顶端那一组**都算「第一组」：它们在面板最上面，上方同样
+      // 不该多空一段。
       if (widget.columnMajor) {
         final half = (groups.length + 1) ~/ 2;
         return Row(
@@ -288,14 +295,20 @@ class _ListsScreenState extends State<ListsScreen> {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final group in groups.take(half)) block(group)],
+                children: [
+                  for (var i = 0; i < half && i < groups.length; i++)
+                    block(groups[i], first: i == 0),
+                ],
               ),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final group in groups.skip(half)) block(group)],
+                children: [
+                  for (var i = half; i < groups.length; i++)
+                    block(groups[i], first: i == half),
+                ],
               ),
             ),
           ],
@@ -305,16 +318,16 @@ class _ListsScreenState extends State<ListsScreen> {
       final rows = <Widget>[];
       for (var i = 0; i < groups.length; i += 2) {
         if (i + 1 >= groups.length) {
-          rows.add(block(groups[i]));
+          rows.add(block(groups[i], first: i == 0));
           continue;
         }
         rows.add(
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: block(groups[i])),
+              Expanded(child: block(groups[i], first: i == 0)),
               const SizedBox(width: 14),
-              Expanded(child: block(groups[i + 1])),
+              Expanded(child: block(groups[i + 1], first: i == 0)),
             ],
           ),
         );

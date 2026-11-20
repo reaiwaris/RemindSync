@@ -90,6 +90,35 @@ void main() {
     expect(find.text('生活的事'), findsWidgets);
   });
 
+  testWidgets('第一组标题上方不多空一段，后面的组才留白', (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    await tester.pumpWidget(wrap(TodayList(
+      tasks: [
+        task('a', '逾期的事', due: now.subtract(const Duration(days: 1))),
+        task('b', '三天后的事', due: now.add(const Duration(days: 2))),
+      ],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    // 第一组的标题要贴着列表顶部（列表自己已经有 14 的内边距）。
+    // 找标题所在的那行 Padding，读它的 top。
+    EdgeInsets paddingOf(String label) {
+      final padding = find
+          .ancestor(of: find.text(label), matching: find.byType(Padding))
+          .first;
+      return tester.widget<Padding>(padding).padding as EdgeInsets;
+    }
+
+    expect(paddingOf('逾期').top, 0,
+        reason: '第一组上方再加 12 就成了「逾期上面空一大块」');
+    expect(paddingOf('近三日').top, greaterThan(0),
+        reason: '中间那些组仍然需要一段留白把两组分开');
+  });
+
   testWidgets('搜索页：返回键在最上，搜索框在它下面', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(wrap(TaskSearchScreen(
