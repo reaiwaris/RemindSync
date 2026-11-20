@@ -188,7 +188,7 @@ class _ListsScreenState extends State<ListsScreen> {
                           parent: ClampingScrollPhysics(),
                         ),
                   padding: EdgeInsets.fromLTRB(
-                      16, 14, 16, contentBottomPadding(context)),
+                      16, AppMetrics.rowGap, 16, contentBottomPadding(context)),
                   children: [
                     if (visible.isEmpty)
                       Padding(
@@ -254,7 +254,7 @@ class _ListsScreenState extends State<ListsScreen> {
               // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
               // 而不是按位置继承被删那张卡片的退场状态。
               key: ValueKey('task_row_${task.id}'),
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: AppMetrics.rowGap),
               child: TaskCard(
                 // 稳定的 key：删除后列表重建，Flutter 按任务 id 匹配 State，
                 // 不会把上一张卡「已删除 / 零高度」的状态套到下面那条上。

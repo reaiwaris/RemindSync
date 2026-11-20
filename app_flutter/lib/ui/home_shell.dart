@@ -2609,7 +2609,7 @@ class TodayList extends StatelessWidget {
               // 同一位置换了任务时，让 Element 按 id 重新配对：
               // 没有 key 的话，删掉中间一条后下面那条会继承退场动画的零高度。
               key: ValueKey('task_row_${task.id}'),
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: AppMetrics.rowGap),
               child: TaskCard(
                 // 稳定 key：删除后重建列表时按任务 id 复用 State，
                 // 而不是按位置（「假消失」的根因）。
@@ -2716,11 +2716,18 @@ class TodayList extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),
         ),
-        padding: EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
+        // 顶部留白 = 一格（见 AppMetrics.rowGap）：只有横向的内边距是 16。
+        padding: EdgeInsets.fromLTRB(
+          16,
+          AppMetrics.rowGap,
+          16,
+          contentBottomPadding(context),
+        ),
         children: [
           if (banner != null) ...[
             banner,
-            const SizedBox(height: 12),
+            // 横幅与下面第一组之间也是一格，和卡片之间一样。
+            const SizedBox(height: AppMetrics.rowGap),
           ],
           _groupBlocks(context, groups),
         ],
@@ -2900,51 +2907,50 @@ class TabBarFloating extends StatelessWidget {
     ];
 
     if (AppearanceAccess.floatingTabBar) {
-      // 悬浮样式：图标装在一个胶囊里，加号是旁边独立的圆钮，中间留 10dp，
-      // 底下的内容能透出来。
+      // 悬浮样式：导航装在一个胶囊里，加号是右边独立的方钮，中间靠
+      // spaceBetween 空开，底下的内容能透出来。
       //
       // **胶囊按内容宽度给，不拉满**：以前这里用 Expanded，两个 tab 的时候
-      // 胶囊被撑到整屏宽（「悬浮状态有点长」）。现在是「几个 tab × 一颗的
-      // 宽度」，tab 少了胶囊自然变短。
+      // 胶囊被撑到整屏宽（「悬浮状态有点长」）。
       //
-      // 但也不能缩到图标贴在一起：胶囊里用 [MainAxisAlignment.spaceBetween]，
-      // 左右各留 14dp 的内边距，两颗图标因此被推到胶囊两端——「分开」是靠
-      // 分布而不是靠把胶囊拉长。
+      // **高度 60**（见 [AppMetrics.floatingBarHeight]）：52 那版在大屏手机上
+      // 显得薄，摸起来也不够「一颗按钮」。图标跟着放到 28，上下各留 16 呼吸。
       // 读生效值：试用到期后回到默认的通栏，激活后自动恢复悬浮。
       final radius = AppearanceAccess.floatingBarRadius;
-      // 悬浮胶囊里的图标小一号。
+      const barH = AppMetrics.floatingBarHeight;
+      const iconSize = AppMetrics.floatingBarIcon;
+      // 悬浮胶囊里的图标跟着胶囊一起放大。
       final compactTabs = [
         _TabIcon(
             svg: AppIcons.listCheck,
             active: index == 0,
             label: tr('tab.today'),
-            size: 26,
+            size: iconSize,
             onTap: () => onSelect(0)),
         _TabIcon(
             svg: AppIcons.calendar,
             active: index == 1,
             label: tr('tab.calendar'),
-            size: 26,
+            size: iconSize,
             onTap: () => onSelect(1)),
       ];
       return Container(
         width: double.infinity,
-        // 52dp 的胶囊：48 有点扁，52 里 26 的图标比例更舒服。
-        height: 52 + 20 + inset,
-        padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + inset),
+        height: barH + 24 + inset,
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + inset),
         color: Colors.transparent,
         child: Row(
           // 左边放导航、右边放加号，中间用 spaceBetween 撑开：
           // 两个动作分属两端，拇指往左够导航、往右够加号，不会点错。
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // 一颗 tab 占 68dp 的触摸格；两颗之间靠胶囊内的 spaceBetween 拉开。
+            // 一颗 tab 占 72dp 的触摸格；两颗之间靠胶囊内的 spaceBetween 拉开。
             SizedBox(
-              width: compactTabs.length * 68.0 + 14,
+              width: compactTabs.length * 72.0 + 14,
               // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
               child: GlassSurface(
                 radius: radius,
-                height: 52,
+                height: barH,
                 color: AppColors.barGlass,
                 border: Border.all(color: AppColors.surfaceBorder),
                 child: Padding(
@@ -2953,7 +2959,7 @@ class TabBarFloating extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       for (final tab in compactTabs)
-                        SizedBox(width: 54, child: tab),
+                        SizedBox(width: 58, child: tab),
                     ],
                   ),
                 ),
@@ -2961,18 +2967,20 @@ class TabBarFloating extends StatelessWidget {
             ),
             GlassSurface(
               radius: radius,
-              height: 52,
+              height: barH,
               color: AppColors.barGlass,
               border: Border.all(color: AppColors.surfaceBorder),
               child: SizedBox(
-                width: 52,
+                // 加号钮跟胶囊一样高，宽度也放大到 60：60×60 是「一颗圆钮」
+                // 的比例，52×52 在高 60 的胶囊旁边会显得矮一截。
+                width: barH,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(radius),
                     onTap: onAdd,
                     child: Icon(Icons.add_rounded,
-                        size: 26, color: AppColors.ink),
+                        size: iconSize, color: AppColors.ink),
                   ),
                 ),
               ),

@@ -6,6 +6,7 @@ import 'package:remindsync/ui/app_icons.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
 import 'package:remindsync/ui/home_shell.dart';
+import 'package:remindsync/ui/theme.dart';
 
 /// The docked bar's geometry is a spec, not a preference: full width, 72dp of content,
 /// the system inset added on top, 16dp rounded top corners, three 32dp glyphs. These
@@ -120,23 +121,25 @@ void main() {
     expect(rect.height, 32);
   });
 
-  testWidgets('悬浮样式：52dp 高的玻璃胶囊，圆角取设置里的值', (tester) async {
+  testWidgets('悬浮样式：60dp 高的玻璃胶囊，圆角取设置里的值', (tester) async {
     AppPrefs.floatingTabBar = true;
     AppPrefs.floatingBarRadius = 18;
     await pumpBar(tester);
 
-    // 整个 bar 是 52 + 上下留白(8+12) + 系统 inset。
-    expect(tester.getSize(find.byType(TabBarFloating)).height, 52 + 20 + inset);
+    const barH = AppMetrics.floatingBarHeight;
 
-    // 胶囊本身是一块玻璃面（GlassSurface）：高度 52、圆角来自设置。
+    // 整个 bar 是胶囊高 + 上下留白(10+14) + 系统 inset。
+    expect(tester.getSize(find.byType(TabBarFloating)).height, barH + 24 + inset);
+
+    // 胶囊本身是一块玻璃面（GlassSurface）：高度 60、圆角来自设置。
     final glasses = tester.widgetList<GlassSurface>(find.byType(GlassSurface)).toList();
     expect(glasses, isNotEmpty);
     expect(glasses.first.radius, 18);
-    expect(tester.getSize(find.byType(GlassSurface).first).height, 52);
+    expect(tester.getSize(find.byType(GlassSurface).first).height, barH);
 
-    // 图标缩到 26：52dp 的胶囊里 32 会挤。
+    // 图标跟着胶囊一起放大到 28。
     for (final icon in tester.widgetList<AppIcon>(find.byType(AppIcon))) {
-      expect(icon.size, 26);
+      expect(icon.size, AppMetrics.floatingBarIcon);
     }
   });
 

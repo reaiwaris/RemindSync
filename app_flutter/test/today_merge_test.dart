@@ -17,6 +17,7 @@ import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/home_shell.dart';
 import 'package:remindsync/ui/search_screen.dart';
 import 'package:remindsync/ui/tag_filter_bar.dart';
+import 'package:remindsync/ui/theme.dart';
 
 void main() {
   void usePhoneViewport(WidgetTester tester) {
@@ -117,6 +118,50 @@ void main() {
         reason: '第一组上方再加 12 就成了「逾期上面空一大块」');
     expect(paddingOf('近三日').top, greaterThan(0),
         reason: '中间那些组仍然需要一段留白把两组分开');
+  });
+
+  testWidgets('纵向间距只有两档：卡片一格、组间两格', (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    await tester.pumpWidget(wrap(TodayList(
+      tasks: [
+        task('a', '逾期的事', due: now.subtract(const Duration(days: 1))),
+        task('b', '三天后的事', due: now.add(const Duration(days: 2))),
+        task('c', '五天后的另一件', due: now.add(const Duration(days: 4))),
+      ],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    /// 标题自带的那圈 Padding。
+    EdgeInsets headerPadding(String label) {
+      final padding = find
+          .ancestor(of: find.text(label), matching: find.byType(Padding))
+          .first;
+      return tester.widget<Padding>(padding).padding as EdgeInsets;
+    }
+
+    // 标题与它下面第一张卡：一格。
+    expect(headerPadding('逾期').bottom, AppMetrics.rowGap);
+    expect(headerPadding('近三日').bottom, AppMetrics.rowGap);
+
+    // 组与组之间：两格。以前是 10 / 12 / 6 / 14 四个不同的数，
+    // 从上往下读间距忽宽忽窄。
+    expect(headerPadding('近三日').top, AppMetrics.groupGap);
+    expect(AppMetrics.groupGap, AppMetrics.rowGap * 2,
+        reason: '组间正好是两格，节奏才是「一致」的');
+
+    // 卡片之间也是一格：找卡片外面那层 bottom padding。
+    final rows = tester
+        .widgetList<Padding>(find.byType(Padding))
+        .where((p) => p.padding is EdgeInsets &&
+            ((p.padding as EdgeInsets).bottom == AppMetrics.rowGap &&
+                (p.padding as EdgeInsets).left == 0 &&
+                (p.padding as EdgeInsets).top == 0))
+        .toList();
+    expect(rows, isNotEmpty, reason: '卡片之间用 rowGap');
   });
 
   testWidgets('搜索页：返回键在最上，搜索框在它下面', (tester) async {

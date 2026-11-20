@@ -55,15 +55,15 @@ class TaskGroupHeader extends StatelessWidget {
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
     return Padding(
-      // 上下留白跟着卡片的间距走（卡片之间是 10）。以前这里是 top 18 /
-      // bottom 8：组与组之间被撑成 36，比一张卡片还高，列表看着断成一截一截。
-      // 现在组间 = 上一张卡的 10 + 这里的 12，只比卡片间距多一点，标题仍然
-      // 一眼能扫到。第一组不再加这 12（见 [first]）。
+      // 纵向间距只有两种值（见 [AppMetrics.rowGap] / [AppMetrics.groupGap]）：
+      //  * 标题与它下面第一张卡：一格（8）；
+      //  * 上一组最后一张卡与这个标题：两格（16）。
+      // 第一组不再加那两格（见 [first]）——列表顶部已经有一格了。
       padding: EdgeInsets.only(
         left: 4,
         right: 4,
-        top: first ? 0 : 12,
-        bottom: 6,
+        top: first ? 0 : AppMetrics.groupGap,
+        bottom: AppMetrics.rowGap,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
