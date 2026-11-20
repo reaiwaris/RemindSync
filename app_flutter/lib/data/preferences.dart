@@ -39,6 +39,14 @@ class AppPrefs {
   static const double minRadius = 8;
   static const double maxRadius = 32;
 
+  /// 悬浮底部栏的圆角范围。
+  ///
+  /// 下限 16：再小就接近方角，那一圈玻璃胶囊要靠足够圆的弧才看得出是「胶囊」。
+  /// 上限 28：胶囊高 52，圆角超过 26 就开始像一只两头切平的长条，
+  /// 26–28 已经是「最圆」的那一档。
+  static const double minFloatingBarRadius = 16;
+  static const double maxFloatingBarRadius = 28;
+
   /// 动画效果。关掉之后粒子、弹跳这些花活都不做，界面变成纯静态。
   ///
   /// 这里是**存储值**：用户选的，永远不动。界面要读生效值（授权降级后是
@@ -269,7 +277,7 @@ class AppPrefs {
   /// 保存底部栏样式。
   /// 保存悬浮栏圆角（夹在 8–28 之间，避免出现尖角或半圆）。
   static Future<void> setFloatingBarRadius(double value) async {
-    floatingBarRadius = value.clamp(8.0, 28.0);
+    floatingBarRadius = value.clamp(minFloatingBarRadius, maxFloatingBarRadius);
     await PrefsBackend.write(
       'floating_bar_radius',
       floatingBarRadius.toStringAsFixed(0),
@@ -313,7 +321,7 @@ class AppPrefs {
     final raw = await PrefsBackend.read('floating_bar_radius');
     final parsed = double.tryParse(raw ?? '');
     if (parsed != null) {
-      floatingBarRadius = parsed.clamp(8.0, 28.0);
+      floatingBarRadius = parsed.clamp(minFloatingBarRadius, maxFloatingBarRadius);
     }
     return floatingBarRadius;
   }

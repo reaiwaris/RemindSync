@@ -47,7 +47,11 @@ class TaskGroupHeader extends StatelessWidget {
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
     return Padding(
-      padding: const EdgeInsets.only(left: 4, right: 4, top: 18, bottom: 8),
+      // 上下留白跟着卡片的间距走（卡片之间是 10）。以前这里是 top 18 /
+      // bottom 8：组与组之间被撑成 36，比一张卡片还高，列表看着断成一截一截。
+      // 现在组间 = 上一张卡的 10 + 这里的 12，只比卡片间距多一点，标题仍然
+      // 一眼能扫到。
+      padding: const EdgeInsets.only(left: 4, right: 4, top: 12, bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

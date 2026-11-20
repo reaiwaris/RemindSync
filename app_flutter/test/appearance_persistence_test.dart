@@ -21,7 +21,7 @@ void main() {
     expect(AppPrefs.floatingBarRadius, 26);
   });
 
-  test('越界的圆角会被夹到 8–28', () async {
+  test('越界的圆角会被夹到 16–28', () async {
     final memory = <String, String>{};
     PrefsBackend.useDatabase(
       read: (key) async => memory[key],
@@ -30,8 +30,22 @@ void main() {
 
     await AppPrefs.setFloatingBarRadius(99);
     expect(AppPrefs.floatingBarRadius, 28);
+    // 下限是 16：再小就不像「胶囊」了（见 AppPrefs.minFloatingBarRadius）。
     await AppPrefs.setFloatingBarRadius(1);
-    expect(AppPrefs.floatingBarRadius, 8);
+    expect(AppPrefs.floatingBarRadius, AppPrefs.minFloatingBarRadius);
+  });
+
+  test('卡片圆角的滑杆范围是 8–32', () async {
+    final memory = <String, String>{};
+    PrefsBackend.useDatabase(
+      read: (key) async => memory[key],
+      write: (key, value) async => memory[key] = value,
+    );
+
+    await AppPrefs.setRadius(99);
+    expect(AppPrefs.radius, AppPrefs.maxRadius);
+    await AppPrefs.setRadius(0);
+    expect(AppPrefs.radius, AppPrefs.minRadius);
   });
 
   test('启动时读回悬浮栏圆角（不是只读开关）', () async {

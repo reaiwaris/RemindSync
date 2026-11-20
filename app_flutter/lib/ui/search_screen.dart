@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/preferences.dart';
@@ -68,6 +70,13 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
   /// 换设备时不该跟着搬过去。
   List<String> _history = const [];
 
+  /// 输入停下来之后记一条历史。
+  ///
+  /// 以前只有**按回车**才记。可绝大多数人是边打边看结果、看到就点了，根本不
+  /// 会去按回车——于是「历史搜索」一直是空的。现在边打边等：手停 800ms 就
+  /// 把当前输入记下来（仍然保留回车那一次，那是主动确认）。
+  Timer? _rememberTimer;
+
   /// 历史的存盘键。
   static const String _historyKey = 'search_history';
 
@@ -84,6 +93,10 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
 
   @override
   void dispose() {
+    _rememberTimer?.cancel();
+    // 关掉这一页时把最后那句话补记一次：用户打完词、点开一条结果就退出去，
+    // 这也算「搜过」。
+    _rememberOnExit(_query.text);
     _query.dispose();
     _focus.dispose();
     super.dispose();
@@ -102,7 +115,10 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
   }
 
   /// 记一条历史：已经有的挪到最前面，不重复堆。
-  Future<void> _remember(String raw) async {
+  ///
+  /// **先更新界面，再落盘**：历史是给人看的小事，不该让界面等一次磁盘往返
+  /// （写盘在慢设备上能到几十毫秒，那时用户已经点进去了）。
+  void _remember(String raw) {
     final word = raw.trim();
     if (word.isEmpty) return;
     final next = <String>[
@@ -111,7 +127,37 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
         if (item != word) item,
     ].take(_historyMax).toList();
     setState(() => _history = next);
-    await PrefsBackend.write(_historyKey, next.join('\n'));
+    unawaited(_persist(next));
+  }
+
+  /// 只落盘、不 setState：给 [dispose] 与 [_remember] 用。
+  Future<void> _persist(List<String> words) =>
+      PrefsBackend.write(_historyKey, words.join('\n'));
+
+  /// 关页面时补记最后那句话（打完词、点开一条结果就退出去，也算「搜过」）。
+  void _rememberOnExit(String raw) {
+    final word = raw.trim();
+    if (word.isEmpty) return;
+    final next = <String>[
+      word,
+      for (final item in _history)
+        if (item != word) item,
+    ].take(_historyMax).toList();
+    unawaited(_persist(next));
+  }
+
+  /// 输入变了：重新起一次「停手 800ms 就记」的计时。
+  ///
+  /// 干等 800ms 而不是每敲一个字记一条：中途那些半截词（「买」「买菜」）
+  /// 不该全进历史。
+  void _onQueryChanged(String value) {
+    setState(() {});
+    _rememberTimer?.cancel();
+    if (value.trim().isEmpty) return;
+    _rememberTimer = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      _remember(value);
+    });
   }
 
   Future<void> _clearHistory() async {
@@ -237,11 +283,11 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
                 focusNode: _focus,
                 autofocus: true,
                 textInputAction: TextInputAction.search,
-                onChanged: (_) => setState(() {}),
-                // 敲下回车就把这个词记住：用户主动确认过「我要找这个」。
+                onChanged: _onQueryChanged,
+                // 敲下回车立刻记：用户主动确认过「我要找这个」，不用再等。
                 onSubmitted: (value) {
+                  _rememberTimer?.cancel();
                   _remember(value);
-                  setState(() {});
                 },
                 style: TextStyle(fontSize: 15, color: AppColors.ink),
                 decoration: InputDecoration(

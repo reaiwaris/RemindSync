@@ -139,4 +139,40 @@ void main() {
       expect(icon.size, 26);
     }
   });
+
+  testWidgets('悬浮样式：两颗图标分在胶囊两端，不是贴在一起', (tester) async {
+    AppPrefs.floatingTabBar = true;
+    await pumpBar(tester);
+
+    // 两颗 tab 图标（加号是 Icon，不是 AppIcon）。
+    final icons = find.byType(AppIcon);
+    expect(icons, findsNWidgets(2));
+    final left = tester.getCenter(icons.at(0));
+    final right = tester.getCenter(icons.at(1));
+
+    // 中心距至少 54dp：以前胶囊按「tab 数 × 56 + 12」给宽度、又用 Expanded
+    // 均分，两颗图标只隔 36dp，看着是贴在一起的。
+    expect(right.dx - left.dx, greaterThan(54));
+
+    // 但整条胶囊也不该铺满屏幕（「悬浮状态有点长」就是这个）。
+    final glass = tester.getSize(find.byType(GlassSurface).first);
+    expect(glass.width, lessThan(screen.width * 0.6));
+  });
+
+  testWidgets('通栏不描边：以前空 Border 会画出一圈黑边', (tester) async {
+    await pumpBar(tester);
+    // 通栏走 showBorder: false。断言这一位是真值，而不是靠传空 Border 表达
+    // 「没有边」——空 Border 的 top 是 BorderSide.none，颜色是黑色。
+    final bar = tester.widget<GlassSurface>(find.byType(GlassSurface).first);
+    expect(bar.showBorder, isFalse);
+  });
+
+  testWidgets('悬浮胶囊描边还在', (tester) async {
+    AppPrefs.floatingTabBar = true;
+    await pumpBar(tester);
+    // 悬浮是浮在内容上的，需要那圈细边才看得出边界。
+    for (final glass in tester.widgetList<GlassSurface>(find.byType(GlassSurface))) {
+      expect(glass.showBorder, isTrue);
+    }
+  });
 }

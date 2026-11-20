@@ -340,6 +340,7 @@ class GlassSurface extends StatelessWidget {
     this.border,
     this.height,
     this.topOnly = false,
+    this.showBorder = true,
     this.elevation = 0,
     this.shadowColor,
   });
@@ -354,6 +355,17 @@ class GlassSurface extends StatelessWidget {
 
   /// true = 只有上方左右圆角，下方是直角（贴着屏幕/键盘的弹层用）。
   final bool topOnly;
+
+  /// 画不画那圈 1dp 描边。
+  ///
+  /// **贴着屏幕底边的通栏底部栏要关掉**：它宽度拉满、下面又是屏幕边缘，
+  /// 描边在上面只会多出一道缝——层次交给「栏比页面浅一档」的底色差。
+  ///
+  /// 这个开关是**必须的**：以前只能靠传一个空 Border 来表达「不要边」，
+  /// 但下面的 side 是拿 `border.top.color` 取颜色的，而 `Border()` 的
+  /// `top` 是 [BorderSide.none]——它的颜色是**黑色**，width 又被硬编码成 1，
+  /// 于是「不要边」实际画成了一圈黑边。
+  final bool showBorder;
 
   /// 投影高度：弹窗用一点投影，它才是「浮」在页面上的，而不是贴上去的。
   final double elevation;
@@ -373,10 +385,15 @@ class GlassSurface extends StatelessWidget {
     // Material 上，套一层带底色的 DecoratedBox 会触发 Flutter 的断言。
     // 描边：浅色模式下底栏/卡片和页面底色太接近，只靠填充色分不出边界，
     // 会看起来「和背景同色」。这里统一加一条细边（调用方传入 border 时用它的颜色）。
-    final side = BorderSide(
-      color: border?.top.color ?? AppColors.surfaceBorder,
-      width: 1,
-    );
+    //
+    // [showBorder] 为 false 时明说「没有边」：不能靠传空 Border 来表达，因为
+    // `Border().top` 是 BorderSide.none，它的颜色是黑色。
+    final side = !showBorder
+        ? BorderSide.none
+        : BorderSide(
+            color: border?.top.color ?? AppColors.surfaceBorder,
+            width: 1,
+          );
 
     Widget inner = Material(
       color: fill,

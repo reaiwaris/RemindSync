@@ -2873,17 +2873,22 @@ class TabBarFloating extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = bottomInset(context);
+    // 通栏：每格等分整条，所以这里包 Expanded（[_TabIcon] 自己不带）。
     final tabs = [
-      _TabIcon(
-          svg: AppIcons.listCheck,
-          active: index == 0,
-          label: tr('tab.today'),
-          onTap: () => onSelect(0)),
-      _TabIcon(
-          svg: AppIcons.calendar,
-          active: index == 1,
-          label: tr('tab.calendar'),
-          onTap: () => onSelect(1)),
+      Expanded(
+        child: _TabIcon(
+            svg: AppIcons.listCheck,
+            active: index == 0,
+            label: tr('tab.today'),
+            onTap: () => onSelect(0)),
+      ),
+      Expanded(
+        child: _TabIcon(
+            svg: AppIcons.calendar,
+            active: index == 1,
+            label: tr('tab.calendar'),
+            onTap: () => onSelect(1)),
+      ),
     ];
 
     if (AppearanceAccess.floatingTabBar) {
@@ -2893,6 +2898,10 @@ class TabBarFloating extends StatelessWidget {
       // **胶囊按内容宽度给，不拉满**：以前这里用 Expanded，两个 tab 的时候
       // 胶囊被撑到整屏宽（「悬浮状态有点长」）。现在是「几个 tab × 一颗的
       // 宽度」，tab 少了胶囊自然变短。
+      //
+      // 但也不能缩到图标贴在一起：胶囊里用 [MainAxisAlignment.spaceBetween]，
+      // 左右各留 14dp 的内边距，两颗图标因此被推到胶囊两端——「分开」是靠
+      // 分布而不是靠把胶囊拉长。
       // 读生效值：试用到期后回到默认的通栏，激活后自动恢复悬浮。
       final radius = AppearanceAccess.floatingBarRadius;
       // 悬浮胶囊里的图标小一号。
@@ -2920,16 +2929,25 @@ class TabBarFloating extends StatelessWidget {
           // 整条居中：胶囊按内容宽、加号固定 52，两者加起来不会铺满整屏。
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // 一颗 tab 占 56dp 的触摸宽度，左右各留 6dp 的胶囊内边距。
+            // 一颗 tab 占 68dp 的触摸格；两颗之间靠 spaceBetween 拉开。
             SizedBox(
-              width: compactTabs.length * 56.0 + 12,
+              width: compactTabs.length * 68.0 + 14,
               // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
               child: GlassSurface(
                 radius: radius,
                 height: 52,
                 color: AppColors.barGlass,
                 border: Border.all(color: AppColors.surfaceBorder),
-                child: Row(children: compactTabs),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final tab in compactTabs)
+                        SizedBox(width: 54, child: tab),
+                    ],
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -2968,7 +2986,10 @@ class TabBarFloating extends StatelessWidget {
         color: AppColors.barGlass,
         // 通栏不描边：它贴着屏幕底边、宽度拉满，上面那条线只会在页面和栏
         // 之间多出一道缝。层次交给「栏比页面浅一档」的底色差，不用线。
-        border: const Border(),
+        //
+        // 注意这里必须用 showBorder，不能传一个空 Border：空 Border 的
+        // top 是 BorderSide.none，它的颜色是黑色，「没有边」会画成一圈黑边。
+        showBorder: false,
         child: Padding(
           padding: EdgeInsets.only(bottom: inset),
           child: Row(
@@ -2985,6 +3006,10 @@ class TabBarFloating extends StatelessWidget {
 
 /// One destination. The whole quarter of the bar is tappable, not just the glyph —
 /// a 32dp icon is a small target on a 72dp bar.
+///
+/// 它**自己不带 Expanded**：铺满整格（通栏）还是一个固定宽度（悬浮胶囊）由
+/// 调用方决定。以前内部写死了 Expanded，悬浮样式就只剩「被 Expanded 撑满整屏」
+/// 这一条路——两个 tab 时胶囊被拉成一整条，「太长」就是这么来的。
 class _TabIcon extends StatelessWidget {
   const _TabIcon(
       {required this.svg,
@@ -2998,25 +3023,22 @@ class _TabIcon extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  /// 图标尺寸：通栏 32，悬浮胶囊（48dp 高）用 26。
+  /// 图标尺寸：通栏 32，悬浮胶囊（52dp 高）用 26。
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Semantics(
-        label: label,
-        button: true,
-        selected: active,
-        child: SizedBox.expand(
-          child: InkResponse(
-            onTap: onTap,
-            radius: 40,
-            child: Center(
-              child: AppIcon(svg,
-                  size: size,
-                  color: active ? AppColors.ink : AppColors.inkTertiary),
-            ),
+    return Semantics(
+      label: label,
+      button: true,
+      selected: active,
+      child: SizedBox.expand(
+        child: InkResponse(
+          onTap: onTap,
+          radius: 40,
+          child: Center(
+            child: AppIcon(svg,
+                size: size, color: active ? AppColors.ink : AppColors.inkTertiary),
           ),
         ),
       ),

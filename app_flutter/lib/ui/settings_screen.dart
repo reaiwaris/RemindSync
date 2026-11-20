@@ -1685,9 +1685,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           Slider(
             value: _floatingBarRadius,
-            min: 8,
-            max: 28,
-            divisions: 20,
+            min: AppPrefs.minFloatingBarRadius,
+            max: AppPrefs.maxFloatingBarRadius,
+            divisions: (AppPrefs.maxFloatingBarRadius -
+                    AppPrefs.minFloatingBarRadius)
+                .round(),
             activeColor: AppColors.ink,
             // 拖动时只改本地值：每动一格就写盘会卡手，松手再存。
             onChanged: (value) => setState(() => _floatingBarRadius = value),

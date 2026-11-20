@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -564,15 +565,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 9,
-                      margin:
-                          const EdgeInsets.only(left: 7, top: 10, bottom: 10),
-                      decoration: BoxDecoration(
-                        color: _barColor,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                    ),
+                    _PriorityBar(color: _barColor),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
@@ -662,6 +655,61 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
       ),
       alignment: Alignment.center,
       child: child,
+    );
+  }
+}
+
+/// 卡片最左边那条优先级色条。
+///
+/// ## 为什么它不是一个写死的 Container
+///
+/// 以前这里是 `margin: top 10 / bottom 10` 的固定值，圆角也是写死的 5。用户把
+/// 「设置 → 圆角」调大之后，卡片左侧的圆弧向内收得越来越多，色条的上下两端
+/// 就戳在弧线外面——看着像贴了一张纸条，而不是卡片自己的一部分。
+///
+/// 现在色条的上下缩进按**卡片圆角**算：取色条左边缘所在的那条竖直线上，
+/// 圆角弧线离卡片顶边有多远，色条就从那里开始。
+///
+/// 几何：圆角半径 r，圆心在 (r, r)。色条左边缘距卡片左边 7dp，也就是 x = 7。
+/// 圆弧在这一点的纵坐标 y 满足 (7 − r)² + (y − r)² = r²，解出来
+/// y = r − √(r² − (r − 7)²)。r = 8 时 y ≈ 0.06，r = 32 时 y ≈ 12.0。
+///
+/// 直接拿这个 y 当缩进会把 r = 8 的色条顶到卡片边线上（贴死），所以取
+/// 「y + 一点余量」，并且不低于原来的 10dp、不超过 18dp（太高色条就短得
+/// 看不见了）。
+class _PriorityBar extends StatelessWidget {
+  const _PriorityBar({required this.color});
+
+  final Color color;
+
+  /// 色条自身的宽度，以及它距卡片左边的距离。
+  static const double _width = 9;
+  static const double _leftGap = 7;
+
+  /// 卡片圆角在色条左边缘处的纵向偏移。
+  static double _arcInset(double radius) {
+    if (radius <= _leftGap) return 0;
+    // 色条左边缘那个点落在圆角弧上的高度（见类注释里的推导）。
+    final dx = radius - _leftGap;
+    final under = radius * radius - dx * dx;
+    if (under <= 0) return radius;
+    return radius - math.sqrt(under);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 读生效值：用户拖圆角滑块时色条跟着收放，卡片和色条始终是「一体」的。
+    final radius = AppRadius.base;
+    final inset = (_arcInset(radius) + 6).clamp(10.0, 18.0);
+    return Container(
+      width: _width,
+      margin: EdgeInsets.only(left: _leftGap, top: inset, bottom: inset),
+      decoration: BoxDecoration(
+        color: color,
+        // 「半宽」的圆头：色条是细长的，圆角等于半宽时两端正好是半圆，
+        // 无论卡片圆角多大都成立。
+        borderRadius: BorderRadius.circular(_width / 2),
+      ),
     );
   }
 }
