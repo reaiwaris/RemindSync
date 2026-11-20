@@ -503,6 +503,12 @@ List<TaskGroup> groupTasks(
   /// 清单页：不要「今日」这一段（今天的事在今日页）。
   bool hideToday = false,
 
+  /// 只留「今日」这一组。
+  ///
+  /// 平板三栏的右栏就是「今天要做的事」，左栏摆的是其余各组——右栏要是把
+  /// 全部分组再画一遍，同一张卡一屏出现两次，用户会以为点不动。
+  bool onlyToday = false,
+
   /// 「现在」是哪一刻。只有测试会传：分组结果取决于「今天这一次过没过点」，
   /// 不传就是真实时间。测试里传一个固定时刻，才不会出现「23:50 之后这条
   /// 断言必挂」这种按时钟开关的红灯。
@@ -609,6 +615,13 @@ List<TaskGroup> groupTasks(
   soon.sort(compareTasksByDue);
   later.sort(compareTasksByDue);
   far.sort(compareTasksByDue);
+
+  // 只留「今日」这一组：平板三栏的右栏用（其余各组在左栏）。
+  if (onlyToday) {
+    return [
+      if (dueToday.isNotEmpty) TaskGroup(tr('今日'), dueToday),
+    ];
+  }
 
   return [
     if (overdue.isNotEmpty) TaskGroup(tr('逾期'), overdue),

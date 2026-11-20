@@ -46,6 +46,9 @@ class TaskEditorSheet extends StatelessWidget {
       // （把一句话、一张照片拆成任务），改一条已经存在的任务用不上，
       // 挂在那里只会让人以为编辑也能被 AI 重写。
       showCaptureActions: false,
+      // 这张纸留一块呼吸的高度：编辑时内容本来就短，不撑高就贴着屏幕
+      // 最底下像一块补丁。随手记一条那张不加（键盘已经占着位置了）。
+      roomy: true,
     );
   }
 }

@@ -37,6 +37,7 @@ class ComposerSheet extends StatefulWidget {
     this.notesAlwaysVisible = false,
     this.showTagChips = false,
     this.showCaptureActions = true,
+    this.roomy = false,
     this.onAiDrafts,
   });
 
@@ -69,6 +70,15 @@ class ComposerSheet extends StatefulWidget {
   /// 的时候，标题旁边挂着一枚「AI 识别」既没意义（改的是已有的一条）又占
   /// 位置。所以编辑已有任务时整排图标都不画。
   final bool showCaptureActions;
+
+  /// 这张纸要不要留出一块「呼吸」的最低高度。
+  ///
+  /// **随手记一条不用**：键盘已经弹着，纸本来就占满键盘上沿，再撑高只会把
+  /// 输入区顶离手指（「新增弹窗已经很好了」，别去动它）。
+  ///
+  /// **编辑已有任务要用**：那条纸里只有标题、备注和一排按钮，不撑高就贴着
+  /// 屏幕最底下薄薄一条，上面大半张屏空着，像一块补丁。
+  final bool roomy;
 
   /// 「⋯」里图片/文件被 AI 拆成多条时，交给上层去落库。
   ///
@@ -445,24 +455,27 @@ class _ComposerSheetState extends State<ComposerSheet> {
     final isTablet = AppLayout.of(context).isTablet;
     final touch = isTablet ? 44.0 : 34.0;
 
-    // 这张纸的最低高度。
+    // 这张纸的最低高度（只有编辑已有任务时才要，见 [roomy]）。
     //
     // 以前它有多高就多高：编辑一条已有任务时（标题 + 一排按钮）本来就短，
     // 整张纸只有屏幕最底下薄薄一条，上面大半张屏空着，看上去像一块补丁。
     //
     // 现在给一个下限：按**还能用的高度**（屏幕减去键盘）取一小截。键盘弹着
-    // 时自然矮下去（「随手记一句」就该矮），键盘没弹时给足呼吸——编辑已有
-    // 任务正是这种情形。
+    // 时自然矮下去（「随手记一句」就该矮），键盘没弹时给足呼吸。
     //
     // 比例别取太大：多出来的高度是落在「写」和「按」之间的空当，取大了
     // 那块空当就变成一个洞（用户看到的是「中间空了一大块」）。
     final screen = MediaQuery.sizeOf(context).height;
     final usable = (screen - keyboard).clamp(180.0, double.infinity);
-    final minHeight = (usable * 0.26).clamp(200.0, 380.0);
+    final minHeight = widget.roomy
+        ? (usable * 0.26).clamp(200.0, 380.0)
+        : 0.0;
 
     // 下限高度 + spaceBetween：纸矮的时候上下两块自然贴在一起；纸高的时候
     // 多出来的那一截落在「写」和「按」之间，上面是内容，下面是操作，
     // 中间透一口气——不再是一张挤在屏幕底边的补丁。
+    //
+    // 不给下限时（随手记一条）这里和以前一模一样：高度就是内容的高度。
     final content = ConstrainedBox(
       key: const Key('composer_sheet_body'),
       constraints: BoxConstraints(minHeight: minHeight),
@@ -523,6 +536,9 @@ class _ComposerSheetState extends State<ComposerSheet> {
                   ],
                 ),
               ),
+              // 「写的」和「按的」之间留一道缝：随手记一条时它就是以前那
+              // 12px 的间距，一分不多；编辑时多出来的高度接在它后面。
+              const SizedBox(height: 12),
             ],
           ),
 

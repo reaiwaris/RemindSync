@@ -133,6 +133,8 @@ const Map<String, String> uiEn = {
       'Try another filter, or tap + to add one.',
   '请输入搜索内容': 'Search',
   '搜索结果': 'Results',
+  '搜索': 'Search',
+  '这个标签下还没有任务': 'Nothing under this tag yet',
   '无标签': 'No tag',
   '最近七天完成的任务': 'Finished in the last seven days',
   '这七天还没有完成的任务': 'Nothing finished in these seven days',
@@ -180,6 +182,10 @@ const Map<String, String> uiEn = {
   '搜索“{tag}”，或搜逾期、今天、已完成':
       'Search “{tag}”, or overdue, today, done',
   '还没有该关键词的任务': 'No tasks match that keyword',
+  '找到 {n} 条': '{n} found',
+  '可以搜这些': 'Try searching for',
+  '换个词试试，或者搜「逾期」「今天」。':
+      'Try another word, or “Overdue” / “Today”.',
   '轻触右下角的加号添加一条。': 'Tap + at the bottom right to add one.',
   '提醒：{label}': 'Reminder: {label}',
   '重复：{repeat}': 'Repeat: {repeat}',

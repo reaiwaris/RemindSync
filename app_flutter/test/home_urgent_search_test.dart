@@ -13,7 +13,7 @@ import 'package:remindsync/l10n/app_locale.dart';
 import 'package:remindsync/model/search.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/home_shell.dart';
-import 'package:remindsync/ui/lists_and_calendar.dart';
+import 'package:remindsync/ui/search_screen.dart';
 
 TaskItem task(
   String id,
@@ -186,7 +186,7 @@ void main() {
     });
   });
 
-  group('⑤ 清单页搜索：已完成的也在，标题划杠', () {
+  group('⑤ 搜索页：已完成的也在，标题划杠', () {
     testWidgets('搜出来的结果里，已完成的那条画成划线', (tester) async {
       tester.view.physicalSize = const Size(1200, 2800);
       tester.view.devicePixelRatio = 3.0;
@@ -195,12 +195,11 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           backgroundColor: Colors.white,
-          body: ListsScreen(
+          body: TaskSearchScreen(
             tasks: [
               task('done', '买菜', done: true),
               task('open', '买米'),
             ],
-            lists: const ['全部'],
             onComplete: (_, __) {},
             onDelete: (_) {},
             onEdit: (_) {},
@@ -209,10 +208,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // 没搜的时候，做完的那条不在列表里。
+      // 没搜的时候，做完的那条不在结果里。
       expect(find.text('买菜'), findsNothing);
 
-      await tester.enterText(find.byType(TextField), '买');
+      await tester.enterText(find.byKey(const Key('search_field')), '买');
       await tester.pumpAndSettle();
 
       expect(find.text('买菜'), findsOneWidget, reason: '已完成的也要搜得到');

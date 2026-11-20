@@ -8,7 +8,7 @@ import 'package:remindsync/ui/background.dart';
 import 'package:remindsync/ui/home_shell.dart';
 
 /// The docked bar's geometry is a spec, not a preference: full width, 72dp of content,
-/// the system inset added on top, 16dp rounded top corners, four 32dp glyphs. These
+/// the system inset added on top, 16dp rounded top corners, three 32dp glyphs. These
 /// assertions exist because the previous shape — a floating pill with a detached circle
 /// — was "close enough" by eye and wrong by 40dp.
 void main() {
@@ -64,23 +64,23 @@ void main() {
     expect(glass.radius, 16);
   });
 
-  testWidgets('four evenly spaced glyphs at 32dp: three tabs and the add button',
+  testWidgets('three evenly spaced glyphs at 32dp: two tabs and the add button',
       (tester) async {
     await pumpBar(tester);
-    // All four glyphs — the three destinations and the add button — are SVG assets
+    // All three glyphs — the two destinations and the add button — are SVG assets
     // rendered at 32×32, so one list covers both.
     final icons = tester.widgetList<AppIcon>(find.byType(AppIcon)).toList();
-    expect(icons, hasLength(4));
+    expect(icons, hasLength(3));
     for (final icon in icons) {
       expect(icon.size, 32);
     }
 
-    // Four equal quarters, so the tap targets match what the eye sees.
+    // Three equal thirds, so the tap targets match what the eye sees.
     for (final element in find.byType(Expanded).evaluate()) {
       final flexible = element.widget as Expanded;
       expect(flexible.flex, 1);
     }
-    expect(find.byType(Expanded), findsNWidgets(4));
+    expect(find.byType(Expanded), findsNWidgets(3));
   });
 
   testWidgets('tapping a destination and the add button both fire', (tester) async {
@@ -102,14 +102,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final icons = find.byType(AppIcon);
-    await tester.tap(icons.at(2)); // 日历
-    expect(selected, 2);
-    await tester.tap(icons.at(1)); // 清单
+    await tester.tap(icons.at(1)); // 日历
     expect(selected, 1);
 
-    // The plus is the last quarter of the bar, right of the three glyphs.
+    // The plus is the last third of the bar, right of the two glyphs.
     final barRect = tester.getRect(find.byType(TabBarFloating));
-    await tester.tapAt(Offset(barRect.right - barRect.width / 8, barRect.top + 36));
+    await tester.tapAt(Offset(barRect.right - barRect.width / 6, barRect.top + 36));
     expect(added, 1);
   });
 

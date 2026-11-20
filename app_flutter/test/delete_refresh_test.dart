@@ -1,6 +1,6 @@
 /// 删除一条之后，**下面那条不能跟着从界面上消失**。
 ///
-/// 用户报的现象：今日 / 清单页删除一条任务，紧接着它下面的那条也空了；
+/// 用户报的现象：今日页删除一条任务，紧接着它下面的那条也空了；
 /// 切到别的页面再切回来，下面那条又出现——说明数据没被删，是列表的
 /// **界面状态错位**：
 ///
@@ -122,7 +122,7 @@ void main() {
     await expectMiddleDeleteLeavesRest(tester, listsPage: false);
   });
 
-  testWidgets('清单页删除中间一条：剩下的两条立即都在，分组数量跟着减一',
+  testWidgets('左栏待办板块删除中间一条：剩下的两条立即都在，分组数量跟着减一',
       (tester) async {
     await expectMiddleDeleteLeavesRest(tester, listsPage: true);
   });
@@ -133,7 +133,7 @@ class _DeletingList extends StatefulWidget {
 
   final List<TaskItem> tasks;
 
-  /// true 渲染「清单」页，false 渲染「今日」页。
+  /// true 渲染左栏那块待办板块，false 渲染「今日」页。
   final bool listsPage;
 
   @override
@@ -171,8 +171,8 @@ class _DeletingListState extends State<_DeletingList> {
     if (widget.listsPage) {
       return ListsScreen(
         tasks: _tasks,
-        // 清单已经移除：这里只有固定的一档「全部」。
-        lists: const ['全部'],
+        // 平板三栏左栏那块待办板块：没有标签可筛。
+        tags: const [],
         onComplete: (_, __) {},
         onDelete: _delete,
         onEdit: (_) {},

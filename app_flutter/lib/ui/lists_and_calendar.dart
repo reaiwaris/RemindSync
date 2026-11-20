@@ -4,13 +4,14 @@ import 'package:flutter/services.dart';
 import 'haptics.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
-import '../model/search.dart';
 import '../model/task.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
+import 'group_header.dart';
 import 'swipe_coordinator.dart';
+import 'tag_filter_bar.dart';
 import 'task_card.dart';
 import 'theme.dart';
 
@@ -37,57 +38,57 @@ TaskItem occurrenceOf(TaskItem task, DateTime day) {
 
 /// The Lists screen.
 ///
-/// Search field, a row of list chips, then the tasks of the selected list grouped
-/// the same way the Today screen groups them. Search narrows the current list in
-/// place rather than jumping to a separate screen — on a phone that is the
-/// difference between refining what you are looking at and losing your place.
+/// A row of tag chips, then the tasks of the selected tag grouped the same way
+/// the Today screen groups them. The search box used to live here too; it has
+/// moved to its own page (see `TaskSearchScreen`), so this screen is now only
+/// about one thing: filtering the backlog by tag.
 class ListsScreen extends StatefulWidget {
   const ListsScreen({
     super.key,
     required this.tasks,
-    required this.lists,
+    required this.tags,
     this.onComplete,
     this.onDelete,
     this.onEdit,
     this.heading,
     this.includeToday = false,
     this.columnMajor = false,
-    this.showSearch = true,
     this.onRefresh,
+    this.selectedTag,
+    this.onTagSelected,
   });
 
   final List<TaskItem> tasks;
-  final List<String> lists;
+
+  /// 标签筛选用的标签（不带「全部」那一档）。
+  ///
+  /// 筛选条直接画出来（[TagFilterBar]）：以前切标签只能靠左右滑，界面上一点
+  /// 提示都没有，用户根本发现不了这一层。
+  final List<String> tags;
+
   final void Function(TaskItem, bool)? onComplete;
   final void Function(TaskItem)? onDelete;
   /// 打开编辑页；第二个参数是「在日历里看的是哪一天」。
   final void Function(TaskItem)? onEdit;
 
-  /// 平板三栏左栏的标题（「清单」）。
+  /// 平板三栏左栏的标题（「全部」）。
   ///
-  /// 清单页自己不需要再写一遍标题，所以空着就不画——这个参数只给左栏那块
-  /// 清单板块用，手机上的清单页一个像素都不变。
+  /// 这块清单板块自己不需要再写一遍标题，所以空着就不画——这个参数只给左栏
+  /// 那块用。
   final String? heading;
 
   /// 也把「今日」那一组列出来。
   ///
   /// 右栏已经是今日页时保持 false：同一张卡不该一屏出现两次（桌面端也是这么
-  /// 分的）。日历 / 清单 tab 上右栏不是今日页，才把今日接回左栏。
+  /// 分的）。日历 tab 上右栏不是今日页，才把今日接回左栏。
   final bool includeToday;
 
   /// 两列分组按「先填满左列，再填右列」排。
   ///
   /// 左栏清单板块要的是「逾期 → 今日 → 近三日 | 近七日 → 近十五日」，
-  /// 一列读下来是从近到远；清单页保持原来的「成对一行」，那边每组长短不一，
+  /// 一列读下来是从近到远；另一处保持原来的「成对一行」，那边每组长短不一，
   /// 成对排更齐。
   final bool columnMajor;
-
-  /// 画不画搜索框。
-  ///
-  /// 平板三栏里这块可能被放进右栏：屏幕上一旦出现两个搜索框，用户分不清
-  /// 打进去的字会筛哪一边。所以右栏那份不画搜索，搜索只留在左栏。
-  /// 手机 / 竖屏只有一份，默认 true，行为不变。
-  final bool showSearch;
 
   /// 往下拉的时候去网盘上取一次数据。
   ///
@@ -95,142 +96,83 @@ class ListsScreen extends StatefulWidget {
   /// 唯一一个「现在就去拿」的动作。为空时不包下拉手势（平板三栏的副面板）。
   final Future<void> Function()? onRefresh;
 
+  /// 当前选中的标签（空串 = 全部）。
+  ///
+  /// 不为空时由外面掌管：平板三栏里左栏的筛选片和右栏的今日清单要一起变，
+  /// 状态得放在同一个地方。
+  final String? selectedTag;
+
+  /// 选了别的标签。给了它，筛选片就归外面管。
+  final ValueChanged<String>? onTagSelected;
+
   @override
   State<ListsScreen> createState() => _ListsScreenState();
 }
 
 class _ListsScreenState extends State<ListsScreen> {
-  int _selected = 0;
-  final TextEditingController _query = TextEditingController();
+  /// 自己记的筛选：外面没接管时用这一份。
+  String _ownTag = '';
+
+  /// 当前选中的标签；空串 = 全部。
+  String get _tag => widget.selectedTag ?? _ownTag;
 
   @override
   void didUpdateWidget(covariant ListsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 删除最后一条带某标签的任务之后，标签筛选会少一项。停在被删掉的那一格
-    // 就会越界（`widget.lists[_selected]` 抛 RangeError），回到「全部」。
-    if (_selected >= widget.lists.length) _selected = 0;
+    // 就会筛不到东西（界面上那颗片已经不存在了），回到「全部」。
+    if (_ownTag.isNotEmpty && !widget.tags.contains(_ownTag)) {
+      _ownTag = '';
+    }
   }
 
-  @override
-  void dispose() {
-    _query.dispose();
-    super.dispose();
-  }
-
-
-  /// 搜索框里的提示词：从现有标签里挑一个，用户一眼知道「可以按标签搜」。
-  ///
-  /// 用列表长度取模，保证同一屏里稳定，不会每帧跳来跳去。
-  String _searchHint() {
-    final tags = <String>[
-      for (final task in widget.tasks)
-        for (final tag in task.tags)
-          if (tag.trim().isNotEmpty) tag.trim(),
-    ];
-    if (tags.isEmpty) return tr('请输入搜索内容');
-    final picked = tags[widget.tasks.length % tags.length];
-    return tr('搜索“{tag}”，或搜逾期、今天、已完成', args: {'tag': picked});
+  /// 换筛选。外面接管了就回传出去，否则自己记着。
+  void _selectTag(String tag) {
+    Haptics.select();
+    final handler = widget.onTagSelected;
+    if (handler != null) {
+      handler(tag);
+      return;
+    }
+    setState(() => _ownTag = tag);
   }
 
   @override
   Widget build(BuildContext context) {
-    // 筛选维度现在是标签（清单已经移除）。第一个选项是「全部」。
-    final tagName = widget.lists[_selected];
-    final raw = _query.text.trim();
+    final tagName = _tag;
 
-    // 搜索时跨全部标签：输入关键词就是想找那条任务，不该被当前标签挡住。
-    final searching = raw.isNotEmpty;
-    final plan = searching ? SearchPlan.parse(raw) : null;
+    // 筛选：按标签看。没选标签就是全部。
+    final visible = widget.tasks.where((task) {
+      if (task.done) return false;
+      if (tagName.isNotEmpty && !task.tags.contains(tagName)) return false;
+      return true;
+    }).toList();
 
-    final List<TaskItem> visible;
-    if (searching) {
-      // 搜索有两件事和列表不一样：
-      //  1. **已完成的也算数**——用户搜的是「我做过的事」，不是「还欠着的事」；
-      //     卡片自己会画成划线的样式（和已完成清单一样）。
-      //  2. 重复任务投影到当前这一次：不然一条「每天 07:00」会显示成它当初
-      //     的起始日（3 月 6 日），看着像一条很久以前就逾期的旧任务。
-      visible = <TaskItem>[];
-      for (final task in widget.tasks) {
-        if (!plan!.matches(task)) continue;
-        visible.add(currentOccurrence(task));
-      }
-    } else {
-      visible = widget.tasks.where((task) {
-        if (task.done) return false;
-        if (_selected > 0 && !task.tags.contains(tagName)) return false;
-        return true;
-      }).toList();
-    }
-
-    // 搜索时平铺：分组只覆盖「逾期 / 今日 / 近三日 / 近七日」，
-    // 没有截止时间的命中项会因此消失——搜出来的结果必须全都看得见。
-    final groups = searching
-        // 搜出来的结果直接平铺：再顶一个「搜索结果」标题是多余的。
-        // 未完成的在前（按提醒时间排），已完成的在后（最近做完的在前）。
-        ? <TaskGroup>[TaskGroup('', _sortedSearchResults(visible))]
-        // 清单页：逾期 → 近三日 → 近七日 → 近十五日（今天的事在今日页）。
-        // 平板左栏把「今日」也接进来（includeToday），那几组是首页那一页的事。
-        : groupTasks(visible, hideToday: !widget.includeToday);
+    // 逾期 → 近三日 → 近七日 → 近十五日（今天的事在今日页）。
+    // 平板左栏把「今日」也接进来（includeToday），那几组是首页那一页的事。
+    final groups = groupTasks(visible, hideToday: !widget.includeToday);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.heading != null)
           Padding(
-            // 和下面的搜索框对齐：左 20、上 16，标题行下面留 2dp 就够——
-            // 搜索框自己还有一段上边距，两块加起来才是 16。
+            // 和下面的筛选条对齐：左 20、上 16。
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 2),
             child: Text(widget.heading!, style: AppText.pageTitle),
           ),
-        // 一整行搜索框，宽度全给它；边框取消，颜色/圆角和清单卡片一致。
-        if (widget.showSearch)
-          Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                height: 46,
-                padding: const EdgeInsets.only(left: 14, right: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: AppRadius.card,
-                  border: Border.all(color: AppColors.surfaceBorder),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _query,
-                        textInputAction: TextInputAction.search,
-                        // 键盘上的「完成/搜索」和右边图标都能立即搜。
-                        onSubmitted: (_) => setState(() {}),
-                        onChanged: (_) => setState(() {}),
-                        style: TextStyle(fontSize: 15, color: AppColors.ink),
-                        decoration: InputDecoration(
-                          // 提示词用现有标签里的一个：用户一眼看到能搜什么。
-                          hintText: _searchHint(),
-                          hintStyle: TextStyle(
-                              color: AppColors.inkMeta, fontSize: 15),
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => setState(() {}),
-                      icon: Icon(Icons.search_rounded,
-                          size: 21, color: AppColors.inkMeta),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        // 标签筛选片：直接摆出来，一眼看到有哪些标签、当前在看哪一组。
+        // 以前切标签只能靠左右滑，界面上一点提示都没有。
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          child: TagFilterBar(
+            tags: widget.tags,
+            selected: tagName,
+            onSelect: _selectTag,
           ),
         ),
-
         Expanded(
-          // Swipe left/right anywhere on the list to move to the next list, the same
+          // Swipe left/right anywhere on the list to move to the next tag, the same
           // gesture the calendar uses for months. A drag that starts on a card is
           // claimed by the card's own swipe (complete / delete) first.
           child: GestureDetector(
@@ -252,10 +194,11 @@ class _ListsScreenState extends State<ListsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 40),
                         child: EmptyState(
-                          // 搜索没命中时说的是「没有这条」，不是「这里还没有任务」。
-                          title: searching
-                              ? tr('还没有该关键词的任务')
-                              : tr('这里还没有任务'),
+                          // 选中的标签下没有任务时要说清是「这个标签下没有」，
+                          // 不是「这里什么都没有」。
+                          title: tagName.isEmpty
+                              ? tr('这里还没有任务')
+                              : tr('这个标签下还没有任务'),
                           hint: tr('轻触右下角的加号添加一条。'),
                           icon: AppIcons.folderCheck,
                         ),
@@ -271,32 +214,6 @@ class _ListsScreenState extends State<ListsScreen> {
     );
   }
 
-
-  /// 搜索结果的先后：没做完的在前（按提醒时间，早的在前），做完的在后
-  /// （最近做完的在前）。
-  ///
-  /// 已完成的那条也要出现在结果里——用户搜的是「我做过的事」，卡片自己会
-  /// 画成划线的样式。
-  List<TaskItem> _sortedSearchResults(List<TaskItem> tasks) {
-    final sorted = List<TaskItem>.of(tasks);
-    sorted.sort((a, b) {
-      if (a.done != b.done) return a.done ? 1 : -1;
-      if (a.done) {
-        final aAt = a.completedAt;
-        final bAt = b.completedAt;
-        if (aAt != null && bAt != null) {
-          final byDone = bAt.compareTo(aAt);
-          if (byDone != 0) return byDone;
-        } else if (aAt != null) {
-          return -1;
-        } else if (bAt != null) {
-          return 1;
-        }
-      }
-      return compareTasksByDue(a, b);
-    });
-    return sorted;
-  }
 
   /// 下拉刷新：只有外层给了 [onRefresh] 才包这一层。
   ///
@@ -327,23 +244,10 @@ class _ListsScreenState extends State<ListsScreen> {
           // 「今日」也带标题：清单页本来就没有这一组（hideToday），
           // 只有平板左栏那块清单板块把今日接进来（includeToday），
           // 那时它和别的组一样需要一个标题。
-          if (group.label.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 4, top: 6, bottom: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(group.label, style: AppText.groupHeader),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${group.tasks.length}',
-                    style: AppText.groupHeader
-                        .copyWith(color: AppColors.inkTertiary, fontSize: 14),
-                  ),
-                ],
-              ),
-            ),
+          //
+          // 标题的样子和今日页是同一套（名字加粗、件数胶囊、右侧日期范围）：
+          // 两页长得不一样，用户会以为是两个功能。
+          if (group.label.isNotEmpty) TaskGroupHeader(group: group),
           for (final task in group.tasks)
             Padding(
               // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
@@ -422,16 +326,20 @@ class _ListsScreenState extends State<ListsScreen> {
     });
   }
 
-  /// Move to the previous/next list. Stops at the ends rather than wrapping: a wrap
-  /// makes it impossible to tell whether a swipe was ignored or wrapped.
+  /// 左右滑换标签：老用户的手势还在，只是备份。
+  ///
+  /// 界面上已经有筛选片了，这一下不再是「唯一入口」——滑错了也能一眼看出来
+  /// 现在停在哪一组。
   void _onSwipeList(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
-    if (velocity < -200 && _selected < widget.lists.length - 1) {
-      Haptics.select();
-      setState(() => _selected++);
-    } else if (velocity > 200 && _selected > 0) {
-      Haptics.select();
-      setState(() => _selected--);
+    // 筛选项：全部 + 各个标签（空串 = 全部）。
+    final options = <String>['', ...widget.tags];
+    final index = options.indexOf(_tag);
+    if (index < 0) return;
+    if (velocity < -200 && index < options.length - 1) {
+      _selectTag(options[index + 1]);
+    } else if (velocity > 200 && index > 0) {
+      _selectTag(options[index - 1]);
     }
   }
 }

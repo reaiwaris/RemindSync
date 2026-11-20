@@ -49,31 +49,73 @@ class SearchPlan {
   final bool thisWeek;
 
   /// 逾期（含历史）的说法。
-  static const List<String> _overdueWords = [
-    '逾期', '逾期的', '逾期清单', '逾期任务', '过期', '超期', 'overdue',
-  ];
-
-  /// 已完成。
-  static const List<String> _doneWords = [
-    '已完成', '完成', '已完成任务', '做完了', 'done', 'finished',
-  ];
-
-  /// 没做完。
-  static const List<String> _pendingWords = [
-    '未完成', '没完成', '待办', '未完成的任务', 'todo',
-  ];
-
-  /// 今天。
-  static const List<String> _todayWords = ['今天', '今日', 'today'];
-
-  /// 明天。
-  static const List<String> _tomorrowWords = ['明天', '明日', 'tomorrow'];
-
-  /// 后天。
-  static const List<String> _afterTomorrowWords = ['后天', 'day after tomorrow'];
-
-  /// 本周。
-  static const List<String> _weekWords = ['本周', '这周', 'this week'];
+  ///
+  /// 键一律小写：输入先转小写再查表，中文不受影响，英文/德文的大小写统一。
+  ///
+  /// 每种意图都收齐了各语言的写法：搜索页那三颗快捷词（逾期 / 今天 /
+  /// 已完成）填进输入框的就是**翻译后的那个词**，不认它就等于那颗按钮在
+  /// 非中文界面里点了没反应。法语「en retard」带空格，所以整句也要能认。
+  static const Map<String, _Intent> _intents = {
+    // 逾期
+    '逾期': _Intent.overdue,
+    '逾期的': _Intent.overdue,
+    '逾期清单': _Intent.overdue,
+    '逾期任务': _Intent.overdue,
+    '过期': _Intent.overdue,
+    '超期': _Intent.overdue,
+    'overdue': _Intent.overdue,
+    '期限切れ': _Intent.overdue,
+    'atrasada': _Intent.overdue,
+    'en retard': _Intent.overdue,
+    'überfällig': _Intent.overdue,
+    // 已完成
+    '已完成': _Intent.done,
+    '完成': _Intent.done,
+    '已完成任务': _Intent.done,
+    '做完了': _Intent.done,
+    'done': _Intent.done,
+    'finished': _Intent.done,
+    'completed': _Intent.done,
+    '完了': _Intent.done,
+    'completadas': _Intent.done,
+    'terminées': _Intent.done,
+    'erledigt': _Intent.done,
+    // 未完成
+    '未完成': _Intent.pending,
+    '没完成': _Intent.pending,
+    '待办': _Intent.pending,
+    '未完成的任务': _Intent.pending,
+    'todo': _Intent.pending,
+    '未完了': _Intent.pending,
+    'pendiente': _Intent.pending,
+    'en cours': _Intent.pending,
+    'offen': _Intent.pending,
+    // 今天
+    '今天': _Intent.today,
+    '今日': _Intent.today,
+    'today': _Intent.today,
+    'hoy': _Intent.today,
+    'aujourd’hui': _Intent.today,
+    'heute': _Intent.today,
+    // 明天
+    '明天': _Intent.tomorrow,
+    '明日': _Intent.tomorrow,
+    'tomorrow': _Intent.tomorrow,
+    'mañana': _Intent.tomorrow,
+    'demain': _Intent.tomorrow,
+    'morgen': _Intent.tomorrow,
+    // 后天
+    '后天': _Intent.afterTomorrow,
+    'day after tomorrow': _Intent.afterTomorrow,
+    '明後日': _Intent.afterTomorrow,
+    'pasado mañana': _Intent.afterTomorrow,
+    'après-demain': _Intent.afterTomorrow,
+    'übermorgen': _Intent.afterTomorrow,
+    // 本周
+    '本周': _Intent.week,
+    '这周': _Intent.week,
+    'this week': _Intent.week,
+  };
 
   /// 从输入里读出计划。
   ///
@@ -83,35 +125,58 @@ class SearchPlan {
     final raw = query.trim().toLowerCase();
     if (raw.isEmpty) return const SearchPlan();
 
+    // 整句就是一个意图词时，先按整句认：法语「en retard」带空格，拆成两个
+    // 单词就变成关键字了（「en」「retard」都得出现在标题里才命中）。
+    final whole = _intents[raw];
+    if (whole != null) {
+      return _plan(raw: raw, words: const [], intents: {whole}, clock: clock);
+    }
+
+    // 拆成单词再认：认不出来的当关键字，在标题、标签、备注里找。
+    final intents = <_Intent>{};
+    final words = <String>[];
+    for (final token in raw.split(RegExp(r'\s+'))) {
+      if (token.isEmpty) continue;
+      final intent = _intents[token];
+      if (intent == null) {
+        words.add(token);
+        continue;
+      }
+      intents.add(intent);
+    }
+    return _plan(raw: raw, words: words, intents: intents, clock: clock);
+  }
+
+  /// 把认出来的意图拼成一份计划。
+  static SearchPlan _plan({
+    required String raw,
+    required List<String> words,
+    required Set<_Intent> intents,
+    required DateTime clock,
+  }) {
+    DateTime? day;
     var includeOverdue = false;
     var doneOnly = false;
     var pendingOnly = false;
     var thisWeek = false;
-    DateTime? day;
-    final words = <String>[];
-
-    for (final token in raw.split(RegExp(r'\s+'))) {
-      if (token.isEmpty) continue;
-      // 「未完成」要排在「完成」前面认：不然「未完成」会被当成「完成」。
-      if (_overdueWords.contains(token)) {
-        includeOverdue = true;
-      } else if (_pendingWords.contains(token)) {
-        pendingOnly = true;
-      } else if (_doneWords.contains(token)) {
-        doneOnly = true;
-      } else if (_todayWords.contains(token)) {
-        day = startOfDayOf(clock);
-      } else if (_tomorrowWords.contains(token)) {
-        day = startOfDayOf(clock).add(const Duration(days: 1));
-      } else if (_afterTomorrowWords.contains(token)) {
-        day = startOfDayOf(clock).add(const Duration(days: 2));
-      } else if (_weekWords.contains(token)) {
-        thisWeek = true;
-      } else {
-        words.add(token);
+    for (final intent in intents) {
+      switch (intent) {
+        case _Intent.overdue:
+          includeOverdue = true;
+        case _Intent.done:
+          doneOnly = true;
+        case _Intent.pending:
+          pendingOnly = true;
+        case _Intent.today:
+          day = startOfDayOf(clock);
+        case _Intent.tomorrow:
+          day = startOfDayOf(clock).add(const Duration(days: 1));
+        case _Intent.afterTomorrow:
+          day = startOfDayOf(clock).add(const Duration(days: 2));
+        case _Intent.week:
+          thisWeek = true;
       }
     }
-
     return SearchPlan(
       words: words,
       fullQuery: raw,
@@ -174,4 +239,28 @@ class SearchPlan {
 
   static bool _sameDay(DateTime? a, DateTime b) =>
       a != null && a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+/// 用户想找的**那一类**任务：不是标题里的字，是「哪一批」。
+enum _Intent {
+  /// 所有逾期的（不限多少天）。
+  overdue,
+
+  /// 已做完的。
+  done,
+
+  /// 还没做完的。
+  pending,
+
+  /// 今天。
+  today,
+
+  /// 明天。
+  tomorrow,
+
+  /// 后天。
+  afterTomorrow,
+
+  /// 本周之内。
+  week,
 }

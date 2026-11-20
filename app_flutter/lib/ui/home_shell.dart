@@ -30,14 +30,17 @@ import 'adaptive.dart';
 import 'background.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
+import 'group_header.dart';
 import 'lists_and_calendar.dart';
 import 'particle_burst.dart';
 import 'permission_screen.dart';
 import 'recent_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'onboarding_guide.dart';
 import 'strong_reminder_screen.dart';
 import 'sync_status_dialog.dart';
+import 'tag_filter_bar.dart';
 import 'task_card.dart';
 import 'task_detail_sheet.dart';
 import 'spring_sheet.dart';
@@ -100,6 +103,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   List<String> _lists = [tr('全部')];
 
   late List<TaskItem> _tasks = List.of(widget.initialTasks);
+
+  /// 任务列表的对外广播。
+  ///
+  /// 搜索页是压在首页之上的一页：它自己拿不到首页的 [setState]，首页改了任务
+  /// （勾完、删掉、刚同步回来）它得马上知道，否则搜出来的结果会停在旧状态。
+  final ValueNotifier<List<TaskItem>> _tasksNotifier =
+      ValueNotifier<List<TaskItem>>([]);
+
+  /// 当前选中的标签（空串 = 全部）。
+  ///
+  /// 筛选状态住在这一层：手机上是今日页顶上那排筛选片，平板上是左栏那排，
+  /// 两边共用一份——改了左栏，右栏的今日清单得跟着变。
+  String _selectedTag = '';
+
+  /// 现在在哪一页：0 = 今日，1 = 日历。
+  ///
+  /// 以前是三页（今日 / 清单 / 日历）。清单页和今日页长得一模一样，用户看着
+  /// 像同一个功能写了两遍，于是合并成一页：今日页列出全部待办（逾期 → 今日
+  /// → 近三日 → 近七日 → 近十五日），搜索挪到顶栏。
   int _tab = 0;
   bool _loading = true;
 
@@ -220,7 +242,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     setState(() {
       _clipboardText = null;
       _clipboardNote = '';
-      _tasks = [..._tasks, task];
+      _setTasks([..._tasks, task]);
     });
     void_apply(_persist(task));
     showToast(context, tr('已创建'));
@@ -230,7 +252,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _drainQuickAddQueue() async {
     final pending = await QuickAddBridge.popPending();
     if (pending.isEmpty || !mounted) return;
-    setState(() => _tasks = [..._tasks, ...pending]);
+    setState(() => _setTasks([..._tasks, ...pending]));
     for (final task in pending) {
       void_apply(_persist(task));
     }
@@ -313,6 +335,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 搜索页一开始就拿着这份列表：它比数据库先画出来。
+    _tasksNotifier.value = _tasks;
     // 授权状态决定同步入口显不显示（见 syncEntryVisible）：读出来 / 激活之后
     // 要让顶栏重画一次，否则「激活成功」之后那朵云要等下一次重建才出现。
     LicenseStore.instance.addListener(_onLicenseChanged);
@@ -353,6 +377,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _cadence.stop();
     _calendarLink.dispose();
+    _tasksNotifier.dispose();
     super.dispose();
   }
 
@@ -1043,7 +1068,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final lists = await widget.store.loadLists();
       if (!mounted) return;
       setState(() {
-        if (authoritative || stored.isNotEmpty) _tasks = stored;
+        if (authoritative || stored.isNotEmpty) _setTasks(stored);
         // 库里有几个清单就显示几个（外面加固定的一档「全部」）。空库时
         // 不能退回四个预置清单——交付版本首次安装只有「上手」这一条。
         _lists = [tr('全部'), ...lists];
@@ -1078,9 +1103,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     setState(() {
       final index = _tasks.indexWhere((item) => item.id == task.id);
       if (index >= 0) {
-        _tasks[index] = task;
+        _setTasks([
+          for (final item in _tasks) item.id == task.id ? task : item,
+        ]);
       } else {
-        _tasks = [..._tasks, task];
+        _setTasks([..._tasks, task]);
       }
     });
     try {
@@ -1147,8 +1174,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   String get _title {
     switch (_tab) {
       case 1:
-        return tr('tab.lists');
-      case 2:
         return tr('tab.calendar');
       default:
         return tr('tab.today');
@@ -1359,18 +1384,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (task.skippedDays.contains(key)) {
         // 已经跳过这一天了：别静默什么都不做，直接把界面也刷新一遍。
         setState(() {
-          _tasks = [
+          _setTasks([
             for (final item in _tasks) item.id == task.id ? task : item,
-          ];
+          ]);
         });
         return;
       }
       final next = task.copyWith(skippedDays: [...task.skippedDays, key]);
       // 先改内存再落库：删完立刻从列表里消失，不等 IO。
       setState(() {
-        _tasks = [
+        _setTasks([
           for (final item in _tasks) item.id == task.id ? next : item,
-        ];
+        ]);
       });
       void_apply(_persist(next));
       return;
@@ -1378,13 +1403,33 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _delete(task);
   }
 
-  /// 清单页的筛选选项：全部 + 任务里出现过的标签（按名称排序，去重）。
-  List<String> get _tagFilters {
+  /// 任务上出现过的标签（按名称排序，去重）。
+  ///
+  /// 「全部」那一档是筛选片自己加的（[TagFilterBar]），这里只给真正的标签。
+  List<String> get _taskTags {
     final tags = <String>{
       for (final task in _tasks) ...task.tags,
     }.toList()
       ..sort();
-    return [tr('全部'), ...tags];
+    return tags;
+  }
+
+  /// 换标签筛选。
+  ///
+  /// 空串 = 全部。切标签是「看另一批事」，给一下触感：点得准、心里有数。
+  void _selectTag(String tag) {
+    if (_selectedTag == tag) return;
+    Haptics.select();
+    setState(() => _selectedTag = tag);
+  }
+
+  /// 换掉整份任务列表，顺手把广播也发出去。
+  ///
+  /// 搜索页压在首页之上，它自己收不到首页的 [setState]——靠这个通知器知道
+  /// 任务变了。
+  void _setTasks(List<TaskItem> next) {
+    _tasks = next;
+    _tasksNotifier.value = next;
   }
 
   /// 确保清单存在；重复规则带来的同名清单在这里被建出来。
@@ -1916,6 +1961,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               title: _title,
               subtitle: _dateLabel,
               onSettings: _openSettings,
+              onSearch: _openSearch,
               syncIcon: _syncIcon,
               syncing: _syncing,
               onSyncStatus: _openSyncStatus,
@@ -1942,7 +1988,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // 它不能挂在底部栏里：底部栏是一块有边界的盒子，伸出去的那截按钮
         // 不参与命中测试，只有压进栏里的十几像素能点。放在页面这一层，整颗
         // 按钮都点得动。
-        if (_tab == 2)
+        if (_tab == 1)
           Positioned(
             right: 16,
             bottom: contentBottomPadding(context),
@@ -1992,7 +2038,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
         // 「今」浮在右栏（当天清单）的右下角：换到别的月份之后一键回来。
-        if (_tab == 2)
+        if (_tab == 1)
           Positioned(
             right: railEdge + 16,
             bottom: 26,
@@ -2006,10 +2052,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  /// 左栏：清单板块。日历 tab 上换成月历（和桌面端一样，点日期看右边）。
+  /// 左栏：待办板块。日历 tab 上换成月历（和桌面端一样，点日期看右边）。
   Widget _listsPane() {
     if (_loading) return const _Loading();
-    if (_tab == 2) {
+    if (_tab == 1) {
       // 只画月历：当天清单在右栏，两块面板共用一份「看的是哪一天」。
       return CalendarScreen(
         key: _calendarKey,
@@ -2028,15 +2074,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     return ListsScreen(
       tasks: _tasks,
-      // 清单已经移除：这里传的是「全部 + 任务上出现过的标签」。
-      lists: _tagFilters,
-      heading: tr('清单'),
-      // 「今日」只在右栏不是今日页时才接进左栏：同一张卡一屏出现两次没有意义
-      // （桌面端也是这么分的——今日页在公共区域里时，左边就不重复它）。
-      includeToday: _tab != 0,
-      // 左栏按「先填满左列再填右列」排：逾期 / 今日 / 近三日 一列，
+      tags: _taskTags,
+      heading: tr('全部'),
+      // 「今日」在右栏（那块窄栏就是今天要做的事），左栏不重复它：
+      // 同一张卡一屏出现两次没有意义（桌面端也是这么分的）。
+      includeToday: false,
+      // 左栏按「先填满左列再填右列」排：逾期 / 近三日 一列，
       // 近七日 / 近十五日 一列。
       columnMajor: true,
+      // 筛选状态和右栏共用一份：左栏换一组标签，右栏的今日清单跟着变。
+      selectedTag: _selectedTag,
+      onTagSelected: _selectTag,
       onComplete: _complete,
       onDelete: _delete,
       onEdit: (task) => _openEditor(task),
@@ -2052,8 +2100,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           embedded: true,
           title: _title,
           // 日历的日期在下面那条头条里，这里说的是「怎么用」。
-          subtitle: _tab == 2 ? tr('点一天看那天的安排') : _dateLabel,
+          subtitle: _tab == 1 ? tr('点一天看那天的安排') : _dateLabel,
           onSettings: _openSettings,
+          onSearch: _openSearch,
           syncIcon: _syncIcon,
           syncing: _syncing,
           onSyncStatus: _openSyncStatus,
@@ -2063,7 +2112,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         Expanded(
           child: _loading
               ? const _Loading()
-              : _tab == 2
+              : _tab == 1
                   // 日历 tab：右边只画当天那一块（左栏是月历）。
                   ? CalendarScreen(
                       part: CalendarPart.day,
@@ -2078,7 +2127,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       onAddAt: (day) => _openEditor(null, day),
                       onSaveEdit: _saveFromCalendar,
                     )
-                  : _body(embedded: true),
+                  // 今日 tab：右栏是「今天要做的事」，其余各组在左栏。
+                  // 筛选片只画在左栏那一份，右栏跟着左栏的筛选走。
+                  : TodayList(
+                      tasks: _tasks,
+                      tags: _taskTags,
+                      selectedTag: _selectedTag,
+                      onSelectTag: _selectTag,
+                      showTagFilter: false,
+                      onlyToday: true,
+                      onComplete: _complete,
+                      onDelete: _delete,
+                      onEdit: (task) => _openEditor(task),
+                    ),
         ),
       ],
     );
@@ -2168,35 +2229,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  /// 日历里改过一条（「重复任务只跳过这一天」）：先更新内存，再落库。
+  /// 日历里改过一条（「重复任务只跳过这一次」）：先更新内存，再落库。
   void _saveFromCalendar(TaskItem task) {
     setState(() {
-      _tasks = [
+      _setTasks([
         for (final item in _tasks) item.id == task.id ? task : item,
-      ];
+      ]);
     });
     void_apply(_persist(task));
   }
 
   /// 当前 tab 的整页内容。
   ///
-  /// [embedded] 为 true 表示这块内容被放进了三栏里的某一栏（不是整屏）：
-  /// 清单页这时不再画第二个搜索框——搜索留在左栏那一份，屏幕上只该有一个
-  /// 输入框，否则用户分不清打进去的字会筛哪一边。
-  Widget _body({bool embedded = false}) {
+  /// 手机上只有两页：今日（全部待办）和日历。
+  Widget _body() {
     switch (_tab) {
       case 1:
-        return ListsScreen(
-          tasks: _tasks,
-          // 清单已经移除：这里传的是「全部 + 任务上出现过的标签」。
-          lists: _tagFilters,
-          showSearch: !embedded,
-          onComplete: _complete,
-          onDelete: _delete,
-          onEdit: (task) => _openEditor(task),
-          onRefresh: _refreshFromDrive,
-        );
-      case 2:
         return CalendarScreen(
           key: _calendarKey,
           tasks: _tasks,
@@ -2212,14 +2260,45 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           onSaveEdit: _saveFromCalendar,
         );
       default:
+        // 今日页现在列出**全部**待办：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
+        //
+        // 以前今日页只到「近三日」，更远的都塞在清单页里；清单页去掉之后，
+        // 那些任务就再没有地方能看到了——一屏之内看全，才是这一页该做的事。
         return TodayList(
           tasks: _tasks,
+          tags: _taskTags,
+          selectedTag: _selectedTag,
+          onSelectTag: _selectTag,
           onComplete: _complete,
           onDelete: _delete,
           onEdit: (task) => _openEditor(task),
           onRefresh: _refreshFromDrive,
         );
     }
+  }
+
+  /// 打开搜索页。
+  ///
+  /// 压在首页之上的一页：搜的是**所有任务**（跨标签、含已完成的）。
+  ///
+  /// 任务列表从 [_tasksNotifier] 拿：搜索页自己收不到首页的 setState，
+  /// 首页勾掉或删掉一条，它得跟着变。
+  void _openSearch() {
+    Haptics.select();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => ValueListenableBuilder<List<TaskItem>>(
+          valueListenable: _tasksNotifier,
+          builder: (context, tasks, _) => TaskSearchScreen(
+            tasks: tasks,
+            onComplete: _complete,
+            onDelete: _delete,
+            // 编辑在搜索页之上弹出来：关掉它，回到搜索，搜的那一批还在原地。
+            onEdit: (task) => _openEditor(task),
+          ),
+        ),
+      ),
+    );
   }
 
   /// 下拉刷新：去网盘上取一次，然后把结果读回界面。
@@ -2303,6 +2382,7 @@ class _Header extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onSettings,
+    required this.onSearch,
     required this.syncIcon,
     required this.syncing,
     required this.onSyncStatus,
@@ -2313,6 +2393,13 @@ class _Header extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onSettings;
+
+  /// 打开搜索页。
+  ///
+  /// 以前搜索框长在清单页顶上，而清单页和今日页几乎一模一样——「搜索」看起来
+  /// 像清单页的一部分，用户得先想到「切到清单页」才找得到它。现在搜索是顶栏
+  /// 里的一枚图标：任何时候点一下就是搜索。
+  final VoidCallback onSearch;
 
   /// The cloud that says how the sync is doing.
   final String syncIcon;
@@ -2380,6 +2467,16 @@ class _Header extends StatelessWidget {
                     ],
                   ),
           ),
+          // 搜索：顶栏里的一枚图标。
+          //
+          // 放在同步和设置的前面——它是用户最常找的东西，而设置是「很少碰」
+          // 的那一类。点开就是一整页搜索，不用先切到哪一页。
+          IconButton(
+            onPressed: onSearch,
+            icon: AppIcon(AppIcons.search,
+                size: 28, color: AppColors.inkSecondary),
+            tooltip: tr('搜索'),
+          ),
           // 左边那朵云说同步的状态：点开就知道现在是谁在同步、同步得怎么样。
           //
           // 同步进行中它会轻轻起伏——图标本身不动，动的只是那口气，用户一眼
@@ -2410,6 +2507,10 @@ class _Header extends StatelessWidget {
 }
 
 /// The grouped task list used by the Today screen.
+///
+/// It now carries the whole backlog — overdue, today, the next three days, the
+/// next week, the next fortnight — because the separate Lists page is gone.
+/// The tag chips on top narrow it down to one tag.
 class TodayList extends StatelessWidget {
   const TodayList({
     super.key,
@@ -2418,6 +2519,11 @@ class TodayList extends StatelessWidget {
     required this.onDelete,
     required this.onEdit,
     this.onRefresh,
+    this.tags = const [],
+    this.selectedTag = '',
+    this.onSelectTag,
+    this.showTagFilter = true,
+    this.onlyToday = false,
   });
 
   final List<TaskItem> tasks;
@@ -2427,6 +2533,27 @@ class TodayList extends StatelessWidget {
 
   /// 往下拉的时候去网盘上取一次数据。
   final Future<void> Function()? onRefresh;
+
+  /// 任务上出现过的标签：筛选片的选项。
+  final List<String> tags;
+
+  /// 当前选中的标签（空串 = 全部）。
+  final String selectedTag;
+
+  /// 选了别的标签。
+  final ValueChanged<String>? onSelectTag;
+
+  /// 这块面板画不画那排筛选片。
+  ///
+  /// 平板三栏里左栏已经画了一份，右栏就不画第二份：同一屏上两个筛选条，
+  /// 用户会以为它们能各筛各的。
+  final bool showTagFilter;
+
+  /// 只列「今日」这一组。
+  ///
+  /// 平板三栏的右栏就是「今天要做的事」，其余各组在左栏——同一张卡一屏出现
+  /// 两次，用户会以为点不动。
+  final bool onlyToday;
 
   /// 分组排布：手机上一条竖列；平板**这块面板真的够宽**时两列并排。
   ///
@@ -2442,22 +2569,9 @@ class TodayList extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 10, top: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(group.label, style: AppText.groupHeader),
-                const SizedBox(width: 8),
-                Text(
-                  '${group.tasks.length}',
-                  style: AppText.groupHeader
-                      .copyWith(color: AppColors.inkTertiary, fontSize: 14),
-                ),
-              ],
-            ),
-          ),
+          // 分组标题：名字加粗、件数做成胶囊、右边补一段日期范围
+          // （「近三日」这种相对的说法要变成具体的日子才看得清）。
+          TaskGroupHeader(group: group),
           for (final task in group.tasks)
             Padding(
               // 同一位置换了任务时，让 Element 按 id 重新配对：
@@ -2522,61 +2636,103 @@ class TodayList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = groupTasks(tasks, onlySoon: true);
+    // 筛选：只看选中的那一个标签。没选就是全部。
+    final tag = selectedTag;
+    final visible = tag.isEmpty
+        ? tasks
+        : tasks.where((task) => task.tags.contains(tag)).toList();
+
+    // 全部分组：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
+    //
+    // 以前今日页只到「近七日」，更远的在清单页；清单页去掉之后，那些任务
+    // 再没有地方能看到了。
+    final groups = groupTasks(visible, onlyToday: onlyToday);
+
+    // 筛选片：放在列表上面，一眼看到有哪些标签、当前在看哪一组。
+    final filter = showTagFilter && onSelectTag != null && tags.isNotEmpty
+        ? Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: TagFilterBar(
+              tags: tags,
+              selected: tag,
+              onSelect: onSelectTag!,
+            ),
+          )
+        : null;
+
+    final Widget content;
     if (groups.isEmpty) {
       // 空列表也要能下拉刷新：那里套一层可滚动的空壳，好让「今天没有待办」
       // 的时候也拉得出网盘上的新任务。
       final empty = EmptyState(
-        title: tr('今天没有待办'),
+        title: tag.isEmpty
+            ? tr('今天没有待办')
+            : tr('这个标签下还没有任务'),
         hint: tr('轻触右下角的加号添一条，提醒会准时响。'),
         icon: AppIcons.listCheck,
       );
-      if (onRefresh == null) return empty;
-      return RefreshIndicator(
-        onRefresh: onRefresh!,
-        color: AppColors.ink,
-        backgroundColor: AppColors.canvas,
-        displacement: 28,
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: empty,
+      if (onRefresh == null) {
+        content = empty;
+      } else {
+        content = RefreshIndicator(
+          onRefresh: onRefresh!,
+          color: AppColors.ink,
+          backgroundColor: AppColors.canvas,
+          displacement: 28,
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints:
+                    BoxConstraints(minHeight: constraints.maxHeight),
+                child: empty,
+              ),
             ),
           ),
+        );
+      }
+    } else {
+      // 最该处理的那一条：贴在顶部，往下翻也一直在。
+      final urgent = mostUrgent(visible);
+      final banner = urgent == null ? null : _UrgentBanner(task: urgent);
+      final list = SwipeResetOnScroll(
+        child: ListView(
+          // 夹住边缘（内容装得下就拖不动），但仍然允许下拉刷新：
+          // RefreshIndicator 需要「可滚动」才会响应手势。
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: ClampingScrollPhysics(),
+          ),
+          padding:
+              EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
+          children: [
+            if (banner != null) ...[
+              banner,
+              const SizedBox(height: 12),
+            ],
+            _groupBlocks(context, groups),
+          ],
         ),
       );
+      content = onRefresh == null
+          ? list
+          // 下拉刷新：指示器包在可滚动的部件外面，靠它收到的滚动通知判断用户是不是
+          // 在往下拉。
+          : RefreshIndicator(
+              onRefresh: onRefresh!,
+              color: AppColors.ink,
+              backgroundColor: AppColors.canvas,
+              displacement: 28,
+              child: list,
+            );
     }
-    // 最该处理的那一条：贴在顶部，往下翻也一直在。
-    final urgent = mostUrgent(tasks);
-    final banner = urgent == null ? null : _UrgentBanner(task: urgent);
-    final list = SwipeResetOnScroll(
-      child: ListView(
-        // 夹住边缘（内容装得下就拖不动），但仍然允许下拉刷新：
-        // RefreshIndicator 需要「可滚动」才会响应手势。
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: ClampingScrollPhysics(),
-        ),
-        padding: EdgeInsets.fromLTRB(16, 14, 16, contentBottomPadding(context)),
-        children: [
-          if (banner != null) ...[
-            banner,
-            const SizedBox(height: 12),
-          ],
-          _groupBlocks(context, groups),
-        ],
-      ),
-    );
-    if (onRefresh == null) return list;
-    // 下拉刷新：指示器包在可滚动的部件外面，靠它收到的滚动通知判断用户是不是
-    // 在往下拉。
-    return RefreshIndicator(
-      onRefresh: onRefresh!,
-      color: AppColors.ink,
-      backgroundColor: AppColors.canvas,
-      displacement: 28,
-      child: list,
+
+    if (filter == null) return content;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        filter,
+        Expanded(child: content),
+      ],
     );
   }
 }
@@ -2625,17 +2781,10 @@ class TabBarRail extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             _RailIcon(
-              svg: AppIcons.cards,
-              active: index == 1,
-              label: tr('tab.lists'),
-              onTap: () => onSelect(1),
-            ),
-            const SizedBox(height: 6),
-            _RailIcon(
               svg: AppIcons.calendar,
-              active: index == 2,
+              active: index == 1,
               label: tr('tab.calendar'),
-              onTap: () => onSelect(2),
+              onTap: () => onSelect(1),
             ),
             const SizedBox(height: 12),
             // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
@@ -2737,15 +2886,10 @@ class TabBarFloating extends StatelessWidget {
           label: tr('tab.today'),
           onTap: () => onSelect(0)),
       _TabIcon(
-          svg: AppIcons.cards,
-          active: index == 1,
-          label: tr('tab.lists'),
-          onTap: () => onSelect(1)),
-      _TabIcon(
           svg: AppIcons.calendar,
-          active: index == 2,
+          active: index == 1,
           label: tr('tab.calendar'),
-          onTap: () => onSelect(2)),
+          onTap: () => onSelect(1)),
     ];
 
     if (AppearanceAccess.floatingTabBar) {
@@ -2762,17 +2906,11 @@ class TabBarFloating extends StatelessWidget {
             size: 26,
             onTap: () => onSelect(0)),
         _TabIcon(
-            svg: AppIcons.cards,
-            active: index == 1,
-            label: tr('tab.lists'),
-            size: 26,
-            onTap: () => onSelect(1)),
-        _TabIcon(
             svg: AppIcons.calendar,
-            active: index == 2,
+            active: index == 1,
             label: tr('tab.calendar'),
             size: 26,
-            onTap: () => onSelect(2)),
+            onTap: () => onSelect(1)),
       ];
       return Container(
         width: double.infinity,
