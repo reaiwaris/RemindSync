@@ -47,15 +47,17 @@ class TaskGroupHeader extends StatelessWidget {
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
     return Padding(
-      // 上下各一格（[AppMetrics.rowGap]），**每一组都一样，第一组也不特例**。
+      // **上方不留内边距**：上方那 8 由它前面那个元素给出——列表顶边、置顶
+      // 横幅，或者上一组最后一张卡的 bottom。标题自己再补一格就叠成 16，
+      // 和下方的 8 不对称（用户说的「上方下方一律 8」）。
       //
-      // 这样每个标题上方一律 16（列表顶部 / 上一张卡的 8 + 这里的 8）、
-      // 下方一律 8。「今日」上面和「逾期」上面因此一样高——用户要的
-      // 「所有元素间距同样平衡」就是这一句。
+      // 下方留一格（[AppMetrics.rowGap]）：标题 → 它下面第一张卡。
+      //
+      // 于是每个组标题**上方 8、下方 8**，第一组也不特例——「今日」上面和
+      // 「逾期」上面因此一样高，用户要的「视觉平衡」就是这一句。
       padding: const EdgeInsets.only(
         left: 4,
         right: 4,
-        top: AppMetrics.rowGap,
         bottom: AppMetrics.rowGap,
       ),
       child: Row(

@@ -1983,14 +1983,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
           ],
         ),
-        // 「今」浮在日历页的右下角，比底部栏高出 60dp。
+        // 「今」浮在日历页的右下角，贴在底部栏的上方。
         //
         // 它不能挂在底部栏里：底部栏是一块有边界的盒子，伸出去的那截按钮
         // 不参与命中测试，只有压进栏里的十几像素能点。放在页面这一层，整颗
         // 按钮都点得动。
         //
-        // 位置跟底部栏样式走（见 [_todayButtonPlacement]）：悬浮栏时它和加号
-        // 钮**同尺寸、同底边**，并排成一对；通栏时贴在栏的上方右端。
+        // **位置沿用原来的那一个**（右边 16、底边贴着列表底部留白，也就是浮在
+        // 栏的上沿之上），只有**大小**改成跟悬浮栏那颗加号钮一样大——用户要
+        // 的是「回到原来的位置，但和加号一样大」。
         if (_tab == 1)
           Positioned(
             right: _todayButtonRight,
@@ -2009,30 +2010,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 「今」按钮离屏幕右边多远。
   ///
-  /// 悬浮栏时它要挨在加号钮**左边**、并且跟加号同尺寸，所以让出的宽度是
-  /// 「加号钮 + 两钮之间的 10dp」。
-  double get _todayButtonRight => AppearanceAccess.floatingTabBar
-      ? floatingAddButtonRightGap + floatingAddButtonSize + 10
-      : 16;
+  /// 和悬浮栏那颗加号钮同一条右边线（都是 [floatingAddButtonRightGap]）：两颗
+  /// 按钮在右手边排成一列，一上一下。
+  double get _todayButtonRight => floatingAddButtonRightGap;
 
   /// 「今」按钮的底边离屏幕底。
   ///
-  /// 悬浮栏时**和加号钮同一个底边**——这就是「上下对齐」；两颗按钮的顶边
-  /// 自然也齐（尺寸相同）。通栏时贴在栏的上方。
+  /// 贴着列表底部留白（[contentBottomPadding]）——也就是浮在底部栏的上沿之上
+  /// 一小格。通栏和悬浮栏都用这一个数：栏本身有多高，contentBottomPadding 会
+  /// 跟着算。
   double _todayButtonBottom(BuildContext context) =>
-      AppearanceAccess.floatingTabBar
-          ? floatingAddButtonBottom(context)
-          : contentBottomPadding(context);
+      contentBottomPadding(context);
 
-  /// 「今」按钮的边长：悬浮栏时跟加号钮一样，通栏时是 48。
-  double get _todayButtonSize =>
-      AppearanceAccess.floatingTabBar ? floatingAddButtonSize : 48;
+  /// 「今」按钮的边长：跟悬浮栏那颗加号钮一样大（[floatingAddButtonSize]）。
+  double get _todayButtonSize => floatingAddButtonSize;
 
-  /// 「今」按钮的圆角：悬浮栏时跟加号钮同一个（用户调的那档），通栏时用
-  /// 卡片圆角。
-  double get _todayButtonRadius => AppearanceAccess.floatingTabBar
-      ? AppearanceAccess.floatingBarRadius
-      : AppRadius.base;
+  /// 「今」按钮的圆角：跟加号钮同一个（[AppearanceAccess.floatingBarRadius]）。
+  double get _todayButtonRadius => AppearanceAccess.floatingBarRadius;
 
   /// 平板横屏的三栏：左「清单 / 月历」、右「公共区域」、最右竖排导航。
   ///
@@ -2070,11 +2064,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
         // 「今」浮在右栏（当天清单）的右下角：换到别的月份之后一键回来。
+        //
+        // 位置还是原来的那一个；大小跟单列布局共用同一档（[floatingAddButtonSize]
+        //），平板上不能是另一颗尺寸的「今」。
         if (_tab == 1)
           Positioned(
             right: railEdge + 16,
             bottom: 26,
             child: TodayButton(
+                size: _todayButtonSize,
+                radius: _todayButtonRadius,
                 onTap: () => _calendarKey.currentState?.goToToday()),
           ),
         // 识别卡：顶部安全区下方 5dp，左右与两栏内容的留白对齐

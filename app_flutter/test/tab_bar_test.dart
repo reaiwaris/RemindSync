@@ -3,6 +3,7 @@ import 'dart:ui' show Size;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/ui/app_icons.dart';
+import 'package:remindsync/data/appearance_access.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
 import 'package:remindsync/ui/home_shell.dart';
@@ -223,54 +224,61 @@ void main() {
   /* 悬浮栏下方的两颗按钮要成一对                                          */
   /* ------------------------------------------------------------------ */
 
-  /// 一个最小的宿主：底部是悬浮栏，浮层里放「今」按钮，位置照 HomeShell 的
-  /// 算法算——两颗按钮必须同尺寸、同底边。
+  /// 一个最小的宿主：底部是悬浮栏，正文层里放「今」按钮，位置照 HomeShell 的
+  /// 算法算——「今」回到原来的位置（右边一条线、浮在栏的上沿之上），
+  /// 大小跟加号钮一样。
   Future<void> pumpBarWithTodayButton(WidgetTester tester) async {
     AppPrefs.floatingTabBar = true;
     useDevice(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: const SizedBox.shrink(),
-          bottomNavigationBar: Builder(
+          // 和 HomeShell 一样：正文铺到屏幕底下，栏画在它上面。
+          extendBody: true,
+          body: Builder(
             builder: (context) => Stack(
               children: [
-                TabBarFloating(index: 1, onSelect: (_) {}, onAdd: () {}),
+                // Stack 按「非定位的子节点」定尺寸，这里得先把整块撑开，
+                // 否则「今」会贴到一个 0×0 的角落里去（HomeShell 里是
+                // Column 撑开的）。
+                const SizedBox.expand(),
                 // 和 HomeShell 的 Positioned 一致。
                 Positioned(
-                  right: floatingAddButtonRightGap +
-                      floatingAddButtonSize +
-                      10,
-                  bottom: floatingAddButtonBottom(context),
+                  right: floatingAddButtonRightGap,
+                  bottom: contentBottomPadding(context),
                   child: TodayButton(
                     size: floatingAddButtonSize,
-                    radius: AppPrefs.floatingBarRadius,
+                    radius: AppearanceAccess.floatingBarRadius,
                     onTap: () {},
                   ),
                 ),
               ],
             ),
           ),
+          bottomNavigationBar: TabBarFloating(
+              index: 1, onSelect: (_) {}, onAdd: () {}),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('悬浮栏：「今」和加号同尺寸、底边齐平', (tester) async {
+  testWidgets('悬浮栏：「今」和加号一样大，回到原来的位置', (tester) async {
     await pumpBarWithTodayButton(tester);
 
     final today = tester.getRect(find.byType(TodayButton));
     // 加号钮是悬浮栏里最后一块玻璃面。
     final add = tester.getRect(find.byType(GlassSurface).last);
+    final bar = tester.getRect(find.byType(TabBarFloating));
 
+    // 大小跟加号钮一致（用户要的是「和加号一样大」）。
     expect(today.width, add.width, reason: '大小要一致');
     expect(today.height, add.height, reason: '大小要一致');
-    expect((today.bottom - add.bottom).abs(), lessThan(0.5),
-        reason: '底边要齐平，否则一颗高一颗低');
-    expect((today.top - add.top).abs(), lessThan(0.5));
-    // 「今」落在加号的左边、不重叠。
-    expect(today.right, lessThanOrEqualTo(add.left));
+
+    // 回到原来的位置：浮在悬浮栏**上方**，不和栏里的加号钮重叠。
+    expect(today.bottom, lessThanOrEqualTo(bar.top));
+    // 右边跟加号钮同一条线：两颗按钮在右手边排成一列，一上一下。
+    expect((today.right - add.right).abs(), lessThan(0.5));
   });
 
   testWidgets('悬浮栏：加号钮边长等于胶囊高度', (tester) async {

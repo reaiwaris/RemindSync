@@ -428,17 +428,15 @@ double bottomBarHeight(BuildContext context) {
   return base + bottomInset(context);
 }
 
-/// 悬浮栏里那颗加号钮的边长，以及它离屏幕右边的距离。
+/// 悬浮栏里那颗加号钮的边长。
 ///
-/// 日历页的「今」按钮要跟它**一样大、上下对齐**，所以两处读同一个数。
+/// 日历页的「今」按钮要跟它**一样大**，所以两处读同一个数。
 double get floatingAddButtonSize => AppMetrics.floatingBarHeight;
-const double floatingAddButtonRightGap = 16;
 
-/// 悬浮栏里加号钮的底边离屏幕底（含系统 inset）多远。
+/// 它离屏幕右边的距离。
 ///
-/// 「今」按钮也用这个值定位，两颗按钮的底边才会齐平。
-double floatingAddButtonBottom(BuildContext context) =>
-    AppMetrics.floatingBarBottomGap + bottomInset(context);
+/// 「今」按钮也用这个数：两颗按钮在右手边排成一列，一上一下。
+const double floatingAddButtonRightGap = 16;
 
 /// 列表底部要留多少空白。
 ///
@@ -537,15 +535,17 @@ class AppMetrics {
   //
   // 整套列表只有**一个**纵向间距：[rowGap]。所有位置都用它——
   //
-  //   * 列表顶部 → 第一组标题：列表自己的顶部内边距 + 标题的 top；
-  //   * 上一组最后一张卡 → 下一组标题：卡片 bottom + 标题的 top；
-  //   * 标题 → 它下面第一张卡：标题的 bottom；
-  //   * 卡片 → 卡片：卡片 bottom。
+  //   * 列表顶部 → 第一组标题：列表自己的顶部内边距（8）；
+  //   * 上一组最后一张卡 → 下一组标题：卡片 bottom（8）；
+  //   * 标题 → 它下面第一张卡：标题的 bottom（8）；
+  //   * 卡片 → 卡片：卡片 bottom（8）。
   //
-  // 前两条都是「8 + 8 = 16」，后两条都是「8」，所以每个组标题**上方一律 16、
-  // 下方一律 8**，第一组也不例外。以前这里是 10 / 12 / 6 / 14 四个各不相同的
-  // 数，「今日」上面和「逾期」上面都不一样高——用户说的「所有元素间距需要
-  // 同样平衡」就是这个意思。
+  // **每一条缝都是 8**：组标题上方 8、下方 8，第一组也不例外。
+  //
+  // 标题自己**不带 top 内边距**（见 [TaskGroupHeader]）——上方那 8 由它前面
+  // 那个元素给出，这样「上方」和「下方」真的等高，而不是 16 和 8。以前这里
+  // 是 10 / 12 / 6 / 14 四个各不相同的数，「今日」上面和「逾期」上面都不一样
+  // 高——用户说的「所有元素间距需要同样平衡」就是这个意思。
 
   /// 唯一的一格：8dp。
   static const double rowGap = 8;

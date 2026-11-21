@@ -14,10 +14,12 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/model/task.dart';
+import 'package:remindsync/ui/group_header.dart';
 import 'package:remindsync/ui/home_shell.dart';
 import 'package:remindsync/ui/round_back_button.dart';
 import 'package:remindsync/ui/search_screen.dart';
 import 'package:remindsync/ui/tag_filter_bar.dart';
+import 'package:remindsync/ui/task_card.dart';
 import 'package:remindsync/ui/theme.dart';
 
 void main() {
@@ -92,7 +94,7 @@ void main() {
     expect(find.text('生活的事'), findsWidgets);
   });
 
-  testWidgets('纵向间距只有一个值：8', (tester) async {
+  testWidgets('每个组标题上方、下方都是 8', (tester) async {
     usePhoneViewport(tester);
     final now = DateTime.now();
     await tester.pumpWidget(wrap(TodayList(
@@ -107,26 +109,42 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    /// 标题自带的那圈 Padding。
-    EdgeInsets headerPadding(String label) {
-      final padding = find
-          .ancestor(of: find.text(label), matching: find.byType(Padding))
-          .first;
-      return tester.widget<Padding>(padding).padding as EdgeInsets;
-    }
+    // 量的是**看得见的空隙**：标题那行字的上沿/下沿，和上下邻居之间的距离。
+    //
+    // 标题自己不带 top 内边距——上方那 8 由它前面那个元素给出（列表顶边、
+    // 置顶横幅，或上一组最后一张卡）。以前上方是 8 + 8 = 16、下方 8，两边
+    // 不等高；现在上方下方都是 8。
+    final cards = find.byType(TaskCard);
+    // 置顶横幅（「最该处理的那一条」）是私有类，只能按类型名找。
+    final banner = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_UrgentBanner');
+    expect(banner, findsOneWidget);
 
-    // 每一组标题**上方一律 8、下方一律 8**，第一组也不例外：
-    // 「今日」上面和「逾期」上面因此一样高。
-    for (final label in ['逾期', '近三日']) {
-      expect(headerPadding(label).top, AppMetrics.rowGap,
-          reason: '$label 上方要和所有其它组一样');
-      expect(headerPadding(label).bottom, AppMetrics.rowGap,
-          reason: '$label 下方要和所有其它组一样');
-    }
+    /// 某个组标题里的那行字。
+    Finder title(String label) => find.descendant(
+        of: find.byType(TaskGroupHeader), matching: find.text(label));
 
-    // 于是每个标题上方一共 16（列表顶部 / 上一张卡的 8 + 标题的 8），
-    // 下方 8——所有组都同一条规律。
-    expect(AppMetrics.rowGap * 2, 16);
+    // 上方：横幅 → 第一个标题；上一组最后一张卡 → 下一个标题。
+    final above = <double>[
+      tester.getRect(title('逾期')).top - tester.getRect(banner).bottom,
+      tester.getRect(title('近三日')).top - tester.getRect(cards.at(0)).bottom,
+      tester.getRect(title('近七日')).top - tester.getRect(cards.at(1)).bottom,
+    ];
+    // 下方：标题 → 它下面第一张卡。
+    final below = <double>[
+      tester.getRect(cards.at(0)).top - tester.getRect(title('逾期')).bottom,
+      tester.getRect(cards.at(1)).top - tester.getRect(title('近三日')).bottom,
+      tester.getRect(cards.at(2)).top - tester.getRect(title('近七日')).bottom,
+    ];
+
+    for (final gap in above) {
+      expect(gap, closeTo(AppMetrics.rowGap, 1.5),
+          reason: '标题上方的空隙要和别处一样是 8');
+    }
+    for (final gap in below) {
+      expect(gap, closeTo(AppMetrics.rowGap, 1.5),
+          reason: '标题下方的空隙要和上方一样是 8');
+    }
   });
 
   testWidgets('搜索页：返回圆钮和搜索框在同一行、同一高度', (tester) async {
