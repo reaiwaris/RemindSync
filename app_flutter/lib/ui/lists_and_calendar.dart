@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'haptics.dart';
+import '../data/appearance_access.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
@@ -1171,9 +1172,17 @@ class CalendarScreenState extends State<CalendarScreen>
     final tasks = _tasksOn(day);
     // 底部栏画在页面上面，末尾留出它的高度：卡片停在栏的上边。
     // 平板横屏没有底部栏（导航在右侧），再留那 72dp 就是白扔一截面板。
+    //
+    // 悬浮样式还要多留一截：栏底下压着那道渐变幕布（[BottomScrollEdge]），
+    // 幕布比栏本身还高 [AppMetrics.bottomEdgeFade]。不多留的话，最后一张
+    // 卡片的下缘会被幕布啃掉一块（幕布顶端是透明的，啃掉的是渐变最淡的
+    // 那一段，所以是「卡片下缘发灰」而不是「卡片被截断」）。
     final endInset = AppLayout.of(context).useRail
         ? 28.0
-        : bottomBarHeight(context) + 28;
+        : bottomBarHeight(context) +
+            (AppearanceAccess.floatingTabBar
+                ? AppMetrics.bottomEdgeFade - 4
+                : 28);
     if (tasks.isEmpty) {
       return SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),

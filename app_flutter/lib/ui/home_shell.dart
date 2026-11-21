@@ -2987,39 +2987,47 @@ class TabBarFloating extends StatelessWidget {
             SizedBox(
               width: compactTabs.length * 72.0 + 14,
               // 悬浮胶囊也走玻璃面：调「卡片毛玻璃」时它和卡片一起变。
-              child: GlassSurface(
-                radius: radius,
-                height: barH,
-                color: AppColors.barGlass,
-                border: Border.all(color: AppColors.surfaceBorder),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final tab in compactTabs)
-                        SizedBox(width: 58, child: tab),
-                    ],
+              child: _floatingShadow(
+                radius,
+                GlassSurface(
+                  radius: radius,
+                  height: barH,
+                  color: AppColors.barGlass,
+                  // 描边比卡片那条更深一档：胶囊是纯白的，页面底色也是纯白，
+                  // 只靠 `surfaceBorder` 那道浅线根本分不出边界。
+                  border: Border.all(color: AppColors.floatingBarBorder),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final tab in compactTabs)
+                          SizedBox(width: 58, child: tab),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            GlassSurface(
-              radius: radius,
-              height: barH,
-              color: AppColors.barGlass,
-              border: Border.all(color: AppColors.surfaceBorder),
-              child: SizedBox(
-                // 加号钮跟胶囊一样高，宽度也放大到 60：60×60 是「一颗圆钮」
-                // 的比例，52×52 在高 60 的胶囊旁边会显得矮一截。
-                width: barH,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(radius),
-                    onTap: onAdd,
-                    child: Icon(Icons.add_rounded,
-                        size: iconSize, color: AppColors.ink),
+            _floatingShadow(
+              radius,
+              GlassSurface(
+                radius: radius,
+                height: barH,
+                color: AppColors.barGlass,
+                border: Border.all(color: AppColors.floatingBarBorder),
+                child: SizedBox(
+                  // 加号钮跟胶囊一样高，宽度也放大到 60：60×60 是「一颗圆钮」
+                  // 的比例，52×52 在高 60 的胶囊旁边会显得矮一截。
+                  width: barH,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(radius),
+                      onTap: onAdd,
+                      child: Icon(Icons.add_rounded,
+                          size: iconSize, color: AppColors.ink),
+                    ),
                   ),
                 ),
               ),
@@ -3058,6 +3066,23 @@ class TabBarFloating extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 悬浮胶囊外面那圈投影：让它真的浮在内容上面，而不是一块贴上去的白板。
+///
+/// [GlassSurface] 自己那份投影画不出来：玻璃面外面套着 `ClipRRect`，Material
+/// 的投影超出圆角的那一圈正好被它裁掉（见 `GlassSurface` 里 ClipRRect 的位置）。
+///
+/// 所以投影画在这一层：[DecoratedBox] 的装饰**先**画、玻璃面**后**画，阴影
+/// 被玻璃面盖住中间、只从四周露出来——就是投影该有的样子。
+Widget _floatingShadow(double radius, Widget child) {
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: AppColors.floatingBarShadow,
+    ),
+    child: child,
+  );
 }
 
 /// One destination. The whole quarter of the bar is tappable, not just the glyph —

@@ -471,9 +471,21 @@ class GlassSurface extends StatelessWidget {
 ///
 /// ## 曲线的形状
 ///
-/// alpha 沿 smoothstep（3t²−2t³）变化：顶上几乎还是内容本身，越往下越浓，
-/// 底部完全溶进页面底色。smoothstep 在两端的斜率都是 0，所以幕布的上沿不会
-/// 出现一条可见的起痕，中段也不会有折线那样的拐点。
+/// alpha 沿两段 smootherstep（6u⁵−15u⁴+10u³）走，中间在**胶囊的上沿**那里
+/// 拼一下：
+///
+///   * 上半段从 0 走到 0.85，锚点就在胶囊上沿（从屏幕底往上
+///     `floatingBarBottomGap + floatingBarHeight` 那一处）；
+///   * 下半段从 0.85 走到 1.0（底部完全实心）；
+///   * 两段在锚点处**一阶导都是 0**，接起来没有折痕。
+///
+/// 为什么锚在胶囊上沿而不是画一条固定的曲线：带子会随手势条高度和渐变带
+/// 长度变，固定曲线一摊薄，胶囊上沿那儿的浓度就掉下去了——内容透出两成，
+/// 胶囊的轮廓和卡片的下缘又糊在一起，用户就说「看不出哪个是栏的边界」。
+/// 锚在胶囊上沿，那儿的浓度永远是 0.85。
+///
+/// smootherstep 在两端的**一阶和二阶导都是 0**，所以幕布顶端没有起痕，
+/// 中段也没有折线拐点。
 class BottomScrollEdge extends StatelessWidget {
   const BottomScrollEdge({super.key, required this.barHeight});
 
@@ -482,19 +494,14 @@ class BottomScrollEdge extends StatelessWidget {
   /// 幕布就盖这么高：再往上是列表的正常区域，不该被吃掉。
   final double barHeight;
 
-  /// 渐变的采样点（相对整条幕布，从顶算）。
+  /// 锚点处的浓度：胶囊上沿正好被遮掉这么多。
   ///
-  /// 这是一条 smoothstep 曲线（3t²−2t³）的等距采样：两端斜率为 0，所以顶上
-  /// 不会有一道起痕；中段加速，胶囊所在的位置已经相当浓，内容溶进胶囊底下
-  /// 时看不出「撞」。
-  static const List<double> _veilStops = <double>[
-    0.00, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.00,
-  ];
+  /// 0.85 = 只透出 15% 的内容。剩下的那点留白是故意留的：全遮死的话胶囊
+  /// 就是一块贴在白板上的方块，反而不像浮着的东西。
+  static const double _solidAtAnchor = 0.85;
 
-  /// 每个采样点上的不透明度：从 0 一路涨到 1（底部完全溶进页面底色）。
-  static const List<double> _veilAlphas = <double>[
-    0.000, 0.028, 0.104, 0.216, 0.352, 0.500, 0.648, 0.784, 0.896, 0.972, 1.000,
-  ];
+  /// 采样点数。20 个点足够把两段 smootherstep 铺平，肉眼看不出折线。
+  static const int _samples = 20;
 
   @override
   Widget build(BuildContext context) {
@@ -502,6 +509,22 @@ class BottomScrollEdge extends StatelessWidget {
     final ground = AppColors.page;
     const fade = AppMetrics.bottomEdgeFade;
     final band = barHeight + fade;
+
+    // 胶囊上沿在幕布里的相对位置（从顶算）。
+    //
+    // 胶囊占住屏幕底部往上的 `[bottomGap, bottomGap + height]` 这一段；
+    // 幕布比它高出来的那截（渐变带 + 系统 inset）才是渐变要走的行程。
+    const capsuleTop =
+        AppMetrics.floatingBarBottomGap + AppMetrics.floatingBarHeight;
+    final anchor = ((band - capsuleTop) / band).clamp(0.08, 0.92).toDouble();
+
+    final stops = <double>[];
+    final alphas = <double>[];
+    for (var i = 0; i < _samples; i++) {
+      final t = i / (_samples - 1);
+      stops.add(t);
+      alphas.add(_veilAlpha(t, anchor));
+    }
 
     return Positioned(
       left: 0,
@@ -516,16 +539,34 @@ class BottomScrollEdge extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                for (var i = 0; i < _veilAlphas.length; i++)
-                  ground.withValues(alpha: _veilAlphas[i]),
+                for (var i = 0; i < alphas.length; i++)
+                  ground.withValues(alpha: alphas[i]),
               ],
-              stops: _veilStops,
+              stops: stops,
             ),
           ),
         ),
       ),
     );
   }
+
+  /// 幕布上某个相对位置（0 = 顶端，1 = 屏幕底）的浓度。
+  ///
+  /// 两段 smootherstep：上段从 0 走到 [_solidAtAnchor]，下段从它走到 1.0。
+  /// 两段在锚点处的斜率都是 0，接起来是平的。
+  static double _veilAlpha(double t, double anchor) {
+    if (t <= anchor) {
+      return _solidAtAnchor * _smootherstep(anchor == 0 ? 0 : t / anchor);
+    }
+    final u = anchor >= 1 ? 1.0 : (t - anchor) / (1 - anchor);
+    return _solidAtAnchor + (1 - _solidAtAnchor) * _smootherstep(u);
+  }
+
+  /// smootherstep：6u⁵−15u⁴+10u³。
+  ///
+  /// 两端的一阶、二阶导都是 0，所以用它做插值不会在起点或终点留一道痕。
+  static double _smootherstep(double u) =>
+      u * u * u * (u * (u * 6 - 15) + 10);
 }
 
 

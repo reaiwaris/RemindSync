@@ -139,6 +139,35 @@ class AppColors {
       : inkSecondary;
 
   static Color get surfaceBorder => _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E));
+
+  /// 悬浮胶囊的描边：比 [surfaceBorder] 再明显一档。
+  ///
+  /// 悬浮胶囊是**纯白**的（[barGlass] 不开壁纸时就是白的），页面底色也是
+  /// 纯白——两者只靠一条 `0xEDEDEA` 的细线分家，那道线浅到几乎看不见，
+  /// 用户就说「分不清哪个是悬浮栏的边界」。这里把它压深一档，胶囊的轮廓
+  /// 才真的立得住。
+  static Color get floatingBarBorder =>
+      _pick(const Color(0xFFDDDCD7), const Color(0xFF3A3A40));
+
+  /// 悬浮胶囊的投影：让它真的「浮」在内容上面，而不是一块贴上去的白板。
+  ///
+  /// 深色下要更重一点才看得出（深色页面上淡影等于没有），浅色下保持轻，
+  /// 免得胶囊看着脏。
+  static List<BoxShadow> get floatingBarShadow => _dark
+      ? const [
+          BoxShadow(
+            color: Color(0x59000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x1F000000),
+            blurRadius: 22,
+            offset: Offset(0, 8),
+          ),
+        ];
   static Color get inkMeta => glassEnabled
       ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))
       : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93));
@@ -559,9 +588,13 @@ class AppMetrics {
   /// 内容滚到栏底下时，在这一截带里被颜色渐变吃掉——越往下越浓，进到栏的
   /// 范围就完全溶进页面底色了。
   ///
-  /// **32 是照着 iOS 那个滚动边缘效果取的**：它也不是「突然一糊到底」，而是
+  /// **48 是照着 iOS 那个滚动边缘效果取的**：它也不是「突然一糊到底」，而是
   /// 用一小段距离（实测约 35dp）把内容逐步吃掉——这一截就是那一小段。
-  static const double bottomEdgeFade = 32;
+  ///
+  /// 之前是 32，用户报「悬浮底部栏跟后面元素有重叠，看不清哪个是栏的边界」
+  /// ——那截带太短，卡片的下缘还透得出来，跟胶囊糊在一起。往上多带一截，
+  /// 渐变才有足够的行程把内容彻底化掉。
+  static const double bottomEdgeFade = 48;
 
   /* ------------------------------------------------------------------ */
   /* 悬浮底部栏                                                          */

@@ -8,6 +8,10 @@
 ///
 /// 之前用「多层不同强度的模糊」叠出渐变，实测是「下面突然多了一块方形的
 /// 模糊区」——模糊的边界永远是硬的，叠几层也叠不出渐变。现在不再用滤镜。
+///
+/// 渐变的中段锚在**胶囊上沿**上（那一处浓度 0.85），不是一条固定曲线：
+/// 带子随手势条高度和渐变带长度变，固定曲线一摊薄，胶囊上沿的浓度就掉下去，
+/// 用户就说「分不清哪个是悬浮栏的边界」。
 library;
 
 import 'package:flutter/material.dart';
@@ -127,6 +131,54 @@ void main() {
     final g = gradientOf(tester);
     expect(g.begin, Alignment.topCenter);
     expect(g.end, Alignment.bottomCenter);
+  });
+
+  testWidgets('胶囊上沿那一处的浓度是 0.85：栏的边界才看得清', (tester) async {
+    await pump(tester);
+
+    final g = gradientOf(tester);
+    final colors = g.colors;
+    final stops = g.stops!;
+    const band = barHeight + AppMetrics.bottomEdgeFade;
+
+    // 胶囊上沿（从屏幕底往上 bottomGap + height 那一处）在幕布里的相对位置。
+    const capsuleTop =
+        AppMetrics.floatingBarBottomGap + AppMetrics.floatingBarHeight;
+    const anchor = (band - capsuleTop) / band;
+
+    // 在锚点上插值出浓度。
+    double alphaAtAnchor() {
+      for (var i = 1; i < stops.length; i++) {
+        if (stops[i] >= anchor) {
+          final u = (anchor - stops[i - 1]) / (stops[i] - stops[i - 1]);
+          return colors[i - 1].a + (colors[i].a - colors[i - 1].a) * u;
+        }
+      }
+      return colors.last.a;
+    }
+
+    // 用户报过「悬浮底部栏跟后面元素有重叠，看不清哪个是栏的边界」：
+    // 胶囊上沿如果只遮掉四成多，卡片的下缘还透得出来，两边就糊在一起。
+    // 这里把那一处的浓度钉在 0.85——只剩 15% 的内容透出来。
+    expect(alphaAtAnchor(), closeTo(0.85, 0.01),
+        reason: '胶囊上沿的浓度被改了，用户那条「边界看不清」就会回来');
+
+    // 锚点之前也不能有死平的段落：那样上沿会留一道起痕。
+    final before = stops.indexWhere((s) => s >= anchor);
+    for (var i = 1; i < before; i++) {
+      expect(colors[i].a, greaterThan(colors[i - 1].a));
+    }
+  });
+
+  testWidgets('渐变带够长：够把卡片下缘化掉', (tester) async {
+    await pump(tester);
+
+    // 32 那一版太短，最后一张卡片的下缘还露在幕布外面，跟胶囊撞在一起。
+    // 48 是重新量过的一档。
+    expect(AppMetrics.bottomEdgeFade, greaterThanOrEqualTo(48));
+
+    final edge = tester.getRect(find.byType(BottomScrollEdge));
+    expect(edge.height, closeTo(barHeight + 48, 0.5));
   });
 
   testWidgets('深色主题下渐变换成深色那一档', (tester) async {
