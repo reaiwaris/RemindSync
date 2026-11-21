@@ -1983,6 +1983,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
           ],
         ),
+        // 悬浮栏底下那道渐变磨砂幕布：内容滚到底时溶进去，不跟胶囊撞在
+        // 一起（见 [BottomScrollEdge]）。通栏底部栏自带一条上边线，栏和列表
+        // 本来就是分开的两块，不需要这一层。
+        if (AppearanceAccess.floatingTabBar)
+          BottomScrollEdge(barHeight: bottomBarHeight(context)),
         // 「今」浮在日历页的右下角，贴在底部栏的上方。
         //
         // 它不能挂在底部栏里：底部栏是一块有边界的盒子，伸出去的那截按钮

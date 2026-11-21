@@ -441,6 +441,131 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
+/// 悬浮底部栏底下那道**渐变磨砂幕布**：内容滚到底时溶进去，而不是撞在栏上。
+///
+/// ## 为什么需要它
+///
+/// 悬浮栏是**浮在内容上面**的（Scaffold 的 `extendBody: true`），列表一路滚到
+/// 屏幕最底下，卡片会从胶囊底下穿过去。白卡片和胶囊撞在一起，看上去就是
+/// 「重叠」——用户报的就是这个。
+///
+/// 通栏样式没有这个问题：它自己带一条上边线，栏和列表是分开的两块。
+///
+/// ## 参照的是 iOS 的 scroll edge effect
+///
+/// 苹果把它单独做成一个对象（`UIScrollEdgeEffect`，挂在**滚动视图**上，不是
+/// 挂在玻璃上）：玻璃负责「让人看清自己」，滚动边缘负责「别让内容从栏边上
+/// 滑出去」。iOS 27 Safari 上实测它是**一段模糊**，不只是渐变——在最下面
+/// 35dp 里逐步把内容糊掉，并随滚动位置淡入。
+///
+/// 这里取两样：
+///   * 栏那一段给一层磨砂（[BackdropFilter]）：内容进到栏的范围就被糊掉；
+///   * 栏上面再接一截渐变带：内容从清晰一路溶进页面底色。
+///
+/// 两段的底色在交界处是**同一个不透明度**，所以看不出硬边；磨砂那一段的
+/// 上沿又正好落在这道底色里，糊与不糊的差别被盖住大半。
+///
+/// ## 为什么底色用页面色而不是纯白/纯黑
+///
+/// 页面上白卡片和底色本来就一样，幕布真正吃掉的是**卡片的边线、投影**——
+/// 它们溶进底色，卡片就像被吸进去了，而不是「撞」在胶囊上。
+/// 开着壁纸时这层底色就是一层薄雾：壁纸还透得出来，不会糊成一块白板。
+class BottomScrollEdge extends StatelessWidget {
+  const BottomScrollEdge({super.key, required this.barHeight});
+
+  /// 底部栏自己占的高度（栏高 + 上下留白 + 系统 inset）。
+  ///
+  /// 幕布就盖这么高：再往上是列表的正常区域，不该被吃掉。
+  final double barHeight;
+
+  /// 栏那一段的磨砂强度。
+  ///
+  /// 比卡片/胶囊那层（8）重：这一段要的是「内容已经进去了」的糊，不是
+  /// 「玻璃面」的通透。
+  static const double _blurSigma = 14;
+
+  /// 渐变带到栏顶时的底色浓度，和栏那一段上沿是同一个数（两段接得上）。
+  static const double _edgeAlpha = 0.42;
+
+  /// 屏幕最底部的底色浓度。
+  ///
+  /// 不到 1：留着一点内容在底下，用户才看得出「下面还有」；到 1 就成了
+  /// 一块死白板，什么也看不出来了。
+  static const double _floorAlpha = 0.72;
+
+  @override
+  Widget build(BuildContext context) {
+    final ground = AppColors.page;
+    const fade = AppMetrics.bottomEdgeFade;
+
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: barHeight + fade,
+      // 幕布是盖在列表上的：不能把底下的滚动手势吃掉。
+      child: IgnorePointer(
+        child: Stack(
+          children: [
+            // ① 栏上面那截渐变带：内容从清晰一路溶进底色。
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: fade,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      ground.withValues(alpha: 0),
+                      ground.withValues(alpha: _edgeAlpha),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // ② 栏那一段：磨砂 + 底色渐变。
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: barHeight,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  BackdropFilter(
+                    filter: ui.ImageFilter.blur(
+                      sigmaX: _blurSigma,
+                      sigmaY: _blurSigma,
+                      tileMode: TileMode.clamp,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          ground.withValues(alpha: _edgeAlpha),
+                          ground.withValues(alpha: _floorAlpha),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
 /// 调整背景：拖动挪位置、双指/滑杆缩放、底部调模糊。
 class BackgroundEditorPage extends StatefulWidget {
   const BackgroundEditorPage({super.key});
