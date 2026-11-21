@@ -535,13 +535,19 @@ class BottomScrollEdge extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  BackdropFilter(
-                    filter: ui.ImageFilter.blur(
-                      sigmaX: _blurSigma,
-                      sigmaY: _blurSigma,
-                      tileMode: TileMode.clamp,
+                  // **必须裁一刀**：[BackdropFilter] 模糊的是它所在的**整个图层**
+                  // ——不裁的话滤镜的输入范围是整张画布，整页都糊了（用户报
+                  // 过的就是这个）。玻璃面那边也是靠外面的 ClipRRect 才只糊
+                  // 玻璃那一块（见 [GlassSurface]）。
+                  ClipRect(
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(
+                        sigmaX: _blurSigma,
+                        sigmaY: _blurSigma,
+                        tileMode: TileMode.clamp,
+                      ),
+                      child: const SizedBox.expand(),
                     ),
-                    child: const SizedBox.expand(),
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(

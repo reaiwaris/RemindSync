@@ -90,4 +90,56 @@ void main() {
       reason: '幕布盖在列表上，不挡住的话底下一块就滚不动了',
     );
   });
+
+  testWidgets('磨砂必须被裁一刀：不然整页都糊了', (tester) async {
+    await pump(tester);
+
+    // [BackdropFilter] 模糊的是它所在的**整个图层**，不裁的话滤镜的输入范围
+    // 是整张画布——整页内容都跟着糊。玻璃面那边是靠外面的 ClipRRect 才只糊
+    // 玻璃那一块的（见 `GlassSurface`）。这里也必须有同一刀。
+    final clip = find.descendant(
+      of: find.byType(BottomScrollEdge),
+      matching: find.byType(ClipRect),
+    );
+    expect(clip, findsOneWidget, reason: '少这一刀，整页都糊');
+
+    // 裁剪必须真的套在滤镜外面，而不是并排摆着。
+    final filter = find.descendant(
+        of: find.byType(BottomScrollEdge), matching: find.byType(BackdropFilter));
+    expect(
+      find.descendant(of: clip, matching: filter),
+      findsOneWidget,
+      reason: '滤镜必须在 ClipRect 里面',
+    );
+  });
+
+  testWidgets('磨砂只作用在幕布那一段：上面的内容还是清楚的', (tester) async {
+    await pump(tester);
+
+    // [BackdropFilter] 模糊的是它所在的**整个图层**：不裁的话滤镜的输入范围
+    // 是整张画布，整页内容都跟着糊（用户报过的就是这个）。玻璃面那边也是
+    // 靠外面的 ClipRRect 才只糊玻璃那一块（见 `GlassSurface`）。
+    //
+    // 这里除了断言「有 ClipRect」，还要断言它**套在滤镜外面**——并排摆着
+    // 等于没裁。
+    final clip = find.descendant(
+      of: find.byType(BottomScrollEdge),
+      matching: find.byType(ClipRect),
+    );
+    expect(clip, findsOneWidget, reason: '少这一刀，整页都糊');
+
+    final filter = find.descendant(
+        of: find.byType(BottomScrollEdge), matching: find.byType(BackdropFilter));
+    expect(filter, findsOneWidget);
+    expect(
+      find.descendant(of: clip, matching: filter),
+      findsOneWidget,
+      reason: '滤镜必须在 ClipRect 里面',
+    );
+
+    // 裁剪之后磨砂只作用在幕布那一段：它的盒子就是栏的高度，不是整屏。
+    final box = tester.renderObject<RenderBox>(filter);
+    expect(box.size.height, closeTo(barHeight, 0.5));
+    expect(box.size.width, closeTo(400, 0.5), reason: '整屏宽，不是更宽');
+  });
 }
