@@ -1983,7 +1983,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
           ],
         ),
-        // 悬浮栏底下那道渐变磨砂幕布：内容滚到底时溶进去，不跟胶囊撞在
+        // 悬浮栏底下那道渐变幕布：内容滚到底时溶进去，不跟胶囊撞在
         // 一起（见 [BottomScrollEdge]）。通栏底部栏自带一条上边线，栏和列表
         // 本来就是分开的两块，不需要这一层。
         if (AppearanceAccess.floatingTabBar)

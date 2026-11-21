@@ -441,7 +441,7 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// 悬浮底部栏底下那道**渐变磨砂幕布**：内容滚到底时溶进去，而不是撞在栏上。
+/// 悬浮底部栏底下那道**渐变幕布**：内容滚到底时溶进页面底色，而不是撞在栏上。
 ///
 /// ## 为什么需要它
 ///
@@ -451,36 +451,29 @@ class GlassSurface extends StatelessWidget {
 ///
 /// 通栏样式没有这个问题：它自己带一条上边线，栏和列表是分开的两块。
 ///
-/// ## 参照的是 iOS 的 scroll edge effect
+/// ## 这里做的是**纯颜色渐变**，不是模糊渐变
 ///
-/// 苹果把它单独做成一个对象（`UIScrollEdgeEffect`，挂在**滚动视图**上，不是
-/// 挂在玻璃上）：玻璃负责「让人看清自己」，滚动边缘负责「别让内容从栏边上
-/// 滑出去」。iOS 27 Safari 上实测它是**一段模糊**，不只是渐变——在最下面
-/// 35dp 里逐步把内容糊掉，并随滚动位置淡入。
+/// 之前试过用「多层不同 sigma 的 `BackdropFilter` 叠出渐变」（CSS 那套渐变
+/// 毛玻璃的翻版）。实测做出来的观感是「下面突然多了一块方形的模糊区」：
 ///
-/// ## 这里怎么做出「渐变」
+///  * 模糊的边界永远是硬的。每层各有一条 `ClipRect` 的上沿，多叠几层只是
+///    多几条淡横线，叠不出真正的渐变；
+///  * Flutter 里也照搬不了 CSS 的 mask 写法：`ShaderMask` 会把子树推进一张
+///    新图层，`BackdropFilter` 在里面读到的是那张**空图层**，滤镜等于没做。
 ///
-/// CSS 那套渐变毛玻璃是「多层不同 blur + 每层一个渐变 mask」，相邻 mask 的
-/// 过渡区重叠，所以糊的强度一路递上去、没有硬边。
+/// 颜色渐变没有边界问题：alpha 一路变，中间没有接缝，内容是被「洗」进
+/// 页面底色里的，而不是被一块模糊区盖住。
 ///
-/// **Flutter 里照搬 mask 行不通**：`ShaderMask` 会把子树推进一张新图层，
-/// `BackdropFilter` 在里面读到的是那张**空图层**，整层滤镜等于没做。所以这里
-/// 改成「多层不同 blur + 每一层只盖住下面更小的一段」：
+/// ## 深浅主题各走各的色
 ///
-///   * 画的时候从弱到强：最弱的一层（1.5）盖住整条带，最强的（12）只盖住
-///     下面三分之一；
-///   * 相邻两层的范围是**重叠**的，糊的强度因此一路递上去；
-///   * 每一层都套自己的 `ClipRect`——不裁的话滤镜的输入范围是整张画布，整页
-///     都糊了（上一版就是这么翻车的，见 [GlassSurface] 的同一套写法）。
+/// 渐变的目标色是 [AppColors.page]：浅色主题是白、深色主题是近黑。同一张
+/// 表，两种主题自动反过来——浅色像一层白纱，深色像一层黑纱。
 ///
-/// 最上面那层只有 1.5 的强度，它自己的上沿几乎看不出来；越往下强度越大，
-/// 而底色渐变也越浓，正好把每一层的接缝盖住。
+/// ## 曲线的形状
 ///
-/// ## 为什么底色用页面色而不是纯白/纯黑
-///
-/// 页面上白卡片和底色本来就一样，幕布真正吃掉的是**卡片的边线、投影**——
-/// 它们溶进底色，卡片就像被吸进去了，而不是「撞」在胶囊上。
-/// 开着壁纸时这层底色就是一层薄雾：壁纸还透得出来，不会糊成一块白板。
+/// alpha 沿 smoothstep（3t²−2t³）变化：顶上几乎还是内容本身，越往下越浓，
+/// 底部完全溶进页面底色。smoothstep 在两端的斜率都是 0，所以幕布的上沿不会
+/// 出现一条可见的起痕，中段也不会有折线那样的拐点。
 class BottomScrollEdge extends StatelessWidget {
   const BottomScrollEdge({super.key, required this.barHeight});
 
@@ -489,26 +482,23 @@ class BottomScrollEdge extends StatelessWidget {
   /// 幕布就盖这么高：再往上是列表的正常区域，不该被吃掉。
   final double barHeight;
 
-  /// 每一层磨砂的强度，以及它盖住整条带的多少（从屏幕底部往上算）。
+  /// 渐变的采样点（相对整条幕布，从顶算）。
   ///
-  /// **按画出来的顺序排**：最先画的最弱、盖得最广，后画的更强、盖得更窄。
-  /// 相邻两段是重叠的（0.78 / 0.56 / 0.34），所以糊的强度是一路递上去的。
-  static const List<_BlurStep> _steps = [
-    _BlurStep(sigma: 1.5, cover: 1.0),
-    _BlurStep(sigma: 3, cover: 0.78),
-    _BlurStep(sigma: 6, cover: 0.56),
-    _BlurStep(sigma: 12, cover: 0.34),
+  /// 这是一条 smoothstep 曲线（3t²−2t³）的等距采样：两端斜率为 0，所以顶上
+  /// 不会有一道起痕；中段加速，胶囊所在的位置已经相当浓，内容溶进胶囊底下
+  /// 时看不出「撞」。
+  static const List<double> _veilStops = <double>[
+    0.00, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.00,
   ];
 
-  /// 底色渐变：上沿全透明，往下越来越浓。
-  ///
-  /// 0.42 这一档落在第二层和第三层的接缝附近，0.78 落在最强那层的接缝附近
-  /// ——每一道接缝都正好被底色盖住大半，所以看不出「这里换了个滤镜」。
-  static const List<double> _fogStops = [0.0, 0.30, 1.0];
-  static const List<double> _fogAlphas = [0.0, 0.42, 0.78];
+  /// 每个采样点上的不透明度：从 0 一路涨到 1（底部完全溶进页面底色）。
+  static const List<double> _veilAlphas = <double>[
+    0.000, 0.028, 0.104, 0.216, 0.352, 0.500, 0.648, 0.784, 0.896, 0.972, 1.000,
+  ];
 
   @override
   Widget build(BuildContext context) {
+    // 页面底色：浅色主题是白、深色主题是近黑，渐变跟着主题走。
     final ground = AppColors.page;
     const fade = AppMetrics.bottomEdgeFade;
     final band = barHeight + fade;
@@ -520,61 +510,22 @@ class BottomScrollEdge extends StatelessWidget {
       height: band,
       // 幕布是盖在列表上的：不能把底下的滚动手势吃掉。
       child: IgnorePointer(
-        child: Stack(
-          children: [
-            // ① 磨砂：多层，从弱到强画上去，糊的强度一路递上来。
-            for (final step in _steps)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: band * step.cover,
-                // 每一层都要裁一刀：不裁的话滤镜的输入范围是整张画布，整页都
-                // 糊了（用户报过的就是这个）。玻璃面那边也是靠外面的 ClipRRect
-                // 才只糊玻璃那一块（见 [GlassSurface]）。
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(
-                      sigmaX: step.sigma,
-                      sigmaY: step.sigma,
-                      tileMode: TileMode.clamp,
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            // ② 底色渐变：内容从清晰一路溶进页面底色，接缝被它盖住。
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      for (var i = 0; i < _fogAlphas.length; i++)
-                        ground.withValues(alpha: _fogAlphas[i]),
-                    ],
-                    stops: _fogStops,
-                  ),
-                ),
-              ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                for (var i = 0; i < _veilAlphas.length; i++)
+                  ground.withValues(alpha: _veilAlphas[i]),
+              ],
+              stops: _veilStops,
             ),
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// 幕布里的一层磨砂：多强、盖住多大一段。
-class _BlurStep {
-  const _BlurStep({required this.sigma, required this.cover});
-
-  /// 这一层的模糊半径。
-  final double sigma;
-
-  /// 它盖住整条幕布的多少（从屏幕底部往上算，1 = 整条）。
-  final double cover;
 }
 
 
