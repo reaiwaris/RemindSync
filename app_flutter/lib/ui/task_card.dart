@@ -450,18 +450,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   /* Look                                                                */
   /* ------------------------------------------------------------------ */
 
-  Color get _barColor {
-    switch (widget.task.priority) {
-      case Priority.high:
-        return AppColors.priorityHigh;
-      case Priority.medium:
-        return AppColors.priorityMedium;
-      case Priority.low:
-        return AppColors.priorityLow;
-      case Priority.none:
-        return AppColors.priorityNone;
-    }
-  }
+  Color get _barColor => priorityBarColor(widget.task);
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +554,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _PriorityBar(color: _barColor),
+                    PriorityBar(color: _barColor),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
@@ -659,7 +648,31 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   }
 }
 
+/// 卡片左侧色条的颜色：跟着任务的优先级走。
+///
+/// 首页顶部那条置顶横幅也用这个函数——横幅画的就是**这条任务本身**，它下面
+/// 还会再出现一次（在自己的分组里）。同一个任务在两处必须是同一根杠：一个
+/// 红一个灰看着就像两件事。
+Color priorityBarColor(TaskItem task) {
+  switch (task.priority) {
+    case Priority.high:
+      return AppColors.priorityHigh;
+    case Priority.medium:
+      return AppColors.priorityMedium;
+    case Priority.low:
+      return AppColors.priorityLow;
+    case Priority.none:
+      return AppColors.priorityNone;
+  }
+}
+
 /// 卡片最左边那条优先级色条。
+///
+/// ## 清单卡片和置顶横幅共用这一颗
+///
+/// 以前横幅自己画了一根：4dp 宽、34 高、直角、贴在左边。用户报的是「置顶那条
+/// 要做卡片样式优化，左边的一条杠也要跟清单卡片中的一致」——横幅就是那条任务
+/// 本身，两处的杠必须长得一模一样，所以这里提成了公共组件。
 ///
 /// ## 为什么它不是一个写死的 Container
 ///
@@ -677,8 +690,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
 /// 直接拿这个 y 当缩进会把 r = 8 的色条顶到卡片边线上（贴死），所以取
 /// 「y + 一点余量」，并且不低于原来的 10dp、不超过 18dp（太高色条就短得
 /// 看不见了）。
-class _PriorityBar extends StatelessWidget {
-  const _PriorityBar({required this.color});
+class PriorityBar extends StatelessWidget {
+  const PriorityBar({super.key, required this.color});
 
   final Color color;
 

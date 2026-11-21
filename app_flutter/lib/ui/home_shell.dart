@@ -3211,10 +3211,28 @@ TaskItem? mostUrgent(List<TaskItem> tasks) {
   return null;
 }
 
-/// 首页顶部那条「最该处理」提示。
+/// 首页顶部那条「最该处理 / 接下来」提示。
 ///
 /// 第一屏就该回答「现在最该做什么」，而不是让用户自己在几组里挑。
-/// 逾期用红条、即将到期用灰条，和卡片上的优先级条同一套语言。
+///
+/// ## 它现在是一张**卡片**
+///
+/// 以前它是另一副样子：4dp 的直杠、11px 的小标签、55 高的一个扁盒子，孤零零
+/// 搁在一排 60 高的卡片上面——高矮胖瘦都不是同一套，看着像贴上去的便利贴。
+/// 用户报的是「置顶这条要做卡片样式优化，高度跟原卡片高度一致或者更高一点，
+/// 左边的一条杠也要跟清单卡片中的一致」。
+///
+/// 现在它跟清单卡片是**同一副骨架**：同样的圆角、同样的描边、同样的内边距、
+/// 同样的标题字号、同样的元信息行——所以**高度严丝合缝**（不是估出来的一个
+/// 常数，是同一套尺寸算出来的），左边的杠也换成同一颗 [PriorityBar]。
+///
+/// 只留两处不一样，好让人一眼认出它是置顶的：
+///   * 第二行左边写「最该处理」/「接下来」，右边写时间；
+///   * 标题比卡片重一档（w700，尺寸一样）。
+///
+/// 颜色也跟着清单卡片走：色条取任务的优先级（[priorityBarColor]），时间在
+/// 逾期时用卡片那支橙（[AppColors.overdueMark]）。横幅画的就是这条任务本身，
+/// 它下面还会再出现一次——同一个任务在两处不能一个红一个灰。
 class _UrgentBanner extends StatelessWidget {
   const _UrgentBanner({required this.task});
 
@@ -3246,51 +3264,70 @@ class _UrgentBanner extends StatelessWidget {
                   });
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      // 和清单卡片同一副皮：底色、圆角、描边都读同一套。
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 34,
-            decoration: BoxDecoration(
-              color: overdue ? AppColors.priorityHigh : AppColors.inkMeta,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  overdue ? tr('最该处理') : tr('接下来'),
-                  style: TextStyle(fontSize: 11, color: AppColors.inkTertiary),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 同一颗色条（清单卡片也在用）：横幅就是这条任务本身。
+            PriorityBar(color: priorityBarColor(task)),
+            Expanded(
+              child: Padding(
+                // 与清单卡片同一套内边距（紧凑模式同样跟着缩）。
+                padding: EdgeInsets.fromLTRB(
+                  10,
+                  AppearanceAccess.compact ? 7 : 10,
+                  14,
+                  AppearanceAccess.compact ? 7 : 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      task.title.trim().isEmpty
+                          ? tr('未命名任务')
+                          : task.title.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // 尺寸和卡片标题一样（17），只重一档字重——高度因此
+                      // 和卡片严丝合缝。
+                      style:
+                          AppText.cardTitle.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Text(
+                          overdue ? tr('最该处理') : tr('接下来'),
+                          style: AppText.cardMeta.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.inkSecondary,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          overdue
+                              ? tr('逾期 · {clock}', args: {'clock': when})
+                              : when,
+                          style: AppText.cardMeta.copyWith(
+                            color: overdue
+                                ? AppColors.overdueMark
+                                : AppColors.inkMeta,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                Text(
-                  task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink),
-                ),
-              ],
+              ),
             ),
-          ),
-          Text(
-            overdue ? tr('逾期 · {clock}', args: {'clock': when}) : when,
-            style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color:
-                    overdue ? AppColors.priorityHigh : AppColors.inkSecondary),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

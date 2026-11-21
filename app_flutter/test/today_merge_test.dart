@@ -40,6 +40,7 @@ void main() {
     DateTime? due,
     List<String> tags = const [],
     bool done = false,
+    Priority priority = Priority.none,
   }) =>
       TaskItem(
         id: id,
@@ -47,6 +48,7 @@ void main() {
         dueAt: due,
         tags: tags,
         done: done,
+        priority: priority,
       );
 
   testWidgets('今日页列出全部分组：近十五日那一组也在', (tester) async {
@@ -145,6 +147,49 @@ void main() {
       expect(gap, closeTo(AppMetrics.rowGap, 1.5),
           reason: '标题下方的空隙要和上方一样是 8');
     }
+  });
+
+  testWidgets('置顶横幅是卡片样式：高度和清单卡片一致，色条也是同一颗',
+      (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    await tester.pumpWidget(wrap(TodayList(
+      tasks: [
+        task('a', '马上要做的事',
+            due: now.add(const Duration(hours: 1)), priority: Priority.high),
+        task('b', '别的事', due: now.add(const Duration(days: 2))),
+      ],
+      onComplete: (_, __) {},
+      onDelete: (_) {},
+      onEdit: (_) {},
+    )));
+    await tester.pumpAndSettle();
+
+    final banner = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_UrgentBanner');
+    expect(banner, findsOneWidget);
+    final card = find.byType(TaskCard).first;
+
+    // **一样高**：横幅和清单卡片是同一副骨架（同样的内边距、标题字号、
+    // 元信息行），所以高度是算出来的同一个数，不是估的。
+    // 实测：横幅 62.0 高，下面那张卡片也是 62.0——严丝合缝。
+    expect((tester.getRect(banner).height - tester.getRect(card).height).abs(),
+        lessThan(1.0),
+        reason: '置顶那条和下面的卡片一样高，才是一套');
+
+    // **左边是同一颗色条**：横幅画的就是这条任务本身，两处的杠必须一模一样。
+    expect(find.descendant(of: banner, matching: find.byType(PriorityBar)),
+        findsOneWidget);
+    expect(find.descendant(of: card, matching: find.byType(PriorityBar)),
+        findsOneWidget);
+
+    // 颜色也跟着卡片走：同一个任务在横幅和卡片里必须是同一根杠。
+    final urgent = tester.widget<TaskCard>(card).task;
+    final bannerBar = tester.widget<PriorityBar>(
+        find.descendant(of: banner, matching: find.byType(PriorityBar)));
+    expect(bannerBar.color, priorityBarColor(urgent));
+    expect(bannerBar.color, AppColors.priorityHigh,
+        reason: '高优先级在横幅上也得是红的，不能退回「不是逾期就灰」那套');
   });
 
   testWidgets('搜索页：返回圆钮和搜索框在同一行、同一高度', (tester) async {
