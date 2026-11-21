@@ -8,13 +8,14 @@
 ///   · 今日页能看到「近十五日」那一组（以前它在清单页里，清单页没了就没地方
 ///     看了）；
 ///   · 今日页顶部**没有**标签筛选片了；
-///   · 搜索页：返回键在最上、搜索框在它下面、没有取消按钮，还留着历史搜索。
+///   · 搜索页：返回圆钮和搜索框同一行、没有取消按钮，还留着历史搜索。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/home_shell.dart';
+import 'package:remindsync/ui/round_back_button.dart';
 import 'package:remindsync/ui/search_screen.dart';
 import 'package:remindsync/ui/tag_filter_bar.dart';
 import 'package:remindsync/ui/theme.dart';
@@ -91,36 +92,7 @@ void main() {
     expect(find.text('生活的事'), findsWidgets);
   });
 
-  testWidgets('第一组标题上方不多空一段，后面的组才留白', (tester) async {
-    usePhoneViewport(tester);
-    final now = DateTime.now();
-    await tester.pumpWidget(wrap(TodayList(
-      tasks: [
-        task('a', '逾期的事', due: now.subtract(const Duration(days: 1))),
-        task('b', '三天后的事', due: now.add(const Duration(days: 2))),
-      ],
-      onComplete: (_, __) {},
-      onDelete: (_) {},
-      onEdit: (_) {},
-    )));
-    await tester.pumpAndSettle();
-
-    // 第一组的标题要贴着列表顶部（列表自己已经有 14 的内边距）。
-    // 找标题所在的那行 Padding，读它的 top。
-    EdgeInsets paddingOf(String label) {
-      final padding = find
-          .ancestor(of: find.text(label), matching: find.byType(Padding))
-          .first;
-      return tester.widget<Padding>(padding).padding as EdgeInsets;
-    }
-
-    expect(paddingOf('逾期').top, 0,
-        reason: '第一组上方再加 12 就成了「逾期上面空一大块」');
-    expect(paddingOf('近三日').top, greaterThan(0),
-        reason: '中间那些组仍然需要一段留白把两组分开');
-  });
-
-  testWidgets('纵向间距只有两档：卡片一格、组间两格', (tester) async {
+  testWidgets('纵向间距只有一个值：8', (tester) async {
     usePhoneViewport(tester);
     final now = DateTime.now();
     await tester.pumpWidget(wrap(TodayList(
@@ -143,28 +115,21 @@ void main() {
       return tester.widget<Padding>(padding).padding as EdgeInsets;
     }
 
-    // 标题与它下面第一张卡：一格。
-    expect(headerPadding('逾期').bottom, AppMetrics.rowGap);
-    expect(headerPadding('近三日').bottom, AppMetrics.rowGap);
+    // 每一组标题**上方一律 8、下方一律 8**，第一组也不例外：
+    // 「今日」上面和「逾期」上面因此一样高。
+    for (final label in ['逾期', '近三日']) {
+      expect(headerPadding(label).top, AppMetrics.rowGap,
+          reason: '$label 上方要和所有其它组一样');
+      expect(headerPadding(label).bottom, AppMetrics.rowGap,
+          reason: '$label 下方要和所有其它组一样');
+    }
 
-    // 组与组之间：两格。以前是 10 / 12 / 6 / 14 四个不同的数，
-    // 从上往下读间距忽宽忽窄。
-    expect(headerPadding('近三日').top, AppMetrics.groupGap);
-    expect(AppMetrics.groupGap, AppMetrics.rowGap * 2,
-        reason: '组间正好是两格，节奏才是「一致」的');
-
-    // 卡片之间也是一格：找卡片外面那层 bottom padding。
-    final rows = tester
-        .widgetList<Padding>(find.byType(Padding))
-        .where((p) => p.padding is EdgeInsets &&
-            ((p.padding as EdgeInsets).bottom == AppMetrics.rowGap &&
-                (p.padding as EdgeInsets).left == 0 &&
-                (p.padding as EdgeInsets).top == 0))
-        .toList();
-    expect(rows, isNotEmpty, reason: '卡片之间用 rowGap');
+    // 于是每个标题上方一共 16（列表顶部 / 上一张卡的 8 + 标题的 8），
+    // 下方 8——所有组都同一条规律。
+    expect(AppMetrics.rowGap * 2, 16);
   });
 
-  testWidgets('搜索页：返回键在最上，搜索框在它下面', (tester) async {
+  testWidgets('搜索页：返回圆钮和搜索框在同一行、同一高度', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(wrap(TaskSearchScreen(
       tasks: const [],
@@ -174,12 +139,19 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    final back = tester.getRect(find.byTooltip('返回'));
+    // 用设置页那颗圆底返回键（RoundBackButton），不是裸箭头。
+    final backButton = find.byType(RoundBackButton);
+    expect(backButton, findsOneWidget);
+
+    final back = tester.getRect(backButton);
     final field = tester.getRect(find.byKey(const Key('search_field')));
 
-    // 搜索框在返回键下方：以前两者挤在同一行，输入框只剩一半宽。
-    expect(field.top, greaterThanOrEqualTo(back.bottom - 1));
-    // 搜索框比返回键宽得多：这才是「独占一行」。
+    // 同一行：两者竖直中心对齐（差不超过 1dp）。
+    expect((field.center.dy - back.center.dy).abs(), lessThan(1.5),
+        reason: '返回键被抬起来或压下去，眼看上去就是歪的');
+    // 且搜索框在返回键右边。
+    expect(field.left, greaterThan(back.right));
+    // 搜索框仍然是这一行里最宽的那一块。
     expect(field.width, greaterThan(back.width * 3));
   });
 

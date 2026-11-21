@@ -9,6 +9,7 @@ import '../model/task.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
 import 'haptics.dart';
+import 'round_back_button.dart';
 import 'task_card.dart';
 import 'theme.dart';
 
@@ -228,8 +229,18 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _backBar(),
-            _searchField(),
+            // 返回键和搜索框同一行：返回键单独占一行会把搜索框推下去，
+            // 屏幕上白白多出一条 48dp 的空白。
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+              child: Row(
+                children: [
+                  RoundBackButton(onTap: () => Navigator.of(context).maybePop()),
+                  const SizedBox(width: 10),
+                  Expanded(child: _searchField()),
+                ],
+              ),
+            ),
             Expanded(child: results.isEmpty ? _empty(raw) : _resultList(results)),
           ],
         ),
@@ -237,85 +248,62 @@ class _TaskSearchScreenState extends State<TaskSearchScreen> {
     );
   }
 
-  /// 顶上那一行：只有一颗系统样式的返回箭头。
+  /// 搜索框。
   ///
-  /// 不用 [RoundBackButton]（那是设置页那种带底色的圆钮）：搜索页是「临时
-  /// 跳出来的一层」，和系统的搜索页一样，一个裸箭头就够了，别再加一个圆。
-  Widget _backBar() {
-    return SizedBox(
-      height: 48,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          // arrow_back_rounded 就是 Android 系统返回键的那个形状：一根横线
-          // 带一个三角，不是 iOS 的单尖括号。
-          icon: Icon(Icons.arrow_back_rounded,
-              size: 24, color: AppColors.ink),
-          tooltip: tr('返回'),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        ),
-      ),
-    );
-  }
-
-  /// 搜索框：独占一行。
+  /// 高度 44 = 返回圆钮的高度：一行里两个元素一样高，才不会一个抬头一个
+  /// 低头。以前它是 46，比旁边的返回键高 2dp，凑近看就是歪的。
   Widget _searchField() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: AppRadius.control,
-          border: Border.all(color: AppColors.surfaceBorder),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.search_rounded, size: 20, color: AppColors.inkMeta),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                key: const Key('search_field'),
-                controller: _query,
-                focusNode: _focus,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                onChanged: _onQueryChanged,
-                // 敲下回车立刻记：用户主动确认过「我要找这个」，不用再等。
-                onSubmitted: (value) {
-                  _rememberTimer?.cancel();
-                  _remember(value);
-                },
-                style: TextStyle(fontSize: 15, color: AppColors.ink),
-                decoration: InputDecoration(
-                  hintText: _hint(),
-                  hintStyle:
-                      TextStyle(color: AppColors.inkMeta, fontSize: 14.5),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.control,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search_rounded, size: 20, color: AppColors.inkMeta),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: const Key('search_field'),
+              controller: _query,
+              focusNode: _focus,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onChanged: _onQueryChanged,
+              // 敲下回车立刻记：用户主动确认过「我要找这个」，不用再等。
+              onSubmitted: (value) {
+                _rememberTimer?.cancel();
+                _remember(value);
+              },
+              style: TextStyle(fontSize: 15, color: AppColors.ink),
+              decoration: InputDecoration(
+                hintText: _hint(),
+                hintStyle:
+                    TextStyle(color: AppColors.inkMeta, fontSize: 14.5),
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
               ),
             ),
-            if (_query.text.isNotEmpty)
-              GestureDetector(
-                onTap: () {
-                  _query.clear();
-                  setState(() {});
-                  _focus.requestFocus();
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(Icons.close_rounded,
-                      size: 18, color: AppColors.inkMeta),
-                ),
+          ),
+          if (_query.text.isNotEmpty)
+            GestureDetector(
+              onTap: () {
+                _query.clear();
+                setState(() {});
+                _focus.requestFocus();
+              },
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(Icons.close_rounded,
+                    size: 18, color: AppColors.inkMeta),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

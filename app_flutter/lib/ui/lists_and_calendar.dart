@@ -237,7 +237,7 @@ class _ListsScreenState extends State<ListsScreen> {
   /// 只剩 545），右栏只有 2/5（1024 屏上 363）。用整屏宽判断会把卡片压到
   /// 二百出头，标题截断、元信息行溢出。
   Widget _groupBlocks(BuildContext context, List<TaskGroup> groups) {
-    Widget block(TaskGroup group, {required bool first}) {
+    Widget block(TaskGroup group) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -248,7 +248,7 @@ class _ListsScreenState extends State<ListsScreen> {
           // 标题的样子和今日页是同一套（名字加粗、件数胶囊、右侧日期范围）：
           // 两页长得不一样，用户会以为是两个功能。
           if (group.label.isNotEmpty)
-            TaskGroupHeader(group: group, first: first),
+            TaskGroupHeader(group: group),
           for (final task in group.tasks)
             Padding(
               // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
@@ -277,7 +277,7 @@ class _ListsScreenState extends State<ListsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < groups.length; i++)
-              block(groups[i], first: i == 0),
+              block(groups[i]),
           ],
         );
       }
@@ -297,7 +297,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < half && i < groups.length; i++)
-                    block(groups[i], first: i == 0),
+                    block(groups[i]),
                 ],
               ),
             ),
@@ -307,7 +307,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = half; i < groups.length; i++)
-                    block(groups[i], first: i == half),
+                    block(groups[i]),
                 ],
               ),
             ),
@@ -318,16 +318,16 @@ class _ListsScreenState extends State<ListsScreen> {
       final rows = <Widget>[];
       for (var i = 0; i < groups.length; i += 2) {
         if (i + 1 >= groups.length) {
-          rows.add(block(groups[i], first: i == 0));
+          rows.add(block(groups[i]));
           continue;
         }
         rows.add(
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: block(groups[i], first: i == 0)),
+              Expanded(child: block(groups[i])),
               const SizedBox(width: 14),
-              Expanded(child: block(groups[i + 1], first: i == 0)),
+              Expanded(child: block(groups[i + 1])),
             ],
           ),
         );
@@ -1904,12 +1904,30 @@ class _DayCell extends StatelessWidget {
 /// is the only layer that can sit lower than the bar's own edge without the bar
 /// covering it.
 class TodayButton extends StatelessWidget {
-  const TodayButton({super.key, required this.onTap});
+  const TodayButton({
+    super.key,
+    required this.onTap,
+    this.size = 48,
+    this.radius,
+  });
 
   final VoidCallback onTap;
 
+  /// 边长。
+  ///
+  /// 悬浮底部栏时传「和加号钮一样大」——两颗按钮并排、同高，才是一对；
+  /// 通栏时保持 48。
+  final double size;
+
+  /// 圆角；为空时用卡片圆角（跟随「设置 → 圆角」）。
+  ///
+  /// 悬浮栏时传加号钮那一档（`floatingBarRadius`），两颗按钮的弧才一致。
+  final double? radius;
+
   @override
   Widget build(BuildContext context) {
+    // 字跟着按钮大小走：48 配 18，56 配 20，比例才不显得头重脚轻。
+    final fontSize = size * 0.375;
     return Semantics(
       button: true,
       label: tr('今天'),
@@ -1917,14 +1935,14 @@ class TodayButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          width: 48,
-          height: 48,
+          width: size,
+          height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             // The app is black on white, so the floating button is the one piece of
             // solid ink on the page: it has to read as a button, not as a label.
             color: AppColors.ink,
-            borderRadius: AppRadius.card,
+            borderRadius: BorderRadius.circular(radius ?? AppRadius.base),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x1F000000),
@@ -1936,7 +1954,9 @@ class TodayButton extends StatelessWidget {
           child: Text(
             tr('今'),
             style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.onInk),
+                fontSize: fontSize,
+                fontWeight: FontWeight.w700,
+                color: AppColors.onInk),
           ),
         ),
       ),

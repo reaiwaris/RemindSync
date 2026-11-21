@@ -6,6 +6,7 @@ import 'package:remindsync/ui/app_icons.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
 import 'package:remindsync/ui/home_shell.dart';
+import 'package:remindsync/ui/lists_and_calendar.dart';
 import 'package:remindsync/ui/theme.dart';
 
 /// The docked bar's geometry is a spec, not a preference: full width, 72dp of content,
@@ -121,26 +122,36 @@ void main() {
     expect(rect.height, 32);
   });
 
-  testWidgets('悬浮样式：60dp 高的玻璃胶囊，圆角取设置里的值', (tester) async {
+  testWidgets('悬浮样式：56dp 高的玻璃胶囊，圆角取设置里的值', (tester) async {
     AppPrefs.floatingTabBar = true;
     AppPrefs.floatingBarRadius = 18;
     await pumpBar(tester);
 
     const barH = AppMetrics.floatingBarHeight;
 
-    // 整个 bar 是胶囊高 + 上下留白(10+14) + 系统 inset。
-    expect(tester.getSize(find.byType(TabBarFloating)).height, barH + 24 + inset);
+    // 整个 bar 是胶囊高 + 上下留白（8 + 12）+ 系统 inset。
+    expect(
+      tester.getSize(find.byType(TabBarFloating)).height,
+      barH +
+          AppMetrics.floatingBarTopGap +
+          AppMetrics.floatingBarBottomGap +
+          inset,
+    );
 
-    // 胶囊本身是一块玻璃面（GlassSurface）：高度 60、圆角来自设置。
+    // 胶囊本身是一块玻璃面（GlassSurface）：高度 56、圆角来自设置。
     final glasses = tester.widgetList<GlassSurface>(find.byType(GlassSurface)).toList();
     expect(glasses, isNotEmpty);
     expect(glasses.first.radius, 18);
     expect(tester.getSize(find.byType(GlassSurface).first).height, barH);
 
-    // 图标跟着胶囊一起放大到 28。
+    // 图标 26：56 高里上下各留 15。
     for (final icon in tester.widgetList<AppIcon>(find.byType(AppIcon))) {
       expect(icon.size, AppMetrics.floatingBarIcon);
     }
+
+    // 高度落在规范交集里：不薄于 iOS 的 49、不高过 Material 的 56。
+    expect(AppMetrics.floatingBarHeight, greaterThanOrEqualTo(49));
+    expect(AppMetrics.floatingBarHeight, lessThanOrEqualTo(56));
   });
 
   testWidgets('悬浮样式：两颗图标分在胶囊两端，不是贴在一起', (tester) async {
@@ -206,5 +217,67 @@ void main() {
       expect(border.top.style, BorderStyle.solid);
       expect(border.bottom.style, BorderStyle.solid);
     }
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 悬浮栏下方的两颗按钮要成一对                                          */
+  /* ------------------------------------------------------------------ */
+
+  /// 一个最小的宿主：底部是悬浮栏，浮层里放「今」按钮，位置照 HomeShell 的
+  /// 算法算——两颗按钮必须同尺寸、同底边。
+  Future<void> pumpBarWithTodayButton(WidgetTester tester) async {
+    AppPrefs.floatingTabBar = true;
+    useDevice(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: const SizedBox.shrink(),
+          bottomNavigationBar: Builder(
+            builder: (context) => Stack(
+              children: [
+                TabBarFloating(index: 1, onSelect: (_) {}, onAdd: () {}),
+                // 和 HomeShell 的 Positioned 一致。
+                Positioned(
+                  right: floatingAddButtonRightGap +
+                      floatingAddButtonSize +
+                      10,
+                  bottom: floatingAddButtonBottom(context),
+                  child: TodayButton(
+                    size: floatingAddButtonSize,
+                    radius: AppPrefs.floatingBarRadius,
+                    onTap: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('悬浮栏：「今」和加号同尺寸、底边齐平', (tester) async {
+    await pumpBarWithTodayButton(tester);
+
+    final today = tester.getRect(find.byType(TodayButton));
+    // 加号钮是悬浮栏里最后一块玻璃面。
+    final add = tester.getRect(find.byType(GlassSurface).last);
+
+    expect(today.width, add.width, reason: '大小要一致');
+    expect(today.height, add.height, reason: '大小要一致');
+    expect((today.bottom - add.bottom).abs(), lessThan(0.5),
+        reason: '底边要齐平，否则一颗高一颗低');
+    expect((today.top - add.top).abs(), lessThan(0.5));
+    // 「今」落在加号的左边、不重叠。
+    expect(today.right, lessThanOrEqualTo(add.left));
+  });
+
+  testWidgets('悬浮栏：加号钮边长等于胶囊高度', (tester) async {
+    await pumpBarWithTodayButton(tester);
+    final add = tester.getRect(find.byType(GlassSurface).last);
+    // 胶囊 56 高，加号钮 56×56——同一排里的方块才对齐。
+    expect(add.width, AppMetrics.floatingBarHeight);
+    expect(add.height, AppMetrics.floatingBarHeight);
   });
 }

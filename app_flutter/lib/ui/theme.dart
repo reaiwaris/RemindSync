@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../data/appearance_access.dart';
+
 /// The palette and type scale.
 ///
 /// Everything is black on white with grey dividers — no accent colour except the
@@ -413,7 +415,30 @@ double bottomInset(BuildContext context) => MediaQuery.of(context).padding.botto
 /// Height of the docked bottom bar: 72dp of content plus whatever the system reserves
 /// for its gesture pill or navigation buttons. Screens pad their lists by this so the
 /// last card is never hidden behind the bar.
-double bottomBarHeight(BuildContext context) => 72 + bottomInset(context);
+///
+/// 悬浮样式下栏比通栏矮：胶囊 [AppMetrics.floatingBarHeight] + 上下留白，
+/// 不是 72。不区分的话，悬浮时列表底部会多留出一截空白（「已经到底了还能再
+/// 拖一下」），而日历页那颗「今」按钮也会浮在离栏老远的地方。
+double bottomBarHeight(BuildContext context) {
+  final base = AppearanceAccess.floatingTabBar
+      ? AppMetrics.floatingBarHeight +
+          AppMetrics.floatingBarTopGap +
+          AppMetrics.floatingBarBottomGap
+      : 72.0;
+  return base + bottomInset(context);
+}
+
+/// 悬浮栏里那颗加号钮的边长，以及它离屏幕右边的距离。
+///
+/// 日历页的「今」按钮要跟它**一样大、上下对齐**，所以两处读同一个数。
+double get floatingAddButtonSize => AppMetrics.floatingBarHeight;
+const double floatingAddButtonRightGap = 16;
+
+/// 悬浮栏里加号钮的底边离屏幕底（含系统 inset）多远。
+///
+/// 「今」按钮也用这个值定位，两颗按钮的底边才会齐平。
+double floatingAddButtonBottom(BuildContext context) =>
+    AppMetrics.floatingBarBottomGap + bottomInset(context);
 
 /// 列表底部要留多少空白。
 ///
@@ -510,35 +535,49 @@ class AppMetrics {
   /* 列表的纵向节奏                                                       */
   /* ------------------------------------------------------------------ */
   //
-  // 一套列表里只该有**两种**纵向间距：卡片之间的「一格」，和分组之间的
-  // 「两格」。以前这里是 10 / 12 / 6 / 14 四个各不相同的数，同一屏里从上
-  // 往下读，间距忽宽忽窄——用户说的「一个间距宽一个低」就是这个。
+  // 整套列表只有**一个**纵向间距：[rowGap]。所有位置都用它——
   //
-  // 现在四个位置全从下面这两个数来：
+  //   * 列表顶部 → 第一组标题：列表自己的顶部内边距 + 标题的 top；
+  //   * 上一组最后一张卡 → 下一组标题：卡片 bottom + 标题的 top；
+  //   * 标题 → 它下面第一张卡：标题的 bottom；
+  //   * 卡片 → 卡片：卡片 bottom。
   //
-  //   * [rowGap]  = 8  —— 卡片之间、标题与它下面第一张卡、置顶横幅之后；
-  //   * [groupGap] = 16 —— 上一组最后一张卡与下一组标题之间（正好两格）。
-  //
-  // 列表顶部也用 [rowGap]：第一组标题不再往上多空一段。
+  // 前两条都是「8 + 8 = 16」，后两条都是「8」，所以每个组标题**上方一律 16、
+  // 下方一律 8**，第一组也不例外。以前这里是 10 / 12 / 6 / 14 四个各不相同的
+  // 数，「今日」上面和「逾期」上面都不一样高——用户说的「所有元素间距需要
+  // 同样平衡」就是这个意思。
 
-  /// 一格：卡片之间、标题与卡、横幅之后。
+  /// 唯一的一格：8dp。
   static const double rowGap = 8;
-
-  /// 两格：组与组之间。
-  static const double groupGap = 16;
 
   /* ------------------------------------------------------------------ */
   /* 悬浮底部栏                                                          */
   /* ------------------------------------------------------------------ */
 
-  /// 悬浮胶囊的高度。
+  /// 悬浮胶囊的高度：**56**。
   ///
-  /// 60：52 那版在大屏手机上显得薄，摸起来也不够「一颗按钮」；60 里放 28
-  /// 的图标刚好，上下各留 16 的呼吸。通栏仍然是 72（它要贴屏幕底边）。
-  static const double floatingBarHeight = 60;
+  /// 依据是各家规范里那套「可点区域」的数字：
+  ///
+  ///  * Material 3 的 bottom app bar 是 **80**（含文字标签），去掉标签的
+  ///    纯图标栏是 **56**；
+  ///  * iOS 的 tab bar 是 49，加上一点边距就是 52–56 这一段；
+  ///  * 两个平台都把 **48** 当作最小可点尺寸。
+  ///
+  /// 52（上一版之前）在大屏手机上偏薄，60（上一版）又高过 Material 的标准
+  /// 一档——**56** 正好落在两条规范的交集里，也是拇指横扫时最不吃力的高度。
+  static const double floatingBarHeight = 56;
 
   /// 悬浮胶囊里的图标尺寸。跟着 [floatingBarHeight] 走，别单独改。
-  static const double floatingBarIcon = 28;
+  ///
+  /// 56 高配 26 的图标：上下各留 15，比 60/28 更收敛一点，网格感更稳。
+  static const double floatingBarIcon = 26;
+
+  /// 悬浮栏外层的内边距：上 8、下 12（下面留给系统手势条）。
+  ///
+  /// 通栏的 72 和它加系统的 inset 是两回事：悬浮栏是「浮」在内容上的，
+  /// 上边留白比下边小一点，视觉重心才落在中间。
+  static const double floatingBarTopGap = 8;
+  static const double floatingBarBottomGap = 12;
 }
 
 /// 主题与圆角的"当前值"。

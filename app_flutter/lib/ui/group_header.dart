@@ -32,7 +32,6 @@ class TaskGroupHeader extends StatelessWidget {
     super.key,
     required this.group,
     this.showRange = true,
-    this.first = false,
   });
 
   final TaskGroup group;
@@ -42,27 +41,21 @@ class TaskGroupHeader extends StatelessWidget {
   /// 搜索结果是平铺的（没有分组），那用不着；关掉即可。
   final bool showRange;
 
-  /// 是不是列表里的**第一组**。
-  ///
-  /// 第一组上方不需要再空开一段：列表自己已经有顶部内边距（14）和置顶横幅
-  /// 后面的那 12，再加标题自己的 12 就成了「逾期上面空一大块」。中间那些组
-  /// 才需要这段留白把两组分开。
-  final bool first;
-
   @override
   Widget build(BuildContext context) {
     final range = showRange ? _rangeOf(group.tasks) : null;
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
     return Padding(
-      // 纵向间距只有两种值（见 [AppMetrics.rowGap] / [AppMetrics.groupGap]）：
-      //  * 标题与它下面第一张卡：一格（8）；
-      //  * 上一组最后一张卡与这个标题：两格（16）。
-      // 第一组不再加那两格（见 [first]）——列表顶部已经有一格了。
-      padding: EdgeInsets.only(
+      // 上下各一格（[AppMetrics.rowGap]），**每一组都一样，第一组也不特例**。
+      //
+      // 这样每个标题上方一律 16（列表顶部 / 上一张卡的 8 + 这里的 8）、
+      // 下方一律 8。「今日」上面和「逾期」上面因此一样高——用户要的
+      // 「所有元素间距同样平衡」就是这一句。
+      padding: const EdgeInsets.only(
         left: 4,
         right: 4,
-        top: first ? 0 : AppMetrics.groupGap,
+        top: AppMetrics.rowGap,
         bottom: AppMetrics.rowGap,
       ),
       child: Row(

@@ -1988,11 +1988,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // 它不能挂在底部栏里：底部栏是一块有边界的盒子，伸出去的那截按钮
         // 不参与命中测试，只有压进栏里的十几像素能点。放在页面这一层，整颗
         // 按钮都点得动。
+        //
+        // 位置跟底部栏样式走（见 [_todayButtonPlacement]）：悬浮栏时它和加号
+        // 钮**同尺寸、同底边**，并排成一对；通栏时贴在栏的上方右端。
         if (_tab == 1)
           Positioned(
-            right: 16,
-            bottom: contentBottomPadding(context),
+            right: _todayButtonRight,
+            bottom: _todayButtonBottom(context),
             child: TodayButton(
+                size: _todayButtonSize,
+                radius: _todayButtonRadius,
                 onTap: () => _calendarKey.currentState?.goToToday()),
           ),
         // 剪贴板里刚复制的那句话：问一句要不要建成任务，浮在**顶部安全区下方**
@@ -2001,6 +2006,33 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ],
     );
   }
+
+  /// 「今」按钮离屏幕右边多远。
+  ///
+  /// 悬浮栏时它要挨在加号钮**左边**、并且跟加号同尺寸，所以让出的宽度是
+  /// 「加号钮 + 两钮之间的 10dp」。
+  double get _todayButtonRight => AppearanceAccess.floatingTabBar
+      ? floatingAddButtonRightGap + floatingAddButtonSize + 10
+      : 16;
+
+  /// 「今」按钮的底边离屏幕底。
+  ///
+  /// 悬浮栏时**和加号钮同一个底边**——这就是「上下对齐」；两颗按钮的顶边
+  /// 自然也齐（尺寸相同）。通栏时贴在栏的上方。
+  double _todayButtonBottom(BuildContext context) =>
+      AppearanceAccess.floatingTabBar
+          ? floatingAddButtonBottom(context)
+          : contentBottomPadding(context);
+
+  /// 「今」按钮的边长：悬浮栏时跟加号钮一样，通栏时是 48。
+  double get _todayButtonSize =>
+      AppearanceAccess.floatingTabBar ? floatingAddButtonSize : 48;
+
+  /// 「今」按钮的圆角：悬浮栏时跟加号钮同一个（用户调的那档），通栏时用
+  /// 卡片圆角。
+  double get _todayButtonRadius => AppearanceAccess.floatingTabBar
+      ? AppearanceAccess.floatingBarRadius
+      : AppRadius.base;
 
   /// 平板横屏的三栏：左「清单 / 月历」、右「公共区域」、最右竖排导航。
   ///
@@ -2595,15 +2627,13 @@ class TodayList extends StatelessWidget {
   /// 二百出头——标题被截断，第二行（逾期 / 时间 / 铃铛 / 标签）直接溢出。
   /// 手机上 threePane 为 false，永远是单列，和以前一模一样。
   Widget _groupBlocks(BuildContext context, List<TaskGroup> groups) {
-    // 第一组的标题不再往上空一段：列表顶部已经有 14 的内边距（有置顶横幅时
-    // 再加 12），标题自己再来 12 就成了「逾期上面空一大块」。
-    Widget block(TaskGroup group, {required bool first}) {
+    Widget block(TaskGroup group) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 分组标题：名字加粗、件数做成胶囊、右边补一段日期范围
           // （「近三日」这种相对的说法要变成具体的日子才看得清）。
-          TaskGroupHeader(group: group, first: first),
+          TaskGroupHeader(group: group),
           for (final task in group.tasks)
             Padding(
               // 同一位置换了任务时，让 Element 按 id 重新配对：
@@ -2638,28 +2668,25 @@ class TodayList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < groups.length; i++)
-                block(groups[i], first: i == 0),
+                block(groups[i]),
             ],
           );
         }
 
         // 两列：成对的放一行，落单的那个占一整行。
-        //
-        // 第一行里的两个标题都算「第一组」：它们在屏幕顶端那一排，
-        // 上方同样不该多空一段。
         final rows = <Widget>[];
         for (var i = 0; i < groups.length; i += 2) {
           if (i + 1 >= groups.length) {
-            rows.add(block(groups[i], first: i == 0));
+            rows.add(block(groups[i]));
             continue;
           }
           rows.add(
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: block(groups[i], first: i == 0)),
+                Expanded(child: block(groups[i])),
                 const SizedBox(width: 14),
-                Expanded(child: block(groups[i + 1], first: i == 0)),
+                Expanded(child: block(groups[i + 1])),
               ],
             ),
           );
@@ -2936,8 +2963,16 @@ class TabBarFloating extends StatelessWidget {
       ];
       return Container(
         width: double.infinity,
-        height: barH + 24 + inset,
-        padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + inset),
+        height: barH +
+            AppMetrics.floatingBarTopGap +
+            AppMetrics.floatingBarBottomGap +
+            inset,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          AppMetrics.floatingBarTopGap,
+          16,
+          AppMetrics.floatingBarBottomGap + inset,
+        ),
         color: Colors.transparent,
         child: Row(
           // 左边放导航、右边放加号，中间用 spaceBetween 撑开：
