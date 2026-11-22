@@ -40,6 +40,7 @@ import 'settings_screen.dart';
 import 'onboarding_guide.dart';
 import 'strong_reminder_screen.dart';
 import 'sync_status_dialog.dart';
+import 'tab_switcher.dart';
 import 'tag_filter_bar.dart';
 import 'task_card.dart';
 import 'task_detail_sheet.dart';
@@ -1977,7 +1978,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       child: ConstrainedBox(
                         constraints:
                             BoxConstraints(maxWidth: layout.contentMaxWidth),
-                        child: _tabTransition(_body()),
+                        child: TabSwitcher(
+                        // 只有 tab 真的换了才播过渡（见 [TabSwitcher]）：
+                        // 首页每次重建都拿新的内容实例，用 AnimatedSwitcher
+                        // 会被误判成「换页」，把整棵子树拆掉重建 —— 滚动位置、
+                        // 日历看的那天全丢，重建时出错还会留下一大块灰。
+                        tabId: _tab,
+                        animated: AppearanceAccess.motionEnabled,
+                        builder: (context) => _body(),
+                      ),
                       ),
                     ),
             ),
@@ -2184,43 +2193,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ? Colors.transparent
             : AppColors.divider,
       );
-
-  /// tab 切换的过渡：新内容淡入 + 从下方 6dp 升上来。
-  ///
-  /// ## 为什么不保留旧内容做交叉淡出
-  ///
-  /// 日历页挂着 [_calendarKey]（「今」按钮要调它的 `goToToday`）。交叉淡出
-  /// 会让旧日和新的日历在退场的那 200ms 里同时挂在树上——两个相同 GlobalKey，
-  /// 直接报错。用户连点两下 tab 就能撞上。
-  ///
-  /// 所以这里用 [AnimatedSwitcher.layoutBuilder] 只留当前这一份：旧内容立刻
-  /// 让位，新内容自己淡进来。眼睛看到的仍然是「换页了」，而且没有残留的旧
-  /// 列表在底下闪。
-  ///
-  /// 动画在「设置 → 动画效果」关掉时不做：那一档的用户要的就是纯静态。
-  Widget _tabTransition(Widget child) {
-    if (!AppearanceAccess.motionEnabled) return child;
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeIn,
-      // 只留当前 child：见上面的 GlobalKey 说明。
-      layoutBuilder: (current, previous) => current ?? const SizedBox.shrink(),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.02),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
-      // key 跟着 tab 走：tab 内的 setState（勾一条、删一条）不会重放这段动画，
-      // 只有真正换页时才播。
-      child: KeyedSubtree(key: ValueKey<String>('tab_$_tab'), child: child),
-    );
-  }
 
   /// 剪贴板那条卡片：问一句要不要把刚复制的文字建成任务。
   ///

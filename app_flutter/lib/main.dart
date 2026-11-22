@@ -18,6 +18,7 @@ import 'data/theme_preference.dart';
 import 'model/task.dart';
 import 'ui/boot_screen.dart';
 import 'ui/background.dart';
+import 'ui/error_guard.dart';
 import 'ui/home_shell.dart';
 import 'ui/theme.dart';
 // 锁屏强提醒的独立入口。这里的 import 不是「顺便引一下」：Flutter 只把从本文件
@@ -46,6 +47,12 @@ void strongReminderMain() => runStrongReminderApp();
 /// RemindSync, the Flutter client.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 兜底 + 错误日志：release 模式下别让一个异常把整页变成一块灰，
+  // 同时把异常记进 `error.log`（见 [installErrorGuard]）。
+  //
+  // **同步调用**：它要抢在第一帧之前装上，又不能把首帧往后推。
+  installErrorGuard();
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
