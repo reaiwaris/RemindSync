@@ -346,6 +346,7 @@ const Map<String, String> syncEn = {
   // 强提醒页
   '上滑关闭页面': 'Swipe up to close',
   '滑动标记已完成': 'Swipe to mark complete',
+  '这一页将在 {t} 后自动关闭': 'This page will close automatically in {t}',
   // 快捷添加
   '展开成完整编辑': 'Open the full editor',
   '新建': 'New',

@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -63,6 +65,22 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         /** 强震动与关闭：与主应用里那一页用同一条通道。 */
         const val REMINDER_CHANNEL = "app.remindsync/reminder"
 
+        /**
+         * 这一页最多停留多久（毫秒）。
+         *
+         * 用户反馈「强提醒弹出来就一直亮屏、一直震，耗电」。Dart 那一侧会在
+         * 5 分钟之后自己把页面收掉（见 `StrongReminderScreen` 的 `autoCloseAfter`），
+         * 但那要靠 Dart 引擎活着。
+         *
+         * 万一引擎没起来、或者 Dart 卡住，这一页就会一直亮着、震动一直循环
+         * ——所以原生这里再挂一道**看门狗**：到点无条件停震动 + finish 掉这个
+         * Activity，屏幕不会一直烧电。
+         *
+         * 比 Dart 侧多给 30 秒余量：正常路径是 Dart 先关（它还带一个倒计时，
+         * 用户看得见），看门狗只是兜底。
+         */
+        const val AUTO_CLOSE_MILLIS = 5 * 60 * 1000L + 30 * 1000L
+
         fun intent(
             context: Context,
             taskId: String,
@@ -92,6 +110,13 @@ class StrongReminderFlutterActivity : FlutterActivity() {
     private var handled = false
     private var pageChannel: MethodChannel? = null
 
+    /** 看门狗的定时器：到点无条件把这一页收掉。 */
+    private val autoCloseHandler = Handler(Looper.getMainLooper())
+    private val autoCloseTask = Runnable {
+        stopVibration()
+        finish()
+    }
+
     override fun getDartEntrypointFunctionName(): String = DART_ENTRYPOINT
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,6 +143,20 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         // 引擎画出第一帧之前，用户看到的就是这块窗口底色：它必须和
         // StrongReminderTheme 里写死的那一档（深色）区分开，跟着偏好走。
         applyWindowBackground()
+        // 看门狗：这一页最多亮这么久，到点自己收掉（见 AUTO_CLOSE_MILLIS）。
+        scheduleAutoClose()
+    }
+
+    /**
+     * 挂上看门狗。
+     *
+     * 正常路径是 Dart 侧在 5 分钟时关页（带倒计时，用户看得见）。这里的
+     * 定时器只是**兜底**：引擎没起来、Dart 卡住、或者用户干脆不碰手机时，
+     * 锁屏上这一页也一定会被收掉——屏幕不一直亮、马达不一直转。
+     */
+    private fun scheduleAutoClose() {
+        autoCloseHandler.removeCallbacks(autoCloseTask)
+        autoCloseHandler.postDelayed(autoCloseTask, AUTO_CLOSE_MILLIS)
     }
 
     /**
@@ -206,6 +245,8 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         // singleTop：连响两次时复用同一个页面，把新内容推给 Dart。
         setIntent(intent)
         handled = false
+        // 又响了一次：给这一轮新的时间窗口，看门狗跟着重开。
+        scheduleAutoClose()
         pageChannel?.invokeMethod("update", data())
     }
 
@@ -285,6 +326,7 @@ class StrongReminderFlutterActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        autoCloseHandler.removeCallbacks(autoCloseTask)
         stopVibration()
         super.onDestroy()
         // FlutterActivity 自己创建的引擎默认随 Activity 销毁，这里不用手动 destroy。

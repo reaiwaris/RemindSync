@@ -952,21 +952,31 @@ class ReminderService {
   /// 结果了。
   static Future<void> cancel(String taskId) async {
     await initialize();
-    for (var index = 0; index < maxReminders; index++) {
-      try {
-        await _plugin.cancel(_notificationId(taskId, index));
-      } on Object catch (error) {
-        debugPrint(tr('撤销提醒失败（$taskId/$index）: $error'));
-      }
-    }
+    // 8 条普通提醒**并行**撤：以前是一条一条 await，8 次平台通道往返串起来。
+    // 撤通知这一步在「强提醒页点了完成」那条路上，串行的话用户按下去要等
+    // 好几百毫秒才看到页面关掉——那就是「按了没反应」。
+    await Future.wait([
+      for (var index = 0; index < maxReminders; index++)
+        _cancelQuietly(_notificationId(taskId, index), '$taskId/$index'),
+    ]);
     // 强提醒还有一条独立的「到点拉起页面」的闹钟，只撤通知是撤不掉的：
     // 用户勾了完成，到点照样全屏弹出来——这就是「已完成还响」的来源。
     await cancelStrongAlarm(taskId);
     // 「稍后 5 分钟」那条用的是固定 id，也要一起撤。
+    await _cancelQuietly(snoozeNotificationId, 'snooze');
+  }
+
+  /// 撤一条通知；撤不掉的不算失败。
+  ///
+  /// 撤不掉的原因：插件在撤通知时会把它自己存的那份清单读回来重新解析，
+  /// 那份清单要是坏了（老版本留下的、或者写了一半的），解析会抛异常。这种时候
+  /// 撤不掉的就先留着——比起在这里把整个排程打断，闹钟还在系统里已经是更好的
+  /// 结果了。
+  static Future<void> _cancelQuietly(int id, String label) async {
     try {
-      await _plugin.cancel(snoozeNotificationId);
-    } on Object {
-      // 没有发布过就没得撤，忽略。
+      await _plugin.cancel(id);
+    } on Object catch (error) {
+      debugPrint(tr('撤销提醒失败（$label）: $error'));
     }
   }
 
@@ -1017,18 +1027,26 @@ class ReminderService {
     if (!_isAndroid) return;
     // 每个提前量一个 key，取消时全部清掉（含最早那个用 taskId 本身做 key 的，
     // 以及「稍后」用的 snooze: 前缀）。
-    for (final key in [
-      taskId,
-      'snooze:$taskId',
-      for (var i = 0; i < maxReminders; i++) '$taskId#$i',
-    ]) {
-      try {
-        await _native.invokeMethod<void>('cancelStrong', {
-          'taskId': taskId,
-          'key': key,
-        });
-      } catch (_) {}
-    }
+    //
+    // 同样**并行**：这里有 10 个 key，串行就是 10 次平台通道往返。
+    await Future.wait([
+      for (final key in [
+        taskId,
+        'snooze:$taskId',
+        for (var i = 0; i < maxReminders; i++) '$taskId#$i',
+      ])
+        _cancelStrongQuietly(taskId, key),
+    ]);
+  }
+
+  /// 撤一条强提醒闹钟。撤不掉就当它没排上，不打断别的。
+  static Future<void> _cancelStrongQuietly(String taskId, String key) async {
+    try {
+      await _native.invokeMethod<void>('cancelStrong', {
+        'taskId': taskId,
+        'key': key,
+      });
+    } catch (_) {}
   }
 
   /// 是否已允许「显示在其他应用上层」。

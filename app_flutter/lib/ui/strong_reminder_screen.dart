@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../data/appearance_access.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
@@ -76,6 +80,18 @@ class StrongReminderPalette {
 ///
 /// 它是「借」应用的一个页面，不是一个独立页面：关掉之后要让用户回到他原本在用的
 /// 东西（见 [_leaveApp]），而不是把他丢进 RemindSync 的首页。
+///
+/// ## 这一页自己会关（重要）
+///
+/// 强提醒本来就是**打扰**：亮屏、震动、占满整个屏幕。但打扰必须有上限——用户
+/// 反馈「弹出来就一直亮着、一直在震，耗电」。所以这一页最多停留
+/// [StrongReminderScreen.autoCloseAfter]（默认 5 分钟），到点**自己收回去**。
+///
+/// 自动关闭**只关页面**：不标记完成，也不排下一次提醒。任务还在列表里，
+/// 和「上滑关闭」是同一件事。
+///
+/// 原生侧还有一道看门狗（`StrongReminderFlutterActivity` 里的兜底），万一 Dart
+/// 这一侧卡住、引擎没起来，锁屏上那一页也一定会被收掉，屏幕不会一直亮着。
 class StrongReminderScreen extends StatefulWidget {
   const StrongReminderScreen({
     super.key,
@@ -84,6 +100,7 @@ class StrongReminderScreen extends StatefulWidget {
     required this.onSnooze,
     this.snoozeMinutes = defaultSnoozeMinutes,
     this.priorityColor,
+    this.autoCloseAfter = defaultAutoCloseAfter,
   });
 
   final TaskItem task;
@@ -107,6 +124,18 @@ class StrongReminderScreen extends StatefulWidget {
   /// 在外观里改过的优先级配色（那些值在主应用的内存里）。所以那里把颜色
   /// 本身带过来（十六进制），提醒页直接用——不然锁屏上的那条线永远是一档灰。
   final Color? priorityColor;
+
+  /// 这一页最多停留多久：到点自动关闭。
+  ///
+  /// 只是一个上限，不是一个「响铃时长」：到点时页面自己收回去，震动也停。
+  /// 传 [Duration.zero] 表示不自动关（测试用）。
+  final Duration autoCloseAfter;
+
+  /// 默认上限：5 分钟。
+  ///
+  /// 5 分钟是「人真的没看见」和「页面一直亮着耗电」之间的折中：够一个人从
+  /// 口袋里掏出手机处理完，又不至于让屏幕和马达一直烧电。
+  static const Duration defaultAutoCloseAfter = Duration(minutes: 5);
 
   /// 「稍后」的默认分钟数。
   static const int defaultSnoozeMinutes = 5;
@@ -151,17 +180,67 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
   /// 页面上那句轻提示（「已稍后 5 分钟」/ 失败）。为空就不画。
   String? _notice;
 
+  /// 自动关闭还剩多久。
+  ///
+  /// 用 [ValueNotifier] 是为了让倒计时那一小块自己更新，不必把整页重建一遍
+  /// ——拖动的时候整页每帧重建，本身就是卡顿的一个来源。
+  final ValueNotifier<Duration> _remaining = ValueNotifier(Duration.zero);
+
+  /// 每秒走一格。走到头就自动关页。
+  Timer? _ticker;
+
+  /// 屏幕尺寸。拖动的每一帧都要拿它算阈值，缓存起来，别每帧去问 MediaQuery。
+  Size _screenSize = Size.zero;
+
   @override
   void initState() {
     super.initState();
     // 强震动一直循环，直到用户处理掉这一页。
     _native.invokeMethod<void>('vibrateStrong').catchError((_) {});
+    _startAutoClose();
+  }
+
+  /// 起自动关闭的计时器。
+  ///
+  /// 一秒一格既是倒计时的来源，也是到点的开关——只有这一个计时器，不会出现
+  /// 「倒计时显示还有 3 秒但页面已经关了」这种两套时间打架的情况。
+  void _startAutoClose() {
+    final total = widget.autoCloseAfter;
+    if (total <= Duration.zero) return;
+    _remaining.value = total;
+    _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final left = _remaining.value - const Duration(seconds: 1);
+      if (left <= Duration.zero) {
+        timer.cancel();
+        _remaining.value = Duration.zero;
+        _autoClose();
+      } else {
+        _remaining.value = left;
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 屏幕尺寸缓存一次就够：拖动的每一帧都要用它算阈值。
+    _screenSize = MediaQuery.sizeOf(context);
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
+    _ticker = null;
+    _remaining.dispose();
     _native.invokeMethod<void>('stopVibration').catchError((_) {});
     super.dispose();
+  }
+
+  /// 到点自动关闭：只把页面收掉，不动任务。
+  void _autoClose() {
+    if (_handled || _closing) return;
+    _handled = true;
+    unawaited(_leaveApp());
   }
 
   /// 轨道上的文案：最长 10 个字，超出打省略号。
@@ -185,7 +264,7 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
 
   void _onHorizontalEnd(DragEndDetails details) {
     if (_handled) return;
-    final width = MediaQuery.sizeOf(context).width;
+    final width = _screenSize.width;
     final velocity = details.velocity.pixelsPerSecond.dx;
     // 位移够远，或者在位移够的前提下甩得够快。
     final far = _swipeRight >= width * StrongReminderScreen.completeFraction;
@@ -208,7 +287,7 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
     setState(() {
       // 往上滑才有效；往下按 20% 跟手（阻尼）。上限跟着屏幕高度走：以前写死
       // -260，而关闭需要滑过屏幕的 60%，于是永远达不到——「上滑划不掉」的根因。
-      final limit = -MediaQuery.sizeOf(context).height;
+      final limit = -_screenSize.height;
       _dragUp =
           (_dragUp + (delta < 0 ? delta : delta * 0.2)).clamp(limit, 40.0);
     });
@@ -216,7 +295,7 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
 
   void _onVerticalEnd(DragEndDetails details) {
     if (_handled) return;
-    final height = MediaQuery.sizeOf(context).height;
+    final height = _screenSize.height;
     final velocity = details.velocity.pixelsPerSecond.dy;
     final far = _dragUp <= -height * StrongReminderScreen.closeFraction;
     final flung = velocity <= -StrongReminderScreen.flingVelocity &&
@@ -231,16 +310,33 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
   /* ------------------------------------------------------------ 动作 */
 
   /// 右滑 / 点轨道：标记完成。
+  ///
+  /// **先关页面，再落库。**
+  ///
+  /// 以前是反过来的：写库、撤提醒、重载列表全做完，页面才关。而「撤提醒」
+  /// 这一步要把 8 条普通提醒 + 10 个强提醒 key 一条条撤回去（19 次平台通道
+  /// 往返），数据库再慢一点，用户划完就看到页面还杵在原地——**按了没反应**，
+  /// 视觉上完全对不上反馈。
+  ///
+  /// 现在页面立刻退场，落库在后面自己跑完。落库失败也只能记日志：页面已经
+  /// 关了，但任务还在列表里，用户下次打开还看得见（没被误标成完成）。
   Future<void> _complete() async {
     if (_handled) return;
     _handled = true;
     Haptics.medium();
+    // 动作**并行**做：Dart 路由不等它，原生那一侧（锁屏页要 finish 掉那个
+    // Activity）才需要等它落库，见 [_leaveApp]。
+    final action = _runComplete();
+    await _leaveApp(waitFor: action);
+  }
+
+  /// 真正的落库动作。页面已经关了就只能记日志。
+  Future<void> _runComplete() async {
     try {
       await widget.onComplete();
     } catch (error) {
       debugPrint('strong reminder complete failed: $error');
     }
-    await _leaveApp();
   }
 
   /// 点「稍后 N 分钟」。
@@ -255,7 +351,11 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
     final minutes = widget.snoozeMinutes;
     var scheduled = false;
     try {
-      scheduled = await widget.onSnooze(minutes);
+      // 最多等 5 秒：排下一次提醒不该把用户按在这儿。真卡死了就当没排上，
+      // 留在页面上让用户再点一次，或者直接右滑完成。
+      scheduled = await widget
+          .onSnooze(minutes)
+          .timeout(const Duration(seconds: 5));
     } catch (error) {
       debugPrint('strong reminder snooze failed: $error');
     }
@@ -278,16 +378,32 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
   /// 关闭这一页，并把用户送回他刚才在用的应用。
   ///
   /// 先缩一点、淡出，再离开：别让页面「啪」一下没了。
-  Future<void> _leaveApp() async {
+  ///
+  /// [waitFor]：需要**先**落库再退场的动作。锁屏那一页的「完成 / 稍后」是
+  /// 写进原生队列的，Activity 一 finish 通道就断了，所以原生那一侧要等它。
+  /// 但**页面不等**：Dart 路由立刻退场（用户马上看到反馈），只有原生收尾
+  /// 在后面排队。
+  Future<void> _leaveApp({Future<void>? waitFor}) async {
     if (_closing) return;
     _closing = true;
+    // 导航器提前取好：等收尾动画走完，这个 context 就不能用了。
+    final navigator = Navigator.of(context);
     if (mounted) setState(() {});
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    await _native.invokeMethod<void>('stopVibration').catchError((_) {});
-    if (mounted) Navigator.of(context).maybePop();
+    // 平台通道的通知**不等**：它在平台主线程上跑，可能正被震动循环占着，
+    // 等它回来再关页面，用户看到的就是「按了没反应」。
+    unawaited(_native.invokeMethod<void>('stopVibration').catchError((_) {}));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    navigator.maybePop();
+    if (waitFor != null) {
+      try {
+        await waitFor.timeout(const Duration(seconds: 3));
+      } on Object {
+        // 等不到就照样走：页面不能因为一个慢动作卡在这儿。
+      }
+    }
     // 把整个任务栈压到后台：用户看到的就回到他原来的界面。
     // 锁屏那一页的通道处理是 finish()，效果一样。
-    await _native.invokeMethod<void>('leaveApp').catchError((_) {});
+    unawaited(_native.invokeMethod<void>('leaveApp').catchError((_) {}));
   }
 
   /* ------------------------------------------------------------ 界面 */
@@ -370,7 +486,8 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                         ),
                       ),
                     ],
-                    // 轻提示：「已稍后 5 分钟」。点了按钮总得看见一句回应。
+                    // 轻提示（「已稍后 5 分钟」）和自动关闭的倒计时**共用一个位置**：
+                    // 提示优先——那时候页面马上就要关了，倒计时已经没意义。
                     if (_notice != null) ...[
                       const SizedBox(height: 18),
                       Container(
@@ -392,6 +509,16 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                             color: palette.ink,
                           ),
                         ),
+                      ),
+                    ] else if (widget.autoCloseAfter > Duration.zero) ...[
+                      const SizedBox(height: 18),
+                      // 「还有多久自动关闭」：用户一眼就知道这一页不会赖着不走。
+                      _AutoCloseCountdown(
+                        remaining: _remaining,
+                        // 「动画效果」关掉时不走秒：界面变成纯静态。
+                        ticking: AppearanceAccess.motionEnabled,
+                        color: palette.secondary,
+                        background: palette.card,
                       ),
                     ],
                     const Spacer(flex: 4),
@@ -532,6 +659,69 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
         Priority.low => AppColors.priorityLowFor(brightness),
         Priority.none => AppColors.priorityNoneFor(brightness),
       };
+}
+
+/// 「还有多久自动关闭」的倒计时胶囊。
+///
+/// 单独一个 widget：它只监听 [_remaining]，每秒只重建自己这一小块，
+/// 不会把整页（以及正在拖动的部分）一起重建。
+///
+/// [ticking] 为 false 时（用户在外观里关掉了「动画效果」）显示固定的
+/// 起始值，不再一秒一秒跳——界面变成纯静态，这是那个开关的意思。
+class _AutoCloseCountdown extends StatelessWidget {
+  const _AutoCloseCountdown({
+    required this.remaining,
+    required this.ticking,
+    required this.color,
+    required this.background,
+  });
+
+  final ValueListenable<Duration> remaining;
+
+  /// 是否走秒。
+  final bool ticking;
+
+  /// 次要文字的颜色。
+  final Color color;
+
+  /// 胶囊底色。和「已稍后」那颗提示胶囊是同一个色，位置换了、内容换了而已。
+  final Color background;
+
+  /// 剩余时间写成「分:秒」。
+  static String _clock(Duration value) {
+    final total = value.isNegative ? 0 : value.inSeconds;
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Duration>(
+      valueListenable: remaining,
+      builder: (context, left, _) {
+        // 不走秒的时候显示起始值（5:00），别让用户以为倒计时坏了。
+        final shown = ticking ? left : const Duration(minutes: 5);
+        return Container(
+          key: const ValueKey('strong-reminder-autoclose'),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            tr('这一页将在 {t} 后自动关闭', args: {'t': _clock(shown)}),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// 「稍后 5 分钟」：带数字 5 的计时器（Material Symbols Light）。

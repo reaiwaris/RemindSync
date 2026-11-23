@@ -182,6 +182,10 @@ class _StrongReminderHostState extends State<_StrongReminderHost> {
       strongReminder: true,
     );
     return StrongReminderScreen(
+      // key 跟着「任务 + 这一轮的时刻」走：又响一次（原生那边 singleTop 会复用
+      // 同一个页面）时换掉整个 State——自动关闭的倒计时重新从 5 分钟开始，
+      // 用户不会被上一轮剩下的时间截断。
+      key: ValueKey<String>('strong-${task.id}-$dueMillis'),
       task: task,
       priorityColor: priorityColor,
       onComplete: () async {
