@@ -332,6 +332,28 @@ final Map<String, String> settingsEn = {
   '订单号对不上：请填购买时的爱发电订单号后 6 位':
       'Order number mismatch — enter the last 6 characters of your Afdian order number',
   '有': 'Yes',
+  // 许可证独立页（状态卡 / 功能对比 / 购买说明）+ 首页悬浮按钮
+  '试用中': 'Trial',
+  '还剩 {n} 天': '{n} days left',
+  '本地待办照常，其余暂时收起': 'Local tasks keep working, the rest is on hold',
+  '永久全功能可用：同步、强提醒、外观自定义都已解锁。':
+      'Everything is unlocked for good: sync, strong reminders and custom appearance.',
+  '一次付费，永久使用；不联网也能用':
+      'Pay once, use it forever — works offline too',
+  '功能对比': 'What you get',
+  '一次付费，永久使用，没有订阅、没有续费。':
+      'One payment, yours forever — no subscription, no renewal.',
+  '离线验签：激活码在本机验签，不联网、不上传任何信息。':
+      'Verified offline: your code is checked on this device — nothing is uploaded.',
+  '数据归你：任务存在本机，同步走你自己的网盘。':
+      'Your data is yours: tasks stay on this device, sync runs through your own cloud drive.',
+  '查看许可证': 'View license',
+  '不再提示购买许可证': 'Stop reminding me to buy a license',
+  '本地待办 · 提醒 · 日历 · 小部件': 'Tasks · reminders · calendar · widgets',
+  '导出 JSON / ICS': 'Export JSON / ICS',
+  '多设备同步（WebDAV 加密）': 'Multi-device sync (encrypted WebDAV)',
+  '强提醒（到点全屏）': 'Strong reminders (full screen)',
+  '外观自定义（颜色 · 底部栏样式）': 'Custom appearance (colours · bottom bar)',
   // 背景调整页
   '调整背景': 'Adjust background',
   '缩放': 'Zoom',

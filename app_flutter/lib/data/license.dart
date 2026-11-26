@@ -258,6 +258,17 @@ class LicenseStore extends ChangeNotifier {
   void debugClearAccess() {
     _debugEntitlement = null;
     _debugEnforced = null;
+    _info = null;
+    notifyListeners();
+  }
+
+  /// 测试用：直接给一份许可信息（配合 [debugSetAccess] 用）。
+  ///
+  /// 生产代码只有 [activate] 验签通过才会拿到 [LicenseInfo]；测试只想验
+  /// 「已激活的页面长什么样」，不必真的造一份签过名的激活码。
+  @visibleForTesting
+  void debugSetInfo(LicenseInfo? info) {
+    _info = info;
     notifyListeners();
   }
 

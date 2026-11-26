@@ -10,6 +10,7 @@ import '../data/backup.dart';
 import '../data/clip_candidate.dart';
 import '../data/clip_probe.dart';
 import '../data/license.dart';
+import '../data/license_nudge.dart';
 import '../data/onboarding.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
@@ -32,6 +33,8 @@ import 'app_icons.dart';
 import 'empty_state.dart';
 import 'group_header.dart';
 import 'lists_and_calendar.dart';
+import 'license_nudge_button.dart';
+import 'license_screen.dart';
 import 'particle_burst.dart';
 import 'permission_screen.dart';
 import 'recent_screen.dart';
@@ -2015,6 +2018,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 radius: _todayButtonRadius,
                 onTap: () => _calendarKey.currentState?.goToToday()),
           ),
+        // 「买许可证」的悬浮按钮：浮在**今日页**底部栏那颗加号的上方。
+        //
+        // 位置、尺寸、圆角全照抄日历页的「今」按钮——两颗按钮在右手边排成一
+        // 列，一上一下，视觉上是一对；小叉探出屏幕的那一截也算进右边线里，整
+        // 颗按钮才不会显得往屏幕边上挤。
+        //
+        // 什么时候出现：还在试用期（= 首次安装之后的那几天），而且用户没有按
+        // 过右上角那个叉。已经买过的人看不到它（见 data/license_nudge.dart）。
+        if (_tab == 0 && _showLicenseNudge)
+          Positioned(
+            right: _licenseNudgeRight,
+            bottom: _licenseNudgeBottom(context),
+            child: LicenseNudgeButton(
+              height: _licenseNudgeHeight,
+              radius: _licenseNudgeRadius,
+              onTap: _openLicensePage,
+              onDismiss: _dismissLicenseNudge,
+            ),
+          ),
         // 剪贴板里刚复制的那句话：问一句要不要建成任务，浮在**顶部安全区下方**
         // 5dp（见 [clipOfferTop]），不挡底部栏，也不盖住正在看的列表。
         _clipboardOverlay(context),
@@ -2041,6 +2063,49 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 「今」按钮的圆角：跟加号钮同一个（[AppearanceAccess.floatingBarRadius]）。
   double get _todayButtonRadius => AppearanceAccess.floatingBarRadius;
+
+  /// 「买许可证」那颗悬浮按钮要不要画。
+  ///
+  /// 还在试用期、而且用户没有按过右上角那个叉才画（见
+  /// [LicenseNudge.shouldShow]）。已经买过的人不需要被提醒去购买。
+  bool get _showLicenseNudge =>
+      LicenseNudge.shouldShow(LicenseStore.instance.entitlement);
+
+  /// 它离屏幕右边多远。
+  ///
+  /// 和加号钮同一条右边线（[floatingAddButtonRightGap]）：小叉探出按钮本体的那
+  /// 一截已经被算进控件的尺寸里（见 [LicenseNudgeButton.rightOverhang]），所以
+  /// 这里给的就是**小叉外缘**的距离——它和「今」按钮、加号钮的右边线齐平，整
+  /// 颗按钮才不会显得往屏幕边上挤。
+  double get _licenseNudgeRight => floatingAddButtonRightGap;
+
+  /// 它的底边离屏幕底。
+  ///
+  /// 和「今」按钮同一个数（[contentBottomPadding]）——两颗按钮在右手边排成一
+  /// 列，一上一下，浮在底部栏那颗加号的上方。
+  double _licenseNudgeBottom(BuildContext context) =>
+      contentBottomPadding(context);
+
+  /// 高度：跟「今」按钮、加号钮一样高（[floatingAddButtonSize]）。
+  double get _licenseNudgeHeight => floatingAddButtonSize;
+
+  /// 圆角：跟「今」按钮同一个（[AppearanceAccess.floatingBarRadius]）。
+  double get _licenseNudgeRadius => AppearanceAccess.floatingBarRadius;
+
+  /// 点那颗按钮：去许可证页。
+  Future<void> _openLicensePage() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const LicenseScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// 点右上角的小叉：关掉这颗按钮，以后不再出现。
+  Future<void> _dismissLicenseNudge() async {
+    await LicenseNudge.dismiss();
+    if (!mounted) return;
+    setState(() {});
+  }
 
   /// 平板横屏的三栏：左「清单 / 月历」、右「公共区域」、最右竖排导航。
   ///
@@ -2089,6 +2154,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 size: _todayButtonSize,
                 radius: _todayButtonRadius,
                 onTap: () => _calendarKey.currentState?.goToToday()),
+          ),
+        // 「买许可证」的悬浮按钮：浮在**今日页**右栏的右下角。
+        //
+        // 手机上它在底部栏那颗加号的上方；平板没有底部栏（加号在竖排导航里），
+        // 所以落在右栏的右下角——右边线和底边都跟「今」按钮齐平。两颗按钮不会
+        // 同时出现（一个在 tab 0、一个在 tab 1），不会互相压。
+        //
+        // 右边线要和「今」按钮齐平（[LicenseNudgeButton.rightOverhang] 那一截
+        // 已经算在控件尺寸里了，这里给的就是小叉外缘的距离）。
+        if (_tab == 0 && _showLicenseNudge)
+          Positioned(
+            right: railEdge + 16,
+            bottom: 26,
+            child: LicenseNudgeButton(
+              height: _licenseNudgeHeight,
+              radius: _licenseNudgeRadius,
+              onTap: _openLicensePage,
+              onDismiss: _dismissLicenseNudge,
+            ),
           ),
         // 识别卡：顶部安全区下方 5dp，左右与两栏内容的留白对齐
         // （外层 10 + 面板内边距 16；右边避开导航栏）。

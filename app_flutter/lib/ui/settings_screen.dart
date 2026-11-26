@@ -29,12 +29,10 @@ import 'theme.dart';
 import 'toast_overlay.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
+import 'license_screen.dart';
 import 'terms_screen.dart';
 import 'round_back_button.dart';
 import 'settings_metrics.dart';
-
-/// 购买二维码。`assets/images/` 已经在 pubspec 里整目录注册。
-const String _buyLicenseAsset = 'assets/images/buy-license.jpg';
 
 /// 独立的设置页，从首页右上角的设置入口进入。
 ///
@@ -253,7 +251,6 @@ class SettingsScreen extends StatefulWidget {
 enum _UpdateChoice { installNow, openPage }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const _licenseCard = 'license';
   static const _syncCard = 'sync';
   static const _aiCard = 'ai';
   static const _themeCard = 'theme';
@@ -960,10 +957,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: tr('许可证'),
                       icon: AppIcons.shieldCheck,
                       summary: _licenseSummary(),
-                      expandable: true,
-                      expanded: _expanded == _licenseCard,
-                      onTap: () => _toggleCard(_licenseCard),
-                      child: _buildLicenseBody(),
+                      // 「许可证」现在是一整页，不再是这张可展开的卡片：
+                      // 状态、对比表、购买入口、输入激活码全在那一页里，
+                      // 挤在设置页最下面的一张卡里，用户根本发现不了。
+                      onTap: _openLicense,
                     ),
                   ],
                 ),
@@ -1871,6 +1868,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// 打开「许可证」页。
+  ///
+  /// 许可证的内容已经搬去独立的一页（[LicenseScreen]）：状态卡、功能对比、
+  /// 购买二维码、输入激活码全在那一页里。这一行只负责把那一页推出来。
+  Future<void> _openLicense() async {
+    Haptics.select();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const LicenseScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
   /// 许可证：爱发电买断码，离线验签。
   ///
   /// 未激活不影响本地待办和提醒——只有「多设备同步」需要激活。
@@ -1886,315 +1895,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Widget _buildLicenseBody() {
-    return AnimatedBuilder(
-      animation: LicenseStore.instance,
-      builder: (context, _) {
-        final store = LicenseStore.instance;
-        final info = store.info;
-        switch (store.entitlement) {
-          case Entitlement.licensed:
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ActionRow(label: tr('状态'), value: tr('已激活')),
-                // 只显示前 8 位：够核对，又不容易被截图复用。
-                _ActionRow(
-                  label: tr('许可证 ID'),
-                  value: info?.shortId ?? '—',
-                ),
-                if (info != null) ...[
-                  _ActionRow(label: tr('签发日期'), value: info.issuedDay),
-                  _ActionRow(label: tr('最多设备数'), value: '${info.maxDevices}'),
-                ],
-                const SizedBox(height: 10),
-                _ActionRow(
-                  label: tr('更换激活码'),
-                  value: tr('换机器时把新码输进来即可'),
-                  onTap: _enterLicenseCode,
-                ),
-              ],
-            );
-          case Entitlement.trial:
-            final daysLeft = store.trialDaysLeft;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ActionRow(
-                  label: tr('状态'),
-                  value: tr('试用中 · 还剩 {n} 天', args: {'n': '$daysLeft'}),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  tr('试用期内全功能可用。到期后外观自定义、强提醒、多设备同步会停用，本地待办与提醒照常。'),
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.inkTertiary),
-                ),
-                const SizedBox(height: 10),
-                const _LicenseCompare(),
-                const SizedBox(height: 12),
-                _ActionRow(
-                  label: tr('输入激活码'),
-                  onTap: _enterLicenseCode,
-                ),
-                // 还没有激活码的人才需要购买入口。判断是「没激活」而不是
-                // `fullAccess == false`：试用期内 fullAccess 是 true，可用户
-                // 确实还没买，把他挡在二维码外面没有道理。已激活时整块不出现。
-                if (!store.activated) _buyLicenseQr(),
-              ],
-            );
-          case Entitlement.free:
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ActionRow(
-                  label: tr('状态'),
-                  value: tr('未激活 · 试用已结束'),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tr('已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。'),
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.inkSecondary),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  tr('仍可用：本地待办、提醒、日历、搜索、备份。'),
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.inkSecondary),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  tr('输入激活码即可恢复；原来的外观与强提醒设置会自动回来，数据没有丢。'),
-                  style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.inkTertiary),
-                ),
-                const SizedBox(height: 10),
-                const _LicenseCompare(),
-                const SizedBox(height: 12),
-                _ActionRow(
-                  label: tr('输入激活码'),
-                  onTap: _enterLicenseCode,
-                ),
-                // 还没有激活码的人才需要购买入口。判断是「没激活」而不是
-                // `fullAccess == false`：试用期内 fullAccess 是 true，可用户
-                // 确实还没买，把他挡在二维码外面没有道理。已激活时整块不出现。
-                if (!store.activated) _buyLicenseQr(),
-              ],
-            );
-        }
-      },
-    );
-  }
-
-  /// 未激活时展示的购买入口：一张二维码 + 一句「买完把码粘到上面去」。
-  ///
-  /// 只在**没激活**时出现（调用方判断 `store.activated`）。图片本身是爱发电的
-  /// 商品页截图，限宽 180dp；点一下能放大——手机屏幕上缩到 180 宽，二维码
-  /// 勉强能扫，但多数人更愿意放大再扫。
-  Widget _buyLicenseQr() {
-    return Container(
-      key: const ValueKey('license_buy_qr'),
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-      decoration: BoxDecoration(
-        color: AppColors.insetCard,
-        borderRadius: AppRadius.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            tr('还没有激活码？'),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            tr('扫码购买激活码 · 购买后把激活码粘贴到上面的输入框'),
-            style: TextStyle(
-                fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-          ),
-          const SizedBox(height: 12),
-          Center(
-            child: Semantics(
-              button: true,
-              label: tr('查看购买二维码大图'),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _openBuyLicenseImage,
-                child: ClipRRect(
-                  // 圆角和卡片本身一致：图贴在卡片里，不该出现第二种圆角。
-                  borderRadius: AppRadius.card,
-                  // 限宽 180dp；先按原图比例（750×1328）占好位置——图片是异步
-                  // 解码的，不占位的话卡片会先塌一下、再被撑开。
-                  child: SizedBox(
-                    width: 180,
-                    child: AspectRatio(
-                      aspectRatio: 750 / 1328,
-                      child: Image.asset(
-                        _buyLicenseAsset,
-                        fit: BoxFit.cover,
-                        // 图挂了（打包漏了资产 / 文件坏了）也不能把整张卡片
-                        // 带崩：换成一段说明，用户照样知道去哪儿买。
-                        errorBuilder: (context, error, stackTrace) =>
-                            _buyLicenseQrFallback(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 二维码加载失败时的兜底说明。
-  Widget _buyLicenseQrFallback() {
-    return Container(
-      width: 180,
-      height: 120,
-      padding: const EdgeInsets.all(12),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
-      child: Text(
-        tr('购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。'),
-        textAlign: TextAlign.center,
-        style:
-            TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
-      ),
-    );
-  }
-
-  /// 点二维码：放大看。再点一下关掉。
-  Future<void> _openBuyLicenseImage() async {
-    Haptics.select();
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(20),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(dialogContext).pop(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: ClipRRect(
-              borderRadius: AppRadius.card,
-              child: InteractiveViewer(
-                maxScale: 4,
-                child: Image.asset(
-                  _buyLicenseAsset,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _buyLicenseQrFallback(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _enterLicenseCode() async {
-    final controller = TextEditingController();
-    var busy = false;
-    String? inlineError;
-
-    Future<void> submit(Element dialogContext) async {
-      final code = controller.text.trim();
-      if (code.isEmpty) return;
-      busy = true;
-      inlineError = null;
-      dialogContext.markNeedsBuild();
-      try {
-        await LicenseStore.instance.activate(code);
-        if (!dialogContext.mounted) return;
-        Navigator.of(dialogContext).pop();
-        if (!mounted) return;
-        setState(() {});
-        showToast(context, tr('激活成功，强提醒与同步已解锁'));
-      } on LicenseError catch (error) {
-        inlineError = tr(error.messageKey);
-        busy = false;
-        if (dialogContext.mounted) dialogContext.markNeedsBuild();
-      } on Object catch (error) {
-        // 只给用户一句人话。技术细节进日志，绝不把它铺在对话框里。
-        debugPrint('license activate failed: $error');
-        inlineError = tr('激活失败，请稍后再试；多次失败请把激活码发给客服核对。');
-        busy = false;
-        if (dialogContext.mounted) dialogContext.markNeedsBuild();
-      }
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          // StatefulBuilder 的 setState 才是这里的正主；上面用 markNeedsBuild
-          // 只是为了让 submit() 不依赖闭包捕获。
-          return AlertDialog(
-            backgroundColor: AppColors.settingsSurfaceRaised,
-            title: Text(tr('输入激活码')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  enabled: !busy,
-                  minLines: 2,
-                  maxLines: 5,
-                  style: TextStyle(fontSize: 13, color: AppColors.ink),
-                  decoration: InputDecoration(hintText: tr('粘贴激活码（RSYNC1.…）')),
-                ),
-                if (inlineError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    inlineError!,
-                    style:
-                        const TextStyle(fontSize: 12, color: Color(0xFFE5484D)),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed:
-                    busy ? null : () => Navigator.of(dialogContext).pop(),
-                child: Text(tr('取消')),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => submit(dialogContext as Element),
-                child: Text(busy ? tr('激活中…') : tr('激活')),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    controller.dispose();
-  }
 
   /// AI 智能录入：「加号」走哪条路，以及接口怎么填。
   ///
@@ -3180,103 +2880,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-/// 「普通 / 激活」对比表：把差别写在用户眼前，比一句「去激活」有用。
-class _LicenseCompare extends StatelessWidget {
-  const _LicenseCompare();
-
-  @override
-  Widget build(BuildContext context) {
-    const allRows = <({String label, String free, String paid})>[
-      (label: '本地待办 · 提醒 · 日历 · 小部件', free: '有', paid: '有'),
-      (label: '导出 JSON / ICS', free: '有', paid: '有'),
-      (label: '多设备同步（WebDAV 加密）', free: '—', paid: '有'),
-      (label: '强提醒（到点全屏）', free: '—', paid: '有'),
-      (label: '外观自定义（颜色 · 底部栏样式）', free: '—', paid: '有'),
-    ];
-    // iOS 没有全屏强提醒（见 `platform_caps.dart`），这一行就不该出现：
-    // 摆着一项激活也拿不到的功能，比不摆更糟。
-    final rows = PlatformCaps.supportsStrongReminder
-        ? allRows
-        : allRows.where((r) => r.label != '强提醒（到点全屏）').toList();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.base),
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(flex: 5, child: SizedBox()),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  tr('普通'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.inkTertiary),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(
-                  tr('激活后'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          for (final row in rows) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Text(
-                      tr(row.label),
-                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      tr(row.free),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 12.5, color: AppColors.inkTertiary),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      tr(row.paid),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, thickness: 1, color: AppColors.divider),
-          ],
-        ],
-      ),
-    );
-  }
-}
 
 /// 已排好的提醒：按时间排序，一条一行。
 ///

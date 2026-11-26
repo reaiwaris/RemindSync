@@ -1,8 +1,11 @@
-/// 未激活时，许可证卡片下方要出现「扫码购买」的二维码；已激活时整块不出现。
+/// 未激活时，许可证页要有「扫码购买」的二维码；已激活时整块不出现。
 ///
 /// 授权状态用 [LicenseStore.debugSetAccess] 构造，不依赖真实的试用天数：试用中
 /// 和试用结束（`fullAccess` 一个 true 一个 false）都要看得到二维码，只有已激活
 /// 才收起来。
+///
+/// 这一批用例从设置页搬到了独立的许可证页（[LicenseScreen]）：购买入口以前是
+/// 设置页最下面那张可展开的卡片里的一个角落，用户几乎找不到。
 library;
 
 import 'package:flutter/material.dart';
@@ -12,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
-import 'package:remindsync/ui/settings_screen.dart';
+import 'package:remindsync/ui/license_screen.dart';
 import 'package:remindsync/ui/theme.dart';
 
 void main() {
@@ -52,34 +55,13 @@ void main() {
   });
 
   void usePhoneViewport(WidgetTester tester) {
-    // 设置页很长：视口给足，许可证卡片（在最下面）也一次建出来。
-    tester.view.physicalSize = const Size(1200, 9000);
+    // 许可证页是一整页：视口给足，二维码那张卡也一次建出来。
+    tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }
 
-  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
-  Widget buildSettings() => MaterialApp(
-        home: SettingsScreen(
-          onOpenData: () {},
-          taskCount: 0,
-          openCount: 0,
-          overdueCount: 0,
-          notificationsAllowed: true,
-          exactAlarmAllowed: true,
-        ),
-      );
-
-  Future<void> openLicenseCard(WidgetTester tester) async {
-    // 卡片标题是「许可证」。展开之后正文才建出来。
-    await tapVisible(tester, find.text('许可证'));
-  }
+  Widget buildLicensePage() => const MaterialApp(home: LicenseScreen());
 
   testWidgets('试用中（fullAccess 为 true，但还没买）：二维码可见', (tester) async {
     usePhoneViewport(tester);
@@ -90,9 +72,8 @@ void main() {
     expect(LicenseStore.instance.fullAccess, isTrue);
     expect(LicenseStore.instance.activated, isFalse);
 
-    await tester.pumpWidget(buildSettings());
+    await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
-    await openLicenseCard(tester);
 
     expect(find.byKey(qrKey), findsOneWidget);
     expect(find.text('还没有激活码？'), findsOneWidget);
@@ -119,14 +100,13 @@ void main() {
     );
     expect(LicenseStore.instance.fullAccess, isFalse);
 
-    await tester.pumpWidget(buildSettings());
+    await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
-    await openLicenseCard(tester);
 
     expect(find.byKey(qrKey), findsOneWidget);
   });
 
-  testWidgets('已激活：许可证卡片里找不到二维码，也没有「还没有激活码？」',
+  testWidgets('已激活：页面上找不到二维码，也没有「还没有激活码？」',
       (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
@@ -134,11 +114,10 @@ void main() {
       enforced: true,
     );
 
-    await tester.pumpWidget(buildSettings());
+    await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
-    await openLicenseCard(tester);
 
-    // 卡片确实展开了（正文在），只是购买入口不在。
+    // 状态卡还在，只是购买入口不在。
     expect(find.text('已激活'), findsWidgets);
     expect(find.byKey(qrKey), findsNothing);
     expect(find.text('还没有激活码？'), findsNothing);
@@ -151,12 +130,11 @@ void main() {
       enforced: true,
     );
 
-    await tester.pumpWidget(buildSettings());
+    await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
-    await openLicenseCard(tester);
     expect(find.byKey(qrKey), findsOneWidget);
 
-    // 页面上激活了：LicenseStore 通知，设置页跟着重建。
+    // 页面上激活了：LicenseStore 通知，页面跟着重建。
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.licensed,
       enforced: true,
@@ -173,9 +151,8 @@ void main() {
       enforced: true,
     );
 
-    await tester.pumpWidget(buildSettings());
+    await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
-    await openLicenseCard(tester);
 
     final image = find.descendant(
       of: find.byKey(qrKey),

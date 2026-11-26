@@ -17,6 +17,7 @@ import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/reminder_service.dart';
 import 'package:remindsync/sync/sync_settings.dart';
 import 'package:remindsync/ui/background.dart';
+import 'package:remindsync/ui/license_screen.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:remindsync/ui/theme.dart';
 
@@ -240,14 +241,19 @@ void main() {
     // 以前配过同步：告诉用户本机数据还在。
     expect(find.textContaining('本机数据仍在，激活后自动恢复'), findsOneWidget);
 
-    // 展开许可证：正文要把「停用了什么 / 还能用什么 / 怎么恢复」写清楚。
+    // 「许可证」现在是一整页：点进去把「停用了什么 / 还能用什么 / 怎么恢复」
+    // 写清楚。
     expect(find.text('未激活 · 试用已结束'), findsWidgets);
     await tapVisible(tester, find.text('许可证'));
+    expect(find.byType(LicenseScreen), findsOneWidget);
     expect(find.textContaining('已停用：外观自定义'), findsOneWidget);
     expect(find.textContaining('仍可用：本地待办'), findsOneWidget);
     expect(find.textContaining('数据没有丢'), findsOneWidget);
 
-    // 激活：同步卡片、外观卡片、立即同步按钮都回来。
+    // 回设置页：同步卡片、外观卡片、立即同步按钮都回来。
+    await tapVisible(tester, find.byIcon(Icons.arrow_back_ios_new_rounded));
+    expect(find.byType(LicenseScreen), findsNothing);
+
     activate();
     await tester.pumpAndSettle();
 
