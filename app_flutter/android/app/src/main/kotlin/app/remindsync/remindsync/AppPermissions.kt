@@ -3,6 +3,7 @@ package app.remindsync.remindsync
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -15,11 +16,12 @@ import android.view.accessibility.AccessibilityManager
 /**
  * 「权限」页在原生侧的那一半：查状态 + 打开对应的系统设置页。
  *
- * 一共九项，分成三类：
+ * 一共十项，分成三类：
  *
- *  * **查得到**（用官方 API，实时读）：通知、精确闹钟、全屏通知、悬浮窗、
- *    忽略电池优化、无障碍服务。以前这些状态在设置页里是写死的 `true`，
- *    用户明明关掉了通知还显示「已允许」——查不到就别显示，比显示错了强。
+ *  * **查得到**（用官方 API，实时读）：通知、精确闹钟、发送全屏通知、锁屏显示、
+ *    悬浮窗（后台弹出界面）、忽略电池优化、无障碍服务。以前这些状态在设置页里
+ *    是写死的 `true`，用户明明关掉了通知还显示「已允许」——查不到就别显示，
+ *    比显示错了强。
  *  * **部分查得到**：完全后台行为。只有「已在电池优化白名单里」这一个可读
  *    状态——在白名单里就说明没有任何 ROM 会再限制它，返回 true；不在白名单
  *    时既可能是没开、也可能是这台 ROM 没有这一档，如实返回 null。
@@ -39,6 +41,7 @@ object AppPermissions {
     private const val NOTIFICATIONS = "notifications"
     private const val EXACT_ALARM = "exactAlarm"
     private const val FULL_SCREEN_INTENT = "fullScreenIntent"
+    private const val LOCK_SCREEN = "lockScreen"
     private const val OVERLAY = "overlay"
     private const val BATTERY = "battery"
     private const val BACKGROUND_UNRESTRICTED = "backgroundUnrestricted"
@@ -47,7 +50,7 @@ object AppPermissions {
     private const val AUTOSTART = "autostart"
 
     /**
-     * 九项权限的当前状态，顺序与 Dart 侧 `PermissionBridge.all` 一致。
+     * 十项权限的当前状态，顺序与 Dart 侧 `PermissionBridge.all` 一致。
      *
      * `true` = 已开启，`false` = 没开，`null` = 查不到。
      */
@@ -55,6 +58,7 @@ object AppPermissions {
         NOTIFICATIONS to notificationsEnabled(context),
         EXACT_ALARM to canScheduleExactAlarms(context),
         FULL_SCREEN_INTENT to canUseFullScreenIntent(context),
+        LOCK_SCREEN to lockScreenVisible(context),
         OVERLAY to Settings.canDrawOverlays(context),
         BATTERY to ignoringBatteryOptimizations(context),
         BACKGROUND_UNRESTRICTED to backgroundUnrestricted(context),
@@ -92,6 +96,19 @@ object AppPermissions {
                 } else {
                     appDetails(activity)
                 }
+
+            // 锁屏显示：系统里叫「锁屏通知」，是**渠道级**的设置，藏在
+            // 通知 → 提醒同步 → 强提醒（锁屏全屏）→ 锁屏通知里。直接跳那条
+            // 渠道的设置页；渠道还没建出来（第一次都没触发过强提醒）就退回
+            // 应用的通知设置页。
+            LOCK_SCREEN -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, StrongAlarm.CHANNEL_ID)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+            }
 
             OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
                 .setData(packageUri)
@@ -168,6 +185,29 @@ object AppPermissions {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
             as? NotificationManager ?: return false
         return manager.canUseFullScreenIntent()
+    }
+
+    /**
+     * 强提醒在锁屏上能不能被看见。
+     *
+     * Android 8 起，「锁屏通知」是**通知渠道**上的一个属性
+     * （公开 / 私人 / 隐藏），用户可以在系统里改。渠道建出来时默认
+     * [Notification.VISIBILITY_PUBLIC]；用户改成「隐藏」之后，强提醒就只在
+     * 通知栏里躺着，锁屏上看不到——这正是用户抱怨「没弹出来」的常见原因之一。
+     *
+     * 渠道本身还没建出来（用户一次强提醒都没触发过）时读不到，返回 null，
+     * 界面写「需手动确认」，不猜。
+     */
+    private fun lockScreenVisible(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? NotificationManager ?: return null
+        val channel = runCatching {
+            manager.getNotificationChannel(StrongAlarm.CHANNEL_ID)
+        }.getOrNull() ?: return null
+        // VISIBILITY_SECRET = 隐藏；PUBLIC / PRIVATE 都还是会在锁屏上出现，
+        // 区别只是 PRIVATE 不显示正文。
+        return channel.lockscreenVisibility != Notification.VISIBILITY_SECRET
     }
 
     /** 本应用在不在电池优化白名单里。 */

@@ -6,24 +6,29 @@ import '../data/quick_add_bridge.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'haptics.dart';
+import 'permission_catalog.dart';
 import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
-/// 「权限」页：后台同步与提醒稳不稳，取决于这九项。
+/// 「权限」页：后台同步与提醒稳不稳，取决于这十项。
 ///
 /// 每一行都是**实时问系统**得到的状态，不是一拍脑袋写死的 `true`：
 ///
 ///  1. 通知 —— 到点才有东西弹出来；
 ///  2. 精确闹钟 —— Android 12+ 没有它就是「大概那个时候」；
-///  3. 全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
-///  4. 悬浮窗 —— 应用在后台时还能不能盖住屏幕；
-///  5. 忽略电池优化 —— 系统会不会把后台同步冻住；
-///  6. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
+///  3. 发送全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
+///  4. 锁屏显示 —— 系统里叫「锁屏通知」，藏得最深的一档；
+///  5. 悬浮窗 —— 系统里叫「后台弹出界面」，应用在后台时还能不能盖住屏幕；
+///  6. 忽略电池优化 —— 系统会不会把后台同步冻住；
+///  7. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
 ///     还有一档「无限制」，查不到就写「需手动确认」；
-///  7. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
-///  8. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
-///  9. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
+///  8. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
+///  9. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
+///  10. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
+///
+/// 十项按「提醒与响铃 / 后台运行 / 识别与辅助」分组，和系统设置里特殊权限
+/// 的分类对得上，用户在两边一项一项核的时候不用自己归类。
 ///
 /// 状态和跳转都在原生侧（见 `data/permission_bridge.dart` 与 Kotlin 的
 /// `AppPermissions`），这一页只负责画：图标 + 名称 + 状态 + 一行灰字 + 箭头。
@@ -159,6 +164,8 @@ class _PermissionScreenState extends State<PermissionScreen>
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    // 清单生成一次：每一项的名称和说明都要过一次 `tr()`，反复生成会拖慢整页。
+    final catalog = permissionCatalog();
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
@@ -178,27 +185,29 @@ class _PermissionScreenState extends State<PermissionScreen>
                 // 把「这不是你的错」说清楚，并给一个重试。
                 _introCard(),
                 const SizedBox(height: 12),
-                for (final key in PermissionBridge.all) ...[
-                  _PermissionRow(
-                    icon: _iconFor(key),
-                    name: _nameFor(key),
-                    description: _descriptionFor(key),
-                    // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全后台
-                    // 行为 / 后台锁定 / 自启动）就写「需手动确认」；整次查询失败
-                    // 则写「无法读取」，不猜。
-                    enabled: _statuses[key],
-                    known: !_loading,
-                    failed: _failed,
-                    onTap: () => _open(key),
-                  ),
-                  if (key == PermissionBridge.accessibility) ...[
-                    // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
-                    // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
-                    const SizedBox(height: 12),
-                    const _ClipSourcesCard(),
+                for (final group in PermissionGroup.values) ...[
+                  _groupHeader(group),
+                  for (final item in permissionsInGroup(catalog, group)) ...[
+                    _PermissionRow(
+                      icon: item.icon,
+                      name: item.name,
+                      description: item.description,
+                      // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全
+                      // 后台行为 / 后台锁定 / 自启动）就写「需手动确认」；整次
+                      // 查询失败则写「无法读取」，不猜。
+                      enabled: _statuses[item.key],
+                      known: !_loading,
+                      failed: _failed,
+                      onTap: () => _open(item.key),
+                    ),
+                    if (item.key == PermissionBridge.accessibility) ...[
+                      // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
+                      // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
+                      const SizedBox(height: 12),
+                      const _ClipSourcesCard(),
+                    ],
                     const SizedBox(height: 10),
-                  ] else
-                    const SizedBox(height: 10),
+                  ],
                 ],
                 if (_loading)
                   Padding(
@@ -311,79 +320,23 @@ class _PermissionScreenState extends State<PermissionScreen>
     );
   }
 
-  static IconData _iconFor(String key) {
-    switch (key) {
-      case PermissionBridge.notifications:
-        return Icons.notifications_none_rounded;
-      case PermissionBridge.exactAlarm:
-        return Icons.alarm_rounded;
-      case PermissionBridge.fullScreen:
-        return Icons.fullscreen_rounded;
-      case PermissionBridge.overlay:
-        return Icons.layers_rounded;
-      case PermissionBridge.battery:
-        return Icons.battery_saver_rounded;
-      case PermissionBridge.backgroundUnrestricted:
-        return Icons.bolt_rounded;
-      case PermissionBridge.backgroundLock:
-        return Icons.lock_outline_rounded;
-      case PermissionBridge.accessibility:
-        return Icons.accessibility_new_rounded;
-      case PermissionBridge.autostart:
-        return Icons.restart_alt_rounded;
-      default:
-        return Icons.shield_outlined;
-    }
-  }
-
-  static String _nameFor(String key) {
-    switch (key) {
-      case PermissionBridge.notifications:
-        return tr('通知');
-      case PermissionBridge.exactAlarm:
-        return tr('精确闹钟');
-      case PermissionBridge.fullScreen:
-        return tr('全屏通知');
-      case PermissionBridge.overlay:
-        return tr('悬浮窗');
-      case PermissionBridge.battery:
-        return tr('忽略电池优化');
-      case PermissionBridge.backgroundUnrestricted:
-        return tr('完全后台行为');
-      case PermissionBridge.backgroundLock:
-        return tr('后台锁定');
-      case PermissionBridge.accessibility:
-        return tr('无障碍服务');
-      case PermissionBridge.autostart:
-        return tr('自启动（部分国产 ROM）');
-      default:
-        return key;
-    }
-  }
-
-  static String _descriptionFor(String key) {
-    switch (key) {
-      case PermissionBridge.notifications:
-        return tr('提醒才能在到点时弹出');
-      case PermissionBridge.exactAlarm:
-        return tr('提醒才能准点（Android 12+）');
-      case PermissionBridge.fullScreen:
-        return tr('允许全屏提醒：锁屏上才能全屏弹出强提醒（Android 14+）');
-      case PermissionBridge.overlay:
-        return tr('应用切到后台时仍能弹出提醒');
-      case PermissionBridge.battery:
-        return tr('系统才不会把后台同步冻结');
-      case PermissionBridge.backgroundUnrestricted:
-        return tr('应用 → 电池 → 无限制；部分 ROM 才有这一档，查不到就手动确认');
-      case PermissionBridge.backgroundLock:
-        return tr('在任务列表里下拉这张卡片，点「锁定」；各 ROM 手势不同，查不到');
-      case PermissionBridge.accessibility:
-        return tr('用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。');
-      case PermissionBridge.autostart:
-        return tr('在系统设置 → 应用 → 自启动里打开；开机后能自动运行');
-      default:
-        return '';
-    }
+  /// 分组小标题：把十项权限按「提醒与响铃 / 后台运行 / 识别与辅助」分开。
+  ///
+  /// 系统设置里的特殊权限也是按类排的，用户在那边一项一项对的时候，这边
+  /// 同样分组，两边的顺序才对得上。
+  Widget _groupHeader(PermissionGroup group) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 6, left: 2),
+      child: Text(
+        permissionGroupTitle(group),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+          color: AppColors.inkTertiary,
+        ),
+      ),
+    );
   }
 }
 
@@ -463,11 +416,19 @@ class _PermissionRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          !known ? tr('…') : _statusLabel(),
+                          permissionStatusLabel(
+                            enabled,
+                            known: known,
+                            failed: failed,
+                          ),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: _statusColor(),
+                            color: permissionStatusColor(
+                              enabled,
+                              known: known,
+                              failed: failed,
+                            ),
                           ),
                         ),
                       ],
@@ -499,18 +460,6 @@ class _PermissionRow extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _statusLabel() {
-    if (failed) return tr('无法读取');
-    if (enabled == null) return tr('需手动确认');
-    return enabled! ? tr('已开启') : tr('未开启');
-  }
-
-  Color _statusColor() {
-    if (failed) return AppColors.inkTertiary;
-    if (enabled == null) return AppColors.inkTertiary;
-    return enabled! ? AppColors.priorityLow : AppColors.priorityHigh;
   }
 }
 

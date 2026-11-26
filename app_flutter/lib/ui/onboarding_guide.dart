@@ -4,17 +4,22 @@ import '../data/onboarding.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'app_icons.dart';
+import 'onboarding_permissions.dart';
 import 'theme.dart';
 
 /// 新手引导里的一页。
 ///
 /// 每页四样东西：一枚大图标、主标题、2–3 行「怎么用」的说明。标题和正文在
 /// [onboardingPages] 里已经过 `tr()`，切语言会跟着变。
+///
+/// [extra] 是可选的额外内容：最后一页用它挂上「权限配置」面板——那一页不再
+/// 只是讲道理，而是让用户当场就能把权限放开。
 class OnboardingGuidePage {
   const OnboardingGuidePage({
     required this.icon,
     required this.title,
     required this.lines,
+    this.extra,
   });
 
   /// 图标 SVG（与全应用同一套 [AppIcons] 线性图标）。
@@ -25,6 +30,9 @@ class OnboardingGuidePage {
 
   /// 2–3 行具体说明：讲这个功能在哪里、怎么用，不写空话。
   final List<String> lines;
+
+  /// 说完之后还要给用户做点什么的一页，就在这里挂东西（最后一页的权限面板）。
+  final WidgetBuilder? extra;
 }
 
 /// 引导的六页内容。
@@ -82,10 +90,11 @@ List<OnboardingGuidePage> onboardingPages() => [
         icon: AppIcons.bell,
         title: tr('把权限开齐，提醒才不会被系统掐掉'),
         lines: [
-          tr('通知权限决定提醒能不能弹出来；Android 12+ 还要允许精确闹钟。'),
-          tr('忽略电池优化后，后台同步和提醒才不会被系统冻结。'),
-          tr('「设置 → 权限」一页就能逐项检查，缺哪项点哪项去开启。'),
+          tr('下面每一项点一下，就跳到系统设置里对应的那一档。'),
+          tr('开得越全，提醒越准，也越不容易被系统悄悄拦下。'),
         ],
+        // 最后一页不只讲道理：把除无障碍外的全部权限列出来，当场就能放开。
+        extra: (context) => const OnboardingPermissionsPanel(),
       ),
     ];
 
@@ -373,6 +382,11 @@ class _GuidePageBody extends StatelessWidget {
                         ],
                       ),
                     ),
+                  // 最后一页的权限面板：说明下面就是「现在就能做的事」。
+                  if (page.extra != null) ...[
+                    const SizedBox(height: AppGap.gapSm),
+                    page.extra!(context),
+                  ],
                 ],
               ),
             ],

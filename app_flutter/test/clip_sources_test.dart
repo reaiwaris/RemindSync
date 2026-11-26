@@ -101,10 +101,12 @@ void main() {
       greaterThan(accessibility.bottom),
       reason: '「识别来源」要排在「无障碍服务」下面',
     );
-    // 中间只隔了下一页的「自启动」，不能跑到页面最底下。
+    // 权限按组排之后，无障碍落在最后一组（「识别与辅助」），
+    // 「自启动」归到「后台运行」，排在它前面。
     expect(
-      tester.getRect(find.text('自启动（部分国产 ROM）')).top,
-      greaterThan(clipSection.bottom),
+      accessibility.top,
+      greaterThan(tester.getRect(find.text('自启动（部分国产 ROM）')).bottom),
+      reason: '无障碍是最后一组权限，识别来源就贴在它下面',
     );
   });
 

@@ -258,6 +258,21 @@ const Map<String, String> uiEn = {
       'Ignoring battery optimisation keeps background sync and reminders from being frozen.',
   '「设置 → 权限」一页就能逐项检查，缺哪项点哪项去开启。':
       'The Settings → Permissions page lists them all — tap any missing one to enable it.',
+  // 最后一页：权限面板
+  '下面每一项点一下，就跳到系统设置里对应的那一档。':
+      'Tap any row and it jumps straight to that setting in system settings.',
+  '开得越全，提醒越准，也越不容易被系统悄悄拦下。':
+      'The more you allow, the more accurate reminders get — and the less the system quietly blocks them.',
+  '已放开 {granted} / {total} 项': '{granted} of {total} allowed',
+  '还有 {n} 项没开。点一下就能跳到系统设置里放开，提醒会更准。':
+      '{n} still off. Tap one to open it in system settings — reminders get more accurate.',
+  '都开好了，提醒会按你设的时间准点响。':
+      'All set — reminders will sound right on time.',
+  '没能读取系统权限状态': 'Could not read the system permission state',
+  '不影响任务的增删改；稍后在「设置 → 权限」里再核对一次。':
+      'Adding and editing tasks still works; check again later under Settings → Permissions.',
+  '无障碍服务不在这里：它只用来识别你复制的内容，和提醒准不准无关。':
+      'The accessibility service is not listed here: it only recognises text you copy, and has nothing to do with reminder accuracy.',
   '开始使用': 'Start using it',
   '第 {n} 页，共 {total} 页': 'Step {n} of {total}',
 };

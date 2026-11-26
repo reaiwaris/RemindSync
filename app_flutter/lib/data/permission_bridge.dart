@@ -1,14 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// 九项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
+/// 十项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
 ///
 /// **状态判断全部交给 Kotlin**，Dart 侧「只负责展示」：
 ///
 ///  * 通知 —— `NotificationManager.areNotificationsEnabled()`；
 ///  * 精确闹钟 —— `AlarmManager.canScheduleExactAlarms()`（Android 12+）；
-///  * 全屏通知 —— `NotificationManager.canUseFullScreenIntent()`（Android 14+）；
-///  * 悬浮窗 —— `Settings.canDrawOverlays()`；
+///  * 发送全屏通知 —— `NotificationManager.canUseFullScreenIntent()`（Android 14+）；
+///  * 锁屏显示 —— 强提醒渠道的 `lockscreenVisibility`（系统里叫「锁屏通知」）；
+///  * 悬浮窗 —— `Settings.canDrawOverlays()`（系统里叫「后台弹出界面」）；
 ///  * 忽略电池优化 —— `PowerManager.isIgnoringBatteryOptimizations()`；
 ///  * 完全后台行为 —— 部分 ROM 才有这一档（应用 → 电池 → 无限制）。系统里
 ///    只有「是否在电池优化白名单」这一个可读状态：在白名单 = true（没有任何
@@ -26,10 +27,13 @@ class PermissionBridge {
   /// 与 Kotlin 侧 `AppPermissions.CHANNEL` 逐字一致。
   static const MethodChannel channel = MethodChannel('app.remindsync/permissions');
 
-  /// 九个 id，和 Kotlin 侧 `when (key)` 的字符串逐字一致。
+  /// 十个 id，和 Kotlin 侧 `when (key)` 的字符串逐字一致。
   static const String notifications = 'notifications';
   static const String exactAlarm = 'exactAlarm';
   static const String fullScreen = 'fullScreenIntent';
+
+  /// 锁屏显示：系统里叫「锁屏通知」，是通知渠道上的一个开关。
+  static const String lockScreen = 'lockScreen';
   static const String overlay = 'overlay';
   static const String battery = 'battery';
   static const String backgroundUnrestricted = 'backgroundUnrestricted';
@@ -37,12 +41,13 @@ class PermissionBridge {
   static const String accessibility = 'accessibility';
   static const String autostart = 'autostart';
 
-  /// 权限页的显示顺序：影响「提醒能不能真的响」的排前面，
+  /// 权限的显示顺序：影响「提醒能不能真的响」的排前面，
   /// 「复制后能不能识别」那一项（无障碍）排在后面。
   static const List<String> all = <String>[
     notifications,
     exactAlarm,
     fullScreen,
+    lockScreen,
     overlay,
     battery,
     backgroundUnrestricted,

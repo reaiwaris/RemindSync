@@ -15,6 +15,7 @@ import 'package:remindsync/data/onboarding.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/app_icons.dart';
 import 'package:remindsync/ui/onboarding_guide.dart';
+import 'package:remindsync/ui/onboarding_permissions.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:remindsync/ui/theme.dart';
 
@@ -162,6 +163,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(guideNext(), findsNothing);
     expect(shouldShowOnboarding, isFalse);
+  });
+
+  testWidgets('最后一页挂的是权限配置面板：除无障碍外全部列出', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(const MaterialApp(home: OnboardingGuideScreen()));
+    await tester.pumpAndSettle();
+
+    // 翻到最后一页。
+    for (var i = 0; i < 5; i++) {
+      await tapNext(tester);
+    }
+    expect(find.text('开始使用'), findsOneWidget);
+    expect(find.byType(OnboardingPermissionsPanel), findsOneWidget);
+
+    // 面板里逐项列权限（无障碍不在其中）。
+    expect(find.text('锁屏显示'), findsOneWidget);
+    expect(find.text('悬浮窗（后台弹出界面）'), findsOneWidget);
+    expect(find.text('发送全屏通知'), findsOneWidget);
+    expect(find.text('无障碍服务'), findsNothing);
   });
 
   testWidgets('左右滑动也能翻页（不只是按按钮）', (tester) async {

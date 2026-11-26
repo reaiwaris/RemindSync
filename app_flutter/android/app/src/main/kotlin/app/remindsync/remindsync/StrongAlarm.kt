@@ -60,7 +60,8 @@ object StrongAlarm {
      * 长震（`0,800,400,800`），想换成新节奏就只能另开一条渠道——名字和说明
      * 照旧，用户在系统设置里看到的还是「强提醒（锁屏全屏）」。
      */
-    private const val CHANNEL_ID = "reminders_strong_lock_v2"
+    /** 强提醒渠道 id。权限页要读它的锁屏可见性，所以不能是 private。 */
+    internal const val CHANNEL_ID = "reminders_strong_lock_v2"
 
     /** 上一版渠道：留着会被系统通知设置列成两个相近的名字，这里建新渠道时删掉。 */
     private const val OLD_CHANNEL_ID = "reminders_strong_lock"

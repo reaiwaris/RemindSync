@@ -356,6 +356,18 @@ final Map<String, String> settingsEn = {
       'These decide whether reminders actually sound and whether the system freezes background work. Tap a row to change it in system settings; this page re-reads the state when you come back.',
   '正在读取系统权限…': 'Reading system permissions…',
   '全屏通知': 'Full-screen notifications',
+  // 权限分组与新增的特殊权限：名字要和系统设置里那一项对得上，
+  // 用户在设置里看到「后台弹出界面」，这里也得是同一个说法。
+  '提醒与响铃': 'Reminders & alerts',
+  '后台运行': 'Background running',
+  '识别与辅助': 'Recognition & help',
+  '发送全屏通知': 'Send full-screen notifications',
+  '锁屏显示': 'Show on the lock screen',
+  '锁屏上能看见提醒内容（系统里叫「锁屏通知」）':
+      'So reminder content is visible on the lock screen (called “Lock screen notifications” in system settings)',
+  '悬浮窗（后台弹出界面）': 'Overlay (background pop-ups)',
+  '应用切到后台时仍能弹出提醒窗口':
+      'So reminder windows can still pop up while the app is in the background',
   '悬浮窗': 'Overlay',
   '忽略电池优化': 'Ignore battery optimisation',
   '完全后台行为': 'Unrestricted background',
