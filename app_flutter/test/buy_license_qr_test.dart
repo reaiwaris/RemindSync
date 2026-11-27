@@ -78,10 +78,10 @@ void main() {
     expect(find.byKey(qrKey), findsOneWidget);
     expect(find.text('还没有激活码？'), findsOneWidget);
     expect(
-      find.text('扫码购买激活码 · 购买后把激活码粘贴到上面的输入框'),
+      find.text('扫码购买激活码 · 购买后把激活码粘贴到下面的「输入激活码」里'),
       findsOneWidget,
     );
-    // 图片按 160dp 限宽。
+    // 图片按 180dp 限宽：不再能点开放大，就得保证本身够大才扫得稳。
     final image = tester.widget<Image>(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
@@ -89,7 +89,7 @@ void main() {
     final imageSize = tester.getSize(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
-    expect(imageSize.width, 160);
+    expect(imageSize.width, 180);
   });
 
   testWidgets('试用已结束（fullAccess 为 false）：二维码可见', (tester) async {
@@ -144,7 +144,7 @@ void main() {
     expect(find.byKey(qrKey), findsNothing);
   });
 
-  testWidgets('点二维码会打开放大的大图', (tester) async {
+  testWidgets('点二维码不会打开放大的大图', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -163,11 +163,34 @@ void main() {
     await tester.tap(image);
     await tester.pumpAndSettle();
 
-    expect(find.byType(InteractiveViewer), findsOneWidget);
-
-    await tester.tapAt(const Offset(8, 8));
-    await tester.pumpAndSettle();
+    // 整页的照片一律不放大：点哪儿都不会弹出一张大图。
     expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
+  });
+
+  testWidgets('点功能对比图也不会打开放大的大图', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    final compare = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          (widget.image as AssetImage).assetName ==
+              'assets/images/license-compare.png',
+    );
+    await tester.ensureVisible(compare);
+    await tester.pumpAndSettle();
+    await tester.tap(compare);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('最上方是银行卡样式的许可证卡：未激活是紫卡，已激活是白卡',

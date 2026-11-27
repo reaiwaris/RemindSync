@@ -54,7 +54,8 @@ class LicenseScreen extends StatelessWidget {
               children: [
                 _header(context),
                 const SizedBox(height: 18),
-                const _LicenseHeroCard(),
+                // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
+                const _LicenseHeroSection(),
                 const SizedBox(height: 14),
                 const _StatusStrip(),
                 const SizedBox(height: 24),
@@ -62,8 +63,6 @@ class LicenseScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 const _CompareImage(),
                 const SizedBox(height: 24),
-                const _BuyBlock(),
-                const SizedBox(height: 14),
                 const _ActivateButton(),
                 const SizedBox(height: 22),
                 const _LicenseNotes(),
@@ -127,59 +126,196 @@ Widget _sectionLabel(String text) => Padding(
       ),
     );
 
-/// 最上方那张银行卡样式的许可证。
+/// 最上方那张银行卡样式的许可证 —— 连同它下面那块可展开的内容。
 ///
-/// 未激活 = 紫色那张，已激活 = 白色那张。点一下放大：卡片上带着购买二维码，
-/// 放大之后才扫得稳。
-class _LicenseHeroCard extends StatelessWidget {
-  const _LicenseHeroCard();
+/// 这张卡**不再能点开放大**：整页里的照片一律不放大，卡面、二维码、对比图
+/// 都按原样摆着。它现在是一个 disclosure（可展开控件）：
+///
+///  * 已激活：卡片下面是收着的，点一下才展开「许可证 ID / 签发日期 / 设备数」；
+///  * 没激活：购买二维码默认摊开（扫码是主路径，不该藏起来），点一下能收起。
+///
+/// 两种状态共用卡片下面那一个槽位，内容跟着授权状态走。
+class _LicenseHeroSection extends StatefulWidget {
+  const _LicenseHeroSection();
+
+  @override
+  State<_LicenseHeroSection> createState() => _LicenseHeroSectionState();
+}
+
+class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
+  /// 展开状态。null = 跟着授权状态走（已激活收起、没激活摊开）；用户点过之后
+  /// 记下 true / false，尊重用户自己的选择。
+  bool? _expanded;
+
+  /// 上一次渲染时的授权状态。状态变了就把展开状态交还给默认：刚激活的时
+  /// 面板该是收着的，不该还留着试用期的二维码。
+  Entitlement? _lastEntitlement;
+
+  /// 展开 / 收起。卡片本身和卡片下面那行提示都调它。
+  void _toggle() {
+    Haptics.select();
+    setState(() {
+      final licensed = LicenseStore.instance.entitlement == Entitlement.licensed;
+      _expanded = !(_expanded ?? !licensed);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: LicenseStore.instance,
       builder: (context, _) {
-        final licensed = LicenseStore.instance.entitlement == Entitlement.licensed;
-        final asset = licensed ? _cardActiveAsset : _cardTrialAsset;
-        return Semantics(
-          button: true,
-          label: licensed ? tr('已激活的许可证') : tr('未激活的许可证'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => showLicenseImage(context, asset),
-            child: AspectRatio(
-              // 卡片原图是 6400×3600（16:9）。
-              aspectRatio: 16 / 9,
-              child: Image.asset(
-                asset,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
-                errorBuilder: (context, error, stackTrace) =>
-                    _heroFallback(licensed),
-              ),
+        final store = LicenseStore.instance;
+        final licensed = store.entitlement == Entitlement.licensed;
+        if (_lastEntitlement != store.entitlement) {
+          _lastEntitlement = store.entitlement;
+          _expanded = null;
+        }
+        final expanded = _expanded ?? !licensed;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _card(licensed, expanded),
+            const SizedBox(height: 6),
+            _toggleRow(licensed, expanded),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: licensed
+                          ? _LicenseDetailPanel(info: store.info)
+                          : const _BuyBlock(),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
-          ),
+          ],
         );
       },
     );
   }
 
-  /// 图片没加载出来时的占位：一张同尺寸的深色卡，形状对得上，页面不会塌。
-  Widget _heroFallback(bool licensed) {
-    return Container(
-      decoration: BoxDecoration(
-        color: licensed ? const Color(0xFF2A2A2C) : const Color(0xFF232326),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.vpn_key_rounded,
-        size: 34,
-        color: Color(0xFFB39CFF),
+  /// 卡片本体：颜色即状态，点一下展开 / 收起下面那块。
+  Widget _card(bool licensed, bool expanded) {
+    final asset = licensed ? _cardActiveAsset : _cardTrialAsset;
+    return Semantics(
+      container: true,
+      button: true,
+      expanded: expanded,
+      label: licensed ? tr('已激活的许可证') : tr('未激活的许可证'),
+      child: GestureDetector(
+        key: const ValueKey('license_hero_card'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggle,
+        child: AspectRatio(
+          // 卡片原图是 6400×3600（16:9）。
+          aspectRatio: 16 / 9,
+          child: Image.asset(
+            asset,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
+            errorBuilder: (context, error, stackTrace) =>
+                _heroFallback(licensed),
+          ),
+        ),
       ),
     );
   }
+
+  /// 卡片下面那行提示：说清楚现在点一下会发生什么。
+  ///
+  /// 卡片是一张图，光看图不知道能不能点；这行字把「点一下会展开什么」写出来，
+  /// 用户才知道该往哪儿点。
+  Widget _toggleRow(bool licensed, bool expanded) {
+    return Semantics(
+      button: true,
+      expanded: expanded,
+      child: GestureDetector(
+        key: const ValueKey('license_hero_toggle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              Icon(
+                expanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: AppColors.inkTertiary,
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  expanded
+                      ? tr('收起')
+                      : (licensed
+                          ? tr('查看许可证信息')
+                          : tr('显示购买二维码')),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.inkTertiary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 展开区里那一块「已激活信息」。
+///
+/// 许可证 ID / 签发日期 / 设备数放在这里，而不是一直摊在状态条上：平时占着
+/// 屏幕也没什么用，用户点卡片的时候才想看。
+class _LicenseDetailPanel extends StatelessWidget {
+  const _LicenseDetailPanel({required this.info});
+
+  final LicenseInfo? info;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _detailRow(tr('许可证 ID'), info?.shortId ?? '—'),
+          const SizedBox(height: 8),
+          _detailRow(tr('签发日期'), info?.issuedDay ?? '—'),
+          const SizedBox(height: 8),
+          _detailRow(tr('最多设备数'), info == null ? '—' : '${info!.maxDevices}'),
+        ],
+      ),
+    );
+  }
+}
+
+/// 图片没加载出来时的占位：一张同尺寸的深色卡，形状对得上，页面不会塌。
+Widget _heroFallback(bool licensed) {
+  return Container(
+    decoration: BoxDecoration(
+      color: licensed ? const Color(0xFF2A2A2C) : const Color(0xFF232326),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    alignment: Alignment.center,
+    child: const Icon(
+      Icons.vpn_key_rounded,
+      size: 34,
+      color: Color(0xFFB39CFF),
+    ),
+  );
 }
 
 /// 状态条：试用期还剩几天 / 已激活的许可证信息 / 试用结束停用了什么。
@@ -208,21 +344,13 @@ class _StatusStrip extends StatelessWidget {
               progress: _TrialProgress(left: store.trialDaysLeft),
             );
           case Entitlement.licensed:
-            final info = store.info;
+            // 许可证的细节（ID / 签发日期 / 设备数）挪到卡片下面的展开区了，
+            // 这里只留一句话的状态，别把要紧的信息摊在屏幕上占地方。
             return _strip(
               icon: Icons.check_rounded,
               iconColor: AppColors.priorityLow,
-              title: tr('已激活 · {id}', args: {'id': info?.shortId ?? '—'}),
+              title: tr('已激活'),
               subtitle: tr('永久全功能可用：同步、强提醒、外观自定义都已解锁。'),
-              detail: info == null
-                  ? null
-                  : Column(
-                      children: [
-                        _detailRow(tr('许可证 ID'), info.shortId),
-                        _detailRow(tr('签发日期'), info.issuedDay),
-                        _detailRow(tr('最多设备数'), '${info.maxDevices}'),
-                      ],
-                    ),
             );
           case Entitlement.free:
             return _strip(
@@ -347,27 +475,24 @@ class _TrialProgress extends StatelessWidget {
   }
 }
 
-/// 状态条里的一行「标签：值」。
-Widget _detailRow(String label, String value) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
-            ),
+/// 展开区里的一行「标签：值」。
+Widget _detailRow(String label, String value) => Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink,
-            ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
           ),
-        ],
-      ),
+        ),
+      ],
     );
 
 /// 状态条里的一段说明。
@@ -382,37 +507,29 @@ Widget _detailLine(String text, {bool muted = false}) => Text(
 
 /// 功能对比图。
 ///
-/// 这张图把「普通 / 激活后」的差别一次说清楚。点一下能放大：图里的字在手机
-/// 上本来就小，放大才看得清。
+/// 这张图把「普通 / 激活后」的差别一次说清楚。**不能点开放大**——整页的照片
+/// 一律按原样摆着，点哪儿都不会弹出一张大图。
 class _CompareImage extends StatelessWidget {
   const _CompareImage();
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tr('放大查看功能对比'),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showLicenseImage(context, _compareAsset),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.base),
-          child: Image.asset(
-            _compareAsset,
-            width: double.infinity,
-            // 原图 6400×5192，比例照原样来，不拉伸。
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.base),
-              ),
-              child: Text(
-                tr('功能对比图没能加载出来。'),
-                style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
-              ),
-            ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.base),
+      child: Image.asset(
+        _compareAsset,
+        width: double.infinity,
+        // 原图 6400×5192，比例照原样来，不拉伸。
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.base),
+          ),
+          child: Text(
+            tr('功能对比图没能加载出来。'),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
           ),
         ),
       ),
@@ -461,35 +578,28 @@ class _BuyBlock extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                tr('扫码购买激活码 · 购买后把激活码粘贴到上面的输入框'),
+                tr('扫码购买激活码 · 购买后把激活码粘贴到下面的「输入激活码」里'),
                 style: TextStyle(
                     fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
               ),
               const SizedBox(height: 14),
+              // 二维码不能点开放大，所以限宽给到 180dp：够大才扫得稳。
               Center(
-                child: Semantics(
-                  button: true,
-                  label: tr('查看购买二维码大图'),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => showLicenseImage(context, _buyQrAsset),
-                    child: ClipRRect(
-                      // 圆角和卡片本身一致：图贴在卡片里，不该出现第二种圆角。
-                      borderRadius: AppRadius.card,
-                      // 限宽 160dp；先按正方形占好位置——图片是异步解码的，
-                      // 不占位的话卡片会先塌一下、再被撑开。
-                      child: SizedBox(
-                        width: 160,
-                        height: 160,
-                        child: Image.asset(
-                          _buyQrAsset,
-                          fit: BoxFit.contain,
-                          // 图挂了（打包漏了资产 / 文件坏了）也不能把整张卡片
-                          // 带崩：换成一段说明，用户照样知道去哪儿买。
-                          errorBuilder: (context, error, stackTrace) =>
-                              _buyLicenseQrFallback(),
-                        ),
-                      ),
+                child: ClipRRect(
+                  // 圆角和卡片本身一致：图贴在卡片里，不该出现第二种圆角。
+                  borderRadius: AppRadius.card,
+                  // 先按正方形占好位置——图片是异步解码的，不占位的话卡片
+                  // 会先塌一下、再被撑开。
+                  child: SizedBox(
+                    width: 180,
+                    height: 180,
+                    child: Image.asset(
+                      _buyQrAsset,
+                      fit: BoxFit.contain,
+                      // 图挂了（打包漏了资产 / 文件坏了）也不能把整张卡片
+                      // 带崩：换成一段说明，用户照样知道去哪儿买。
+                      errorBuilder: (context, error, stackTrace) =>
+                          _buyLicenseQrFallback(),
                     ),
                   ),
                 ),
@@ -505,7 +615,7 @@ class _BuyBlock extends StatelessWidget {
 /// 二维码加载失败时的兜底说明。
 Widget _buyLicenseQrFallback() {
   return Container(
-    width: 160,
+    width: 180,
     height: 120,
     padding: const EdgeInsets.all(12),
     alignment: Alignment.center,
@@ -519,47 +629,6 @@ Widget _buyLicenseQrFallback() {
       textAlign: TextAlign.center,
       style:
           TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
-    ),
-  );
-}
-
-/// 放一张图出来看：再点一下关掉。
-///
-/// 许可证卡片上的二维码、功能对比图，缩在屏幕上都不够大，扫不清也看不清。
-Future<void> showLicenseImage(BuildContext context, String asset) async {
-  Haptics.select();
-  final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(dialogContext).pop(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: ClipRRect(
-            borderRadius: AppRadius.card,
-            child: InteractiveViewer(
-              maxScale: 4,
-              child: Image.asset(
-                asset,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  padding: const EdgeInsets.all(24),
-                  color: AppColors.surface,
-                  child: Text(
-                    tr('图片没能加载出来。'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     ),
   );
 }

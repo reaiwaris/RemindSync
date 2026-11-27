@@ -304,9 +304,11 @@ final Map<String, String> settingsEn = {
   '激活后可用': 'Available after activation',
   '激活后': 'After activation',
   '还没有激活码？': 'No code yet?',
-  '扫码购买激活码 · 购买后把激活码粘贴到上面的输入框':
-      'Scan to buy a code · paste it into the box above afterwards',
-  '查看购买二维码大图': 'View the purchase QR code',
+  '扫码购买激活码 · 购买后把激活码粘贴到下面的「输入激活码」里':
+      'Scan to buy a code · paste it into “Enter activation code” below afterwards',
+  '收起': 'Collapse',
+  '查看许可证信息': 'View license details',
+  '显示购买二维码': 'Show the purchase QR code',
   '购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。':
       'The purchase QR code could not load. Search for “RemindSync” on Afdian to buy a code.',
   '激活成功，强提醒与同步已解锁': 'Activated — strong reminders and sync are unlocked',
@@ -357,9 +359,7 @@ final Map<String, String> settingsEn = {
   // 许可证页：银行卡样式的卡片 + 权限页的「后台弹出界面」
   '已激活的许可证': 'Activated license',
   '未激活的许可证': 'Not activated yet',
-  '放大查看功能对比': 'Enlarge the feature comparison',
   '功能对比图没能加载出来。': 'The feature comparison could not load.',
-  '图片没能加载出来。': 'The image could not load.',
   '后台弹出界面': 'Background pop-ups',
   '应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）':
       'The app can be drawn over other apps (called “Display over other apps” in system settings)',

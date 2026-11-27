@@ -11,22 +11,14 @@ import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
-/// 这一页的垂直节奏。
+/// 这一页的垂直节奏：**只有一个间距**。
 ///
-/// 一页里所有上下间距都从这几个数里取，不在别处写死：
+/// 之前页面上散着 6 / 8 / 10 / 12 / 24 好几个数，拼出来的节奏是「分组标题上
+/// 面空一大块、下面只留一点点」，标题被压在上方，整页看着像没对齐。
 ///
-///  * [_headerGap] —— 页首标题和引言卡之间；
-///  * [_blockGap] —— 大块之间（引言卡 → 第一组、组 → 组）；
-///  * [_titleGap] —— 分组标题和它下面第一行之间；
-///  * [_rowGap] —— 行与行之间。
-///
-/// 之前这几处各写各的（10 / 12 / 6），拼出来的节奏是「组头上方 16、组头
-/// 下方 6」，标题被压在上方，下面空一截——看上去像没对齐。现在统一成
-/// 「块之间宽、行之间窄」，整页的疏密是同一套。
-const double _headerGap = 20;
-const double _blockGap = 24;
-const double _titleGap = 8;
-const double _rowGap = 8;
+/// 现在引言卡、分组标题、权限行——所有上下相邻的元素之间都只用这一个数。
+/// 一次分组靠标题本身的字重和颜色区分，不靠额外的空白。
+const double _gap = 12;
 
 /// 「权限」页：后台同步与提醒稳不稳，取决于这十一项。
 ///
@@ -202,21 +194,21 @@ class _PermissionScreenState extends State<PermissionScreen>
                   20, topInset(context) + 6, 20, bottomInset(context) + 28),
               children: [
                 _header(),
-                const SizedBox(height: _headerGap),
+                const SizedBox(height: _gap),
                 // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
                 // 把「这不是你的错」说清楚，并给一个重试。
                 _introCard(),
                 for (final group in PermissionGroup.values) ...[
-                  const SizedBox(height: _blockGap),
+                  const SizedBox(height: _gap),
                   _groupHeader(group),
-                  const SizedBox(height: _titleGap),
+                  const SizedBox(height: _gap),
                   ..._groupRows(
                     permissionsInGroup(catalog, group),
                   ),
                 ],
                 if (_loading)
                   Padding(
-                    padding: const EdgeInsets.only(top: _blockGap),
+                    padding: const EdgeInsets.only(top: _gap),
                     child: Text(
                       tr('正在读取系统权限…'),
                       style: TextStyle(
@@ -233,14 +225,14 @@ class _PermissionScreenState extends State<PermissionScreen>
 
   /// 一组里的所有行。
   ///
-  /// 行与行之间的间距由 [_rowGap] 统一给，**最后一行后面不留空隙**：下一组
-  /// 的间距由分组前那个 [_blockGap] 负责。否则组尾会多出一截空行，整页的
+  /// 行与行之间的间距由 [_gap] 统一给，**最后一行后面不留空隙**：下一组
+  /// 的间距由分组前那个 [_gap] 负责。否则组尾会多出一截空行，整页的
   /// 节奏就乱了。
   List<Widget> _groupRows(List<PermissionDescriptor> items) {
     final widgets = <Widget>[];
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
-      if (i > 0) widgets.add(const SizedBox(height: _rowGap));
+      if (i > 0) widgets.add(const SizedBox(height: _gap));
       widgets.add(
         _PermissionRow(
           icon: item.icon,
@@ -259,7 +251,7 @@ class _PermissionScreenState extends State<PermissionScreen>
         // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
         // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
         widgets
-          ..add(const SizedBox(height: _rowGap))
+          ..add(const SizedBox(height: _gap))
           ..add(const _ClipSourcesCard());
       }
     }
@@ -365,8 +357,8 @@ class _PermissionScreenState extends State<PermissionScreen>
   /// 系统设置里的特殊权限也是按类排的，用户在那边一项一项对的时候，这边
   /// 同样分组，两边的顺序才对得上。
   ///
-  /// 标题自己不带上下留白：上面那段由 [_blockGap] 给，下面那段由 [_titleGap]
-  /// 给——留白只有一个来源，才不会算出两个加不上的数。
+  /// 标题自己不带上下留白：上面那段和下面那段都由 [_gap] 给——留白只有
+  /// 一个来源，才不会算出两个加不上的数。
   Widget _groupHeader(PermissionGroup group) {
     return Padding(
       padding: const EdgeInsets.only(left: 2),

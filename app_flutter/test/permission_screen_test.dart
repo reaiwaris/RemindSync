@@ -121,6 +121,32 @@ void main() {
     }
   });
 
+  testWidgets('分组标题的上下间距和页面上其它元素一致', (tester) async {
+    await pumpPage(tester);
+
+    // 引言卡（上方的一块）→ 分组标题 → 第一行权限，这三段是紧挨着的。
+    final intro = find
+        .ancestor(
+          of: find.text('这些权限全部放开，后台同步与提醒才最稳。'),
+          matching: find.byType(Container),
+        )
+        .first;
+    final title = find.text('提醒与响铃');
+    final row = find
+        .ancestor(
+          of: find.text('通知'),
+          matching: find.byType(Container),
+        )
+        .first;
+
+    // 标题上面那一段，和下面那一段，是同一个数。
+    final gapAbove = tester.getTopLeft(title).dy - tester.getBottomLeft(intro).dy;
+    final gapBelow = tester.getTopLeft(row).dy - tester.getBottomLeft(title).dy;
+
+    expect(gapAbove, closeTo(gapBelow, 0.01));
+    expect(gapAbove, closeTo(12, 0.01));
+  });
+
   testWidgets('页首一句总说明', (tester) async {
     await pumpPage(tester);
     expect(find.text('这些权限全部放开，后台同步与提醒才最稳。'), findsOneWidget);
