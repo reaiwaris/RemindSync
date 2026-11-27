@@ -117,6 +117,8 @@ void main() {
     expect(find.text('许可证 ID'), findsNothing);
     expect(find.text('签发日期'), findsNothing);
     expect(find.text('最多设备数'), findsNothing);
+    // 「查看许可证信息」那一行也去掉了：点卡片就是展开，没有第二层提示。
+    expect(find.text('查看许可证信息'), findsNothing);
 
     // 点一下卡片，下面才展开。
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
@@ -138,7 +140,7 @@ void main() {
     expect(find.text('许可证 ID'), findsNothing);
   });
 
-  testWidgets('试用中：购买二维码默认摊开，点那行提示能收起', (tester) async {
+  testWidgets('试用中：二维码默认摊开，页面上没有任何一行提示字', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -151,13 +153,14 @@ void main() {
     // 扫码是主路径，不该藏起来。
     expect(find.byKey(const ValueKey('license_buy_qr')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('license_hero_toggle')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('license_buy_qr')), findsNothing);
+    // 「显示购买二维码」「查看许可证信息」这类提示行全没了：卡片上本来
+    // 就画着二维码，页面上再说一遍是多余的。
+    expect(find.text('显示购买二维码'), findsNothing);
+    expect(find.text('查看许可证信息'), findsNothing);
+    expect(find.text('收起'), findsNothing);
   });
 
-  testWidgets('未激活：点卡片能全屏看大图，里面有一颗下载按钮', (tester) async {
+  testWidgets('未激活：点卡片能全屏看大图，里面只有保存和关闭', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -170,10 +173,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
     await tester.pumpAndSettle();
 
-    // 全屏看大图：能放大，还有一颗下载按钮。
-    expect(find.byType(InteractiveViewer), findsOneWidget);
+    // 全屏看大图：有一颗下载按钮和一颗关闭按钮。
     expect(find.text('下载图片'), findsOneWidget);
     expect(find.text('关闭'), findsOneWidget);
+    // 不做双指放大：那行提示和 InteractiveViewer 一起没了。
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.text('双指可以放大看清楚'), findsNothing);
   });
 
   testWidgets('试用已结束：状态条说「本地待办照常」，并列出停用/可用',
@@ -243,6 +248,8 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
+    // 说明区有自己的小标题，跟「功能对比」是同一套分段。
+    expect(find.text('购买说明'), findsOneWidget);
     expect(
       find.text('一次付费，永久使用，没有订阅、没有续费。'),
       findsOneWidget,

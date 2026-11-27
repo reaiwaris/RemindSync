@@ -23,6 +23,13 @@ const String _compareAsset = 'assets/images/license-compare.png';
 /// 图分辨率裁出来的，同一个链接，扫得动。
 const String _buyQrAsset = 'assets/images/license-qr.png';
 
+/// 这一页的垂直节奏：**只有一个间距**。
+///
+/// 以前这一页的留白散着 10 / 14 / 18 / 22 / 24 好几个数，哪一段挨着哪一段
+/// 全看当时写的是哪一个——看着忽宽忽窄。现在所有上下相邻的元素之间都用
+/// 这一个数，跟「权限」页是同一套。
+const double _gap = 12;
+
 /// 「许可证」独立页。
 ///
 /// 以前这些内容是设置页里一张可展开的卡片，藏在页面最下面——用户想找「怎么
@@ -54,18 +61,20 @@ class LicenseScreen extends StatelessWidget {
                   20, topInset(context) + 6, 20, bottomInset(context) + 28),
               children: [
                 _header(context),
-                const SizedBox(height: 18),
+                const SizedBox(height: _gap),
                 // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
                 const _LicenseHeroSection(),
                 // 状态条自带上边距：已激活时它整个不出现（见 _StatusStrip）。
                 const _StatusStrip(),
-                const SizedBox(height: 24),
+                const SizedBox(height: _gap),
                 _sectionLabel(tr('功能对比')),
-                const SizedBox(height: 10),
+                const SizedBox(height: _gap),
                 const _CompareImage(),
-                const SizedBox(height: 24),
+                const SizedBox(height: _gap),
                 const _ActivateButton(),
-                const SizedBox(height: 22),
+                const SizedBox(height: _gap),
+                _sectionLabel(tr('购买说明')),
+                const SizedBox(height: _gap),
                 const _LicenseNotes(),
               ],
             ),
@@ -129,14 +138,16 @@ Widget _sectionLabel(String text) => Padding(
 
 /// 最上方那张银行卡样式的许可证 —— 连同它下面那块可展开的内容。
 ///
-/// 这张卡**不再能点开放大**（未激活时例外：那时候点它会全屏看大图 + 下载，
-/// 因为卡面上带着购买二维码，用户要能看清、还要能存下来）。
+/// 这张卡是一个 disclosure（可展开控件），**点击行为随授权状态而变**：
 ///
-/// 已激活时它是一个 disclosure（可展开控件）：
+///  * 已激活：点一下，在下面展开「已激活」和许可证的细节（ID / 签发日期 /
+///    设备数），再点一下收回去；
+///  * 没激活：点一下，全屏看大图 + 下载——卡面上带着购买二维码，用户要能
+///    看清、还要能存下来。
 ///
-///  * 已激活：卡片下面是收着的，点一下才展开「已激活」和许可证的细节；
-///  * 没激活：购买二维码默认摊开（扫码是主路径，不该藏起来），点下面那行
-///    提示能收起。
+/// 卡片上那颗图标提示，说明「这张卡能点」：已激活时是展开/收起的箭头，
+/// 没激活时是「看大图」。**不再有一行文字提示**——卡片上本来就写着
+/// 「已激活」「未激活」，再说一遍是重复。
 ///
 /// 两种状态共用卡片下面那一个槽位，内容跟着授权状态走。
 class _LicenseHeroSection extends StatefulWidget {
@@ -155,7 +166,7 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
   /// 面板该是收着的，不该还留着试用期的二维码。
   Entitlement? _lastEntitlement;
 
-  /// 展开 / 收起。卡片本身和卡片下面那行提示都调它。
+  /// 展开 / 收起。
   void _toggle() {
     Haptics.select();
     setState(() {
@@ -180,15 +191,13 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _card(licensed, expanded),
-            const SizedBox(height: 6),
-            _toggleRow(licensed, expanded),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
               alignment: Alignment.topCenter,
               child: expanded
                   ? Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(top: _gap),
                       child: licensed
                           ? _LicenseDetailPanel(info: store.info)
                           : const _BuyBlock(),
@@ -204,10 +213,8 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
   /// 卡片本体：颜色即状态。
   ///
   /// 点一下的行为随授权状态而变：
-  ///  * 已激活：展开 / 收起下面的「已激活信息」——卡面上已经写着「已激活」，
-  ///    再弹一张大图出来只是重复；
-  ///  * 没激活：全屏看大图 + 下载——卡面上带着购买二维码，缩在页面上看不清，
-  ///    也存不下来。
+  ///  * 已激活：展开 / 收起下面的「已激活信息」；
+  ///  * 没激活：全屏看大图 + 下载。
   Widget _card(bool licensed, bool expanded) {
     final asset = licensed ? _cardActiveAsset : _cardTrialAsset;
     return Semantics(
@@ -225,63 +232,60 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
           // 圆角和这一页其它元素一致（卡片 / 面板 / 二维码 / 对比图都是
           // AppRadius.card）：只有卡面是直角，看着就像另一件东西。
           borderRadius: AppRadius.card,
-          child: AspectRatio(
-            // 卡片原图是 6400×3600（16:9）。
-            aspectRatio: 16 / 9,
-            child: Image.asset(
-              asset,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
-              errorBuilder: (context, error, stackTrace) =>
-                  _heroFallback(licensed),
-            ),
+          child: Stack(
+            children: [
+              AspectRatio(
+                // 卡片原图是 6400×3600（16:9）。
+                aspectRatio: 16 / 9,
+                child: Image.asset(
+                  asset,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
+                  errorBuilder: (context, error, stackTrace) =>
+                      _heroFallback(licensed),
+                ),
+              ),
+              // 徽标放在卡片正上方那条空白带上。
+              //
+              // 位置是量出来的：卡面四个角都被占了——左上两个圆、右上是标题、
+              // 右下是二维码、左下是兔子/盾牌。压在任何一样上面都不好看，压在
+              // 二维码上还扫不出来。两张卡唯一都空的地方，是标题和品牌名之间
+              // 那条横带。
+              Positioned.fill(
+                child: Align(
+                  alignment: const Alignment(0, -0.62),
+                  child: _cardBadge(licensed, expanded),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  /// 卡片下面那行提示：说清楚现在点一下会发生什么。
-  ///
-  /// 卡片是一张图，光看图不知道能不能点；这行字把「点一下会展开什么」写出来，
-  /// 用户才知道该往哪儿点。
-  Widget _toggleRow(bool licensed, bool expanded) {
-    return Semantics(
-      button: true,
-      expanded: expanded,
-      child: GestureDetector(
-        key: const ValueKey('license_hero_toggle'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggle,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: [
-              Icon(
-                expanded
-                    ? Icons.keyboard_arrow_up_rounded
-                    : Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: AppColors.inkTertiary,
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Text(
-                  expanded
-                      ? tr('收起')
-                      : (licensed
-                          ? tr('查看许可证信息')
-                          : tr('显示购买二维码')),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.inkTertiary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+  /// 卡片上那颗提示：告诉用户「这张卡能点」，顺便说明点了会发生什么。
+  Widget _cardBadge(bool licensed, bool expanded) {
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        // 卡片本身是深色的：这里用一层薄薄的白，像卡面上镶的一粒玻璃珠——
+        // 实心白圆太抢眼，会把注意力从二维码和标题上拽走。
+        color: Colors.white.withValues(alpha: 0.16),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        licensed
+            ? (expanded
+                ? Icons.keyboard_arrow_up_rounded
+                : Icons.keyboard_arrow_down_rounded)
+            : Icons.fullscreen_rounded,
+        size: 16,
+        color: Colors.white.withValues(alpha: 0.92),
       ),
     );
   }
@@ -418,86 +422,71 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
         color: const Color(0xF2101012),
         borderRadius: BorderRadius.zero,
         child: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: ClipRRect(
-                      borderRadius: AppRadius.card,
-                      child: AspectRatio(
-                        // 卡面原图就是 16:9，按这个比例摆，别的比例会拉伸。
-                        aspectRatio: 16 / 9,
-                        child: InteractiveViewer(
-                          // 双指可以再放大：卡面上的二维码在整张卡里只占一小块。
-                          maxScale: 6,
-                          child: Image.asset(
-                            widget.asset,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Container(
-                              padding: const EdgeInsets.all(24),
-                              color: AppColors.surface,
-                              child: Text(
-                                tr('许可证卡片没能加载出来。'),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 13, color: AppColors.inkSecondary),
-                              ),
-                            ),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: AppRadius.card,
+                    child: AspectRatio(
+                      // 卡面原图就是 16:9，按这个比例摆，别的比例会拉伸。
+                      aspectRatio: 16 / 9,
+                      child: Image.asset(
+                        widget.asset,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          padding: const EdgeInsets.all(24),
+                          color: AppColors.surface,
+                          child: Text(
+                            tr('许可证卡片没能加载出来。'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 13, color: AppColors.inkSecondary),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  tr('双指可以放大看清楚'),
-                  style: const TextStyle(fontSize: 12.5, color: Color(0x99FFFFFF)),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFFFFFFF),
-                          side: const BorderSide(color: Color(0x33FFFFFF)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.base),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFFFFFF),
+                            side: const BorderSide(color: Color(0x33FFFFFF)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.base),
+                            ),
                           ),
+                          child: Text(tr('关闭')),
                         ),
-                        child: Text(tr('关闭')),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _saving ? null : _download,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.onInk,
-                          foregroundColor: AppColors.ink,
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.base),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _saving ? null : _download,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.onInk,
+                            foregroundColor: AppColors.ink,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.base),
+                            ),
                           ),
+                          child:
+                              Text(_saving ? tr('保存中…') : tr('下载图片')),
                         ),
-                        child: Text(
-                            _saving ? tr('保存中…') : tr('下载图片')),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -587,7 +576,7 @@ class _StatusStrip extends StatelessWidget {
     return Padding(
       // 上边距挂在这一条自己身上：已激活时整条不出现，间距也跟着一起
       // 消失，不会在页面上留一段没有东西的空档。
-      padding: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.only(top: _gap),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
         decoration: BoxDecoration(
@@ -945,6 +934,10 @@ class _ActivateButton extends StatelessWidget {
 ///
 /// 「买断」这件事和「数据在你自己手里」是这个产品最该说清楚的两件事，放在
 /// 购买入口正下方，用户扫完码顺手就看到了。
+///
+/// 三条装进**一张卡片**：以前是三行裸文字浮在页面底色上，跟上面那些带描边
+/// 的面板不是一伙，看着像还没做完。现在和详情面板、状态条是同一套——同一个
+/// 圆角、同一种描边、同一块图标底。
 class _LicenseNotes extends StatelessWidget {
   const _LicenseNotes();
 
@@ -955,30 +948,51 @@ class _LicenseNotes extends StatelessWidget {
       (icon: Icons.lock_outline_rounded, text: tr('离线验签：激活码在本机验签，不联网、不上传任何信息。')),
       (icon: Icons.folder_rounded, text: tr('数据归你：任务存在本机，同步走你自己的网盘。')),
     ];
-    return Column(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < notes.length; i++) ...[
+            // 行与行之间也是那一个间距。
+            if (i > 0) const SizedBox(height: _gap),
+            _noteRow(notes[i].icon, notes[i].text),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 一条说明：左边一块图标底，右边一句话。
+  Widget _noteRow(IconData icon, String text) {
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final note in notes)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(note.icon, size: 16, color: AppColors.inkTertiary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    note.text,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.inkTertiary,
-                    ),
-                  ),
-                ),
-              ],
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: AppColors.ink.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 15, color: AppColors.inkSecondary),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.55,
+              color: AppColors.inkSecondary,
             ),
           ),
+        ),
       ],
     );
   }

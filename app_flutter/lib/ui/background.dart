@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -471,21 +472,17 @@ class GlassSurface extends StatelessWidget {
 ///
 /// ## 曲线的形状
 ///
-/// alpha 沿两段 smootherstep（6u⁵−15u⁴+10u³）走，中间在**胶囊的上沿**那里
-/// 拼一下：
+/// **一条曲线走到底**：alpha = 1 − (1 − S(t))^k，其中 S 是 smootherstep。
 ///
-///   * 上半段从 0 走到 0.85，锚点就在胶囊上沿（从屏幕底往上
-///     `floatingBarBottomGap + floatingBarHeight` 那一处）；
-///   * 下半段从 0.85 走到 1.0（底部完全实心）；
-///   * 两段在锚点处**一阶导都是 0**，接起来没有折痕。
+///  * S 的两端一阶导都是 0，所以幕布顶端没有起痕（不会多出一条硬边）；
+///  * alpha' 的绝对值**只有一个峰**。以前是两段曲线在胶囊上沿那儿拼一下：
+///    浓度先升、再降、再升，中间那个谷在屏幕上看得见——用户说「这渐变像是
+///    拼接了两三块」。现在没有谷了，整条幕布是一道连续的渐变；
+///  * k 由胶囊上沿的位置反解，保证那儿的浓度正好是 [_solidAtAnchor]。
 ///
-/// 为什么锚在胶囊上沿而不是画一条固定的曲线：带子会随手势条高度和渐变带
-/// 长度变，固定曲线一摊薄，胶囊上沿那儿的浓度就掉下去了——内容透出两成，
-/// 胶囊的轮廓和卡片的下缘又糊在一起，用户就说「看不出哪个是栏的边界」。
-/// 锚在胶囊上沿，那儿的浓度永远是 0.85。
-///
-/// smootherstep 在两端的**一阶和二阶导都是 0**，所以幕布顶端没有起痕，
-/// 中段也没有折线拐点。
+/// 为什么还要锚在胶囊上沿：带子会随手势条高度和渐变带长度变，固定曲线
+/// 一摊薄，胶囊上沿那儿的浓度就掉下去了——内容透出两成，胶囊的轮廓和
+/// 卡片的下缘又糊在一起，用户就说「看不出哪个是栏的边界」。
 class BottomScrollEdge extends StatelessWidget {
   const BottomScrollEdge({super.key, required this.barHeight});
 
@@ -500,8 +497,8 @@ class BottomScrollEdge extends StatelessWidget {
   /// 就是一块贴在白板上的方块，反而不像浮着的东西。
   static const double _solidAtAnchor = 0.85;
 
-  /// 采样点数。20 个点足够把两段 smootherstep 铺平，肉眼看不出折线。
-  static const int _samples = 20;
+  /// 采样点数。24 个点足够把这条曲线铺平，肉眼看不出折线。
+  static const int _samples = 24;
 
   @override
   Widget build(BuildContext context) {
@@ -552,14 +549,25 @@ class BottomScrollEdge extends StatelessWidget {
 
   /// 幕布上某个相对位置（0 = 顶端，1 = 屏幕底）的浓度。
   ///
-  /// 两段 smootherstep：上段从 0 走到 [_solidAtAnchor]，下段从它走到 1.0。
-  /// 两段在锚点处的斜率都是 0，接起来是平的。
+  /// 一条曲线：alpha = 1 − (1 − S(t))^k。S 是 smootherstep（两端一阶导为
+  /// 0），k 见 [_shapeExponent]。
   static double _veilAlpha(double t, double anchor) {
-    if (t <= anchor) {
-      return _solidAtAnchor * _smootherstep(anchor == 0 ? 0 : t / anchor);
-    }
-    final u = anchor >= 1 ? 1.0 : (t - anchor) / (1 - anchor);
-    return _solidAtAnchor + (1 - _solidAtAnchor) * _smootherstep(u);
+    final s = _smootherstep(t.clamp(0.0, 1.0));
+    final k = _shapeExponent(anchor);
+    return 1 - math.pow(1 - s, k).toDouble();
+  }
+
+  /// 指数 k：让胶囊上沿（[anchor]）那儿的浓度正好是 [_solidAtAnchor]。
+  ///
+  /// 反解出来的：1 − (1 − S(anchor))^k = 0.85 ⟹
+  /// k = ln(0.15) / ln(1 − S(anchor))。
+  ///
+  /// 手势条高度、渐变带长度一变，锚点就跟着动，k 也跟着变——胶囊上沿那儿
+  /// 的浓度永远钉在 0.85，胶囊的轮廓不会被内容糊掉。
+  static double _shapeExponent(double anchor) {
+    final base = 1 - _smootherstep(anchor.clamp(0.0, 1.0));
+    if (base <= 0 || base >= 1) return 1;
+    return math.log(1 - _solidAtAnchor) / math.log(base);
   }
 
   /// smootherstep：6u⁵−15u⁴+10u³。

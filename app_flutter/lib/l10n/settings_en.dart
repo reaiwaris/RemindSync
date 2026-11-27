@@ -306,9 +306,6 @@ final Map<String, String> settingsEn = {
   '还没有激活码？': 'No code yet?',
   '扫码购买激活码 · 购买后把激活码粘贴到下面的「输入激活码」里':
       'Scan to buy a code · paste it into “Enter activation code” below afterwards',
-  '收起': 'Collapse',
-  '查看许可证信息': 'View license details',
-  '显示购买二维码': 'Show the purchase QR code',
   '购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。':
       'The purchase QR code could not load. Search for “RemindSync” on Afdian to buy a code.',
   '激活成功，强提醒与同步已解锁': 'Activated — strong reminders and sync are unlocked',
@@ -343,6 +340,7 @@ final Map<String, String> settingsEn = {
   '一次付费，永久使用；不联网也能用':
       'Pay once, use it forever — works offline too',
   '功能对比': 'What you get',
+  '购买说明': 'Before you buy',
   '一次付费，永久使用，没有订阅、没有续费。':
       'One payment, yours forever — no subscription, no renewal.',
   '离线验签：激活码在本机验签，不联网、不上传任何信息。':
@@ -361,7 +359,6 @@ final Map<String, String> settingsEn = {
   '未激活的许可证': 'Not activated yet',
   '保存中…': 'Saving…',
   '下载图片': 'Download image',
-  '双指可以放大看清楚': 'Pinch to zoom in',
   '已保存到相册': 'Saved to your photos',
   '已保存，请在看图程序里另存': 'Saved — save a copy from the image viewer',
   '这台设备上暂时存不了': 'Can’t save on this device right now',
