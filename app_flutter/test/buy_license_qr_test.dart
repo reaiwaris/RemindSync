@@ -117,10 +117,11 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    // 状态条还在，只是购买入口不在。
-    expect(find.textContaining('已激活'), findsWidgets);
+    // 购买入口不在。
     expect(find.byKey(qrKey), findsNothing);
     expect(find.text('还没有激活码？'), findsNothing);
+    // 「已激活」收在卡片下面的展开区里，卡片没点开时页面上不露。
+    expect(find.text('已激活'), findsNothing);
   });
 
   testWidgets('激活成功之后二维码立刻消失（同一个页面，不重建）', (tester) async {

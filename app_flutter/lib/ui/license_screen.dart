@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/license.dart';
+import '../data/media_bridge.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'haptics.dart';
@@ -56,7 +57,7 @@ class LicenseScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
                 const _LicenseHeroSection(),
-                const SizedBox(height: 14),
+                // 状态条自带上边距：已激活时它整个不出现（见 _StatusStrip）。
                 const _StatusStrip(),
                 const SizedBox(height: 24),
                 _sectionLabel(tr('功能对比')),
@@ -128,11 +129,14 @@ Widget _sectionLabel(String text) => Padding(
 
 /// 最上方那张银行卡样式的许可证 —— 连同它下面那块可展开的内容。
 ///
-/// 这张卡**不再能点开放大**：整页里的照片一律不放大，卡面、二维码、对比图
-/// 都按原样摆着。它现在是一个 disclosure（可展开控件）：
+/// 这张卡**不再能点开放大**（未激活时例外：那时候点它会全屏看大图 + 下载，
+/// 因为卡面上带着购买二维码，用户要能看清、还要能存下来）。
 ///
-///  * 已激活：卡片下面是收着的，点一下才展开「许可证 ID / 签发日期 / 设备数」；
-///  * 没激活：购买二维码默认摊开（扫码是主路径，不该藏起来），点一下能收起。
+/// 已激活时它是一个 disclosure（可展开控件）：
+///
+///  * 已激活：卡片下面是收着的，点一下才展开「已激活」和许可证的细节；
+///  * 没激活：购买二维码默认摊开（扫码是主路径，不该藏起来），点下面那行
+///    提示能收起。
 ///
 /// 两种状态共用卡片下面那一个槽位，内容跟着授权状态走。
 class _LicenseHeroSection extends StatefulWidget {
@@ -197,28 +201,41 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
     );
   }
 
-  /// 卡片本体：颜色即状态，点一下展开 / 收起下面那块。
+  /// 卡片本体：颜色即状态。
+  ///
+  /// 点一下的行为随授权状态而变：
+  ///  * 已激活：展开 / 收起下面的「已激活信息」——卡面上已经写着「已激活」，
+  ///    再弹一张大图出来只是重复；
+  ///  * 没激活：全屏看大图 + 下载——卡面上带着购买二维码，缩在页面上看不清，
+  ///    也存不下来。
   Widget _card(bool licensed, bool expanded) {
     final asset = licensed ? _cardActiveAsset : _cardTrialAsset;
     return Semantics(
       container: true,
       button: true,
-      expanded: expanded,
+      expanded: licensed ? expanded : null,
       label: licensed ? tr('已激活的许可证') : tr('未激活的许可证'),
       child: GestureDetector(
         key: const ValueKey('license_hero_card'),
         behavior: HitTestBehavior.opaque,
-        onTap: _toggle,
-        child: AspectRatio(
-          // 卡片原图是 6400×3600（16:9）。
-          aspectRatio: 16 / 9,
-          child: Image.asset(
-            asset,
-            width: double.infinity,
-            fit: BoxFit.cover,
-            // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
-            errorBuilder: (context, error, stackTrace) =>
-                _heroFallback(licensed),
+        onTap: () => licensed
+            ? _toggle()
+            : showLicenseCardViewer(context, asset),
+        child: ClipRRect(
+          // 圆角和这一页其它元素一致（卡片 / 面板 / 二维码 / 对比图都是
+          // AppRadius.card）：只有卡面是直角，看着就像另一件东西。
+          borderRadius: AppRadius.card,
+          child: AspectRatio(
+            // 卡片原图是 6400×3600（16:9）。
+            aspectRatio: 16 / 9,
+            child: Image.asset(
+              asset,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              // 图挂了（打包漏了资产 / 文件坏了）也不能把整页带崩。
+              errorBuilder: (context, error, stackTrace) =>
+                  _heroFallback(licensed),
+            ),
           ),
         ),
       ),
@@ -272,8 +289,11 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
 
 /// 展开区里那一块「已激活信息」。
 ///
-/// 许可证 ID / 签发日期 / 设备数放在这里，而不是一直摊在状态条上：平时占着
-/// 屏幕也没什么用，用户点卡片的时候才想看。
+/// 「已激活」这三个字、那句「永久全功能可用」，以及许可证 ID / 签发日期 /
+/// 设备数，全都在这里——**平时一个字都不露**。
+///
+/// 卡面上已经写着「已激活」了，页面上再摆一条「已激活 · RSYNC1-T」是重复：
+/// 用户扫一眼卡片就知道自己在哪一档，想看细节时点一下卡片才展开。
 class _LicenseDetailPanel extends StatelessWidget {
   const _LicenseDetailPanel({required this.info});
 
@@ -291,6 +311,44 @@ class _LicenseDetailPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: AppColors.priorityLow.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 17,
+                  color: AppColors.priorityLow,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('已激活'),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            tr('永久全功能可用：同步、强提醒、外观自定义都已解锁。'),
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.55,
+              color: AppColors.inkSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
           _detailRow(tr('许可证 ID'), info?.shortId ?? '—'),
           const SizedBox(height: 8),
           _detailRow(tr('签发日期'), info?.issuedDay ?? '—'),
@@ -302,12 +360,157 @@ class _LicenseDetailPanel extends StatelessWidget {
   }
 }
 
+/// 全屏看许可证卡：未激活时点卡片进来。
+///
+/// 卡面上带着购买二维码，缩在页面上看不清，也存不下来。这里放大 + 一个
+/// 「下载图片」按钮——用户能看清，也能把图存到手机上。
+Future<void> showLicenseCardViewer(BuildContext context, String asset) async {
+  Haptics.select();
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => _LicenseCardViewer(asset: asset),
+  );
+}
+
+/// 全屏看大图 + 下载。
+class _LicenseCardViewer extends StatefulWidget {
+  const _LicenseCardViewer({required this.asset});
+
+  final String asset;
+
+  @override
+  State<_LicenseCardViewer> createState() => _LicenseCardViewerState();
+}
+
+class _LicenseCardViewerState extends State<_LicenseCardViewer> {
+  bool _saving = false;
+
+  /// 把这张图存到手机上。
+  ///
+  /// 写相册是原生的活（Dart 没有写公共目录的权限）：Android 10 以后直接进
+  /// 系统相册，更早的版本存到应用目录并拉起系统的看图程序。
+  Future<void> _download() async {
+    setState(() => _saving = true);
+    final result = await const MediaBridge().saveAssetImage(
+      widget.asset,
+      displayName: 'RemindSync-license.png',
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    showToast(
+      context,
+      switch (result) {
+        'saved' => tr('已保存到相册'),
+        'opened' => tr('已保存，请在看图程序里另存'),
+        'unavailable' => tr('这台设备上暂时存不了'),
+        _ => tr('保存失败，请稍后再试'),
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      // 整屏：卡片是 16:9 的，横着摆也只有这么宽——能占多少是多少。
+      insetPadding: EdgeInsets.zero,
+      child: Material(
+        color: const Color(0xF2101012),
+        borderRadius: BorderRadius.zero,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: ClipRRect(
+                      borderRadius: AppRadius.card,
+                      child: AspectRatio(
+                        // 卡面原图就是 16:9，按这个比例摆，别的比例会拉伸。
+                        aspectRatio: 16 / 9,
+                        child: InteractiveViewer(
+                          // 双指可以再放大：卡面上的二维码在整张卡里只占一小块。
+                          maxScale: 6,
+                          child: Image.asset(
+                            widget.asset,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
+                              padding: const EdgeInsets.all(24),
+                              color: AppColors.surface,
+                              child: Text(
+                                tr('许可证卡片没能加载出来。'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 13, color: AppColors.inkSecondary),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  tr('双指可以放大看清楚'),
+                  style: const TextStyle(fontSize: 12.5, color: Color(0x99FFFFFF)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFFFFFFF),
+                          side: const BorderSide(color: Color(0x33FFFFFF)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.base),
+                          ),
+                        ),
+                        child: Text(tr('关闭')),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _saving ? null : _download,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.onInk,
+                          foregroundColor: AppColors.ink,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadius.base),
+                          ),
+                        ),
+                        child: Text(
+                            _saving ? tr('保存中…') : tr('下载图片')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 图片没加载出来时的占位：一张同尺寸的深色卡，形状对得上，页面不会塌。
 Widget _heroFallback(bool licensed) {
   return Container(
     decoration: BoxDecoration(
       color: licensed ? const Color(0xFF2A2A2C) : const Color(0xFF232326),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppRadius.card,
     ),
     alignment: Alignment.center,
     child: const Icon(
@@ -318,10 +521,10 @@ Widget _heroFallback(bool licensed) {
   );
 }
 
-/// 状态条：试用期还剩几天 / 已激活的许可证信息 / 试用结束停用了什么。
+/// 状态条：试用期还剩几天 / 试用结束停用了什么。
 ///
-/// 三种状态挤在一张卡里，宽度一样、位置一样——用户扫一眼就知道自己处在哪
-/// 一档，不用比对着两张卡找差别。
+/// **已激活时这一条整个不出现**：卡面上已经写着「已激活」，页面上再摆一遍
+/// 是重复；许可证的细节收在卡片下面的展开区里，想看时点一下卡片。
 class _StatusStrip extends StatelessWidget {
   const _StatusStrip();
 
@@ -344,14 +547,7 @@ class _StatusStrip extends StatelessWidget {
               progress: _TrialProgress(left: store.trialDaysLeft),
             );
           case Entitlement.licensed:
-            // 许可证的细节（ID / 签发日期 / 设备数）挪到卡片下面的展开区了，
-            // 这里只留一句话的状态，别把要紧的信息摊在屏幕上占地方。
-            return _strip(
-              icon: Icons.check_rounded,
-              iconColor: AppColors.priorityLow,
-              title: tr('已激活'),
-              subtitle: tr('永久全功能可用：同步、强提醒、外观自定义都已解锁。'),
-            );
+            return const SizedBox.shrink();
           case Entitlement.free:
             return _strip(
               icon: Icons.lock_outline_rounded,
@@ -379,7 +575,7 @@ class _StatusStrip extends StatelessWidget {
     );
   }
 
-  /// 三种状态共用的外壳。
+  /// 试用 / 试用结束两种状态共用的外壳。
   Widget _strip({
     required IconData icon,
     required Color iconColor,
@@ -388,18 +584,22 @@ class _StatusStrip extends StatelessWidget {
     Widget? detail,
     Widget? progress,
   }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
+    return Padding(
+      // 上边距挂在这一条自己身上：已激活时整条不出现，间距也跟着一起
+      // 消失，不会在页面上留一段没有东西的空档。
+      padding: const EdgeInsets.only(top: 14),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: AppRadius.card,
+          border: Border.all(color: AppColors.surfaceBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
               Container(
                 width: 30,
                 height: 30,
@@ -439,7 +639,8 @@ class _StatusStrip extends StatelessWidget {
             const SizedBox(height: 10),
             detail,
           ],
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -515,7 +716,7 @@ class _CompareImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.base),
+      borderRadius: AppRadius.card,
       child: Image.asset(
         _compareAsset,
         width: double.infinity,

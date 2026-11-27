@@ -96,7 +96,7 @@ void main() {
     expect(find.text('已激活'), findsNothing);
   });
 
-  testWidgets('已激活：许可证信息收在卡片下面，点一下才展开', (tester) async {
+  testWidgets('已激活：信息全收在卡片下面，点一下才展开', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.licensed,
@@ -111,8 +111,9 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('已激活'), findsWidgets);
-    // 收着的时候看不到详情：平时占着屏幕也没什么用。
+    // 收着的时候，页面上一个字都不露：卡面上已经写着「已激活」了，
+    // 再摊一条「已激活 · RSYNC1-T」是重复。
+    expect(find.text('已激活'), findsNothing);
     expect(find.text('许可证 ID'), findsNothing);
     expect(find.text('签发日期'), findsNothing);
     expect(find.text('最多设备数'), findsNothing);
@@ -121,19 +122,23 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
     await tester.pumpAndSettle();
 
+    expect(find.text('已激活'), findsOneWidget);
     expect(find.text('许可证 ID'), findsOneWidget);
     expect(find.text('签发日期'), findsOneWidget);
     expect(find.text('最多设备数'), findsOneWidget);
     // 只显示前 8 位：够核对，又不容易被截图复用。
     expect(find.text('RSYNC1-T'), findsOneWidget);
+    // 已激活时点卡片是展开信息，不是放大看图。
+    expect(find.byType(InteractiveViewer), findsNothing);
 
     // 再点一下收回去。
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
     await tester.pumpAndSettle();
+    expect(find.text('已激活'), findsNothing);
     expect(find.text('许可证 ID'), findsNothing);
   });
 
-  testWidgets('试用中：购买二维码默认摊开，点一下卡片能收起', (tester) async {
+  testWidgets('试用中：购买二维码默认摊开，点那行提示能收起', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -146,10 +151,29 @@ void main() {
     // 扫码是主路径，不该藏起来。
     expect(find.byKey(const ValueKey('license_buy_qr')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('license_hero_card')));
+    await tester.tap(find.byKey(const ValueKey('license_hero_toggle')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('license_buy_qr')), findsNothing);
+  });
+
+  testWidgets('未激活：点卡片能全屏看大图，里面有一颗下载按钮', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('license_hero_card')));
+    await tester.pumpAndSettle();
+
+    // 全屏看大图：能放大，还有一颗下载按钮。
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('下载图片'), findsOneWidget);
+    expect(find.text('关闭'), findsOneWidget);
   });
 
   testWidgets('试用已结束：状态条说「本地待办照常」，并列出停用/可用',

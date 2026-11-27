@@ -15,7 +15,6 @@ import 'data/quick_add_bridge.dart';
 import 'l10n/app_locale.dart';
 import 'data/task_store.dart';
 import 'data/theme_preference.dart';
-import 'model/task.dart';
 import 'ui/boot_screen.dart';
 import 'ui/background.dart';
 import 'ui/error_guard.dart';
@@ -400,7 +399,6 @@ class _RemindSyncAppState extends State<RemindSyncApp>
           // 取色的组件却可能不重建，看起来就是「点了没反应」。
           key: ValueKey(effective.name),
           store: widget.store,
-          initialTasks: demoTasks,
           themeMode: _mode,
           onThemeMode: _setThemeMode,
           onLocaleChange: _setLocale,

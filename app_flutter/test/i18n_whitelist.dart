@@ -173,6 +173,7 @@ const Map<String, Set<String>> i18nLocaleSameFormAllowed = {
     '今', // 「今」这一小时
     '日', // 星期日
     '保存', // 保存
+    '保存中…', // 保存中…（下载图片时）
     '生成', // 生成（12 語の生成）
     '{n} 件', // 件数
     '{month}月{day}日 {clock}', // 日付の並びが日本語と同じ

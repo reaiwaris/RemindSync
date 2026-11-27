@@ -63,7 +63,6 @@ class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     required this.store,
-    required this.initialTasks,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onThemeChanged,
@@ -72,7 +71,6 @@ class HomeShell extends StatefulWidget {
   });
 
   final TaskStore store;
-  final List<TaskItem> initialTasks;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeMode;
 
@@ -106,7 +104,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 个人/订阅」——那会让用户看到四个从没建过的清单。
   List<String> _lists = [tr('全部')];
 
-  late List<TaskItem> _tasks = List.of(widget.initialTasks);
+  /// 界面上的任务一开始是空的：库里有什么就显示什么。
+  ///
+  /// 以前这里塞过一份「示例任务」（model/task.dart 里的 demoTasks）当首屏
+  /// 占位——那份数据只在内存里，从来没进过库，于是「清空本机任务」根本清不掉
+  /// 它们：库里查出来是空的，界面却还留着内存里那一份，用户看着像没生效。
+  /// 交付版本也不该预置测试数据，首次安装看到的是引导页建的那一条。
+  late List<TaskItem> _tasks = <TaskItem>[];
 
   /// 任务列表的对外广播。
   ///
@@ -1899,11 +1903,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 if (name == tr('全部')) continue;
                 await widget.store.deleteList(name);
               }
-              await _reload();
+              // 清空完要让空结果**真的**盖掉界面上的列表。
+              // 普通的 _reload 遇到「库里是空的」会留着当前列表不动（怕把界面
+              // 误清空），于是点了清空、任务还在——用户看着像没生效。
+              // 这里要的就是「库空 = 界面空」，所以用 authoritative。
+              await _reload(authoritative: true);
               // 清空也要推：否则另一台设备下次同步又把它们带回来。
               _schedulePush();
-            },
-            lastSyncLabel: _lastSyncLabel,
+            },            lastSyncLabel: _lastSyncLabel,
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
             // 「立即同步」的，报 503 原文没有用。
             syncCooldownLabel: _rateLimited ? _cooldownLabel : null,

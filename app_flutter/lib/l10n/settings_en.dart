@@ -359,6 +359,14 @@ final Map<String, String> settingsEn = {
   // 许可证页：银行卡样式的卡片 + 权限页的「后台弹出界面」
   '已激活的许可证': 'Activated license',
   '未激活的许可证': 'Not activated yet',
+  '保存中…': 'Saving…',
+  '下载图片': 'Download image',
+  '双指可以放大看清楚': 'Pinch to zoom in',
+  '已保存到相册': 'Saved to your photos',
+  '已保存，请在看图程序里另存': 'Saved — save a copy from the image viewer',
+  '这台设备上暂时存不了': 'Can’t save on this device right now',
+  '保存失败，请稍后再试': 'Couldn’t save. Try again in a moment.',
+  '许可证卡片没能加载出来。': 'The license card could not load.',
   '功能对比图没能加载出来。': 'The feature comparison could not load.',
   '后台弹出界面': 'Background pop-ups',
   '应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）':

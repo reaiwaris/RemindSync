@@ -37,7 +37,72 @@ object ApkInstaller {
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val finalName =
             if (safeName.lowercase().endsWith(".apk")) safeName else "$safeName.apk"
-        return File(dir, finalName).absolutePath
+        val target = File(dir, finalName)
+        // 以前下载过的那些没用了：装完不删，每更新一版就多留一个 60MB 多的包。
+        // 连着更新几十版，「应用占用空间」轻松上 GB（真出过 3GB）。
+        cleanupOldApks(context, keepPath = target.absolutePath)
+        return target.absolutePath
+    }
+
+    /**
+     * 清掉以前下载过的安装包。
+     *
+     * @param keepPath 这一份要留着（正打算装它）。
+     * @param onlyOlderToInstalled 为 true 时只删「版本号 ≤ 已装版本」的那些：
+     *   启动时用这个——已经装过的版本是多余的，但用户刚下载、还没点安装的
+     *   那一份得留着，否则系统安装界面会拿到一个不存在的文件。
+     */
+    fun cleanupOldApks(
+        context: Context,
+        keepPath: String? = null,
+        onlyOlderToInstalled: Boolean = false,
+    ) {
+        val installed = if (onlyOlderToInstalled) installedVersion(context) else null
+        val dirs = listOfNotNull(context.getExternalFilesDir(null), context.cacheDir)
+        for (dir in dirs) {
+            val files = dir.listFiles { f ->
+                f.isFile && f.name.endsWith(".apk", ignoreCase = true)
+            } ?: continue
+            for (file in files) {
+                if (keepPath != null && file.absolutePath == keepPath) continue
+                if (installed != null) {
+                    val version = versionOf(file.name)
+                    // 版本号认不出来就别乱删：万一是别的版本，留着。
+                    if (version == null) continue
+                    if (compareVersions(version, installed) > 0) continue
+                }
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    /** 已装版本（versionName）拆成数字段：`1.86.37` → `[1, 86, 37]`。 */
+    private fun installedVersion(context: Context): IntArray? = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        versionOf("RemindSync-${info.versionName}.apk")
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 从文件名里取出版本号：`RemindSync-1.86.37.apk` → `[1, 86, 37]`。 */
+    private fun versionOf(fileName: String): IntArray? {
+        var base = fileName
+        if (base.endsWith(".apk", ignoreCase = true)) base = base.dropLast(4)
+        if (base.startsWith("RemindSync-")) base = base.removePrefix("RemindSync-")
+        val parts = base.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.isEmpty()) return null
+        return parts.toIntArray()
+    }
+
+    /** 逐段比大小：`1.86.9` 比 `1.86.37` 小，不能按字符串比。 */
+    private fun compareVersions(a: IntArray, b: IntArray): Int {
+        val size = maxOf(a.size, b.size)
+        for (index in 0 until size) {
+            val left = if (index < a.size) a[index] else 0
+            val right = if (index < b.size) b[index] else 0
+            if (left != right) return left - right
+        }
+        return 0
     }
 
     /**

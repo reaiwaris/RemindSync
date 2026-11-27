@@ -214,6 +214,33 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // 图片存到手机：许可证卡片上的二维码，用户看清了要能存下来。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MediaSaver.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveImage" -> {
+                        val path = call.argument<String>("assetPath")
+                        val name = call.argument<String>("displayName")
+                        if (path.isNullOrBlank()) {
+                            result.success("failed")
+                        } else {
+                            try {
+                                result.success(
+                                    MediaSaver.saveAssetImage(
+                                        applicationContext,
+                                        path,
+                                        name ?: "RemindSync-image.png",
+                                    ),
+                                )
+                            } catch (error: Exception) {
+                                result.success("failed")
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 强提醒页面用的两个原生能力：强震动、关闭页面时退回用户原来的应用。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, reminderChannel)
             .setMethodCallHandler { call, result ->
@@ -298,6 +325,9 @@ class MainActivity : FlutterActivity() {
         // 冷启动时先记下意图里带的强提醒任务。
         pendingStrongTaskId = intent?.getStringExtra(StrongAlarm.EXTRA_TASK_ID)
         super.onCreate(savedInstanceState)
+        // 应用内更新下载的 APK 装完就没用了，启动时把旧版本清掉：
+        // 不清的话每更新一版就多留一个 60MB 多的包，几十版下来几个 GB。
+        ApkInstaller.cleanupOldApks(applicationContext, onlyOlderToInstalled = true)
     }
 
     override fun onNewIntent(intent: Intent) {
