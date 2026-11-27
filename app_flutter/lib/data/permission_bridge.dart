@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// 十项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
+/// 十一项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
 ///
 /// **状态判断全部交给 Kotlin**，Dart 侧「只负责展示」：
 ///
@@ -9,7 +9,10 @@ import 'package:flutter/services.dart';
 ///  * 精确闹钟 —— `AlarmManager.canScheduleExactAlarms()`（Android 12+）；
 ///  * 发送全屏通知 —— `NotificationManager.canUseFullScreenIntent()`（Android 14+）；
 ///  * 锁屏显示 —— 强提醒渠道的 `lockscreenVisibility`（系统里叫「锁屏通知」）；
-///  * 悬浮窗 —— `Settings.canDrawOverlays()`（系统里叫「后台弹出界面」）；
+///  * 悬浮窗 —— `Settings.canDrawOverlays()`（系统里叫「显示在其他应用上层」）；
+///  * 后台弹出界面 —— MIUI / ColorOS 在「应用权限管理」里单独给的一档，和悬浮窗
+///    不是一回事：悬浮窗是盖在别的应用上面，后台弹出界面是应用切到后台时还能
+///    不能弹窗。各家都没有公开接口，查不到；
 ///  * 忽略电池优化 —— `PowerManager.isIgnoringBatteryOptimizations()`；
 ///  * 完全后台行为 —— 部分 ROM 才有这一档（应用 → 电池 → 无限制）。系统里
 ///    只有「是否在电池优化白名单」这一个可读状态：在白名单 = true（没有任何
@@ -35,6 +38,12 @@ class PermissionBridge {
   /// 锁屏显示：系统里叫「锁屏通知」，是通知渠道上的一个开关。
   static const String lockScreen = 'lockScreen';
   static const String overlay = 'overlay';
+
+  /// 后台弹出界面：MIUI / ColorOS 在「应用权限管理」里单独给的一档。
+  ///
+  /// 和 [overlay]（悬浮窗）不是一回事：悬浮窗是盖在别的应用上面，后台弹出界面
+  /// 是应用切到后台时还能不能弹窗。查不到开没开，只能跳过去让用户自己看。
+  static const String backgroundPopup = 'backgroundPopup';
   static const String battery = 'battery';
   static const String backgroundUnrestricted = 'backgroundUnrestricted';
   static const String backgroundLock = 'backgroundLock';
@@ -49,6 +58,7 @@ class PermissionBridge {
     fullScreen,
     lockScreen,
     overlay,
+    backgroundPopup,
     battery,
     backgroundUnrestricted,
     backgroundLock,
@@ -56,16 +66,16 @@ class PermissionBridge {
     autostart,
   ];
 
-  /// 问一遍九项权限的当前状态。
+  /// 问一遍十一项权限的当前状态。
   ///
   /// 返回值的语义：`true` = 已开启，`false` = 没开，`null` = 这一项查不到
-  /// （完全后台行为、后台锁定、自启动）。
+  /// （后台弹出界面、完全后台行为、后台锁定、自启动）。
   static Future<Map<String, bool?>> statuses() async =>
       (await snapshot()).statuses;
 
   /// 问一遍状态，并且**明确告诉调用方「有没有问成功」**。
   ///
-  /// 以前失败和「九项都查不到」长得一模一样：页面把 `未开启`/`需手动确认`
+  /// 以前失败和「所有项都查不到」长得一模一样：页面把 `未开启`/`需手动确认`
   /// 照常画出来，用户看到的是错误信息；更糟的是，这里只兜住了
   /// `MissingPluginException` / `PlatformException` 两种，原生通道如果抛
   /// 任何别的东西（解码失败、ROM 上某个系统 API 抛异常），`initState` 里
@@ -114,7 +124,7 @@ class PermissionBridge {
 /// 一次权限状态查询的结果。
 ///
 /// [statuses] 为空 **且** [failed] 为 true 时，页面要写「无法读取」，而不是
-/// 把九项都画成「未开启」——那是在替系统猜答案。
+/// 把每一项都画成「未开启」——那是在替系统猜答案。
 class PermissionSnapshot {
   const PermissionSnapshot({required this.statuses, required this.failed});
 

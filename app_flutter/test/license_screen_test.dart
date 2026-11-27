@@ -1,4 +1,4 @@
-/// 许可证独立页：设置里的入口跳得对不对，三种授权状态各写各的，功能对比表在不在。
+/// 许可证独立页：设置里的入口跳得对不对，三种授权状态各写各的，各段都在。
 library;
 
 import 'package:flutter/material.dart';
@@ -78,11 +78,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LicenseScreen), findsOneWidget);
-    // 独立页有自己的标题和状态卡。
+    // 独立页有自己的标题和功能对比。
     expect(find.text('功能对比'), findsOneWidget);
   });
 
-  testWidgets('试用中：状态卡写「试用中」和还剩几天', (tester) async {
+  testWidgets('试用中：状态条写「试用中 · 还剩几天」', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -92,12 +92,11 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    expect(find.text('试用中'), findsOneWidget);
-    expect(find.text('还剩 3 天'), findsOneWidget);
+    expect(find.text('试用中 · 还剩 3 天'), findsOneWidget);
     expect(find.text('已激活'), findsNothing);
   });
 
-  testWidgets('已激活：状态卡写「已激活」，并列出许可证信息', (tester) async {
+  testWidgets('已激活：状态条写「已激活」，并列出许可证信息', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.licensed,
@@ -112,7 +111,7 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    expect(find.text('已激活'), findsWidgets);
+    expect(find.textContaining('已激活'), findsWidgets);
     expect(find.text('许可证 ID'), findsOneWidget);
     expect(find.text('签发日期'), findsOneWidget);
     expect(find.text('最多设备数'), findsOneWidget);
@@ -120,7 +119,8 @@ void main() {
     expect(find.text('RSYNC1-T'), findsOneWidget);
   });
 
-  testWidgets('试用已结束：状态卡说「本地待办照常」，并列出停用/可用', (tester) async {
+  testWidgets('试用已结束：状态条说「本地待办照常」，并列出停用/可用',
+      (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.free,
@@ -136,9 +136,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('仍可用：本地待办、提醒、日历、搜索、备份。'), findsOneWidget);
+    expect(
+      find.text('输入激活码即可恢复；原来的外观与强提醒设置会自动回来，数据没有丢。'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('功能对比表把每一条都列出来', (tester) async {
+  testWidgets('功能对比那一段用的是那张对比图', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -148,13 +152,11 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    expect(find.text('本地待办 · 提醒 · 日历 · 小部件'), findsOneWidget);
-    expect(find.text('导出 JSON / ICS'), findsOneWidget);
-    expect(find.text('多设备同步（WebDAV 加密）'), findsOneWidget);
-    expect(find.text('外观自定义（颜色 · 底部栏样式）'), findsOneWidget);
-    // 两列表头。
-    expect(find.text('普通'), findsOneWidget);
-    expect(find.text('激活后'), findsOneWidget);
+    final assets = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((image) => (image.image as AssetImage).assetName)
+        .toList();
+    expect(assets, contains('assets/images/license-compare.png'));
   });
 
   testWidgets('点「输入激活码」弹出对话框', (tester) async {

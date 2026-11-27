@@ -76,7 +76,7 @@ void main() {
     expect(find.text('识别来源'), findsOneWidget);
     expect(find.text('从粘贴板快速添加'), findsOneWidget);
     expect(find.text('根据用户复制来添加'), findsOneWidget);
-    // 整页里正好两个开关（九项权限都是点一行跳系统设置，不是开关）。
+    // 整页里正好两个开关（十一项权限都是点一行跳系统设置，不是开关）。
     expect(find.byType(Switch), findsNWidgets(2));
 
     // 删掉的两条不许再出现（连文案一起）。

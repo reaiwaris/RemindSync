@@ -81,15 +81,15 @@ void main() {
       find.text('扫码购买激活码 · 购买后把激活码粘贴到上面的输入框'),
       findsOneWidget,
     );
-    // 图片按 180dp 限宽。
+    // 图片按 160dp 限宽。
     final image = tester.widget<Image>(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
-    expect((image.image as AssetImage).assetName, 'assets/images/buy-license.jpg');
+    expect((image.image as AssetImage).assetName, 'assets/images/license-qr.png');
     final imageSize = tester.getSize(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
-    expect(imageSize.width, 180);
+    expect(imageSize.width, 160);
   });
 
   testWidgets('试用已结束（fullAccess 为 false）：二维码可见', (tester) async {
@@ -117,8 +117,8 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    // 状态卡还在，只是购买入口不在。
-    expect(find.text('已激活'), findsWidgets);
+    // 状态条还在，只是购买入口不在。
+    expect(find.textContaining('已激活'), findsWidgets);
     expect(find.byKey(qrKey), findsNothing);
     expect(find.text('还没有激活码？'), findsNothing);
   });
@@ -168,5 +168,33 @@ void main() {
     await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsNothing);
+  });
+
+  testWidgets('最上方是银行卡样式的许可证卡：未激活是紫卡，已激活是白卡',
+      (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    String cardAsset() {
+      final images = tester.widgetList<Image>(find.byType(Image)).toList();
+      // 第一个是许可证卡，后面才是对比图和二维码。
+      return (images.first.image as AssetImage).assetName;
+    }
+
+    expect(cardAsset(), 'assets/images/license-card-trial.png');
+
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+    await tester.pumpAndSettle();
+
+    expect(cardAsset(), 'assets/images/license-card-active.png');
   });
 }

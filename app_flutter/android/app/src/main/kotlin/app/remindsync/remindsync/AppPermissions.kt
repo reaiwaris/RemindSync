@@ -16,16 +16,17 @@ import android.view.accessibility.AccessibilityManager
 /**
  * 「权限」页在原生侧的那一半：查状态 + 打开对应的系统设置页。
  *
- * 一共十项，分成三类：
+ * 一共十一项，分成三类：
  *
  *  * **查得到**（用官方 API，实时读）：通知、精确闹钟、发送全屏通知、锁屏显示、
- *    悬浮窗（后台弹出界面）、忽略电池优化、无障碍服务。以前这些状态在设置页里
+ *    悬浮窗、忽略电池优化、无障碍服务。以前这些状态在设置页里
  *    是写死的 `true`，用户明明关掉了通知还显示「已允许」——查不到就别显示，
  *    比显示错了强。
  *  * **部分查得到**：完全后台行为。只有「已在电池优化白名单里」这一个可读
  *    状态——在白名单里就说明没有任何 ROM 会再限制它，返回 true；不在白名单
  *    时既可能是没开、也可能是这台 ROM 没有这一档，如实返回 null。
- *  * **查不到**：后台锁定（任务列表下拉锁定，纯 ROM 手势）、自启动（各 ROM 的
+ *  * **查不到**：后台弹出界面（MIUI / ColorOS 各自私有的权限编辑页，没有公开
+ *    接口）、后台锁定（任务列表下拉锁定，纯桌面手势）、自启动（各 ROM 的
  *    自启动管理没有统一 API，也没有统一 intent）。状态返回 `null`，界面写
  *    「需手动确认」，点击给一句提示。
  *
@@ -43,6 +44,7 @@ object AppPermissions {
     private const val FULL_SCREEN_INTENT = "fullScreenIntent"
     private const val LOCK_SCREEN = "lockScreen"
     private const val OVERLAY = "overlay"
+    private const val BACKGROUND_POPUP = "backgroundPopup"
     private const val BATTERY = "battery"
     private const val BACKGROUND_UNRESTRICTED = "backgroundUnrestricted"
     private const val BACKGROUND_LOCK = "backgroundLock"
@@ -50,7 +52,7 @@ object AppPermissions {
     private const val AUTOSTART = "autostart"
 
     /**
-     * 十项权限的当前状态，顺序与 Dart 侧 `PermissionBridge.all` 一致。
+     * 十一项权限的当前状态，顺序与 Dart 侧 `PermissionBridge.all` 一致。
      *
      * `true` = 已开启，`false` = 没开，`null` = 查不到。
      */
@@ -60,6 +62,11 @@ object AppPermissions {
         FULL_SCREEN_INTENT to canUseFullScreenIntent(context),
         LOCK_SCREEN to lockScreenVisible(context),
         OVERLAY to Settings.canDrawOverlays(context),
+        // 「后台弹出界面」：MIUI / ColorOS 等 ROM 在「应用权限管理」里单独给的
+        // 一档，和「悬浮窗」不是同一件事（悬浮窗是盖在别的应用上面，后台弹出
+        // 界面是应用切到后台时还能不能弹窗）。没有任何公开接口能读它开没开，
+        // 返回 null，界面写「需手动确认」，不猜。
+        BACKGROUND_POPUP to null,
         BATTERY to ignoringBatteryOptimizations(context),
         BACKGROUND_UNRESTRICTED to backgroundUnrestricted(context),
         // 后台锁定：任务列表里下拉锁定，各 ROM 的入口和状态都不一样，读不到。
@@ -76,6 +83,22 @@ object AppPermissions {
      */
     fun open(activity: Activity, key: String): Boolean {
         val packageUri = Uri.parse("package:${activity.packageName}")
+        // 「后台弹出界面」要挨个试各家 ROM 私有的权限编辑页，单开一支处理：
+        // 它不是「一个 intent」，而是「一串候选」。
+        if (key == BACKGROUND_POPUP) {
+            return launchFirst(
+                activity,
+                listOf(
+                    // 小米 / 澎湃：应用权限管理 → 后台弹出界面。
+                    Intent("miui.intent.action.APP_PERM_EDITOR")
+                        .putExtra("extra_pkgname", activity.packageName)
+                        .putExtra("extra_title", "后台弹出界面"),
+                    // OPPO / realme：安全中心的权限编辑页。
+                    Intent("com.coloros.safecenter.permission.start")
+                        .putExtra("packageName", activity.packageName),
+                ),
+            )
+        }
         val intent = when (key) {
             NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
@@ -154,6 +177,23 @@ object AppPermissions {
                 false
             }
         }
+    }
+
+    /**
+     * 依次试几个各家 ROM 私有的权限编辑页，第一个能打开的就是它。
+     *
+     * 全都打不开时退回应用详情页——用户至少能进到应用自己的设置里。
+     */
+    private fun launchFirst(activity: Activity, intents: List<Intent>): Boolean {
+        for (intent in intents) {
+            try {
+                activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+                // 这一家不认，试下一家。
+            }
+        }
+        return launch(activity, appDetails(activity))
     }
 
     private fun appDetails(activity: Activity): Intent =

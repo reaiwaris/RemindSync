@@ -179,7 +179,8 @@ void main() {
 
     // 面板里逐项列权限（无障碍不在其中）。
     expect(find.text('锁屏显示'), findsOneWidget);
-    expect(find.text('悬浮窗（后台弹出界面）'), findsOneWidget);
+    expect(find.text('悬浮窗'), findsOneWidget);
+    expect(find.text('后台弹出界面'), findsOneWidget);
     expect(find.text('发送全屏通知'), findsOneWidget);
     expect(find.text('无障碍服务'), findsNothing);
   });

@@ -9,7 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data/ai_config.dart';
 import 'data/appearance_access.dart';
 import 'data/license.dart';
-import 'data/license_nudge.dart';
 import 'data/onboarding.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
@@ -111,9 +110,6 @@ class _BootstrapState extends State<_Bootstrap> {
     // 外观」，也决定已排程的强提醒按哪种通知发。晚一步读出来，用户会先看到
     // 一帧自己的外观、再闪回默认，强提醒也会先按强提醒排一遍。
     await LicenseStore.instance.load();
-    // 首页那颗「买许可证」的悬浮按钮：用户按过叉没有，也要在这之前读出来，
-    // 否则它会在用户早就关掉之后又冒出来。
-    await LicenseNudge.load();
     await AppBackground.instance.load();
     await PriorityColors.load();
     await loadLocale();

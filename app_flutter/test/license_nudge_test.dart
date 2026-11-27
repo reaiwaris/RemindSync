@@ -1,22 +1,20 @@
-/// 首页那颗「买许可证」悬浮按钮：什么时候出现、按叉能不能关掉、关掉之后是不是
-/// 真的不回来了。
+/// 首页那颗「买许可证」悬浮按钮：什么时候出现、长什么样。
 ///
 /// 三件事分开验：
 ///
 ///  1. [LicenseNudge.shouldShow] 是纯函数，各种状态组合都能直接构造；
-///  2. 「按过叉」要**写进本地**：杀应用再开，然不出现；
-///  3. 右上角那颗小叉要**真的点得到**——它有一半露在按钮外面，如果控件没给
-///     它留出位置，Flutter 的命中测试会把这块漏掉，按了没反应。
+///  2. 按钮是**纯图标**的一颗圆钮，和日历页那颗「今」按钮同一件东西——
+///     同尺寸、同圆角、同一道投影，只是里面的记号不同；
+///  3. 按钮上**没有叉**：用户关不掉它，它只跟着授权状态走。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:remindsync/data/appearance_access.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/license_nudge.dart';
 import 'package:remindsync/data/preferences.dart';
-import 'package:remindsync/data/appearance_access.dart';
 import 'package:remindsync/ui/license_nudge_button.dart';
 import 'package:remindsync/ui/lists_and_calendar.dart';
 import 'package:remindsync/ui/theme.dart';
@@ -24,24 +22,13 @@ import 'package:remindsync/ui/theme.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final memory = <String, String>{};
-
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    memory.clear();
-    PrefsBackend.useDatabase(
-      read: (key) async => memory[key],
-      write: (key, value) async => memory[key] = value,
-    );
     // 外观是全局静态值：别的测试改过会漏进来。
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
-    LicenseNudge.resetForTest();
   });
 
-  tearDown(LicenseNudge.resetForTest);
-
   group('显示条件', () {
-    test('还没读出本地状态时不显示', () {
+    test('还没读出授权状态时不显示', () {
       expect(
         LicenseNudge.shouldShow(Entitlement.trial, loaded: false),
         isFalse,
@@ -49,94 +36,41 @@ void main() {
       );
     });
 
-    test('试用中且没关过：显示', () {
+    test('试用中：显示', () {
       expect(
-        LicenseNudge.shouldShow(
-          Entitlement.trial,
-          loaded: true,
-          dismissed: false,
-        ),
+        LicenseNudge.shouldShow(Entitlement.trial, loaded: true),
         isTrue,
       );
     });
 
     test('已经买过：永不显示', () {
       expect(
-        LicenseNudge.shouldShow(
-          Entitlement.licensed,
-          loaded: true,
-          dismissed: false,
-        ),
+        LicenseNudge.shouldShow(Entitlement.licensed, loaded: true),
         isFalse,
       );
     });
 
     test('试用已结束（free）：不显示', () {
       expect(
-        LicenseNudge.shouldShow(
-          Entitlement.free,
-          loaded: true,
-          dismissed: false,
-        ),
+        LicenseNudge.shouldShow(Entitlement.free, loaded: true),
         isFalse,
+        reason: '试用期一过它自己就消失，不用用户去关',
       );
-    });
-
-    test('用户按过叉：不再显示', () {
-      expect(
-        LicenseNudge.shouldShow(
-          Entitlement.trial,
-          loaded: true,
-          dismissed: true,
-        ),
-        isFalse,
-      );
-    });
-  });
-
-  group('关掉就真的不回来了', () {
-    test('dismiss() 写进本地，之后读出来就是「关过」', () async {
-      await LicenseNudge.load();
-      expect(LicenseNudge.dismissed, isFalse);
-
-      await LicenseNudge.dismiss();
-      expect(LicenseNudge.dismissed, isTrue);
-      expect(memory[LicenseNudge.dismissedKey], '1');
-
-      // 模拟重启：状态清掉，再从本地读一次。
-      LicenseNudge.resetForTest();
-      await LicenseNudge.load();
-      expect(LicenseNudge.dismissed, isTrue);
-      expect(
-        LicenseNudge.shouldShow(Entitlement.trial),
-        isFalse,
-        reason: '关掉之后就该永远不出现，不能每次启动又冒出来',
-      );
-    });
-
-    test('本地没有记录时不算关过', () async {
-      await LicenseNudge.load();
-      expect(LicenseNudge.dismissed, isFalse);
-      expect(LicenseNudge.shouldShow(Entitlement.trial), isTrue);
     });
   });
 
   group('按钮本身', () {
     Widget build(WidgetTester tester, {
       required VoidCallback onTap,
-      required VoidCallback onDismiss,
     }) {
       return MaterialApp(
         home: Scaffold(
           body: Stack(
             children: [
               Positioned(
-                right: 20,
+                right: floatingAddButtonRightGap,
                 bottom: 20,
-                child: LicenseNudgeButton(
-                  onTap: onTap,
-                  onDismiss: onDismiss,
-                ),
+                child: LicenseNudgeButton(onTap: onTap),
               ),
             ],
           ),
@@ -144,79 +78,26 @@ void main() {
       );
     }
 
-    testWidgets('点按钮本体去许可证页', (tester) async {
+    testWidgets('点按钮去许可证页', (tester) async {
       var tapped = false;
-      var dismissed = false;
-      await tester.pumpWidget(build(
-        tester,
-        onTap: () => tapped = true,
-        onDismiss: () => dismissed = true,
-      ));
+      await tester.pumpWidget(build(tester, onTap: () => tapped = true));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('许可证'));
+      await tester.tap(find.byType(LicenseNudgeButton));
       await tester.pumpAndSettle();
 
       expect(tapped, isTrue);
-      expect(dismissed, isFalse);
     });
 
-    testWidgets('点右上角的小叉：关掉，不跳页', (tester) async {
-      var tapped = false;
-      var dismissed = false;
-      await tester.pumpWidget(build(
-        tester,
-        onTap: () => tapped = true,
-        onDismiss: () => dismissed = true,
-      ));
+    testWidgets('按钮上没有叉：用户关不掉它', (tester) async {
+      await tester.pumpWidget(build(tester, onTap: () {}));
       await tester.pumpAndSettle();
 
-      // 小叉的语义标签就是它：直接按语义节点，不用算坐标。
-      final close = find.bySemanticsLabel('不再提示购买许可证');
-      expect(close, findsOneWidget);
-
-      await tester.tap(close);
-      await tester.pumpAndSettle();
-
-      expect(dismissed, isTrue);
-      expect(tapped, isFalse, reason: '按叉是「关掉」，不是「去许可证页」');
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+      expect(find.bySemanticsLabel('不再提示购买许可证'), findsNothing);
     });
 
-    testWidgets('小叉有一半露在按钮外面，但它真的点得到', (tester) async {
-      var dismissed = false;
-      await tester.pumpWidget(build(
-        tester,
-        onTap: () {},
-        onDismiss: () => dismissed = true,
-      ));
-      await tester.pumpAndSettle();
-
-      // 按钮本体的右边线比小叉的外缘还往右 11dp：小叉确实是探出去的。
-      final body = tester.getRect(find.text('许可证'));
-      // 小叉那枚可见的圆（触控区比它大一圈，按圆来量）。
-      final badge = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.close_rounded),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      expect(badge.right, greaterThan(body.right));
-
-      // 按小叉**露在按钮外面**的那一半（圆的最右边 3dp）。
-      await tester.tapAt(Offset(badge.right - 3, badge.center.dy));
-      await tester.pumpAndSettle();
-
-      expect(
-        dismissed,
-        isTrue,
-        reason: '小叉露在外面的那一半也必须能按到（控件要给它留出位置）',
-      );
-    });
-
-    testWidgets('和日历那颗「今」是一对：同高、同一底线、小叉对齐同一条右边线',
-        (tester) async {
+    testWidgets('和日历那颗「今」是一对：同尺寸、同圆角、同一底色', (tester) async {
       final size = floatingAddButtonSize;
       final radius = AppearanceAccess.floatingBarRadius;
 
@@ -238,10 +119,9 @@ void main() {
                 right: floatingAddButtonRightGap,
                 bottom: 40,
                 child: LicenseNudgeButton(
-                  height: size,
+                  size: size,
                   radius: radius,
                   onTap: () {},
-                  onDismiss: () {},
                 ),
               ),
             ],
@@ -251,31 +131,25 @@ void main() {
       await tester.pumpAndSettle();
 
       final today = tester.getRect(find.byType(TodayButton));
-      // 胶囊本体：钥匙图标所在的那只 Container。
-      final pill = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.vpn_key_rounded),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      // 小叉那枚可见的圆。
-      final badge = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.close_rounded),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
+      final nudge = tester.getRect(find.byType(LicenseNudgeButton));
 
-      expect(pill.height, today.height,
-          reason: '两颗按钮一样高，才像一对');
-      expect(pill.bottom, today.bottom,
-          reason: '同一颗底边：浮在底部栏上方的那条线上');
-      expect(badge.right, today.right,
-          reason: '小叉的外缘和「今」按钮的右边线齐平（也就是加号钮那条线）');
+      expect(nudge.width, today.width, reason: '两颗按钮一样大');
+      expect(nudge.height, today.height, reason: '两颗按钮一样高');
+      expect(nudge.right, today.right, reason: '同一条右边线');
+      expect(nudge.bottom, today.bottom, reason: '同一颗底边');
+
+      // 底色也一样：两颗都是整页上唯一的实心墨色。
+      Color fillOf(Finder owner) {
+        final box = tester.widget<Container>(
+          find.descendant(of: owner, matching: find.byType(Container)).first,
+        );
+        return (box.decoration! as BoxDecoration).color!;
+      }
+
+      expect(
+        fillOf(find.byType(LicenseNudgeButton)),
+        fillOf(find.byType(TodayButton)),
+      );
     });
   });
 }

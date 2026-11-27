@@ -354,6 +354,19 @@ final Map<String, String> settingsEn = {
   '多设备同步（WebDAV 加密）': 'Multi-device sync (encrypted WebDAV)',
   '强提醒（到点全屏）': 'Strong reminders (full screen)',
   '外观自定义（颜色 · 底部栏样式）': 'Custom appearance (colours · bottom bar)',
+  // 许可证页：银行卡样式的卡片 + 权限页的「后台弹出界面」
+  '已激活的许可证': 'Activated license',
+  '未激活的许可证': 'Not activated yet',
+  '放大查看功能对比': 'Enlarge the feature comparison',
+  '功能对比图没能加载出来。': 'The feature comparison could not load.',
+  '图片没能加载出来。': 'The image could not load.',
+  '后台弹出界面': 'Background pop-ups',
+  '应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）':
+      'The app can be drawn over other apps (called “Display over other apps” in system settings)',
+  '应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事':
+      'Whether the app can still pop up in the background; Xiaomi / OPPO ROMs give this its own entry under “App permissions”, separate from “Display over other apps”',
+  '在「应用权限管理」里找到「后台弹出界面」并打开':
+      'Turn on “Background pop-ups” under App permissions',
   // 背景调整页
   '调整背景': 'Adjust background',
   '缩放': 'Zoom',

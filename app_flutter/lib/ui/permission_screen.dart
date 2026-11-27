@@ -11,7 +11,24 @@ import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 
-/// 「权限」页：后台同步与提醒稳不稳，取决于这十项。
+/// 这一页的垂直节奏。
+///
+/// 一页里所有上下间距都从这几个数里取，不在别处写死：
+///
+///  * [_headerGap] —— 页首标题和引言卡之间；
+///  * [_blockGap] —— 大块之间（引言卡 → 第一组、组 → 组）；
+///  * [_titleGap] —— 分组标题和它下面第一行之间；
+///  * [_rowGap] —— 行与行之间。
+///
+/// 之前这几处各写各的（10 / 12 / 6），拼出来的节奏是「组头上方 16、组头
+/// 下方 6」，标题被压在上方，下面空一截——看上去像没对齐。现在统一成
+/// 「块之间宽、行之间窄」，整页的疏密是同一套。
+const double _headerGap = 20;
+const double _blockGap = 24;
+const double _titleGap = 8;
+const double _rowGap = 8;
+
+/// 「权限」页：后台同步与提醒稳不稳，取决于这十一项。
 ///
 /// 每一行都是**实时问系统**得到的状态，不是一拍脑袋写死的 `true`：
 ///
@@ -19,15 +36,16 @@ import 'toast_overlay.dart';
 ///  2. 精确闹钟 —— Android 12+ 没有它就是「大概那个时候」；
 ///  3. 发送全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
 ///  4. 锁屏显示 —— 系统里叫「锁屏通知」，藏得最深的一档；
-///  5. 悬浮窗 —— 系统里叫「后台弹出界面」，应用在后台时还能不能盖住屏幕；
-///  6. 忽略电池优化 —— 系统会不会把后台同步冻住；
-///  7. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
+///  5. 悬浮窗 —— 系统里叫「显示在其他应用上层」；
+///  6. 后台弹出界面 —— 小米 / OPPO 等 ROM 单独给的档，和悬浮窗不是一回事；
+///  7. 忽略电池优化 —— 系统会不会把后台同步冻住；
+///  8. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
 ///     还有一档「无限制」，查不到就写「需手动确认」；
-///  8. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
-///  9. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
-///  10. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
+///  9. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
+///  10. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
+///  11. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
 ///
-/// 十项按「提醒与响铃 / 后台运行 / 识别与辅助」分组，和系统设置里特殊权限
+/// 十一项按「提醒与响铃 / 后台运行 / 识别与辅助」分组，和系统设置里特殊权限
 /// 的分类对得上，用户在两边一项一项核的时候不用自己归类。
 ///
 /// 状态和跳转都在原生侧（见 `data/permission_bridge.dart` 与 Kotlin 的
@@ -44,7 +62,7 @@ class PermissionScreen extends StatefulWidget {
 
 class _PermissionScreenState extends State<PermissionScreen>
     with WidgetsBindingObserver {
-  /// 九项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
+  /// 十一项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
   ///
   /// null 值在加载完成前表示「还没问到」——这时不画「未开启」（会吓人），
   /// 画一个「…」。
@@ -53,7 +71,7 @@ class _PermissionScreenState extends State<PermissionScreen>
 
   /// 上一次查询有没有成功。false = 原生通道不可用 / 抛了异常。
   ///
-  /// 失败时九行都写「无法读取」，而不是把「不知道」画成「未开启」。
+  /// 失败时所有行都写「无法读取」，而不是把「不知道」画成「未开启」。
   bool _failed = false;
 
   @override
@@ -103,6 +121,10 @@ class _PermissionScreenState extends State<PermissionScreen>
     } else if (key == PermissionBridge.backgroundLock) {
       // 后台锁定也没有接口，只能告诉用户那个手势在哪儿。
       showToast(context, tr('在任务列表里下拉这张卡片，点「锁定」'));
+    } else if (key == PermissionBridge.backgroundPopup) {
+      // 原生侧会先试小米 / OPPO 的权限编辑页，都不认才退回应用详情页。
+      // 无论落到哪一页，都说一句这一档在哪儿，省得用户自己翻。
+      showToast(context, tr('在「应用权限管理」里找到「后台弹出界面」并打开'));
     } else if (!opened) {
       showToast(
         context,
@@ -180,38 +202,21 @@ class _PermissionScreenState extends State<PermissionScreen>
                   20, topInset(context) + 6, 20, bottomInset(context) + 28),
               children: [
                 _header(),
-                const SizedBox(height: 10),
+                const SizedBox(height: _headerGap),
                 // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
                 // 把「这不是你的错」说清楚，并给一个重试。
                 _introCard(),
-                const SizedBox(height: 12),
                 for (final group in PermissionGroup.values) ...[
+                  const SizedBox(height: _blockGap),
                   _groupHeader(group),
-                  for (final item in permissionsInGroup(catalog, group)) ...[
-                    _PermissionRow(
-                      icon: item.icon,
-                      name: item.name,
-                      description: item.description,
-                      // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全
-                      // 后台行为 / 后台锁定 / 自启动）就写「需手动确认」；整次
-                      // 查询失败则写「无法读取」，不猜。
-                      enabled: _statuses[item.key],
-                      known: !_loading,
-                      failed: _failed,
-                      onTap: () => _open(item.key),
-                    ),
-                    if (item.key == PermissionBridge.accessibility) ...[
-                      // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
-                      // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
-                      const SizedBox(height: 12),
-                      const _ClipSourcesCard(),
-                    ],
-                    const SizedBox(height: 10),
-                  ],
+                  const SizedBox(height: _titleGap),
+                  ..._groupRows(
+                    permissionsInGroup(catalog, group),
+                  ),
                 ],
                 if (_loading)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: _blockGap),
                     child: Text(
                       tr('正在读取系统权限…'),
                       style: TextStyle(
@@ -224,6 +229,41 @@ class _PermissionScreenState extends State<PermissionScreen>
         ),
       ),
     );
+  }
+
+  /// 一组里的所有行。
+  ///
+  /// 行与行之间的间距由 [_rowGap] 统一给，**最后一行后面不留空隙**：下一组
+  /// 的间距由分组前那个 [_blockGap] 负责。否则组尾会多出一截空行，整页的
+  /// 节奏就乱了。
+  List<Widget> _groupRows(List<PermissionDescriptor> items) {
+    final widgets = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      if (i > 0) widgets.add(const SizedBox(height: _rowGap));
+      widgets.add(
+        _PermissionRow(
+          icon: item.icon,
+          name: item.name,
+          description: item.description,
+          // 还在问状态时用「…」，不画「未开启」；问完了查不到（完全
+          // 后台行为 / 后台锁定 / 自启动）就写「需手动确认」；整次
+          // 查询失败则写「无法读取」，不猜。
+          enabled: _statuses[item.key],
+          known: !_loading,
+          failed: _failed,
+          onTap: () => _open(item.key),
+        ),
+      );
+      if (item.key == PermissionBridge.accessibility) {
+        // 识别来源和无障碍服务是同一件事：都是「复制之后能不能自动
+        // 认出来」。所以紧跟在无障碍下面，而不是留在设置主页。
+        widgets
+          ..add(const SizedBox(height: _rowGap))
+          ..add(const _ClipSourcesCard());
+      }
+    }
+    return widgets;
   }
 
   /// 页首那块说明卡片。查询失败时变成「无法读取 + 重试」。
@@ -320,13 +360,16 @@ class _PermissionScreenState extends State<PermissionScreen>
     );
   }
 
-  /// 分组小标题：把十项权限按「提醒与响铃 / 后台运行 / 识别与辅助」分开。
+  /// 分组小标题：把十一项权限按「提醒与响铃 / 后台运行 / 识别与辅助」分开。
   ///
   /// 系统设置里的特殊权限也是按类排的，用户在那边一项一项对的时候，这边
   /// 同样分组，两边的顺序才对得上。
+  ///
+  /// 标题自己不带上下留白：上面那段由 [_blockGap] 给，下面那段由 [_titleGap]
+  /// 给——留白只有一个来源，才不会算出两个加不上的数。
   Widget _groupHeader(PermissionGroup group) {
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 6, left: 2),
+      padding: const EdgeInsets.only(left: 2),
       child: Text(
         permissionGroupTitle(group),
         style: TextStyle(

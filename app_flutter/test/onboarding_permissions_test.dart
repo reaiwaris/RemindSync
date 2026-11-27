@@ -29,6 +29,8 @@ void main() {
       PermissionBridge.fullScreen: true,
       PermissionBridge.lockScreen: false,
       PermissionBridge.overlay: false,
+      // 后台弹出界面：各家 ROM 私有，查不到。
+      PermissionBridge.backgroundPopup: null,
       PermissionBridge.battery: true,
       PermissionBridge.backgroundUnrestricted: true,
       PermissionBridge.backgroundLock: null,
@@ -70,7 +72,8 @@ void main() {
       '精确闹钟',
       '发送全屏通知',
       '锁屏显示',
-      '悬浮窗（后台弹出界面）',
+      '悬浮窗',
+      '后台弹出界面',
       '忽略电池优化',
       '完全后台行为',
       '后台锁定',
@@ -91,10 +94,10 @@ void main() {
   testWidgets('顶部汇总写清「开了几项、还差几项」', (tester) async {
     await pumpPanel(tester);
 
-    // 九项里开了四项（通知 / 全屏通知 / 电池优化 / 完全后台行为）。
-    expect(find.text('已放开 4 / 9 项'), findsOneWidget);
+    // 十项里开了四项（通知 / 全屏通知 / 电池优化 / 完全后台行为）。
+    expect(find.text('已放开 4 / 10 项'), findsOneWidget);
     expect(
-      find.text('还有 5 项没开。点一下就能跳到系统设置里放开，提醒会更准。'),
+      find.text('还有 6 项没开。点一下就能跳到系统设置里放开，提醒会更准。'),
       findsOneWidget,
     );
   });
@@ -112,7 +115,11 @@ void main() {
       find.text('锁屏上能看见提醒内容（系统里叫「锁屏通知」）'),
       findsOneWidget,
     );
-    expect(find.text('应用切到后台时仍能弹出提醒窗口'), findsOneWidget);
+    expect(find.text('应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）'), findsOneWidget);
+    expect(
+      find.text('应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('状态是实时问出来的：开了 / 没开 / 查不到三种都分得清',
@@ -121,8 +128,8 @@ void main() {
 
     expect(find.text('已开启'), findsNWidgets(4));
     expect(find.text('未开启'), findsNWidgets(3));
-    // 查不到的两项：后台锁定、自启动。
-    expect(find.text('需手动确认'), findsNWidgets(2));
+    // 查不到的三项：后台弹出界面、后台锁定、自启动。
+    expect(find.text('需手动确认'), findsNWidgets(3));
   });
 
   testWidgets('点一行：跳系统设置由原生做，Dart 只发 open(key)', (tester) async {
@@ -170,7 +177,7 @@ void main() {
     expect(find.text('已开启'), findsNWidgets(5));
     expect(find.text('未开启'), findsNWidgets(2));
     // 汇总也跟着变。
-    expect(find.text('已放开 5 / 9 项'), findsOneWidget);
+    expect(find.text('已放开 5 / 10 项'), findsOneWidget);
   });
 
   testWidgets('读不到状态时说「读不到」，不猜哪几项开了', (tester) async {

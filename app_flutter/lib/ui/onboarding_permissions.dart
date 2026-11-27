@@ -70,6 +70,10 @@ class _OnboardingPermissionsPanelState extends State<OnboardingPermissionsPanel>
       context.showToast(tr('在「系统设置 → 应用 → 自启动」里打开'));
     } else if (item.key == PermissionBridge.backgroundLock) {
       context.showToast(tr('在任务列表里下拉这张卡片，点「锁定」'));
+    } else if (item.key == PermissionBridge.backgroundPopup) {
+      // 原生侧会先试小米 / OPPO 的权限编辑页，都不认才退回应用详情页。
+      // 无论落到哪一页，都说一句这一档在哪儿，省得用户自己翻。
+      context.showToast(tr('在「应用权限管理」里找到「后台弹出界面」并打开'));
     } else if (!opened) {
       context.showToast(
         tr('没能打开系统设置，请到「系统设置 → 应用 → 提醒同步」里手动开启'),

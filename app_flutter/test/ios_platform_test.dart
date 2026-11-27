@@ -2,7 +2,7 @@
 ///
 /// 这个应用要同时活在安卓和 iOS 上，但两边能做的事不一样：
 ///
-///  * 强提醒（亮屏全屏）、九项系统权限页、应用内下载 APK 自更新——
+///  * 强提醒（亮屏全屏）、十一项系统权限页、应用内下载 APK 自更新——
 ///    这三样在 iOS 上都没有等价物；
 ///  * 普通提醒、任务、清单、日历、同步、备份这些是两边都有的。
 ///
@@ -100,7 +100,7 @@ void main() {
         await tester.ensureVisible(find.text('权限'));
         await tester.pumpAndSettle();
         expect(find.text('权限'), findsOneWidget,
-            reason: '安卓上九项权限是真的，这一行必须留着');
+            reason: '安卓上十一项权限是真的，这一行必须留着');
         expect(find.text('通知、闹钟、后台等'), findsOneWidget);
 
         // 「检查更新」在默认收起的「关于」卡片里，先展开再看。
@@ -123,7 +123,7 @@ void main() {
             MaterialApp(home: Scaffold(body: buildSettings())));
         await tester.pumpAndSettle();
 
-        // 九项权限在 iOS 上一项都不成立，画出来只会让人以为功能坏了。
+        // 十一项权限在 iOS 上一项都不成立，画出来只会让人以为功能坏了。
         expect(find.text('权限'), findsNothing);
         expect(find.text('通知、闹钟、后台等'), findsNothing);
         // 应用内下载 APK 自更新在 iOS 上不存在。

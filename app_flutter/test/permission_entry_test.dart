@@ -32,7 +32,7 @@ void main() {
   });
 
   void useTallViewport(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1200, 4200);
+    tester.view.physicalSize = const Size(1200, 5000);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }
@@ -91,7 +91,7 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('原生通道抛异常：页面照常渲染，十项都写「无法读取」', (tester) async {
+  testWidgets('原生通道抛异常：页面照常渲染，十一项都写「无法读取」', (tester) async {
     useTallViewport(tester);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PermissionBridge.channel, (call) async {
@@ -101,14 +101,14 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PermissionScreen()));
     await tester.pumpAndSettle();
 
-    // 页面本身还在：标题、十行权限、识别来源都在。
+    // 页面本身还在：标题、十一行权限、识别来源都在。
     expect(find.text('权限'), findsOneWidget);
     expect(find.text('通知'), findsOneWidget);
     expect(find.text('无障碍服务'), findsOneWidget);
     expect(find.text('识别来源'), findsOneWidget);
 
-    // 状态不猜：十行全写「无法读取」，不许写「未开启 / 需手动确认」。
-    expect(find.text('无法读取'), findsNWidgets(10));
+    // 状态不猜：十一行全写「无法读取」，不许写「未开启 / 需手动确认」。
+    expect(find.text('无法读取'), findsNWidgets(11));
     expect(find.text('未开启'), findsNothing);
     expect(find.text('需手动确认'), findsNothing);
 
@@ -130,12 +130,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PermissionScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('无法读取'), findsNWidgets(10));
+    expect(find.text('无法读取'), findsNWidgets(11));
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('点十行里的任意一行都不会把页面打崩', (tester) async {
+  testWidgets('点十一行里的任意一行都不会把页面打崩', (tester) async {
     useTallViewport(tester);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PermissionBridge.channel, (call) async {

@@ -40,8 +40,10 @@ class PermissionDescriptor {
 
   /// 界面上显示的名字。
   ///
-  /// 尽量和系统设置里那一项**同名**（含括号里的别名）：用户在设置里看到
-  /// 「后台弹出界面」，在这里看到「悬浮窗」就会以为不是同一件事。
+  /// 尽量和系统设置里那一项**同名**：用户在设置里看到「后台弹出界面」，在这
+  /// 里看到「悬浮窗」就会以为不是同一件事。反过来，两项确实是不同的权限时，
+  /// 就分成两行写，别把两边的别名塞进同一个括号里——小米 ROM 里「悬浮窗」和
+  /// 「后台弹出界面」本来就是两个开关，塞在一起用户会以为开一个就够了。
   final String name;
 
   /// 一行灰字：这一项开了有什么用、没开会怎样。
@@ -68,7 +70,7 @@ String permissionGroupTitle(PermissionGroup group) {
   }
 }
 
-/// 全部十项权限。
+/// 全部十一项权限。
 ///
 /// 每次调用都重新生成：[tr()] 是在调用时读当前语言的，缓存成常量会导致切换
 /// 语言后这一页还是旧文案。
@@ -104,8 +106,17 @@ List<PermissionDescriptor> permissionCatalog() => <PermissionDescriptor>[
       PermissionDescriptor(
         key: PermissionBridge.overlay,
         icon: Icons.layers_rounded,
-        name: tr('悬浮窗（后台弹出界面）'),
-        description: tr('应用切到后台时仍能弹出提醒窗口'),
+        name: tr('悬浮窗'),
+        description: tr('应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）'),
+        group: PermissionGroup.background,
+      ),
+      PermissionDescriptor(
+        key: PermissionBridge.backgroundPopup,
+        icon: Icons.picture_in_picture_alt_rounded,
+        name: tr('后台弹出界面'),
+        description: tr(
+          '应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事',
+        ),
         group: PermissionGroup.background,
       ),
       PermissionDescriptor(
