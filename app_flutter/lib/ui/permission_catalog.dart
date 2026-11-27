@@ -70,7 +70,7 @@ String permissionGroupTitle(PermissionGroup group) {
   }
 }
 
-/// 全部十一项权限。
+/// 全部十三项权限。
 ///
 /// 每次调用都重新生成：[tr()] 是在调用时读当前语言的，缓存成常量会导致切换
 /// 语言后这一页还是旧文案。
@@ -102,6 +102,24 @@ List<PermissionDescriptor> permissionCatalog() => <PermissionDescriptor>[
         name: tr('锁屏显示'),
         description: tr('锁屏上能看见提醒内容（系统里叫「锁屏通知」）'),
         group: PermissionGroup.alerting,
+      ),
+      PermissionDescriptor(
+        key: PermissionBridge.reminderChannel,
+        icon: Icons.notifications_active_rounded,
+        name: tr('任务提醒'),
+        description: tr('任务到点的铃声、锁屏通知、重要度都在这一页里改'),
+        group: PermissionGroup.alerting,
+        // 这不是一项「要放开的权限」，是一个改铃声的入口：引导页只列
+        // 「不开就提醒不准」的那些，这一项不开也不影响准不准。
+        inOnboarding: false,
+      ),
+      PermissionDescriptor(
+        key: PermissionBridge.strongChannel,
+        icon: Icons.priority_high_rounded,
+        name: tr('强提醒'),
+        description: tr('全屏亮屏提醒的铃声、锁屏通知、重要度都在这一页里改'),
+        group: PermissionGroup.alerting,
+        inOnboarding: false,
       ),
       PermissionDescriptor(
         key: PermissionBridge.overlay,
@@ -170,7 +188,10 @@ List<PermissionDescriptor> permissionsInGroup(
 ) =>
     catalog.where((item) => item.group == group).toList();
 
-/// 新手引导的权限页要列的那些：除无障碍以外全部。
+/// 新手引导的权限页要列的那些。
+///
+/// 不含无障碍（只管复制识别），也不含两条通知分类（那是改铃声的入口，不是
+/// 「不开就提醒不准」的开关）。
 List<PermissionDescriptor> onboardingPermissions(
   List<PermissionDescriptor> catalog,
 ) =>

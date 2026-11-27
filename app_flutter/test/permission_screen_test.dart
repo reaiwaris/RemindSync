@@ -1,8 +1,8 @@
-/// 「权限」页：十一项状态都问系统，每项都能跳到对应的系统设置页。
+/// 「权限」页：十三项状态都问系统，每项都能跳到对应的系统设置页。
 ///
 /// 状态和跳转都在原生侧，所以这里用 mock 的 MethodChannel 顶替 Kotlin：
-/// 断言的是 Dart 侧真的调了 `statuses` / `open(key)`，以及十一个 key 与界面
-/// 上的十一行一一对应。原生那段（`AppPermissions.kt`）由编译保证能跑起来。
+/// 断言的是 Dart 侧真的调了 `statuses` / `open(key)`，以及十三个 key 与界面
+/// 上的十三行一一对应。原生那段（`AppPermissions.kt`）由编译保证能跑起来。
 library;
 
 import 'package:flutter/material.dart';
@@ -34,6 +34,9 @@ void main() {
       PermissionBridge.backgroundLock: null,
       PermissionBridge.accessibility: false,
       PermissionBridge.autostart: null,
+      // 两条通知分类：任务提醒还开着，强提醒被用户在系统里整个关掉了。
+      PermissionBridge.reminderChannel: true,
+      PermissionBridge.strongChannel: false,
     };
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PermissionBridge.channel, (call) async {
@@ -66,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('十一项权限：名称、状态、灰色说明、右箭头齐全', (tester) async {
+  testWidgets('十三项权限：名称、状态、灰色说明、右箭头齐全', (tester) async {
     await pumpPage(tester);
 
     const names = [
@@ -74,6 +77,8 @@ void main() {
       '精确闹钟',
       '发送全屏通知',
       '锁屏显示',
+      '任务提醒',
+      '强提醒',
       '悬浮窗',
       '后台弹出界面',
       '忽略电池优化',
@@ -91,6 +96,8 @@ void main() {
       '提醒才能准点（Android 12+）',
       '允许全屏提醒：锁屏上才能全屏弹出强提醒（Android 14+）',
       '锁屏上能看见提醒内容（系统里叫「锁屏通知」）',
+      '任务到点的铃声、锁屏通知、重要度都在这一页里改',
+      '全屏亮屏提醒的铃声、锁屏通知、重要度都在这一页里改',
       '应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）',
       '应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事',
       '系统才不会把后台同步冻结',
@@ -104,13 +111,13 @@ void main() {
           reason: '「$description」这一行灰字没有写出来');
     }
 
-    // 状态是实时问出来的：4 项开、4 项没开、3 项查不到。
-    expect(find.text('已开启'), findsNWidgets(4));
-    expect(find.text('未开启'), findsNWidgets(4));
+    // 状态是实时问出来的：5 项开、5 项没开、3 项查不到。
+    expect(find.text('已开启'), findsNWidgets(5));
+    expect(find.text('未开启'), findsNWidgets(5));
     expect(find.text('需手动确认'), findsNWidgets(3));
 
     // 每行右侧一个箭头。
-    expect(find.byIcon(Icons.arrow_forward_ios_rounded), findsNWidgets(11));
+    expect(find.byIcon(Icons.arrow_forward_ios_rounded), findsNWidgets(13));
   });
 
   testWidgets('按「提醒与响铃 / 后台运行 / 识别与辅助」分组', (tester) async {
@@ -172,7 +179,7 @@ void main() {
       MaterialApp(home: PermissionScreen(key: UniqueKey())),
     );
     await tester.pumpAndSettle();
-    expect(find.text('已开启'), findsNWidgets(8));
+    expect(find.text('已开启'), findsNWidgets(10));
     expect(find.text('需手动确认'), findsNWidgets(3));
   });
 
@@ -193,14 +200,36 @@ void main() {
     );
   });
 
-  testWidgets('锁屏显示这一项也能跳到系统设置', (tester) async {
+  testWidgets('锁屏显示：跳到应用的通知设置页，并说清楚开关在哪儿', (tester) async {
     await pumpPage(tester);
 
     await tester.tap(find.text('锁屏显示'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(
       calls.where((call) => call.method == 'open').map((call) => call.arguments),
       contains(PermissionBridge.lockScreen),
+    );
+    // 「锁屏通知」是应用级的一档，就在通知页上——用户点完这一行，得知道
+    // 该在那一页的哪儿找。
+    expect(find.text('在「通知」页里找到「锁屏通知」并打开'), findsOneWidget);
+  });
+
+  testWidgets('两条通知分类：各自跳到那一条的设置页', (tester) async {
+    await pumpPage(tester);
+
+    await tester.tap(find.text('任务提醒'));
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((call) => call.method == 'open').map((call) => call.arguments),
+      contains(PermissionBridge.reminderChannel),
+    );
+
+    await tester.tap(find.text('强提醒'));
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((call) => call.method == 'open').map((call) => call.arguments),
+      contains(PermissionBridge.strongChannel),
     );
   });
 
@@ -279,12 +308,14 @@ void main() {
     expect(find.text('去关闭'), findsOneWidget);
   });
 
-  test('十一个 key 与原生侧逐字对应', () {
+  test('十三个 key 与原生侧逐字对应', () {
     expect(PermissionBridge.all, const <String>[
       'notifications',
       'exactAlarm',
       'fullScreenIntent',
       'lockScreen',
+      'reminderChannel',
+      'strongChannel',
       'overlay',
       'backgroundPopup',
       'battery',

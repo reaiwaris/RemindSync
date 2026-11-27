@@ -1,14 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// 十一项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
+/// 十三项系统权限在原生侧的读写（MethodChannel `app.remindsync/permissions`）。
 ///
 /// **状态判断全部交给 Kotlin**，Dart 侧「只负责展示」：
 ///
 ///  * 通知 —— `NotificationManager.areNotificationsEnabled()`；
-///  * 精确闹钟 —— `AlarmManager.canScheduleExactAlarms()`（Android 12+）；
+///  * 精确闹钟 —— `AlarmManager.canScheduleExactAlarms()`（Android 12+）;
 ///  * 发送全屏通知 —— `NotificationManager.canUseFullScreenIntent()`（Android 14+）；
 ///  * 锁屏显示 —— 强提醒渠道的 `lockscreenVisibility`（系统里叫「锁屏通知」）；
+///  * 任务提醒 / 强提醒 —— 这两条通知分类有没有被用户在系统里整个关掉
+///    （关掉之后渠道的重要度变成 `IMPORTANCE_NONE`，通知一条也发不出去）；
 ///  * 悬浮窗 —— `Settings.canDrawOverlays()`（系统里叫「显示在其他应用上层」）；
 ///  * 后台弹出界面 —— MIUI / ColorOS 在「应用权限管理」里单独给的一档，和悬浮窗
 ///    不是一回事：悬浮窗是盖在别的应用上面，后台弹出界面是应用切到后台时还能
@@ -50,6 +52,15 @@ class PermissionBridge {
   static const String accessibility = 'accessibility';
   static const String autostart = 'autostart';
 
+  /// 任务提醒那条通知分类的系统设置页。
+  ///
+  /// 这一条跳的是**渠道级**的设置页：铃声、锁屏通知、重要度都在那一页上，
+  /// 用户改完就回来了，不用自己在通知总页里一条一条找。
+  static const String reminderChannel = 'reminderChannel';
+
+  /// 强提醒那条通知分类的系统设置页。
+  static const String strongChannel = 'strongChannel';
+
   /// 权限的显示顺序：影响「提醒能不能真的响」的排前面，
   /// 「复制后能不能识别」那一项（无障碍）排在后面。
   static const List<String> all = <String>[
@@ -57,6 +68,8 @@ class PermissionBridge {
     exactAlarm,
     fullScreen,
     lockScreen,
+    reminderChannel,
+    strongChannel,
     overlay,
     backgroundPopup,
     battery,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/permission_bridge.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
+import '../data/reminder_service.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'haptics.dart';
@@ -20,7 +21,7 @@ import 'toast_overlay.dart';
 /// 一次分组靠标题本身的字重和颜色区分，不靠额外的空白。
 const double _gap = 12;
 
-/// 「权限」页：后台同步与提醒稳不稳，取决于这十一项。
+/// 「权限」页：后台同步与提醒稳不稳，取决于这十三项。
 ///
 /// 每一行都是**实时问系统**得到的状态，不是一拍脑袋写死的 `true`：
 ///
@@ -28,16 +29,18 @@ const double _gap = 12;
 ///  2. 精确闹钟 —— Android 12+ 没有它就是「大概那个时候」；
 ///  3. 发送全屏通知 —— Android 14+ 没有它强提醒只在通知栏里躺着；
 ///  4. 锁屏显示 —— 系统里叫「锁屏通知」，藏得最深的一档；
-///  5. 悬浮窗 —— 系统里叫「显示在其他应用上层」；
-///  6. 后台弹出界面 —— 小米 / OPPO 等 ROM 单独给的档，和悬浮窗不是一回事；
-///  7. 忽略电池优化 —— 系统会不会把后台同步冻住；
-///  8. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
+///  5. 任务提醒 —— 这条通知分类的铃声、锁屏通知、重要度；
+///  6. 强提醒 —— 那条全屏亮屏的分类，同样能改铃声和重要度；
+///  7. 悬浮窗 —— 系统里叫「显示在其他应用上层」；
+///  8. 后台弹出界面 —— 小米 / OPPO 等 ROM 单独给的档，和悬浮窗不是一回事；
+///  9. 忽略电池优化 —— 系统会不会把后台同步冻住；
+///  10. 完全后台行为 —— 部分 ROM（小米/OPPO/vivo 等）在「应用 → 电池」里
 ///     还有一档「无限制」，查不到就写「需手动确认」；
-///  9. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
-///  10. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
-///  11. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
+///  11. 后台锁定 —— 任务列表里下拉锁定，ROM 自己的手势，查不到；
+///  12. 无障碍服务 —— 复制后自动识别任务靠它，能真的查到开没开；
+///  13. 自启动（部分国产 ROM）—— 开机后能不能自己跑起来，查不到。
 ///
-/// 十一项按「提醒与响铃 / 后台运行 / 识别与辅助」分组，和系统设置里特殊权限
+/// 十三项按「提醒与响铃 / 后台运行 / 识别与辅助」分组，和系统设置里特殊权限
 /// 的分类对得上，用户在两边一项一项核的时候不用自己归类。
 ///
 /// 状态和跳转都在原生侧（见 `data/permission_bridge.dart` 与 Kotlin 的
@@ -54,7 +57,7 @@ class PermissionScreen extends StatefulWidget {
 
 class _PermissionScreenState extends State<PermissionScreen>
     with WidgetsBindingObserver {
-  /// 十一项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
+  /// 十三项权限的当前状态；`true` 已开启 / `false` 没开 / `null` 查不到。
   ///
   /// null 值在加载完成前表示「还没问到」——这时不画「未开启」（会吓人），
   /// 画一个「…」。
@@ -105,6 +108,11 @@ class _PermissionScreenState extends State<PermissionScreen>
       await _explainAccessibility();
       return;
     }
+    // 任务提醒那条分类是 Dart 侧建的：先把分类登记好，跳过去才真的落在
+    // 那一条上（分类没建出来时系统会退到应用的通知总页，用户找不到铃声）。
+    if (key == PermissionBridge.reminderChannel) {
+      await ReminderService.ensureChannels();
+    }
     final opened = await PermissionBridge.open(key);
     if (!mounted) return;
     if (key == PermissionBridge.autostart) {
@@ -117,6 +125,10 @@ class _PermissionScreenState extends State<PermissionScreen>
       // 原生侧会先试小米 / OPPO 的权限编辑页，都不认才退回应用详情页。
       // 无论落到哪一页，都说一句这一档在哪儿，省得用户自己翻。
       showToast(context, tr('在「应用权限管理」里找到「后台弹出界面」并打开'));
+    } else if (key == PermissionBridge.lockScreen) {
+      // 「锁屏通知」是应用级的一档，就在这张通知设置页上；各家 ROM 叫法
+      // 不一样（锁屏通知 / 锁屏显示），说清楚在哪儿点，用户不用自己翻。
+      showToast(context, tr('在「通知」页里找到「锁屏通知」并打开'));
     } else if (!opened) {
       showToast(
         context,
@@ -352,7 +364,7 @@ class _PermissionScreenState extends State<PermissionScreen>
     );
   }
 
-  /// 分组小标题：把十一项权限按「提醒与响铃 / 后台运行 / 识别与辅助」分开。
+  /// 分组小标题：把十三项权限按「提醒与响铃 / 后台运行 / 识别与辅助」分开。
   ///
   /// 系统设置里的特殊权限也是按类排的，用户在那边一项一项对的时候，这边
   /// 同样分组，两边的顺序才对得上。

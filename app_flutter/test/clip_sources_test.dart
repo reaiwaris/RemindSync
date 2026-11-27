@@ -57,7 +57,9 @@ void main() {
   });
 
   void usePhoneViewport(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1200, 4200);
+    // 权限页后面又多了两行（任务提醒 / 强提醒），「识别来源」那两个开关被挤
+    // 到更下面去了：视口给足高度，开关得在屏幕里才点得着。
+    tester.view.physicalSize = const Size(1200, 6200);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }

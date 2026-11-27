@@ -51,6 +51,20 @@ object AppPermissions {
     private const val ACCESSIBILITY = "accessibility"
     private const val AUTOSTART = "autostart"
 
+    /** 任务提醒那条通知分类的系统设置页。 */
+    private const val REMINDER_CHANNEL = "reminderChannel"
+
+    /** 强提醒那条通知分类的系统设置页。 */
+    private const val STRONG_CHANNEL = "strongChannel"
+
+    /**
+     * 任务提醒的渠道 id。
+     *
+     * 这条渠道是 Dart 侧（`ReminderService.channelId`）建的，两边必须逐字
+     * 一样，否则系统找不到这一条，跳过去会落在应用的通知总页上。
+     */
+    private const val REMINDER_CHANNEL_ID = "reminders"
+
     /**
      * 十一项权限的当前状态，顺序与 Dart 侧 `PermissionBridge.all` 一致。
      *
@@ -74,6 +88,9 @@ object AppPermissions {
         ACCESSIBILITY to accessibilityEnabled(context),
         // 自启动：没有任何官方接口能读。不要猜一个 false 冒充答案。
         AUTOSTART to null,
+        // 两条通知分类：用户在系统里把某一类整个关掉之后，提醒就再也收不到了。
+        REMINDER_CHANNEL to channelEnabled(context, REMINDER_CHANNEL_ID),
+        STRONG_CHANNEL to channelEnabled(context, StrongAlarm.CHANNEL_ID),
     )
 
     /**
@@ -120,18 +137,19 @@ object AppPermissions {
                     appDetails(activity)
                 }
 
-            // 锁屏显示：系统里叫「锁屏通知」，是**渠道级**的设置，藏在
-            // 通知 → 提醒同步 → 强提醒（锁屏全屏）→ 锁屏通知里。直接跳那条
-            // 渠道的设置页；渠道还没建出来（第一次都没触发过强提醒）就退回
-            // 应用的通知设置页。
-            LOCK_SCREEN -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, StrongAlarm.CHANNEL_ID)
-            } else {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
-            }
+            // 锁屏显示：系统里叫「锁屏通知」，是**应用级**的一档，在「通知 →
+            // 提醒同步」这一页上，不属于任何一条通知分类。
+            //
+            // 以前这里跳的是「强提醒（锁屏全屏）」那条渠道的设置页：用户点的是
+            // 「锁屏显示」，却被带到「强提醒」去——那不是他要找的东西。现在跳
+            // 应用的通知设置页，「锁屏通知」就在那一页上。
+            LOCK_SCREEN -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+
+            // 两条通知分类：直接落到那一条的系统设置页。铃声、锁屏通知、重要度
+            // 都在那一页上，用户不用自己在通知总页里一条一条翻。
+            REMINDER_CHANNEL -> channelSettings(activity, REMINDER_CHANNEL_ID)
+            STRONG_CHANNEL -> channelSettings(activity, StrongAlarm.CHANNEL_ID)
 
             OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
                 .setData(packageUri)
@@ -199,6 +217,52 @@ object AppPermissions {
     private fun appDetails(activity: Activity): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(Uri.parse("package:${activity.packageName}"))
+
+    /**
+     * 某一条通知分类的系统设置页。
+     *
+     * 渠道还没建出来的时候，系统找不到这一条，跳过去会退到应用的通知总页——
+     * 而用户想改的正是这一条的铃声，得先把它建出来，跳过去才真的落在那一条上。
+     */
+    private fun channelSettings(activity: Activity, channelId: String): Intent {
+        ensureChannelExists(activity, channelId)
+        return Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+    }
+
+    /**
+     * 渠道不存在时先建一条。
+     *
+     * 强提醒那条是原生建的（声音和震动都在原生这边定），所以在这里补建；
+     * 任务提醒那条由 Dart 侧建（`ReminderService.ensureChannels`），那边会
+     * 先登记好再跳过来。
+     */
+    private fun ensureChannelExists(activity: Activity, channelId: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (channelId == StrongAlarm.CHANNEL_ID) {
+            StrongAlarm.ensureChannel(activity)
+        }
+    }
+
+    /**
+     * 这条通知分类在系统里还开着没有。
+     *
+     * 用户可以在系统设置里把某一类通知整个关掉：关掉之后这条渠道的重要度变成
+     * `IMPORTANCE_NONE`，通知一条也发不出去——这是「提醒不响」最常见的原因之一。
+     *
+     * 渠道还没建出来（用户一次提醒都没收到过）时读不到，返回 null，界面写
+     * 「需手动确认」，不猜。
+     */
+    private fun channelEnabled(context: Context, channelId: String): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? NotificationManager ?: return null
+        val channel = runCatching {
+            manager.getNotificationChannel(channelId)
+        }.getOrNull() ?: return null
+        return channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /** 通知总开关（含 Android 13 的运行时权限结果）。 */
     private fun notificationsEnabled(context: Context): Boolean {

@@ -232,7 +232,13 @@ object StrongAlarm {
 
     /* ------------------------------------------------------------ 通知 */
 
-    private fun ensureChannel(context: Context): NotificationManager? {
+    /**
+     * 确保强提醒这条渠道在系统里登记着。
+     *
+     * 不是 private：权限页要跳到这一条的系统设置页改铃声，渠道还没建出来时
+     * 得先把它建出来，跳过去才真的落在那一条上。
+     */
+    internal fun ensureChannel(context: Context): NotificationManager? {
         val manager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

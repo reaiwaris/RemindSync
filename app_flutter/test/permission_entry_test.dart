@@ -91,7 +91,7 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('原生通道抛异常：页面照常渲染，十一项都写「无法读取」', (tester) async {
+  testWidgets('原生通道抛异常：页面照常渲染，十三项都写「无法读取」', (tester) async {
     useTallViewport(tester);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(PermissionBridge.channel, (call) async {
@@ -101,14 +101,14 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PermissionScreen()));
     await tester.pumpAndSettle();
 
-    // 页面本身还在：标题、十一行权限、识别来源都在。
+    // 页面本身还在：标题、十三行权限、识别来源都在。
     expect(find.text('权限'), findsOneWidget);
     expect(find.text('通知'), findsOneWidget);
     expect(find.text('无障碍服务'), findsOneWidget);
     expect(find.text('识别来源'), findsOneWidget);
 
-    // 状态不猜：十一行全写「无法读取」，不许写「未开启 / 需手动确认」。
-    expect(find.text('无法读取'), findsNWidgets(11));
+    // 状态不猜：十三行全写「无法读取」，不许写「未开启 / 需手动确认」。
+    expect(find.text('无法读取'), findsNWidgets(13));
     expect(find.text('未开启'), findsNothing);
     expect(find.text('需手动确认'), findsNothing);
 
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PermissionScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('无法读取'), findsNWidgets(11));
+    expect(find.text('无法读取'), findsNWidgets(13));
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

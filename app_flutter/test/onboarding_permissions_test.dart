@@ -85,8 +85,11 @@ void main() {
 
     // 无障碍不在这一页：它只用来识别复制的内容，和提醒准不准无关。
     expect(find.text('无障碍服务'), findsNothing);
+    // 两条通知分类也不在这一页：那是改铃声的入口，不是「不开就提醒不准」的开关。
+    expect(find.text('任务提醒'), findsNothing);
+    expect(find.text('强提醒'), findsNothing);
     expect(
-      find.text('无障碍服务不在这里：它只用来识别你复制的内容，和提醒准不准无关。'),
+      find.text('无障碍服务和通知分类不在这里：它们管的是「识别」和「铃声」，不影响提醒准不准。'),
       findsOneWidget,
     );
   });
@@ -141,6 +144,8 @@ void main() {
     final openCalls = calls.where((call) => call.method == 'open').toList();
     expect(openCalls, hasLength(1));
     expect(openCalls.single.arguments, PermissionBridge.lockScreen);
+    // 这行会弹一句「在哪儿点」的提示；把它自己的定时器跑完，别留在测试里。
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('没有统一系统页面的两项：给一句「在哪儿点」', (tester) async {

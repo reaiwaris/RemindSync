@@ -11,8 +11,8 @@ import 'toast_overlay.dart';
 ///
 /// 这是用户第一次打开应用时唯一一次「系统主动提醒他去放权限」的机会：
 /// 错过这一页，以后要自己走到「设置 → 权限」才知道缺了什么。所以这一页把
-/// **除无障碍以外的全部权限**列出来，每一行都写清楚「开了有什么用」，
-/// 点一下直接跳到对应的系统设置页。
+/// **除无障碍和两条通知分类以外的全部权限**列出来，每一行都写清楚「开了
+/// 有什么用」，点一下直接跳到对应的系统设置页。
 ///
 /// 状态是实时问系统的（[PermissionBridge]），不是写死的：从系统设置页回来时
 /// 应用会 resume，这里跟着再问一次，用户刚开的开关立刻变成「已开启」。
@@ -74,6 +74,10 @@ class _OnboardingPermissionsPanelState extends State<OnboardingPermissionsPanel>
       // 原生侧会先试小米 / OPPO 的权限编辑页，都不认才退回应用详情页。
       // 无论落到哪一页，都说一句这一档在哪儿，省得用户自己翻。
       context.showToast(tr('在「应用权限管理」里找到「后台弹出界面」并打开'));
+    } else if (item.key == PermissionBridge.lockScreen) {
+      // 「锁屏通知」是应用级的一档，就在这张通知设置页上；各家 ROM 叫法
+      // 不一样，说清楚在哪儿点，用户不用自己翻。
+      context.showToast(tr('在「通知」页里找到「锁屏通知」并打开'));
     } else if (!opened) {
       context.showToast(
         tr('没能打开系统设置，请到「系统设置 → 应用 → 提醒同步」里手动开启'),
@@ -124,7 +128,7 @@ class _OnboardingPermissionsPanelState extends State<OnboardingPermissionsPanel>
         ),
         const SizedBox(height: 10),
         Text(
-          tr('无障碍服务不在这里：它只用来识别你复制的内容，和提醒准不准无关。'),
+          tr('无障碍服务和通知分类不在这里：它们管的是「识别」和「铃声」，不影响提醒准不准。'),
           style: TextStyle(fontSize: 12, height: 1.45, color: AppColors.inkTertiary),
         ),
       ],

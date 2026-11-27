@@ -271,8 +271,14 @@ const Map<String, String> uiEn = {
   '没能读取系统权限状态': 'Could not read the system permission state',
   '不影响任务的增删改；稍后在「设置 → 权限」里再核对一次。':
       'Adding and editing tasks still works; check again later under Settings → Permissions.',
-  '无障碍服务不在这里：它只用来识别你复制的内容，和提醒准不准无关。':
-      'The accessibility service is not listed here: it only recognises text you copy, and has nothing to do with reminder accuracy.',
+  '无障碍服务和通知分类不在这里：它们管的是「识别」和「铃声」，不影响提醒准不准。':
+      'The accessibility service and the notification categories are not listed here: they cover “recognition” and “sound”, not reminder accuracy.',
+  '在「通知」页里找到「锁屏通知」并打开':
+      'Open “Lockscreen notifications” on the Notifications page',
+  '任务到点的铃声、锁屏通知、重要度都在这一页里改':
+      'Task reminder sound, lockscreen notifications and importance — all changed on that page',
+  '全屏亮屏提醒的铃声、锁屏通知、重要度都在这一页里改':
+      'Strong reminder sound, lockscreen notifications and importance — all changed on that page',
   '开始使用': 'Start using it',
   '第 {n} 页，共 {total} 页': 'Step {n} of {total}',
 };
