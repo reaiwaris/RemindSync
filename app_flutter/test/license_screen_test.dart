@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
+import 'package:remindsync/ui/license_card.dart';
 import 'package:remindsync/ui/license_screen.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:remindsync/ui/theme.dart';
@@ -111,9 +112,14 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    // 收着的时候，页面上一个字都不露：卡面上已经写着「已激活」了，
+    // 收着的时候，展开区一个字都不露：卡面上已经写着「已激活」了，
     // 再摊一条「已激活 · RSYNC1-T」是重复。
-    expect(find.text('已激活'), findsNothing);
+    // 卡面自己的状态字（点缀色）一直在，展开区里的那一条还没出现。
+    expect(find.text('已激活'), findsOneWidget);
+    expect(
+      find.text('永久全功能可用：同步、强提醒、外观自定义都已解锁。'),
+      findsNothing,
+    );
     expect(find.text('许可证 ID'), findsNothing);
     expect(find.text('签发日期'), findsNothing);
     expect(find.text('最多设备数'), findsNothing);
@@ -124,7 +130,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
     await tester.pumpAndSettle();
 
-    expect(find.text('已激活'), findsOneWidget);
+    // 卡面一个「已激活」、展开区一个「已激活」。
+    expect(find.text('已激活'), findsNWidgets(2));
+    expect(
+      find.text('永久全功能可用：同步、强提醒、外观自定义都已解锁。'),
+      findsOneWidget,
+    );
     expect(find.text('许可证 ID'), findsOneWidget);
     expect(find.text('签发日期'), findsOneWidget);
     expect(find.text('最多设备数'), findsOneWidget);
@@ -136,7 +147,7 @@ void main() {
     // 再点一下收回去。
     await tester.tap(find.byKey(const ValueKey('license_hero_card')));
     await tester.pumpAndSettle();
-    expect(find.text('已激活'), findsNothing);
+    expect(find.text('已激活'), findsOneWidget);
     expect(find.text('许可证 ID'), findsNothing);
   });
 
@@ -204,7 +215,7 @@ void main() {
     );
   });
 
-  testWidgets('功能对比那一段用的是那张对比图', (tester) async {
+  testWidgets('功能对比那一段用的是代码画出来的对比表', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -214,11 +225,48 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    final assets = tester
-        .widgetList<Image>(find.byType(Image))
-        .map((image) => (image.image as AssetImage).assetName)
-        .toList();
-    expect(assets, contains('assets/images/license-compare.png'));
+    // 以前是一张照片（切到浅色模式也不变），现在是代码画的表。
+    expect(find.byType(LicenseCompareTable), findsOneWidget);
+    expect(find.text('普通\\激活'), findsOneWidget);
+    expect(find.text('普通'), findsOneWidget);
+    expect(find.text('激活后'), findsOneWidget);
+    expect(find.text('待办·提醒·日历·小部件'), findsOneWidget);
+    expect(find.text('多设备同步（自填WebDAV）'), findsOneWidget);
+    expect(find.text('强提醒（全屏）'), findsOneWidget);
+    expect(find.text('外观自定义（后续持续更新）'), findsOneWidget);
+    expect(find.text('后续更新的功能'), findsOneWidget);
+  });
+
+  testWidgets('切换深浅色：卡面跟着换（被推出来的页面也会重画）', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    Widget page(ThemeData theme) => MaterialApp(
+          theme: theme,
+          home: const LicenseScreen(),
+        );
+
+    /// 页面里那张卡的底色。
+    Color cardColor() {
+      final containers = tester.widgetList<Container>(find.descendant(
+        of: find.byType(LicenseCardView),
+        matching: find.byType(Container),
+      ));
+      return (containers.first.decoration as BoxDecoration).color!;
+    }
+
+    await tester.pumpWidget(page(ThemeData.light()));
+    await tester.pumpAndSettle();
+    expect(cardColor(), const Color(0xFFE3E3E3));
+
+    await tester.pumpWidget(page(ThemeData.dark()));
+    await tester.pumpAndSettle();
+    // 这一页是被推出来的：不依赖 Theme 就没有人通知它「主题变了」，
+    // 卡面会留着浅色那一档的底。
+    expect(cardColor(), const Color(0xFF191919));
   });
 
   testWidgets('点「输入激活码」弹出对话框', (tester) async {

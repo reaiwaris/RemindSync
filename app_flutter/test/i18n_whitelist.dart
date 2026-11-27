@@ -178,5 +178,6 @@ const Map<String, Set<String>> i18nLocaleSameFormAllowed = {
     '{n} 件', // 件数
     '{month}月{day}日 {clock}', // 日付の並びが日本語と同じ
     '{m}月{d}日 {time}', // 日付の並びが日本語と同じ
+    '背景', // 背景（外観ページの「背景」グループ）
   },
 };

@@ -540,8 +540,6 @@ const Map<String, String> ja = {
   "已保存，请在看图程序里另存": "保存しました。画像ビューアーで「另保存」してください",
   "这台设备上暂时存不了": "この端末では現在保存できません",
   "保存失败，请稍后再试": "保存に失敗しました。少ししてからもう一度お試しください。",
-  "许可证卡片没能加载出来。": "ライセンスカードを読み込めませんでした。",
-  "功能对比图没能加载出来。": "機能比較の図を読み込めませんでした。",
   "后台弹出界面": "バックグラウンド表示",
   "应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）": "他のアプリの上に重ねて表示できます（システムでは「他のアプリの上に表示」といいます）",
   "应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事": "バックグラウンドでもポップアップを出せるか。小米 / OPPO などの ROM は「アプリの権限管理」に別項目としてあり、「オーバーレイ」とは別の項目です",
@@ -830,6 +828,33 @@ const Map<String, String> ja = {
   "隐藏": "非表示",
   "需手动确认": "手動で確認が必要",
   "需要开启无障碍权限：设置 → 权限 → 无障碍服务。": "アクセシビリティの権限が必要です：設定 → 権限 → アクセシビリティサービス。",
+  // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
+  "一次买断": "買い切り",
+  "永久使用": "ずっと使えます",
+  "爱发电": "Afdian",
+  "·扫码支持": "·スキャンで応援",
+  "普通\\激活": "無料\\ライセンス",
+  "待办·提醒·日历·小部件": "タスク · リマインダー · カレンダー · ウィジェット",
+  "多设备同步（自填WebDAV）": "複数端末での同期（WebDAV を自分で指定）",
+  "外观自定义（后续持续更新）": "外観のカスタマイズ（継続的に更新）",
+  "后续更新的功能": "今後追加される機能",
+  // —— 外观独立页 ——
+  "一处调好，整个应用跟着变": "一度調整すれば、アプリ全体に反映されます",
+  "底栏": "ボトムバー",
+  "背景": "背景",
+  "界面": "インターフェース",
+  "颜色": "配色",
+  "底栏、背景、颜色": "ボトムバー・背景・配色",
+  "样式": "スタイル",
+  "悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容": "浮いたボトムバーはカプセル状で、下の内容が透けて見えます",
+  "悬浮栏圆角": "フローティングバーの角丸",
+  "圆角": "角丸",
+  "卡片、弹窗、列表的圆角大小": "カード・ダイアログ・リストの角丸の大きさ",
+  "紧凑模式一行能塞下更多内容": "コンパクトモードは 1 行に更多信息が入ります",
+  "页面切换、卡片浮起时的那点动效": "画面遷移やカードが浮くときの小さなアニメーション",
+  "按钮、下拉、滑动这些操作要不要震一下": "ボタン・引き下げ・スワイプで振動させるか",
+  "清单和日历按哪一天算一周的开头": "リストとカレンダーの週の始まり",
+  "恢复默认": "初期値に戻す",
 };
 
 /// Español
@@ -1323,8 +1348,6 @@ const Map<String, String> es = {
   "已保存，请在看图程序里另存": "Guardado: guárdalo también desde el visor de imágenes",
   "这台设备上暂时存不了": "Ahora mismo no se puede guardar en este dispositivo",
   "保存失败，请稍后再试": "No se pudo guardar. Inténtalo de nuevo en un momento.",
-  "许可证卡片没能加载出来。": "No se pudo cargar la tarjeta de licencia.",
-  "功能对比图没能加载出来。": "No se pudo cargar la comparativa de funciones.",
   "后台弹出界面": "Ventanas en segundo plano",
   "应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）": "La app puede mostrarse sobre otras apps (en el sistema: «Mostrar sobre otras apps»).",
   "应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事": "Si la app puede mostrar ventanas en segundo plano; en los ROM de Xiaomi / OPPO es un apartado aparte de «Permisos de la app», distinto de «Mostrar sobre otras apps».",
@@ -1613,6 +1636,33 @@ const Map<String, String> es = {
   "隐藏": "Ocultar",
   "需手动确认": "Hay que confirmar a mano",
   "需要开启无障碍权限：设置 → 权限 → 无障碍服务。": "Necesita el servicio de accesibilidad: Ajustes → Permisos → Accesibilidad.",
+  // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
+  "一次买断": "Compra única",
+  "永久使用": "uso permanente",
+  "爱发电": "Afdian",
+  "·扫码支持": "·Escanea para apoyar",
+  "普通\\激活": "Normal\\Activado",
+  "待办·提醒·日历·小部件": "Tareas · Recordatorios · Calendario · Widgets",
+  "多设备同步（自填WebDAV）": "Sincronización multidispositivo (WebDAV propio)",
+  "外观自定义（后续持续更新）": "Personalización del aspecto (con más por venir)",
+  "后续更新的功能": "Funciones que llegan más adelante",
+  // —— 外观独立页 ——
+  "一处调好，整个应用跟着变": "Ajústalo una vez y toda la app cambia",
+  "底栏": "Barra inferior",
+  "背景": "Fondo",
+  "界面": "Interfaz",
+  "颜色": "Colores",
+  "底栏、背景、颜色": "Barra inferior, fondo y colores",
+  "样式": "Estilo",
+  "悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容": "La barra inferior flota como una cápsula y deja ver el contenido",
+  "悬浮栏圆角": "Redondeo de la barra flotante",
+  "圆角": "Redondeo",
+  "卡片、弹窗、列表的圆角大小": "Redondeo de tarjetas, diálogos y listas",
+  "紧凑模式一行能塞下更多内容": "El modo compacto cabe más en una línea",
+  "页面切换、卡片浮起时的那点动效": "Las pequeñas animaciones al cambiar de página o al levantar tarjetas",
+  "按钮、下拉、滑动这些操作要不要震一下": "Si los botones, arrastres y deslizamientos vibran",
+  "清单和日历按哪一天算一周的开头": "Qué día empieza la semana en listas y calendario",
+  "恢复默认": "Restablecer",
 };
 
 /// Français
@@ -2116,8 +2166,6 @@ const Map<String, String> fr = {
   "已保存，请在看图程序里另存": "Enregistré — enregistrez une copie depuis la visionneuse",
   "这台设备上暂时存不了": "Impossible d’enregistrer sur cet appareil pour le moment",
   "保存失败，请稍后再试": "L’enregistrement a échoué. Réessayez dans un instant.",
-  "许可证卡片没能加载出来。": "La carte de licence n’a pas pu être chargée.",
-  "功能对比图没能加载出来。": "Le tableau comparatif n’a pas pu être chargé.",
   "后台弹出界面": "Fenêtres en arrière-plan",
   "应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）": "L’app peut s’afficher au-dessus des autres (appelé « Afficher par-dessus les autres apps » dans les réglages).",
   "应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事": "Si l’app peut afficher des fenêtres en arrière-plan ; sur les ROM Xiaomi / OPPO, c’est une entrée séparée dans « Autorisations de l’app », distincte de « Afficher par-dessus les autres apps ».",
@@ -2406,6 +2454,33 @@ const Map<String, String> fr = {
   "隐藏": "Masquer",
   "需手动确认": "Confirmation manuelle nécessaire",
   "需要开启无障碍权限：设置 → 权限 → 无障碍服务。": "Nécessite le service d’accessibilité : Réglages → Autorisations → Accessibilité.",
+  // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
+  "一次买断": "Achat unique",
+  "永久使用": "usage à vie",
+  "爱发电": "Afdian",
+  "·扫码支持": "·Scannez pour soutenir",
+  "普通\\激活": "Normal\\Activé",
+  "待办·提醒·日历·小部件": "Tâches · Rappels · Calendrier · Widgets",
+  "多设备同步（自填WebDAV）": "Synchronisation multi-appareils (votre WebDAV)",
+  "外观自定义（后续持续更新）": "Personnalisation de l’apparence (et ça continue)",
+  "后续更新的功能": "Fonctionnalités à venir",
+  // —— 外观独立页 ——
+  "一处调好，整个应用跟着变": "Réglez une fois, toute l’app suit",
+  "底栏": "Barre inférieure",
+  "背景": "Arrière-plan",
+  "界面": "Interface",
+  "颜色": "Couleurs",
+  "底栏、背景、颜色": "Barre inférieure, fond et couleurs",
+  "样式": "Style",
+  "悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容": "La barre inférieure flotte comme une capsule et laisse voir le contenu",
+  "悬浮栏圆角": "Arrondi de la barre flottante",
+  "圆角": "Arrondi",
+  "卡片、弹窗、列表的圆角大小": "Arrondi des cartes, fenêtres et listes",
+  "紧凑模式一行能塞下更多内容": "Le mode compact fait tenir plus de contenu sur une ligne",
+  "页面切换、卡片浮起时的那点动效": "Les petites animations de changement de page et de soulèvement des cartes",
+  "按钮、下拉、滑动这些操作要不要震一下": "Vibrations pour les appuis, tirages et glissades",
+  "清单和日历按哪一天算一周的开头": "Quel jour commence la semaine dans les listes et le calendrier",
+  "恢复默认": "Réinitialiser",
 };
 
 /// Deutsch
@@ -2898,8 +2973,6 @@ const Map<String, String> de = {
   "已保存，请在看图程序里另存": "Gespeichert – im Bildbetrachter noch einmal sichern",
   "这台设备上暂时存不了": "Auf diesem Gerät gerade nicht speicherbar",
   "保存失败，请稍后再试": "Speichern fehlgeschlagen. Versuche es gleich noch einmal.",
-  "许可证卡片没能加载出来。": "Die Lizenzkarte konnte nicht geladen werden.",
-  "功能对比图没能加载出来。": "Der Funktionsvergleich konnte nicht geladen werden.",
   "后台弹出界面": "Pop-ups im Hintergrund",
   "应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）": "Die App darf über andere Apps gelegt werden (in den Einstellungen „Über andere Apps anzeigen“).",
   "应用切到后台时还能不能弹窗；小米 / OPPO 等 ROM 在「应用权限管理」里单独一档，和「悬浮窗」不是一回事": "Ob die App im Hintergrund noch Pop-ups zeigen darf; bei Xiaomi-/OPPO-ROMs ist das ein eigener Eintrag unter „App-Berechtigungen“, getrennt von „Über andere Apps anzeigen“.",
@@ -3188,6 +3261,33 @@ const Map<String, String> de = {
   "隐藏": "Ausblenden",
   "需手动确认": "Manuell bestätigen",
   "需要开启无障碍权限：设置 → 权限 → 无障碍服务。": "Braucht den Barrierefreiheitsdienst: Einstellungen → Berechtigungen → Barrierefreiheit.",
+  // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
+  "一次买断": "Einmaliger Kauf",
+  "永久使用": "dauerhaft nutzbar",
+  "爱发电": "Afdian",
+  "·扫码支持": "·Scannen zum Unterstützen",
+  "普通\\激活": "Normal\\Aktiviert",
+  "待办·提醒·日历·小部件": "Aufgaben · Erinnerungen · Kalender · Widgets",
+  "多设备同步（自填WebDAV）": "Sync über mehrere Geräte (eigener WebDAV)",
+  "外观自定义（后续持续更新）": "Darstellung anpassen (wird fortlaufend erweitert)",
+  "后续更新的功能": "Später hinzukommende Funktionen",
+  // —— 外观独立页 ——
+  "一处调好，整个应用跟着变": "Einmal einstellen, die ganze App passt sich an",
+  "底栏": "Untere Leiste",
+  "背景": "Hintergrund",
+  "界面": "Oberfläche",
+  "颜色": "Farben",
+  "底栏、背景、颜色": "Leiste, Hintergrund, Farben",
+  "样式": "Stil",
+  "悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容": "Die untere Leiste schwebt als Kapsel und lässt den Inhalt durchscheinen",
+  "悬浮栏圆角": "Eckenrundung der schwebenden Leiste",
+  "圆角": "Eckenrundung",
+  "卡片、弹窗、列表的圆角大小": "Eckenrundung für Karten, Dialoge und Listen",
+  "紧凑模式一行能塞下更多内容": "Im kompakten Modus passt mehr in eine Zeile",
+  "页面切换、卡片浮起时的那点动效": "Die kleinen Animationen beim Seitenwechsel und beim Anheben von Karten",
+  "按钮、下拉、滑动这些操作要不要震一下": "Ob Tippen, Ziehen und Wischen vibrieren",
+  "清单和日历按哪一天算一周的开头": "Welcher Tag die Woche in Listen und Kalender beginnt",
+  "恢复默认": "Zurücksetzen",
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
@@ -3323,6 +3423,9 @@ const Map<String, String> hantChars = {
   // 「复制链接」里的「链」：繁体是「鏈」。
   // 不收的话繁体界面会出现「複製链接」这种一个简体字夹在繁体里。
   '链': '鏈',
+  // 外观页与许可证页新文案里用到、之前没收录的字：
+  // 爱发电 / 一处 / 一颗 / 紧凑 / 按钮 / 电（爱发电页面）。
+  '爱': '愛', '电': '電', '处': '處', '颗': '顆', '紧': '緊', '钮': '鈕',
 };
 
 /// 词汇层面的差异（先整体替换，再逐字转换）。
@@ -3355,6 +3458,11 @@ const Map<String, String> hantPhrases = {
   '密钥': '金鑰',
   '优先级': '優先級',
   '信息密度': '資訊密度',
+  // 「历」逐字会转成「歷」（歷史），但日历是「曆」；「周」表示一周时是「週」。
+  '日历': '日曆',
+  '一周': '一週',
+  // 「跟着」的「着」在繁体里是「著」。
+  '跟着': '跟著',
 };
 
 /// 简体 → 繁体（词汇 + 逐字）。

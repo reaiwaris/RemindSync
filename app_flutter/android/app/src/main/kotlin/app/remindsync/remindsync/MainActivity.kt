@@ -237,6 +237,27 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "saveBytes" -> {
+                        // 卡片是用代码画的，磁盘上没有对应的图片文件：用户点
+                        // 「下载图片」时先把卡片渲染成 PNG，再走这条路存进相册。
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val name = call.argument<String>("displayName")
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.success("failed")
+                        } else {
+                            try {
+                                result.success(
+                                    MediaSaver.saveBytes(
+                                        applicationContext,
+                                        bytes,
+                                        name ?: "RemindSync-image.png",
+                                    ),
+                                )
+                            } catch (error: Exception) {
+                                result.success("failed")
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

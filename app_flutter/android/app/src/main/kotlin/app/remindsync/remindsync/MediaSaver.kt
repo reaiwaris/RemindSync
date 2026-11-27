@@ -34,7 +34,7 @@ object MediaSaver {
      * 把 Flutter 资产里的图片存到手机。
      *
      * @param assetPath 相对于 `assets/` 的路径，例如
-     *   `assets/images/license-card-trial.png`。
+     *   `assets/images/license-qr-light.png`。
      * @param displayName 存下来时的文件名。
      * @return `saved`（已进相册）/ `opened`（已存到应用目录并拉起看图程序）/
      *   `failed`。
@@ -42,6 +42,23 @@ object MediaSaver {
     fun saveAssetImage(context: Context, assetPath: String, displayName: String): String {
         return try {
             val bytes = readAsset(context, assetPath) ?: return "failed"
+            saveBytes(context, bytes, displayName)
+        } catch (_: Exception) {
+            "failed"
+        }
+    }
+
+    /**
+     * 存一段已经渲染好的位图。
+     *
+     * 许可证卡片是用代码画出来的，磁盘上没有对应的图片文件：用户在应用里点
+     * 「下载图片」时先把卡片渲染成 PNG，再走这条路存进相册。
+     *
+     * @return `saved`（已进相册）/ `opened`（已存到应用目录并拉起看图程序）/
+     *   `failed`。
+     */
+    fun saveBytes(context: Context, bytes: ByteArray, displayName: String): String {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 if (saveToMediaStore(context, bytes, displayName)) "saved" else "failed"
             } else {

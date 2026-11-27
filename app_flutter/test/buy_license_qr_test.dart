@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/ui/background.dart';
+import 'package:remindsync/ui/license_card.dart';
 import 'package:remindsync/ui/license_screen.dart';
 import 'package:remindsync/ui/theme.dart';
 
@@ -81,15 +82,19 @@ void main() {
       find.text('扫码购买激活码 · 购买后把激活码粘贴到下面的「输入激活码」里'),
       findsOneWidget,
     );
-    // 图片按 180dp 限宽：不再能点开放大，就得保证本身够大才扫得稳。
+    // 图片按 150dp 限宽：不再能点开放大，就得保证本身够大才扫得稳。
     final image = tester.widget<Image>(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
-    expect((image.image as AssetImage).assetName, 'assets/images/license-qr.png');
+    // 深浅两套：浅色模式用黑码浅底的那张。
+    expect(
+      (image.image as AssetImage).assetName,
+      'assets/images/license-qr-light.png',
+    );
     final imageSize = tester.getSize(
       find.descendant(of: find.byKey(qrKey), matching: find.byType(Image)),
     );
-    expect(imageSize.width, 180);
+    expect(imageSize.width, 150);
   });
 
   testWidgets('试用已结束（fullAccess 为 false）：二维码可见', (tester) async {
@@ -120,8 +125,12 @@ void main() {
     // 购买入口不在。
     expect(find.byKey(qrKey), findsNothing);
     expect(find.text('还没有激活码？'), findsNothing);
-    // 「已激活」收在卡片下面的展开区里，卡片没点开时页面上不露。
-    expect(find.text('已激活'), findsNothing);
+    // 卡片上写着「已激活」——那是卡面自己的状态字。
+    expect(find.text('已激活'), findsOneWidget);
+    // 但展开区里的细节一个字都不露：卡面已经说清楚了。
+    expect(find.text('许可证 ID'), findsNothing);
+    expect(find.text('签发日期'), findsNothing);
+    expect(find.text('最多设备数'), findsNothing);
   });
 
   testWidgets('激活成功之后二维码立刻消失（同一个页面，不重建）', (tester) async {
@@ -169,7 +178,7 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
   });
 
-  testWidgets('点功能对比图也不会打开放大的大图', (tester) async {
+  testWidgets('点功能对比表也不会打开放大的大图', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.trial,
@@ -179,12 +188,9 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    final compare = find.byWidgetPredicate(
-      (widget) =>
-          widget is Image &&
-          (widget.image as AssetImage).assetName ==
-              'assets/images/license-compare.png',
-    );
+    // 对比表是用代码画的（不再是那张照片），整张表也不点开放大。
+    final compare = find.byType(LicenseCompareTable);
+    expect(compare, findsOneWidget);
     await tester.ensureVisible(compare);
     await tester.pumpAndSettle();
     await tester.tap(compare);
@@ -194,7 +200,7 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
   });
 
-  testWidgets('最上方是银行卡样式的许可证卡：未激活是紫卡，已激活是白卡',
+  testWidgets('最上方是代码画出来的许可证卡：试用卡写着买断，已激活卡不再摆二维码',
       (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
@@ -205,13 +211,23 @@ void main() {
     await tester.pumpWidget(buildLicensePage());
     await tester.pumpAndSettle();
 
-    String cardAsset() {
-      final images = tester.widgetList<Image>(find.byType(Image)).toList();
-      // 第一个是许可证卡，后面才是对比图和二维码。
-      return (images.first.image as AssetImage).assetName;
-    }
-
-    expect(cardAsset(), 'assets/images/license-card-trial.png');
+    // 这张卡是用代码画的（不是一张照片）：页面上就是这张组件。
+    final card = find.byType(LicenseCardView);
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.textContaining('一次买断')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: card, matching: find.textContaining('永久使用')),
+      findsOneWidget,
+    );
+    expect(find.text('已激活'), findsNothing);
+    // 卡面右下角是购买二维码，左下角是爱发电的小兔子：两张图。
+    expect(
+      find.descendant(of: card, matching: find.byType(Image)),
+      findsNWidgets(2),
+    );
 
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.licensed,
@@ -219,6 +235,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(cardAsset(), 'assets/images/license-card-active.png');
+    expect(find.text('已激活'), findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.textContaining('一次买断')),
+      findsNothing,
+    );
+    // 已激活时右下角换成许可证徽标，不再摆购买码：只剩小兔子一张图。
+    expect(
+      find.descendant(of: card, matching: find.byType(Image)),
+      findsOneWidget,
+    );
   });
 }

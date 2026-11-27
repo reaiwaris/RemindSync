@@ -41,4 +41,30 @@ class MediaBridge {
       return 'failed';
     }
   }
+
+  /// 存一张**现成的位图**（PNG 字节）。
+  ///
+  /// 许可证卡片是用代码画出来的，磁盘上没有对应的图片文件；用户点「下载图片」
+  /// 时先把卡片渲染成位图，再走这条路存进相册。
+  ///
+  /// 返回值的语义和 [saveAssetImage] 一样。
+  Future<String> saveImageBytes(
+    Uint8List bytes, {
+    String displayName = 'RemindSync-image.png',
+  }) async {
+    try {
+      final result = await channel.invokeMethod<String>(
+        'saveBytes',
+        <String, Object>{
+          'bytes': bytes,
+          'displayName': displayName,
+        },
+      );
+      return result ?? 'failed';
+    } on MissingPluginException {
+      return 'unavailable';
+    } on PlatformException {
+      return 'failed';
+    }
+  }
 }

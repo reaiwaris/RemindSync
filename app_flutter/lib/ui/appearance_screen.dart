@@ -1,0 +1,959 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import '../data/appearance_access.dart';
+import '../data/preferences.dart';
+import '../l10n/app_locale.dart';
+import 'adaptive.dart';
+import 'background.dart';
+import 'haptics.dart';
+import 'settings_metrics.dart';
+import 'theme.dart';
+import 'toast_overlay.dart';
+
+/// 「外观」独立页。
+///
+/// 以前这些设置挤在设置页一张可展开的卡片里：一张卡片塞了底栏样式、背景、
+/// 圆角、密度、动画、震动、每周起始日、四个优先级颜色——展开以后是几十行
+/// 文字加滑杆，用户要上下翻很久才找得到自己那一条，而且没有一句说明告诉她
+/// 「这一条改的是什么」。
+///
+/// 现在它是**一页**，按「底栏 / 背景 / 界面 / 颜色 / 日历」分五组，每一组是
+/// 一张卡片，每一条都有一句人话说明；页面顶部的返回键、标题、节奏都跟
+/// 「许可证」页是同一套。
+class AppearanceScreen extends StatefulWidget {
+  const AppearanceScreen({super.key});
+
+  @override
+  State<AppearanceScreen> createState() => _AppearanceScreenState();
+}
+
+class _AppearanceScreenState extends State<AppearanceScreen> {
+  /// 这一页的垂直节奏：**只有一个间距**，跟「许可证」页、「权限」页同一套。
+  static const double _gap = 12;
+
+  // —— 当前生效值 ——
+  //
+  // 读的是 [AppearanceAccess] 的**生效值**（试用到期会回到出厂默认），写的是
+  // 存储值（激活后自动回来）。
+  late bool _floatingTabBar = AppearanceAccess.floatingTabBar;
+  late double _floatingBarRadius = AppearanceAccess.floatingBarRadius;
+  late double _radius = AppearanceAccess.radius;
+  late bool _compact = AppearanceAccess.compact;
+  late bool _motionEnabled = AppearanceAccess.motionEnabled;
+  late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
+  late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
+
+  @override
+  Widget build(BuildContext context) {
+    final allowed = AppearanceAccess.allowed;
+    // 明暗变了整棵子树重建一次。
+    //
+    // 这一页是**被推出来的**：不像首页那样跟着 HomeShell 的 key 一起重建，
+    // 那些读 AppColors 静态值的组件（页面底色、卡片底色、文字色）不会自
+    // 己知道主题变了，得靠这个 key 换掉整棵子树。
+    final brightness = Theme.of(context).brightness;
+    return KeyedSubtree(
+      key: ValueKey<String>('appearance-${brightness.name}'),
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                    20, topInset(context) + 6, 20, bottomInset(context) + 28),
+                children: [
+                  _header(),
+                  const SizedBox(height: _gap),
+                  if (!allowed)
+                    _licenseNotice()
+                  else ...[
+                    _group(tr('底栏'), _barGroup()),
+                    const SizedBox(height: _gap),
+                    _group(tr('背景'), const BackgroundSection()),
+                    const SizedBox(height: _gap),
+                    _group(tr('界面'), _interfaceGroup()),
+                    const SizedBox(height: _gap),
+                    _group(tr('颜色'), _colorGroup()),
+                    const SizedBox(height: _gap),
+                    _group(tr('日历'), _calendarGroup()),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 分组标题 + 一张卡片。
+  Widget _group(String title, Widget card) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              color: AppColors.inkTertiary,
+            ),
+          ),
+        ),
+        const SizedBox(height: _gap),
+        card,
+      ],
+    );
+  }
+
+  /// 卡片：和「许可证」页那些面板是同一套（同一个圆角、同一道描边）。
+  Widget _card(List<Widget> children) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  /// 一条设置：上面是标题（可带一句说明），下面是控件。
+  Widget _row({
+    required String title,
+    String? description,
+    required Widget control,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        if (description != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppColors.inkTertiary,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        control,
+      ],
+    );
+  }
+
+  /// 带数字的那一行（滑杆）：标题 + 当前值 + 「恢复默认」。
+  Widget _sliderRow({
+    required String title,
+    String? description,
+    required String value,
+    required double current,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+    required ValueChanged<double> onChangeEnd,
+    VoidCallback? onReset,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  if (description != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: AppColors.inkTertiary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (onReset != null)
+              IconButton(
+                tooltip: tr('恢复默认'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onReset,
+                icon: SvgPicture.string(
+                  appearanceResetIcon,
+                  width: 20,
+                  height: 20,
+                  colorFilter: ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+                ),
+              ),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: current.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          activeColor: AppColors.ink,
+          onChanged: onChanged,
+          onChangeEnd: onChangeEnd,
+        ),
+      ],
+    );
+  }
+
+  /// 「底栏」组：样式 + 悬浮时的圆角。
+  Widget _barGroup() {
+    return _card([
+      _row(
+        title: tr('样式'),
+        description: tr('悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容'),
+        control: AppearanceSegmented(
+          options: [tr('通栏'), tr('悬浮')],
+          value: _floatingTabBar ? tr('悬浮') : tr('通栏'),
+          onChanged: (value) async {
+            final floating = value == tr('悬浮');
+            await AppPrefs.setFloatingTabBar(floating);
+            if (!mounted) return;
+            setState(() => _floatingTabBar = floating);
+          },
+        ),
+      ),
+      if (_floatingTabBar) ...[
+        const SizedBox(height: _gap),
+        _sliderRow(
+          title: tr('悬浮栏圆角'),
+          value: _floatingBarRadius.toStringAsFixed(0),
+          current: _floatingBarRadius,
+          min: AppPrefs.minFloatingBarRadius,
+          max: AppPrefs.maxFloatingBarRadius,
+          divisions:
+              (AppPrefs.maxFloatingBarRadius - AppPrefs.minFloatingBarRadius)
+                  .round(),
+          onChanged: (value) => setState(() => _floatingBarRadius = value),
+          onChangeEnd: (value) async {
+            await AppPrefs.setFloatingBarRadius(value);
+            if (!mounted) return;
+            setState(() => _floatingBarRadius = AppPrefs.floatingBarRadius);
+          },
+        ),
+      ],
+    ]);
+  }
+
+  /// 「界面」组：圆角、信息密度、动画、震动。
+  Widget _interfaceGroup() {
+    return _card([
+      _sliderRow(
+        title: tr('圆角'),
+        description: tr('卡片、弹窗、列表的圆角大小'),
+        value: _radius.toStringAsFixed(0),
+        current: _radius,
+        min: AppPrefs.minRadius,
+        max: AppPrefs.maxRadius,
+        divisions: (AppPrefs.maxRadius - AppPrefs.minRadius).round(),
+        onChanged: (value) async {
+          setState(() => _radius = value);
+          await AppPrefs.setRadius(value);
+          appRadius.value = value;
+        },
+        onChangeEnd: (value) async {
+          await AppPrefs.setRadius(value);
+          if (!mounted) return;
+          setState(() => _radius = AppearanceAccess.radius);
+          appRadius.value = AppearanceAccess.radius;
+        },
+        onReset: () async {
+          await AppPrefs.setRadius(AppPrefs.defaultRadius);
+          if (!mounted) return;
+          setState(() => _radius = AppPrefs.defaultRadius);
+          appRadius.value = AppPrefs.defaultRadius;
+        },
+      ),
+      const SizedBox(height: _gap),
+      _row(
+        title: tr('信息密度'),
+        description: tr('紧凑模式一行能塞下更多内容'),
+        control: AppearanceSegmented(
+          options: [tr('标准'), tr('紧凑')],
+          value: _compact ? tr('紧凑') : tr('标准'),
+          onChanged: (value) async {
+            final compact = value == tr('紧凑');
+            await AppPrefs.setCompact(compact);
+            if (!mounted) return;
+            setState(() => _compact = compact);
+          },
+        ),
+      ),
+      const SizedBox(height: _gap),
+      _switchRow(
+        title: tr('动画效果'),
+        description: tr('页面切换、卡片浮起时的那点动效'),
+        value: _motionEnabled,
+        onChanged: (value) async {
+          await AppPrefs.setMotionEnabled(value);
+          if (!mounted) return;
+          setState(() => _motionEnabled = value);
+        },
+      ),
+      const SizedBox(height: _gap),
+      _switchRow(
+        title: tr('震动反馈'),
+        description: tr('按钮、下拉、滑动这些操作要不要震一下'),
+        value: _hapticsEnabled,
+        onChanged: (value) async {
+          await AppPrefs.setHapticsEnabled(value);
+          if (!mounted) return;
+          setState(() => _hapticsEnabled = value);
+        },
+      ),
+    ]);
+  }
+
+  /// 「颜色」组：优先级颜色（高 / 中 / 低 / 无）。
+  Widget _colorGroup() {
+    return _card([
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr('优先级颜色'),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: tr('恢复默认颜色'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () async {
+              for (final entry in PriorityColors.defaults.entries) {
+                await PriorityColors.set(
+                  entry.key,
+                  Color(int.parse('FF${entry.value}', radix: 16)),
+                );
+              }
+              if (!mounted) return;
+              setState(() {});
+            },
+            icon: SvgPicture.string(
+              appearanceResetIcon,
+              width: 20,
+              height: 20,
+              colorFilter: ColorFilter.mode(AppColors.ink, BlendMode.srcIn),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      AppearanceColorRow(
+        label: tr('高'),
+        value: PriorityColors.colorOf('high'),
+        onPick: (color) async {
+          await PriorityColors.set('high', color);
+          if (!mounted) return;
+          setState(() {});
+        },
+      ),
+      AppearanceColorRow(
+        label: tr('中'),
+        value: PriorityColors.colorOf('medium'),
+        onPick: (color) async {
+          await PriorityColors.set('medium', color);
+          if (!mounted) return;
+          setState(() {});
+        },
+      ),
+      AppearanceColorRow(
+        label: tr('低'),
+        value: PriorityColors.colorOf('low'),
+        onPick: (color) async {
+          await PriorityColors.set('low', color);
+          if (!mounted) return;
+          setState(() {});
+        },
+      ),
+      AppearanceColorRow(
+        label: tr('无'),
+        value: PriorityColors.colorOf('none'),
+        onPick: (color) async {
+          await PriorityColors.set('none', color);
+          if (!mounted) return;
+          setState(() {});
+        },
+      ),
+    ]);
+  }
+
+  /// 「日历」组：每周从哪天开始。
+  Widget _calendarGroup() {
+    return _card([
+      _row(
+        title: tr('每周从哪天开始'),
+        description: tr('清单和日历按哪一天算一周的开头'),
+        control: AppearanceSegmented(
+          options: [tr('周一'), tr('周日')],
+          value: _weekStartsOnMonday ? tr('周一') : tr('周日'),
+          onChanged: (value) async {
+            final monday = value == tr('周一');
+            await AppPrefs.setWeekStartsOnMonday(monday);
+            if (!mounted) return;
+            setState(() => _weekStartsOnMonday = monday);
+          },
+        ),
+      ),
+    ]);
+  }
+
+  /// 一行开关：标题 + 一句说明 + 开关。
+  Widget _switchRow({
+    required String title,
+    required String description,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Switch(
+          value: value,
+          onChanged: (next) {
+            Haptics.select();
+            onChanged(next);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// 没激活时：外观自定义是会员功能。
+  Widget _licenseNotice() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.card,
+        border: Border.all(color: AppColors.surfaceBorder),
+      ),
+      child: Text(
+        tr('已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。'),
+        style: TextStyle(
+          fontSize: 12.5,
+          height: 1.55,
+          color: AppColors.inkSecondary,
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          label: tr('返回'),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Container(
+              width: backSide,
+              height: backSide,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 17,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(tr('settings.appearance'), style: AppText.pageTitle),
+        const SizedBox(height: 3),
+        Text(tr('一处调好，整个应用跟着变'), style: AppText.pageSubtitle),
+      ],
+    );
+  }
+}
+
+/// 自定义分段控件：白色轨道，选中项是黑底白字胶囊。
+class AppearanceSegmented extends StatelessWidget {
+  const AppearanceSegmented({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.settingsSurfaceRaised,
+        // 分段控件跟卡片/底栏用同一套系统圆角，不再写死 999。
+        borderRadius: AppRadius.control,
+      ),
+      child: Row(
+        children: [
+          for (final option in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option == value,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Haptics.select();
+                    if (option == value) return;
+                    onChanged(option);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color:
+                          option == value ? AppColors.ink : Colors.transparent,
+                      borderRadius: AppRadius.control,
+                    ),
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      // 动画默认样式是**替换**掉外层那一套的：直接给一个
+                      // 只有字号字重的 TextStyle，字体会掉回系统默认，
+                      // 和页面上其它文字不是一个字。合并一下才对得上。
+                      style: DefaultTextStyle.of(context).style.merge(
+                        TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: option == value
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: option == value
+                              ? AppColors.onInk
+                              : AppColors.inkSecondary,
+                        ),
+                      ),
+                      child: Text(
+                        option,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行开关：左边标题，右边一个开关。
+class AppearanceSwitchRow extends StatelessWidget {
+  const AppearanceSwitchRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // 展开内容里的开关行：和标题行同高 56、同一个左边线（内容区本身已经有
+    // 16 的左内边距），不再给每一行套一张小卡片。
+    return SizedBox(
+      height: SettingsMetrics.rowHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+            ),
+          ),
+          Switch(
+            value: value,
+            onChanged: (next) {
+              Haptics.select();
+              onChanged(next);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行颜色选择：左边是档位名，右边是八个可选色块 + 当前值。
+class AppearanceColorRow extends StatelessWidget {
+  const AppearanceColorRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onPick,
+  });
+
+  final String label;
+  final Color value;
+  final ValueChanged<Color> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+          for (final color in PriorityColors.palette)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPick(color),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: color.toARGB32() == value.toARGB32()
+                        ? Border.all(color: AppColors.ink, width: 2.5)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 小按钮：白底圆角，38 高。
+class AppearanceMiniButton extends StatelessWidget {
+  const AppearanceMiniButton(
+      {super.key, required this.label, required this.onTap, this.busy = false});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.settingsSurfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadius.base),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.base),
+        onTap: busy ? null : onTap,
+        child: SizedBox(
+          height: 38,
+          child: Center(
+            child: busy
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: AppColors.inkTertiary),
+                  )
+                : Text(label,
+                    style: TextStyle(fontSize: 13, color: AppColors.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「设置背景」：折叠一块，展开后可以选图、调位置、调模糊。
+///
+/// 背景本身存在应用私有目录，位置与模糊存在 meta 表里——重启还在。
+class BackgroundSection extends StatefulWidget {
+  const BackgroundSection({super.key});
+
+  @override
+  State<BackgroundSection> createState() => _BackgroundSectionState();
+}
+
+class _BackgroundSectionState extends State<BackgroundSection> {
+  bool _open = false;
+  bool _busy = false;
+
+  Future<void> _pick() async {
+    setState(() => _busy = true);
+    try {
+      final ok = await AppBackground.instance.pickFromGallery();
+      if (!mounted) return;
+      if (!ok) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => const BackgroundEditorPage(),
+      ));
+    } on Object catch (error) {
+      debugPrint('pick background failed: $error');
+      if (!mounted) return;
+      showToast(context, tr('没能读取这张照片，换一张试试'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: AppBackground.instance,
+      builder: (context, _) {
+        final bg = AppBackground.instance;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Text(
+                      tr('设置背景'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (bg.enabled)
+                      Text(
+                        tr('已设置'),
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.inkTertiary),
+                      ),
+                    const Spacer(),
+                    Icon(
+                      _open
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: AppColors.inkTertiary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_open) ...[
+              const SizedBox(height: 4),
+              Text(
+                tr('选一张照片当作背景；卡片和页面会变成毛玻璃，透出这张图。'),
+                style: TextStyle(
+                    fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppearanceMiniButton(
+                      label: bg.enabled ? tr('换一张') : tr('从相册选择'),
+                      busy: _busy,
+                      onTap: _pick,
+                    ),
+                  ),
+                  if (bg.enabled) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AppearanceMiniButton(
+                        label: tr('调整位置'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const BackgroundEditorPage(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (bg.enabled) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      tr('背景模糊 {v}', args: {'v': bg.blur.toStringAsFixed(0)}),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.blur,
+                        min: 0,
+                        max: 24,
+                        divisions: 24,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setBlur(value),
+                      ),
+                    ),
+                  ],
+                ),
+                // 第二个旋钮：卡片/弹窗有多「实」。
+                // 模糊固定 8 —— 糊得一样，透出多少才是强弱。
+                Row(
+                  children: [
+                    Text(
+                      tr('小卡片不透明度 {v}%', args: {
+                        'v': '${(bg.cardOpacity * 100).round()}',
+                      }),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.cardOpacity,
+                        min: 0.20,
+                        max: 0.90,
+                        divisions: 14,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setCardOpacity(value),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  tr('越小越透：30% 已经能看清背后的照片，90% 只透一点。'),
+                  style:
+                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      tr('大卡片不透明度 {v}%', args: {
+                        'v': '${(bg.largeOpacity * 100).round()}',
+                      }),
+                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: bg.largeOpacity,
+                        min: 0.50,
+                        max: 0.90,
+                        divisions: 16,
+                        activeColor: AppColors.ink,
+                        onChanged: (value) => bg.setLargeOpacity(value),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  tr('大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。'),
+                  style:
+                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 4),
+                AppearanceMiniButton(
+                  label: tr('移除背景'),
+                  onTap: () async {
+                    await bg.clear();
+                    if (!mounted) return;
+                    setState(() {});
+                  },
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 「恢复默认」图标（Mage Icons：循环箭头）。
+const String appearanceResetIcon =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.75 6.75h-12a4 4 0 0 0-4 4v2m16-1v2a4 4 0 0 1-4 4h-12"/><path d="m16.75 9.75l3-3l-3-3m-10 11l-3 3l3 3"/></g></svg>';

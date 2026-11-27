@@ -363,8 +363,6 @@ final Map<String, String> settingsEn = {
   '已保存，请在看图程序里另存': 'Saved — save a copy from the image viewer',
   '这台设备上暂时存不了': 'Can’t save on this device right now',
   '保存失败，请稍后再试': 'Couldn’t save. Try again in a moment.',
-  '许可证卡片没能加载出来。': 'The license card could not load.',
-  '功能对比图没能加载出来。': 'The feature comparison could not load.',
   '后台弹出界面': 'Background pop-ups',
   '应用能盖在别的应用上面（系统里叫「显示在其他应用上层」）':
       'The app can be drawn over other apps (called “Display over other apps” in system settings)',
@@ -499,4 +497,38 @@ final Map<String, String> settingsEn = {
   '读取系统权限时出错了；不影响任务的增删改和提醒的其它功能。':
       'Reading the system permissions failed. Adding and editing tasks still works.',
   '重试': 'Retry',
+
+  // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
+  '一次买断': 'One-time purchase',
+  '永久使用': 'use forever',
+  '爱发电': 'Afdian',
+  '·扫码支持': '·Scan to support',
+  '普通\\激活': 'Free\\Activated',
+  '待办·提醒·日历·小部件': 'Tasks · reminders · calendar · widgets',
+  '多设备同步（自填WebDAV）': 'Multi-device sync (bring your own WebDAV)',
+  '外观自定义（后续持续更新）': 'Custom appearance (more coming later)',
+  '后续更新的功能': 'Features added in later updates',
+
+  // —— 外观独立页 ——
+  '一处调好，整个应用跟着变': 'Set it once, the whole app follows',
+  '底栏': 'Bottom bar',
+  '背景': 'Background',
+  '界面': 'Interface',
+  '颜色': 'Colours',
+  '日历': 'Calendar',
+  '底栏、背景、颜色': 'Bottom bar, background, colours',
+  '样式': 'Style',
+  '悬浮时底栏是一颗浮起来的胶囊，能透出下面的内容':
+      'The floating bottom bar sits above the content like a capsule',
+  '悬浮栏圆角': 'Floating bar radius',
+  '圆角': 'Corner radius',
+  '卡片、弹窗、列表的圆角大小': 'Corner rounding of cards, dialogs and lists',
+  '紧凑模式一行能塞下更多内容': 'Compact mode fits more on one line',
+  '页面切换、卡片浮起时的那点动效':
+      'The little animations on page changes and card lifts',
+  '按钮、下拉、滑动这些操作要不要震一下':
+      'Whether taps, pulls and swipes buzz',
+  '清单和日历按哪一天算一周的开头':
+      'Which day starts the week in lists and calendar',
+  '恢复默认': 'Reset to default',
 };

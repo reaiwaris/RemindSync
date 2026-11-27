@@ -30,7 +30,47 @@ class AppColors {
 
   static bool get isDark => _dark;
 
+  /// 当前明暗。锁屏提醒页在自己的引擎里，只能用 [pickFor] 自己取。
+  static Brightness get brightness => _dark ? Brightness.dark : Brightness.light;
+
   static Color _pick(Color light, Color dark) => _dark ? dark : light;
+
+  /// 许可证卡片上的点缀色：两种模式一样，只用它标「这里是重点」。
+  static const Color licenseAccent = Color(0xFF9373D5);
+
+  /// 许可证卡片的底色：浅色 #E3E3E3，深色 #191919。
+  ///
+  /// 这张卡以前是一张照片（一张深色的图），切到浅色模式时它还是深色的，
+  /// 整页看着像贴了一张别人家的图。现在卡面是用代码画出来的，底色跟着
+  /// 明暗走，浅色下是浅灰、深色下是近黑。
+  static Color get licenseCard => licenseCardFor(brightness);
+
+  /// [licenseCard] 的显式明暗版。
+  ///
+  /// 卡面住在**被推出来的**独立页上：那一页不跟着 [AppColors] 的全局值一起
+  /// 重画（全局值自己不会通知），得按 Theme 给的明暗取色，否则切换深浅色
+  /// 时卡面会留着旧颜色。
+  static Color licenseCardFor(Brightness brightness) =>
+      pickFor(brightness, const Color(0xFFE3E3E3), const Color(0xFF191919));
+
+  /// 卡面上的正文色：浅色模式下是近黑，深色模式下是接近白。
+  static Color get licenseCardInk => licenseCardInkFor(brightness);
+
+  static Color licenseCardInkFor(Brightness brightness) =>
+      pickFor(brightness, const Color(0xFF151515), const Color(0xFFF2F2F2));
+
+  /// 卡面上的次要文字色。
+  static Color get licenseCardInkSecondary =>
+      licenseCardInkSecondaryFor(brightness);
+
+  static Color licenseCardInkSecondaryFor(Brightness brightness) =>
+      pickFor(brightness, const Color(0xFF5A5A5A), const Color(0xFFA6A6A6));
+
+  /// 卡面里那条细分割线的颜色。
+  static Color get licenseCardDivider => licenseCardDividerFor(brightness);
+
+  static Color licenseCardDividerFor(Brightness brightness) =>
+      pickFor(brightness, const Color(0xFFCFCFCF), const Color(0xFF2E2E2E));
 
   /// 和 [_pick] 一样，但明暗由调用方给。
   ///
