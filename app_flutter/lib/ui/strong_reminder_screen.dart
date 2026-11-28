@@ -486,41 +486,6 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                         ),
                       ),
                     ],
-                    // 轻提示（「已稍后 5 分钟」）和自动关闭的倒计时**共用一个位置**：
-                    // 提示优先——那时候页面马上就要关了，倒计时已经没意义。
-                    if (_notice != null) ...[
-                      const SizedBox(height: 18),
-                      Container(
-                        key: const ValueKey('strong-reminder-notice'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.card,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          _notice!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                    ] else if (widget.autoCloseAfter > Duration.zero) ...[
-                      const SizedBox(height: 18),
-                      // 「还有多久自动关闭」：用户一眼就知道这一页不会赖着不走。
-                      _AutoCloseCountdown(
-                        remaining: _remaining,
-                        // 「动画效果」关掉时不走秒：界面变成纯静态。
-                        ticking: AppearanceAccess.motionEnabled,
-                        color: palette.secondary,
-                        background: palette.card,
-                      ),
-                    ],
                     const Spacer(flex: 4),
                     // 上滑关闭：箭头也可以直接点。
                     GestureDetector(
@@ -550,6 +515,47 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
                       ),
                     ),
                     const Spacer(flex: 2),
+                    // 轻提示（「已稍后 5 分钟」）和自动关闭的倒计时**共用页面底部
+                    // 的一个位置**：都在「滑动完成」那条轨道的正上方、左右居中。
+                    //
+                    //  * 倒计时放这儿，是因为它是「这一页的说明」，不是「任务的内容」。
+                    //    放在标题下面时它会跟时间和标题抢注意力，用户先看到的是
+                    //    一行倒计时，而不是他该做的事；
+                    //  * 提示优先——那时页面马上就要关了，倒计时已经没意义。
+                    if (_notice != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        key: const ValueKey('strong-reminder-notice'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.card,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _notice!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                    ] else if (widget.autoCloseAfter > Duration.zero) ...[
+                      const SizedBox(height: 16),
+                      // 「还有多久自动关闭」：用户一眼就知道这一页不会赖着不走。
+                      // 放在底部就不用跟标题抢注意力了。
+                      _AutoCloseCountdown(
+                        remaining: _remaining,
+                        // 「动画效果」关掉时不走秒：界面变成纯静态。
+                        ticking: AppearanceAccess.motionEnabled,
+                        color: palette.secondary,
+                      ),
+                    ],
+                    const SizedBox(height: 18),
                     LayoutBuilder(
                       builder: (context, constraints) {
                         // 两个按钮并排：左边一个圆钮，右边占满剩下的，中间 14 的空隙。
@@ -661,7 +667,7 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
       };
 }
 
-/// 「还有多久自动关闭」的倒计时胶囊。
+/// 「还有多久自动关闭」的倒计时。
 ///
 /// 单独一个 widget：它只监听 [_remaining]，每秒只重建自己这一小块，
 /// 不会把整页（以及正在拖动的部分）一起重建。
@@ -673,7 +679,6 @@ class _AutoCloseCountdown extends StatelessWidget {
     required this.remaining,
     required this.ticking,
     required this.color,
-    required this.background,
   });
 
   final ValueListenable<Duration> remaining;
@@ -683,9 +688,6 @@ class _AutoCloseCountdown extends StatelessWidget {
 
   /// 次要文字的颜色。
   final Color color;
-
-  /// 胶囊底色。和「已稍后」那颗提示胶囊是同一个色，位置换了、内容换了而已。
-  final Color background;
 
   /// 剩余时间写成「分:秒」。
   static String _clock(Duration value) {
@@ -702,19 +704,17 @@ class _AutoCloseCountdown extends StatelessWidget {
       builder: (context, left, _) {
         // 不走秒的时候显示起始值（5:00），别让用户以为倒计时坏了。
         final shown = ticking ? left : const Duration(minutes: 5);
+        // 它是页脚一样的一行说明，不是一颗胶囊：胶囊在底部太抢眼，
+        // 反而把「滑动完成」那条轨道压住了。
         return Container(
           key: const ValueKey('strong-reminder-autoclose'),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(999),
-          ),
+          alignment: Alignment.center,
           child: Text(
             tr('这一页将在 {t} 后自动关闭', args: {'t': _clock(shown)}),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
               color: color,
             ),
           ),

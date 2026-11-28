@@ -193,6 +193,43 @@ void main() {
       expect(find.byKey(const ValueKey('strong-reminder-autoclose')),
           findsNothing);
     });
+
+    testWidgets('⑤ 倒计时在页面底部：滑动完成轨道上方、左右居中', (tester) async {
+      await pushScreen(
+        tester,
+        onComplete: () async {},
+        onSnooze: (minutes) async => true,
+        autoCloseAfter: const Duration(minutes: 5),
+      );
+
+      final countdown = find.byKey(const ValueKey('strong-reminder-autoclose'));
+      final track = find.text('滑动标记已完成');
+      final swipeUp = find.text('上滑关闭页面');
+      expect(countdown, findsOneWidget);
+      expect(track, findsOneWidget);
+      expect(swipeUp, findsOneWidget);
+
+      // 倒计时是「这一页的说明」，不是「任务的内容」：它得待在底部那一堆
+      // 操作提示里，不能再挂在标题下面跟时间和标题抢注意力。
+      expect(
+        tester.getTopLeft(countdown).dy,
+        greaterThan(tester.getTopLeft(swipeUp).dy),
+        reason: '倒计时应该在「上滑关闭页面」下面',
+      );
+      expect(
+        tester.getTopLeft(countdown).dy,
+        lessThan(tester.getTopLeft(track).dy),
+        reason: '倒计时应该在「滑动完成」轨道上面',
+      );
+
+      // 左右居中：它横在屏幕正中间，不偏不倚。
+      final screen = tester.getSize(find.byType(StrongReminderScreen));
+      expect(
+        tester.getRect(countdown).center.dx,
+        closeTo(screen.width / 2, 1.0),
+        reason: '倒计时要左右居中',
+      );
+    });
   });
 
   group('B · 响应速度', () {
