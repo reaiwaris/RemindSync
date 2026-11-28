@@ -918,6 +918,19 @@ class SyncEngine {
     }
     await _saveAppliedOps(_applied);
 
+    // 远端任务上出现过的清单名，补进本地清单表：电脑端建的清单在手机上
+    // 也就有了（清单页、按清单筛选都看得到）。
+    //
+    // 本地已有的任务也要扫一遍：老版本同步下来的那条早就 applied 过了，
+    // 这一轮不会再走 `_applyRemote`，只靠「拉取时顺手记」永远补不到它。
+    // 空清单不在这个范围里，那要清单自己作为一份文档同步，见 3b。
+    final listNames = <String>{..._seenListNames};
+    for (final task in await store.loadAll()) {
+      final name = task.listName?.trim() ?? '';
+      if (name.isNotEmpty) listNames.add(name);
+    }
+    await _adoptSeenLists(listNames);
+
     // 3. Push what changed here, one operation per task.
     final tasks = await store.loadAll();
     var pushed = 0;
@@ -1192,7 +1205,49 @@ class SyncEngine {
       await store.deleteDocument(op.docId);
     } else {
       await store.upsert(merged);
+      // 任务带着一个「清单表里还没有」的清单名：记下来，拉完统一补。
+      //
+      // 电脑端没有「清单」这个实体，清单只是任务上的一个字符串字段
+      // （`listId` / `listName` 都是名字）。所以电脑端建的清单，任务能同步
+      // 过来，清单本身却不在 —— 手机端清单页是按本地 `lists` 表画的，于是
+      // 那个清单在手机上根本不存在，按清单筛选也筛不出来。
+      //
+      // 这里补齐：任务上出现过什么清单名，就把它们补进清单表。
+      final name = merged.listName?.trim() ?? '';
+      if (name.isNotEmpty) _seenListNames.add(name);
     }
+  }
+
+  /// 这一轮拉取里遇到的任务清单名，拉完统一补进清单表。
+  final Set<String> _seenListNames = <String>{};
+
+  /// 把 [seen] 里的清单名补进本地清单表（已存在的不动）。
+  ///
+  /// 已知清单先一次性取出来再比对：清单表通常只有几条，而任务可能上千条，
+  /// 逐条 `addList` 就是上千次主键查询。
+  ///
+  /// 「已存在」包括**软删除**的那些：真实存储的 `addList` 是按名字查的，
+  /// 名字在表里就直接返回 false，所以用户刚删掉的清单不会因为某个任务还
+  /// 引用着它而自己冒回来。
+  Future<void> _adoptSeenLists(Set<String> seen) async {
+    if (seen.isEmpty) return;
+    Set<String> known;
+    try {
+      known = (await store.loadLists()).toSet();
+    } catch (error) {
+      debugPrint('load lists failed: $error');
+      return;
+    }
+    for (final name in seen) {
+      if (known.contains(name)) continue;
+      try {
+        if (await store.addList(name)) known.add(name);
+      } catch (error) {
+        // 补不进去不该让整轮同步失败：任务本身已经落地了。
+        debugPrint('adopt list failed: $name ($error)');
+      }
+    }
+    seen.clear();
   }
 
   /* ---------------------------------------------------------------- */
