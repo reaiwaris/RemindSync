@@ -1,0 +1,21 @@
+node_modules/
+dist/
+release/
+.astro/
+
+# 自检脚本的产物
+shots/
+.chrome-profile/
+.chrome-profile-flow/
+
+# 本地配置
+*.local
+.DS_Store
+
+# 本地打包/截图/调试产物，不进仓库
+build/
+release-new/
+shots/
+# 打包到「不能覆盖正在运行的那份」时用的备用输出目录（electron-builder
+# --config.directories.output=release-2.3.7）：里面是几十 MB 的安装包。
+release-*/
