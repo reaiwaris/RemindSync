@@ -548,4 +548,9 @@ final Map<String, String> settingsEn = {
   '两下一组、一组比一组响，像闹钟一样':
       'Two pulses per group, each group louder — like an alarm',
   '试听': 'Preview',
+  // —— 同步诊断：远端记录拉不下来时把数字说出来 ——
+  '远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}':
+      '{total} entries in the remote index: {missing} had no file, '
+          '{bad} would not open{sample}',
+  '（第一条：{e}）': ' (first: {e})',
 };

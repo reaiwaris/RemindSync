@@ -879,6 +879,17 @@ class SyncEngine {
 
     // 2. Pull the operations we have not applied yet.
     var pulled = 0;
+    // 「索引里有、却拿不到 / 解不开」的条数。
+    //
+    // 这三种情况以前**全都静默跳过**：GET 不是 200 就 continue，解密或解析
+    // 失败就 catch 吞掉。于是「电脑端推了、手机端就是看不到」这种故障在手机上
+    // 表现成「已同步、什么都没有」，一个字的线索都不留。
+    //
+    // 现在数出来，并挂到这一轮的 warning 上：用户同步完就能看到「索引里 12 条，
+    // 3 条取不到文件、2 条解不开」——是没推、推丢了、还是钥匙不对，一眼分开。
+    var missingFiles = 0;
+    var unreadable = 0;
+    String? firstReadError;
     for (final opId in _index.keys.toList()) {
       if (_applied.contains(opId)) continue;
       final fileName = await KeyDerivation.fileNameFor(
@@ -886,7 +897,11 @@ class SyncEngine {
         logicalPath: '$oplogDir/$opId',
       );
       final response = await _http.get(_uri('$oplogDir/$fileName'), headers: _auth);
-      if (response.statusCode != 200) continue;
+      if (response.statusCode != 200) {
+        missingFiles += 1;
+        debugPrint('remote op $opId missing: HTTP ${response.statusCode}');
+        continue;
+      }
       try {
         final plain = await Envelope.open(key: contentKey, envelope: response.bodyBytes);
         final op = _decodeOp(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
@@ -911,10 +926,25 @@ class SyncEngine {
         await _applyRemote(op);
         _applied.add(opId);
         pulled += 1;
-      } catch (_) {
+      } catch (error) {
         // A file we cannot read is skipped, not fatal: another device may have
-        // written it with a format this build does not know yet.
+        // written it with a format this build does not know yet. But it is
+        // counted now — silence is what made this class of bug invisible.
+        unreadable += 1;
+        firstReadError ??= '$error';
+        debugPrint('remote op $opId unreadable: $error');
       }
+    }
+    if (missingFiles > 0 || unreadable > 0) {
+      lastWarning = tr(
+        '远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}',
+        args: {
+          'total': '${_index.length}',
+          'missing': '$missingFiles',
+          'bad': '$unreadable',
+          'sample': firstReadError == null ? '' : tr('（第一条：{e}）', args: {'e': firstReadError}),
+        },
+      );
     }
     await _saveAppliedOps(_applied);
 

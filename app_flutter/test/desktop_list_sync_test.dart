@@ -125,6 +125,7 @@ void main() {
   Future<(SyncEngine, _MemoryStore, List<Map<String, dynamic>>)> setUpDrive({
     required List<Map<String, dynamic>> ops,
     _MemoryStore? store,
+    List<String> orphanOpIds = const <String>[],
   }) async {
     final masterKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
     final subkeys = await KeyDerivation.subkeys(masterKey);
@@ -156,6 +157,14 @@ void main() {
       'oplogIndex': oplogIndex,
       'updatedAt': stamp.wallMs,
     };
+    // 索引里登记了、文件却不在的那些：用来测「取不到文件」这条诊断。
+    for (final opId in orphanOpIds) {
+      oplogIndex[opId] = {
+        'size': 1,
+        'hlc': hlcToJson(stamp),
+        'deviceId': 'desktop',
+      };
+    }
     files['/dav/$root/manifest.bin'] = await Envelope.seal(
       key: subkeys.content,
       plaintext: Uint8List.fromList(utf8.encode(jsonEncode(manifest))),
@@ -338,7 +347,7 @@ void main() {
     // 「拉取时顺手记」永远补不到它了。
     final store = _MemoryStore();
     await store.upsert(
-      TaskItem(id: 'old-task', title: '早就同步下来的', listName: '历史清单'),
+      const TaskItem(id: 'old-task', title: '早就同步下来的', listName: '历史清单'),
     );
     expect(store.lists, isEmpty, reason: '前提：清单表里还没有它');
 
@@ -351,5 +360,38 @@ void main() {
       contains('历史清单'),
       reason: '本地已有任务上的清单名没有被补进清单表',
     );
+  });
+
+  /// 「已同步却什么都没有」这类故障最难查的原因：拉取失败的三种情况
+  /// （文件取不到、解不开、索引里没有）以前**全都静默**。现在要把数字
+  /// 说出来，用户一眼就能分开「电脑端没推」和「推了手机读不了」。
+  test('索引里有、文件却取不到：提示里要报出这个数字', () async {
+    final store = _MemoryStore();
+    final (engine, _, _) = await setUpDrive(
+      ops: [],
+      store: store,
+      orphanOpIds: ['op-lost-1', 'op-lost-2'],
+    );
+
+    final outcome = await engine.syncOnce();
+    expect(outcome.ok, isTrue, reason: outcome.message);
+    expect(outcome.warning, isNotNull,
+        reason: '有记录拉不下来却什么都不提示，用户只看到「已同步」');
+    expect(outcome.warning, contains('2'),
+        reason: '要报出具体几条取不到：${outcome.warning}');
+    expect(outcome.warning, contains('取不到'),
+        reason: '要说清是「取不到文件」，不是笼统的失败：${outcome.warning}');
+  });
+
+  test('一切正常时不报诊断（不拿正常同步去打扰用户）', () async {
+    final store = _MemoryStore();
+    final (engine, _, _) = await setUpDrive(
+      ops: [desktopTaskOp(taskId: 'task-1', title: '正常', listName: '工作')],
+      store: store,
+    );
+
+    final outcome = await engine.syncOnce();
+    expect(outcome.ok, isTrue, reason: outcome.message);
+    expect(outcome.warning, isNull, reason: '没有拉不下来的东西就别报警');
   });
 }

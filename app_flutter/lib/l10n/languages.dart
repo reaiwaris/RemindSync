@@ -867,6 +867,9 @@ const Map<String, String> ja = {
   "密集的短脉冲，马达弱的机型也听得见": "短い振動を密集させる。振動の弱い端末でもわかる",
   "两下一组、一组比一组响，像闹钟一样": "二連打をグループごとに。グループごとに強くなります",
   "试听": "試す",
+  // —— 同期の診断：取得できなかった件数を出す ——
+  "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "リモート索引は {total} 件。うち {missing} 件はファイルを取得できず、{bad} 件は開けませんでした{sample}",
+  "（第一条：{e}）": "（1 件目：{e}）",
 };
 
 /// Español
@@ -1687,6 +1690,9 @@ const Map<String, String> es = {
   "密集的短脉冲，马达弱的机型也听得见": "Pulses cortos y densos, se oye incluso con un motor débil",
   "两下一组、一组比一组响，像闹钟一样": "Dos pulsos por grupo, cada grupo más fuerte, como una alarma",
   "试听": "Probar",
+  // —— Diagnóstico de sincronización ——
+  "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "El índice remoto tiene {total} entradas: {missing} sin archivo y {bad} que no se pudieron abrir{sample}",
+  "（第一条：{e}）": " (primera: {e})",
 };
 
 /// Français
@@ -2517,6 +2523,9 @@ const Map<String, String> fr = {
   "密集的短脉冲，马达弱的机型也听得见": "Impulsions courtes et rapprochées, audible même avec un moteur faible",
   "两下一组、一组比一组响，像闹钟一样": "Deux impulsions par groupe, chaque groupe plus fort, comme une alarme",
   "试听": "Essayer",
+  // —— Diagnostic de synchronisation ——
+  "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "L’index distant compte {total} entrées : {missing} sans fichier et {bad} illisibles{sample}",
+  "（第一条：{e}）": " (premier : {e})",
 };
 
 /// Deutsch
@@ -3336,6 +3345,9 @@ const Map<String, String> de = {
   "密集的短脉冲，马达弱的机型也听得见": "Dichte kurze Impulse – auch bei schwachem Motor spürbar",
   "两下一组、一组比一组响，像闹钟一样": "Zwei Impulse pro Gruppe, jede Gruppe lauter – wie ein Wecker",
   "试听": "Anhören",
+  // —— Sync-Diagnose ——
+  "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "Der entfernte Index hat {total} Einträge: {missing} ohne Datei, {bad} nicht lesbar{sample}",
+  "（第一条：{e}）": " (erste: {e})",
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
