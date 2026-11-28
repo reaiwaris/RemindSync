@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'data/preferences.dart';
+import 'data/strong_vibration.dart';
 import 'data/theme_preference.dart';
 import 'l10n/app_locale.dart';
 import 'model/task.dart';
@@ -42,6 +43,10 @@ Future<void> runStrongReminderApp() async {
   final themeMode = await ThemePreference.load();
   // 信息密度也是同一份偏好（紧凑模式在锁屏页上只是把圆钮 / 轨道收小一档）。
   AppPrefs.compact = await PrefsBackend.read('compact') == '1';
+  // 震动节奏同样要在 runApp 之前读好：提醒页一出现就开始震，而那一页的
+  // `initState` 是同步的，等不到一次异步读取。读的就是用户在「外观」里
+  // 选的那一档（和主应用是同一份偏好）。
+  await StrongVibrationPreference.load();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(StrongReminderLockApp(themeMode: themeMode));
 }

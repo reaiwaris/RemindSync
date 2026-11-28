@@ -267,11 +267,16 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "vibrateStrong" -> {
-                        vibrateStrong()
+                        vibrateStrong(call.arguments)
                         result.success(true)
                     }
                     "stopVibration" -> {
                         stopVibration()
+                        result.success(true)
+                    }
+                    "previewVibration" -> {
+                        // 「外观」页里试听某一档节奏：只播一遍。
+                        previewVibration(call.arguments)
                         result.success(true)
                     }
                     "scheduleStrong" -> {
@@ -396,13 +401,23 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 强震动：三段不同频率轮流上（高频三连滴 → 中频两下 → 低频长震）。
+     * 强震动：按用户在「外观」里选的「震动节奏」播。
      *
-     * 节奏本身在 [StrongVibration] 里，这里只负责起停——应用内这一页和锁屏上
-     * 那个独立引擎用的是**同一段**节奏，两边听起来才是一回事。
+     * 节奏由 Dart 侧定义并传过来（见 `lib/data/strong_vibration.dart`），
+     * 这里只负责照着播；传不到就用原生那份兜底常量（和 Dart 的默认档一致）。
+     *
+     * 应用内这一页和锁屏上那个独立引擎用的是**同一套**节奏，两边听起来
+     * 才是一回事。
      */
-    private fun vibrateStrong() {
-        StrongVibration.start(this)
+    private fun vibrateStrong(arguments: Any?) {
+        val steps = StrongVibration.stepsFrom(arguments)
+        StrongVibration.start(this, if (steps.isEmpty()) null else steps)
+    }
+
+    /** 试听某一档节奏：播一遍就停（用户正在挑，想先听个响）。 */
+    private fun previewVibration(arguments: Any?) {
+        val steps = StrongVibration.stepsFrom(arguments)
+        StrongVibration.preview(this, if (steps.isEmpty()) null else steps)
     }
 
     private fun stopVibration() {

@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/appearance_access.dart';
 import '../data/preferences.dart';
+import '../data/strong_vibration.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'haptics.dart';
@@ -196,7 +197,16 @@ class _StrongReminderScreenState extends State<StrongReminderScreen> {
   void initState() {
     super.initState();
     // 强震动一直循环，直到用户处理掉这一页。
-    _native.invokeMethod<void>('vibrateStrong').catchError((_) {});
+    //
+    // 节奏用的是用户在「外观」里选的那一档（`StrongVibrationPreference.selected`
+    // 在应用启动 / 锁屏引擎启动前就读好了），随参数一起交给原生：原生只照着
+    // 播，不自己再写一份节奏。
+    _native
+        .invokeMethod<void>(
+          'vibrateStrong',
+          StrongVibrationPreference.selected.toChannelArguments(),
+        )
+        .catchError((_) {});
     _startAutoClose();
   }
 

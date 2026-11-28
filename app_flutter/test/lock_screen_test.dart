@@ -505,20 +505,24 @@ void main() {
     const vibrationPath =
         'android/app/src/main/kotlin/app/remindsync/remindsync/StrongVibration.kt';
 
-    test('强震动换成多段不同频率的节奏，不再是一声长嗡', () {
+    test('强震动按用户选的那一档播：节奏由 Dart 给，原生只照着播', () {
       final source = _read(vibrationPath);
       expect(source, isNotEmpty, reason: '震动的节奏单独放一个文件里');
 
-      // 三段：高频三连滴 / 中频两下 / 低频长震。
-      expect(source.contains('private val STEPS = listOf('), isTrue,
+      // 节奏现在由 Dart 侧定义并传过来（见 lib/data/strong_vibration.dart），
+      // 原生不再自己写一份：原生再写一份，改了一处另一处就悄悄走偏。
+      expect(source.contains('fun stepsFrom('), isTrue,
+          reason: '原生要能解析 Dart 传来的节奏');
+      expect(source.contains('createWaveform(step.timings, step.amplitudes'),
+          isTrue);
+      // 兜底那一份还在（用户还没在外观里选过时用它），而且必须是多段的。
+      expect(source.contains('private val DEFAULT_STEPS = listOf('), isTrue,
           reason: '要有多段节奏轮流上，而不是一段固定波形');
       expect(RegExp(r'Step\(').allMatches(source).length >= 3, isTrue,
           reason: '至少三段');
       // 力度也要起伏（Android 8+ 的 amplitudes）。
       expect(source.contains('amplitudes = intArrayOf('), isTrue,
           reason: '光换疏密不够，力度也得有强有弱');
-      expect(source.contains('createWaveform(step.timings, step.amplitudes'),
-          isTrue);
       // 循环播放，直到用户处理掉。
       expect(source.contains('handler.postDelayed'), isTrue);
       expect(source.contains('fun stop('), isTrue);
@@ -545,9 +549,20 @@ void main() {
           reason: '渠道属性建好就不能改，换节奏只能另开一条渠道');
       expect(alarm.contains('deleteNotificationChannel(OLD_CHANNEL_ID)'), isTrue,
           reason: '旧渠道要删掉，免得系统设置里出现两个相近的名字');
-      expect(alarm.contains('vibrationPattern = longArrayOf(0, 70, 80, 70'),
-          isTrue,
-          reason: '通知的震动也要换：短促三连 + 两下 + 一记长震');
+      // 渠道的震动图案跟着用户在「外观」里选的「震动节奏」走：图案是 Dart 侧
+      // 算好写进 shared_preferences 的，原生照着读。
+      expect(alarm.contains('vibrationPattern = pattern'), isTrue);
+      expect(alarm.contains('channelVibrationPattern(context)'), isTrue,
+          reason: '图案要从 Dart 写的那一串读');
+      expect(alarm.contains('strong_vibration_channel_pattern'), isTrue,
+          reason: '和 Dart 侧用同一个 key，不然原生读到的永远是兜底值');
+      // 兜底那一份还在，而且和 Dart 的默认档一致：短促三连 + 两下 + 一记长震。
+      expect(
+        alarm.contains(
+          '0, 70, 80, 70, 80, 70, 260, 220, 120, 120, 240, 520, 420'),
+        isTrue,
+        reason: '通知的震动也要换：短促三连 + 两下 + 一记长震',
+      );
     });
 
     test('点通知只把应用打开，不再顺手弹一次强提醒页', () {

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/appearance_access.dart';
 import '../data/preferences.dart';
+import '../data/strong_vibration.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'background.dart';
@@ -10,6 +12,7 @@ import 'haptics.dart';
 import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'vibration_waveform.dart';
 
 /// 「外观」独立页。
 ///
@@ -32,6 +35,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 这一页的垂直节奏：**只有一个间距**，跟「许可证」页、「权限」页同一套。
   static const double _gap = 12;
 
+  /// 强提醒的原生能力（强震动、试听）：和提醒页用同一条通道。
+  static const MethodChannel _reminderChannel =
+      MethodChannel('app.remindsync/reminder');
+
   // —— 当前生效值 ——
   //
   // 读的是 [AppearanceAccess] 的**生效值**（试用到期会回到出厂默认），写的是
@@ -43,6 +50,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   late bool _motionEnabled = AppearanceAccess.motionEnabled;
   late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
   late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
+
+  /// 强提醒当前用的是哪一档震动节奏。
+  ///
+  /// 读的是 [StrongVibrationPreference.selected]（启动时读好的），写的是存储值。
+  late StrongVibrationPattern _vibration = StrongVibrationPreference.selected;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +90,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     _group(tr('背景'), const BackgroundSection()),
                     const SizedBox(height: _gap),
                     _group(tr('界面'), _interfaceGroup()),
+                    const SizedBox(height: _gap),
+                    _group(tr('强提醒'), _strongGroup()),
                     const SizedBox(height: _gap),
                     _group(tr('颜色'), _colorGroup()),
                     const SizedBox(height: _gap),
@@ -350,6 +364,156 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         },
       ),
     ]);
+  }
+
+  /// 「强提醒」组：震动节奏。
+  ///
+  /// 这一组和上面那个「界面」组里的**「震动反馈」开关**不是一回事：
+  ///
+  ///  * 「震动反馈」管的是**按钮、下拉、滑动**这些操作要不要轻轻震一下；
+  ///  * 「震动节奏」管的是**强提醒响的时候**按什么节奏震——那一段是连着
+  ///    循环播、要把人叫醒的，节奏不对就「响了但没醒」。
+  ///
+  /// 所以名字一个叫「震动反馈」、一个叫「震动节奏」，说明里也各说各的。
+  Widget _strongGroup() {
+    const patterns = StrongVibrationPatterns.all;
+    return _card([
+      Text(
+        tr('震动节奏'),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.ink,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        tr('强提醒响的时候按这一档震；应用里和锁屏上是同一套'),
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.4,
+          color: AppColors.inkTertiary,
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (var i = 0; i < patterns.length; i++) ...[
+        _patternRow(patterns[i]),
+        if (i < patterns.length - 1) const SizedBox(height: 8),
+      ],
+    ]);
+  }
+
+  /// 一档节奏：名字 + 一句说明 + 波形预览 + 试听。
+  Widget _patternRow(StrongVibrationPattern pattern) {
+    final selected = pattern.id == _vibration.id;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectPattern(pattern),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.settingsSurfaceRaised
+              : Colors.transparent,
+          borderRadius: AppRadius.control,
+          border: Border.all(
+            color: selected ? AppColors.ink : AppColors.surfaceBorder,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 17,
+                  color: selected ? AppColors.ink : AppColors.inkTertiary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    StrongVibrationPatterns.nameOf(pattern),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                _previewButton(pattern),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Padding(
+              // 让说明跟名字左边对齐（避开那个选中标记）。
+              padding: const EdgeInsets.only(left: 25),
+              child: Text(
+                StrongVibrationPatterns.descriptionOf(pattern),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            VibrationWaveform(
+              pattern: pattern,
+              color: selected ? AppColors.ink : AppColors.inkSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 「试听」：播一遍这一档，让用户先听个响再决定。
+  Widget _previewButton(StrongVibrationPattern pattern) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _previewPattern(pattern),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.settingsSurfaceRaised,
+          borderRadius: AppRadius.control,
+        ),
+        child: Text(
+          tr('试听'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.inkSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 选一档节奏：存下来（重启还在），并且立刻生效。
+  Future<void> _selectPattern(StrongVibrationPattern pattern) async {
+    if (pattern.id == _vibration.id) return;
+    Haptics.select();
+    await StrongVibrationPreference.save(pattern);
+    if (!mounted) return;
+    setState(() => _vibration = pattern);
+  }
+
+  /// 试听：只播一遍，不循环（用户正在挑节奏，不能一直响）。
+  Future<void> _previewPattern(StrongVibrationPattern pattern) async {
+    Haptics.select();
+    try {
+      await _reminderChannel.invokeMethod<void>(
+        'previewVibration',
+        pattern.toChannelArguments(),
+      );
+    } catch (error) {
+      debugPrint('preview vibration failed: $error');
+    }
   }
 
   /// 「颜色」组：优先级颜色（高 / 中 / 低 / 无）。

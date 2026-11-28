@@ -855,6 +855,18 @@ const Map<String, String> ja = {
   "按钮、下拉、滑动这些操作要不要震一下": "ボタン・引き下げ・スワイプで振動させるか",
   "清单和日历按哪一天算一周的开头": "リストとカレンダーの週の始まり",
   "恢复默认": "初期値に戻す",
+  // —— 強提醒の振動パターン ——
+  "震动节奏": "振動パターン",
+  "强提醒响的时候按这一档震；应用里和锁屏上是同一套": "強提醒はこのパターンで振動します。アプリ内でもロック画面でも同じです",
+  "渐强": "漸強",
+  "心跳": "心拍",
+  "急促": "短連続",
+  "闹钟": "アラーム",
+  "由弱到强三段递进，最容易把人叫醒": "弱い方から強い方へ三段階で。もっとも起こしやすいパターン",
+  "一重一轻两下，像心跳一下一下地敲": "強い一打と弱い一打。心臓の鼓動のように",
+  "密集的短脉冲，马达弱的机型也听得见": "短い振動を密集させる。振動の弱い端末でもわかる",
+  "两下一组、一组比一组响，像闹钟一样": "二連打をグループごとに。グループごとに強くなります",
+  "试听": "試す",
 };
 
 /// Español
@@ -1663,6 +1675,18 @@ const Map<String, String> es = {
   "按钮、下拉、滑动这些操作要不要震一下": "Si los botones, arrastres y deslizamientos vibran",
   "清单和日历按哪一天算一周的开头": "Qué día empieza la semana en listas y calendario",
   "恢复默认": "Restablecer",
+  // —— Patrón de vibración de los recordatorios intensos ——
+  "震动节奏": "Patrón de vibración",
+  "强提醒响的时候按这一档震；应用里和锁屏上是同一套": "El patrón con el que vibra un recordatorio intenso: el mismo en la app y en la pantalla de bloqueo",
+  "渐强": "Progresivo",
+  "心跳": "Latido",
+  "急促": "Rápido",
+  "闹钟": "Alarma",
+  "由弱到强三段递进，最容易把人叫醒": "Tres fases de menor a mayor: el que más despierta",
+  "一重一轻两下，像心跳一下一下地敲": "Un golpe fuerte y otro suave, como un latido",
+  "密集的短脉冲，马达弱的机型也听得见": "Pulses cortos y densos, se oye incluso con un motor débil",
+  "两下一组、一组比一组响，像闹钟一样": "Dos pulsos por grupo, cada grupo más fuerte, como una alarma",
+  "试听": "Probar",
 };
 
 /// Français
@@ -2481,6 +2505,18 @@ const Map<String, String> fr = {
   "按钮、下拉、滑动这些操作要不要震一下": "Vibrations pour les appuis, tirages et glissades",
   "清单和日历按哪一天算一周的开头": "Quel jour commence la semaine dans les listes et le calendrier",
   "恢复默认": "Réinitialiser",
+  // —— Rythme de vibration des rappels forts ——
+  "震动节奏": "Rythme de vibration",
+  "强提醒响的时候按这一档震；应用里和锁屏上是同一套": "Le rythme utilisé par un rappel fort : le même dans l’app et sur l’écran de verrouillage",
+  "渐强": "Progressif",
+  "心跳": "Battement",
+  "急促": "Rapide",
+  "闹钟": "Alarme",
+  "由弱到强三段递进，最容易把人叫醒": "Trois phases du plus faible au plus fort : celui qui réveille le mieux",
+  "一重一轻两下，像心跳一下一下地敲": "Un coup fort puis un coup léger, comme un battement de cœur",
+  "密集的短脉冲，马达弱的机型也听得见": "Impulsions courtes et rapprochées, audible même avec un moteur faible",
+  "两下一组、一组比一组响，像闹钟一样": "Deux impulsions par groupe, chaque groupe plus fort, comme une alarme",
+  "试听": "Essayer",
 };
 
 /// Deutsch
@@ -3288,6 +3324,18 @@ const Map<String, String> de = {
   "按钮、下拉、滑动这些操作要不要震一下": "Ob Tippen, Ziehen und Wischen vibrieren",
   "清单和日历按哪一天算一周的开头": "Welcher Tag die Woche in Listen und Kalender beginnt",
   "恢复默认": "Zurücksetzen",
+  // —— Vibrationsmuster starker Erinnerungen ——
+  "震动节奏": "Vibrationsmuster",
+  "强提醒响的时候按这一档震；应用里和锁屏上是同一套": "Das Muster, mit dem eine starke Erinnerung vibriert – in der App und auf dem Sperrbildschirm dasselbe",
+  "渐强": "Steigend",
+  "心跳": "Herzschlag",
+  "急促": "Schnell",
+  "闹钟": "Wecker",
+  "由弱到强三段递进，最容易把人叫醒": "Drei Stufen von schwach nach stark – weckt am besten",
+  "一重一轻两下，像心跳一下一下地敲": "Ein kräftiger und ein leichter Schlag, wie ein Herzschlag",
+  "密集的短脉冲，马达弱的机型也听得见": "Dichte kurze Impulse – auch bei schwachem Motor spürbar",
+  "两下一组、一组比一组响，像闹钟一样": "Zwei Impulse pro Gruppe, jede Gruppe lauter – wie ein Wecker",
+  "试听": "Anhören",
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
@@ -3426,6 +3474,9 @@ const Map<String, String> hantChars = {
   // 外观页与许可证页新文案里用到、之前没收录的字：
   // 爱发电 / 一处 / 一颗 / 紧凑 / 按钮 / 电（爱发电页面）。
   '爱': '愛', '电': '電', '处': '處', '颗': '顆', '紧': '緊', '钮': '鈕',
+  // 「强提醒的震动节奏」那批文案里的字：
+  // 马达（马达弱的机型）、闹钟（闹钟一样）。
+  '马': '馬', '闹': '鬧',
 };
 
 /// 词汇层面的差异（先整体替换，再逐字转换）。

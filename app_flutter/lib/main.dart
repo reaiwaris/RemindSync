@@ -12,6 +12,7 @@ import 'data/license.dart';
 import 'data/onboarding.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
+import 'data/strong_vibration.dart';
 import 'l10n/app_locale.dart';
 import 'data/task_store.dart';
 import 'data/theme_preference.dart';
@@ -149,6 +150,9 @@ class _BootstrapState extends State<_Bootstrap> {
     await AppPrefs.loadCheckDiagnostics();
     AppPrefs.weekStartsOnMonday =
         (await PrefsBackend.read('week_starts_monday')) != '0';
+    // 强提醒的震动节奏：用户在「外观」里选的那一档。提醒页一出现就要开始
+    // 震（`initState` 是同步的），所以必须在应用启动时就读好。
+    await StrongVibrationPreference.load();
     final radius = await PrefsBackend.read('radius');
     // 主题走唯一口径：ThemePreference 先读 shared_preferences、再读数据库，
     // 写的时候两边都写。锁屏那个独立引擎读的是同一份（见 strong_reminder_main.dart）。

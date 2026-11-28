@@ -194,11 +194,15 @@ class StrongReminderFlutterActivity : FlutterActivity() {
         MethodChannel(messenger, REMINDER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "vibrateStrong" -> {
-                    vibrateStrong()
+                    vibrateStrong(call.arguments)
                     result.success(true)
                 }
                 "stopVibration" -> {
                     stopVibration()
+                    result.success(true)
+                }
+                "previewVibration" -> {
+                    previewVibration(call.arguments)
                     result.success(true)
                 }
                 "leaveApp" -> {
@@ -333,14 +337,22 @@ class StrongReminderFlutterActivity : FlutterActivity() {
     }
 
     /**
-     * 强震动：三段不同频率轮流上，循环到用户处理为止。
+     * 强震动：按用户在「外观」里选的「震动节奏」播，循环到用户处理为止。
      *
-     * 以前只有一段 1.2 秒的长震（同一频率、同一力度），耳朵很快就适应了，
-     * 「响了但没醒」。现在换成一串**疏密和力度都在变**的节奏：高频三连滴 →
-     * 中频两下 → 低频长震，一轮约两秒，循环播放。细节见 [StrongVibration]。
+     * 节奏由 Dart 侧定义并传过来（见 `lib/data/strong_vibration.dart`），这里
+     * 只负责照着播。锁屏那个独立引擎在 `runApp` 之前就把用户选的那一档读
+     * 出来了（`lib/strong_reminder_main.dart`），和主应用里那一页是同一套，
+     * 两边听起来才是一回事。
      */
-    private fun vibrateStrong() {
-        StrongVibration.start(this)
+    private fun vibrateStrong(arguments: Any?) {
+        val steps = StrongVibration.stepsFrom(arguments)
+        StrongVibration.start(this, if (steps.isEmpty()) null else steps)
+    }
+
+    /** 试听某一档节奏：播一遍就停。 */
+    private fun previewVibration(arguments: Any?) {
+        val steps = StrongVibration.stepsFrom(arguments)
+        StrongVibration.preview(this, if (steps.isEmpty()) null else steps)
     }
 
     private fun stopVibration() {

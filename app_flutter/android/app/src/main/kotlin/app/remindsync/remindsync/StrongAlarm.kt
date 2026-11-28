@@ -72,6 +72,26 @@ object StrongAlarm {
     private const val STORE = "remindsync_strong_alarms"
 
     /**
+     * 渠道震动图案的兜底：短促三连 + 两下 + 一记长震。
+     *
+     * 必须和 Dart 侧默认档「渐强」的 `channelPattern` 完全一致（见
+     * `lib/data/strong_vibration.dart`）：用户没在外观里选过时，原生用的就是
+     * 这一串；选了「渐强」时 Dart 写进来的也是这一串。两边不一样的话，
+     * 「没选过」和「选了渐强」会震出两种声音。
+     */
+    private val DEFAULT_CHANNEL_PATTERN =
+        longArrayOf(0, 70, 80, 70, 80, 70, 260, 220, 120, 120, 240, 520, 420)
+
+    /** shared_preferences 插件在 Android 上用的那个偏好文件。 */
+    private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+
+    /** Dart 侧写渠道图案用的 key（插件会再加一层 `flutter.` 前缀）。 */
+    private const val CHANNEL_PATTERN_KEY = "strong_vibration_channel_pattern"
+
+    /** 记「渠道现在用的是哪一串图案」的私有偏好文件。 */
+    private const val CHANNEL_STORE = "remindsync_strong_channel"
+
+    /**
      * [key] 只用来区分「同一个任务的第几条提醒」（提前 5 分钟、提前 10 分钟…），
      * [taskId] 才是打开全屏页要用的任务 id。
      */
@@ -244,6 +264,10 @@ object StrongAlarm {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val soundUri: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            // 震动图案跟着用户在「外观」里选的「震动节奏」走（见下面的
+            // channelVibrationPattern）。默认那一档和锁屏上那一页的强震动
+            // 是同一套：短促三连 + 两下 + 一记长震。
+            val pattern = channelVibrationPattern(context)
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
@@ -252,9 +276,7 @@ object StrongAlarm {
                 description = CHANNEL_DESC
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
-                // 这一条也换成**有起伏**的节奏：短促三连 + 两下 + 一记长震，
-                // 和锁屏页面上那段强震动是同一套想法，不再是单频率的嗡鸣。
-                vibrationPattern = longArrayOf(0, 70, 80, 70, 80, 70, 260, 220, 120, 120, 240, 520, 420)
+                vibrationPattern = pattern
                 setSound(
                     soundUri,
                     AudioAttributes.Builder()
@@ -273,9 +295,60 @@ object StrongAlarm {
             // 上一版这条原生渠道写死了单频率的长震，渠道属性建好就不能再改，
             // 只能删掉重新建（id 换了 → 系统当成新渠道）。
             runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+            // 渠道属性同样改不了，所以用户换了「震动节奏」之后要删掉这条渠道
+            // 重建，图案才会真的生效（id 不变，系统当成一条新渠道）。
+            //
+            // 只在**图案真的变了**时才重建：否则用户自己在系统通知设置里改过
+            // 的铃声、震动力度会被我们反复抹掉。
+            val wanted = pattern.joinToString(",")
+            if (appliedChannelPattern(context) != wanted) {
+                runCatching { manager.deleteNotificationChannel(CHANNEL_ID) }
+                rememberAppliedChannelPattern(context, wanted)
+            }
             manager.createNotificationChannel(channel)
         }
         return manager
+    }
+
+    /**
+     * 通知渠道该用哪一串震动图案。
+     *
+     * 节奏的定义只有一份，在 Dart 侧（`lib/data/strong_vibration.dart`）：
+     * 用户在「外观」里选好之后，Dart 把**扁平**的一串毫秒数写进
+     * shared_preferences（key `strong_vibration_channel_pattern`，逗号分隔），
+     * 这里照着读。
+     *
+     * 为什么不让原生自己按 id 去拼：那样节奏就有两份定义（Dart 一份、Kotlin
+     * 一份），改了一处另一处就悄悄走偏——用户选的那一档和真正响的那一档会
+     * 不是一回事。原生只负责读，不负责定义。
+     *
+     * shared_preferences 插件在 Android 上把每一项都写进
+     * `FlutterSharedPreferences` 这个文件，并且给 key 加 `flutter.` 前缀。
+     *
+     * 读不到（用户还没在外观里选过）就退回 [DEFAULT_CHANNEL_PATTERN]——
+     * 它和 Dart 侧默认档「渐强」一致，两边不会震出两种声音。
+     */
+    private fun channelVibrationPattern(context: Context): LongArray {
+        val stored = runCatching {
+            context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+                .getString("flutter.$CHANNEL_PATTERN_KEY", null)
+        }.getOrNull()
+        val values = stored?.split(",")?.mapNotNull { it.trim().toLongOrNull() }
+        if (values != null && values.size >= 2) return values.toLongArray()
+        return DEFAULT_CHANNEL_PATTERN
+    }
+
+    /** 渠道现在用的是哪一串图案（记在私有偏好里）。 */
+    private fun appliedChannelPattern(context: Context): String? = runCatching {
+        context.getSharedPreferences(CHANNEL_STORE, Context.MODE_PRIVATE)
+            .getString("applied_pattern", null)
+    }.getOrNull()
+
+    private fun rememberAppliedChannelPattern(context: Context, value: String) {
+        runCatching {
+            context.getSharedPreferences(CHANNEL_STORE, Context.MODE_PRIVATE)
+                .edit().putString("applied_pattern", value).apply()
+        }
     }
 
     /** 把 `#RRGGBB` 解析成颜色；不是合法颜色就返回 null（通知里就不设颜色）。 */

@@ -531,4 +531,21 @@ final Map<String, String> settingsEn = {
   '清单和日历按哪一天算一周的开头':
       'Which day starts the week in lists and calendar',
   '恢复默认': 'Reset to default',
+  // —— 强提醒的震动节奏 ——
+  '震动节奏': 'Vibration pattern',
+  '强提醒响的时候按这一档震；应用里和锁屏上是同一套':
+      'The pattern a strong reminder vibrates in — the same one in the app and on the lock screen',
+  '渐强': 'Escalating',
+  '心跳': 'Heartbeat',
+  '急促': 'Rapid',
+  '闹钟': 'Alarm',
+  '由弱到强三段递进，最容易把人叫醒':
+      'Three stages from soft to loud — the one that wakes people up',
+  '一重一轻两下，像心跳一下一下地敲':
+      'One strong beat and one soft, tapping like a heartbeat',
+  '密集的短脉冲，马达弱的机型也听得见':
+      'Dense short pulses, noticeable even with a weak motor',
+  '两下一组、一组比一组响，像闹钟一样':
+      'Two pulses per group, each group louder — like an alarm',
+  '试听': 'Preview',
 };
