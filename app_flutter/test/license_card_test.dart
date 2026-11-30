@@ -111,15 +111,22 @@ void main() {
     }
   });
 
-  testWidgets('已激活：卡面写着「已激活」，右下角不再摆购买二维码',
+  testWidgets('已激活：卡面写着「已激活」，不再有二维码和「扫码支持」',
       (tester) async {
     await tester.pumpWidget(app(Brightness.light, licensed: true));
     await tester.pumpAndSettle();
 
     expect(find.text('已激活'), findsOneWidget);
     expect(find.textContaining('一次买断'), findsNothing);
-    // 只剩爱发电的小兔子：购买码换成了许可证徽标。
-    expect(cardAssets(tester), ['assets/images/afdian-logo-light.png']);
+    // 已激活：购买二维码**和**爱发电那只小兔子都不再出现。
+    // 用户已经买过了，「扫码支持」对他没有意义（明确要求去掉）。
+    expect(cardAssets(tester), isEmpty);
+    expect(find.textContaining('扫码支持'), findsNothing);
+    // 右下角摆的是证件本身：一张带勾的证书。
+    expect(
+      find.byWidgetPredicate((w) => w is AppIcon && w.svg == AppIcons.license),
+      findsWidgets,
+    );
   });
 
   testWidgets('功能对比表：五行都在，「没有」画一横而不是对勾', (tester) async {
@@ -157,5 +164,72 @@ void main() {
     await tester.pumpWidget(app(Brightness.dark));
     await tester.pumpAndSettle();
     expect(cardColor(tester), const Color(0xFF191919));
+  });
+
+  group('芯片两圆', () {
+    /// 卡片左上角那两枚圆的尺寸与位置。
+    List<Rect> chipDots(WidgetTester tester) {
+      final card = find.byType(LicenseCardView);
+      final rects = <Rect>[];
+      for (final element in find
+          .descendant(of: card, matching: find.byType(Container))
+          .evaluate()) {
+        final widget = element.widget as Container;
+        final decoration = widget.decoration;
+        if (decoration is! BoxDecoration) continue;
+        if (decoration.shape != BoxShape.circle) continue;
+        final size = tester.getSize(find.byWidget(widget));
+        final topLeft = tester.getTopLeft(find.byWidget(widget));
+        rects.add(topLeft & size);
+      }
+      // 只取左上角那一组（芯片），排除徽标等其它圆。
+      rects.sort((a, b) => a.left.compareTo(b.left));
+      return rects.take(2).toList();
+    }
+
+    testWidgets('两枚圆一样大，圆心在同一条水平线上', (tester) async {
+      await tester.pumpWidget(app(Brightness.light));
+      await tester.pumpAndSettle();
+
+      final dots = chipDots(tester);
+      expect(dots, hasLength(2), reason: '芯片应该是两枚圆');
+      // 一样大：以前是 19 和 16，一大一小。
+      expect(dots[0].width, closeTo(dots[1].width, 0.01),
+          reason: '两枚圆直径不一样：${dots[0].width} vs ${dots[1].width}');
+      expect(dots[0].height, closeTo(dots[1].height, 0.01));
+      // 圆心在同一条水平线上：以前一个 top:0 一个 top:2，歪的。
+      expect(dots[0].center.dy, closeTo(dots[1].center.dy, 0.5),
+          reason: '两枚圆的圆心不在同一条水平线上');
+      // 是并排的（不是完全重叠成一个）。
+      expect(dots[1].left, greaterThan(dots[0].left));
+    });
+
+    testWidgets('已激活也是同样的两枚圆', (tester) async {
+      await tester.pumpWidget(app(Brightness.light, licensed: true));
+      await tester.pumpAndSettle();
+
+      final dots = chipDots(tester);
+      expect(dots, hasLength(2));
+      expect(dots[0].width, closeTo(dots[1].width, 0.01));
+      expect(dots[0].center.dy, closeTo(dots[1].center.dy, 0.5));
+    });
+  });
+
+  group('字重', () {
+    testWidgets('卡面上的字都是粗体（w800 起）', (tester) async {
+      await tester.pumpWidget(app(Brightness.light));
+      await tester.pumpAndSettle();
+
+      for (final text in ['RemindSync', '许可证']) {
+        final widget = tester.widget<Text>(find.text(text));
+        final weight = widget.style?.fontWeight;
+        expect(weight, isNotNull, reason: '「$text」没有显式字重');
+        expect(
+          weight!.index,
+          greaterThanOrEqualTo(FontWeight.w700.index),
+          reason: '「$text」太细了（$weight），要求加粗',
+        );
+      }
+    });
   });
 }

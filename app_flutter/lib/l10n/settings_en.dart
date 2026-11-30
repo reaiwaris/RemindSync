@@ -553,4 +553,7 @@ final Map<String, String> settingsEn = {
       '{total} entries in the remote index: {missing} had no file, '
           '{bad} would not open{sample}',
   '（第一条：{e}）': ' (first: {e})',
+  // —— 限流时的提示 ——
+  'HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）':
+      'HTTP {code} (the drive is rate-limiting; {got}/{total} pulled, will resume later)',
 };

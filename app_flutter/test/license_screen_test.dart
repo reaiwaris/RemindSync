@@ -151,6 +151,58 @@ void main() {
     expect(find.text('许可证 ID'), findsNothing);
   });
 
+  testWidgets('已激活：输入激活码和购买说明整段消失', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    // 已经买过的人再看到「输入激活码」和「购买说明」，读起来像
+    // 「我是不是没买成功」。这两块对他是噪音，整段不出现。
+    expect(find.text('输入激活码'), findsNothing);
+    expect(find.text('购买说明'), findsNothing);
+    expect(find.text('还没有激活码？'), findsNothing);
+    // 功能对比表还在（它是有用的信息，不是购买引导）。
+    expect(find.text('功能对比'), findsOneWidget);
+  });
+
+  testWidgets('未激活（试用结束）：输入激活码和购买说明都在', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.free,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    expect(find.text('输入激活码'), findsOneWidget);
+    expect(find.text('购买说明'), findsOneWidget);
+  });
+
+  testWidgets('未激活：卡片上不再挂那颗全屏放大徽标', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    // 卡面上本来就有二维码，右下角还有更清楚的购买入口；那颗「放大」图标
+    // 既抢注意力又重复。
+    expect(
+      find.byIcon(Icons.fullscreen_rounded),
+      findsNothing,
+      reason: '未激活时不该再有全屏放大图标',
+    );
+  });
+
   testWidgets('试用中：二维码默认摊开，页面上没有任何一行提示字', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(

@@ -75,12 +75,14 @@ class LicenseScreen extends StatelessWidget {
                   _sectionLabel(tr('功能对比')),
                   const SizedBox(height: _gap),
                   const LicenseCompareTable(),
-                  const SizedBox(height: _gap),
-                  const _ActivateButton(),
-                  const SizedBox(height: _gap),
-                  _sectionLabel(tr('购买说明')),
-                  const SizedBox(height: _gap),
-                  const _LicenseNotes(),
+                  // 下面这三块只在**还没激活**时出现。
+                  //
+                  // 已经买过的人再看到「输入激活码」和「购买说明」，实际体验是
+                  // 「我是不是没买成功」——这两块对他是噪音，不是信息。授权
+                  // 状态一变（真实购买 / 恢复激活）它们就整段消失，页面自然变短。
+                  const _WhenUnlicensed(child: _ActivateButton()),
+                  const _WhenUnlicensed(child: SizedBox(height: _gap)),
+                  const _WhenUnlicensed(child: _PurchaseNotes()),
                 ],
               ),
             ),
@@ -141,6 +143,47 @@ Widget _sectionLabel(String text) => Padding(
         ),
       ),
     );
+
+/// 只在**还没激活**时出现的一块。
+///
+/// 已经买过的人不需要再看到「输入激活码」和「购买说明」：那两块的用途是
+/// 告诉他怎么买。买完之后还摆在那里，读起来像「我是不是没买成功」。
+/// 授权状态一变（真实购买 / 恢复激活）就整段消失，页面自然变短。
+class _WhenUnlicensed extends StatelessWidget {
+  const _WhenUnlicensed({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: LicenseStore.instance,
+      builder: (context, _) {
+        final licensed =
+            LicenseStore.instance.entitlement == Entitlement.licensed;
+        if (licensed) return const SizedBox.shrink();
+        return child;
+      },
+    );
+  }
+}
+
+/// 「购买说明」段落：小标题 + 那三条注意事项。
+class _PurchaseNotes extends StatelessWidget {
+  const _PurchaseNotes();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionLabel(tr('购买说明')),
+        const SizedBox(height: _gap),
+        const _LicenseNotes(),
+      ],
+    );
+  }
+}
 
 /// 最上方那张银行卡样式的许可证 —— 连同它下面那块可展开的内容。
 ///
@@ -235,13 +278,18 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
             : showLicenseCardViewer(context, licensed),
         child: LicenseCardView(
           licensed: licensed,
-          trailing: _cardBadge(licensed, expanded),
+          // 未激活不给徽标（那颗「放大」图标已经去掉，见 _cardBadge）。
+          trailing: licensed ? _cardBadge(licensed, expanded) : null,
         ),
       ),
     );
   }
 
   /// 卡片上那颗提示：告诉用户「这张卡能点」，顺便说明点了会发生什么。
+  ///
+  /// **只在已激活时出现**（展开 / 收起的箭头）。未激活时不再挂一颗全屏图标：
+  /// 卡面上本来就有二维码，右下角还有更清楚的购买入口，那颗「放大」徽标既
+  /// 抢注意力又和下面那块二维码重复。
   Widget _cardBadge(bool licensed, bool expanded) {
     const accent = AppColors.licenseAccent;
     return Container(
@@ -256,11 +304,9 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
       ),
       alignment: Alignment.center,
       child: Icon(
-        licensed
-            ? (expanded
-                ? Icons.keyboard_arrow_up_rounded
-                : Icons.keyboard_arrow_down_rounded)
-            : Icons.fullscreen_rounded,
+        expanded
+            ? Icons.keyboard_arrow_up_rounded
+            : Icons.keyboard_arrow_down_rounded,
         size: 16,
         color: accent,
       ),

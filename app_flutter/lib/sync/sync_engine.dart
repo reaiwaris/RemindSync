@@ -243,6 +243,16 @@ class SyncEngine {
   static const presenceDir = 'presence';
   static const vaultPath = 'vault.bin';
 
+  /// 拉取时每处理这么多条就落一次进度，并停 [pullThrottle] 喘一口气。
+  ///
+  /// 新设备第一次同步要拉全部历史（oplog 只增不删），几百条请求连着打，
+  /// 坚果云这类按请求数限流的网盘必然回 503。分批落盘还有个好处：中途被
+  /// 限流打断时，下一轮从上次的位置接着来，而不是从第一条重新开始。
+  static const int pullProgressBatch = 20;
+
+  /// 每批之间的间隔。20 条 + 150ms → 大约每秒 13 个请求的瞬时速率。
+  static const Duration pullThrottle = Duration(milliseconds: 150);
+
   /// The operations the drive knows about, by id.
   final Map<String, dynamic> _index = <String, dynamic>{};
 
@@ -870,7 +880,19 @@ class SyncEngine {
       }).length;
       if (mine == 0) {
         final documents = await store.loadDocumentIds();
-        if (documents.isNotEmpty) {
+        // **本机已经从这个目录拉过东西，就别再 reset。**
+        //
+        // 新设备（第三台手机）天然满足「远端一条都不是本机写的」——它从没
+        // 推过任何东西。但它在第一轮里已经拉下来一批文档，于是第二轮就
+        // 撞上这个判断 → resetSyncState() → 进度和 appliedOps 一起被清空
+        // → 从头再拉 → 又撞一次限流 → 再清空……
+        //
+        // 用户看到的就是「加第三台设备，怎么都同步不完，一直限流」。
+        //
+        // 判据换成「本机有没有这个目录的拉取进度」：`appliedOps` 非空
+        // 就说明目录和钥匙都是对的，只是还没轮到本机推东西而已。
+        final hasPulledHere = _applied.isNotEmpty;
+        if (documents.isNotEmpty && !hasPulledHere) {
           await store.resetSyncState();
           return syncOnce(retried: true);
         }
@@ -890,6 +912,8 @@ class SyncEngine {
     var missingFiles = 0;
     var unreadable = 0;
     String? firstReadError;
+    // 这一轮真正应用下去几条：用来分批落盘（断点续传）和节流。
+    var appliedThisRound = 0;
     for (final opId in _index.keys.toList()) {
       if (_applied.contains(opId)) continue;
       final fileName = await KeyDerivation.fileNameFor(
@@ -897,11 +921,31 @@ class SyncEngine {
         logicalPath: '$oplogDir/$opId',
       );
       final response = await _http.get(_uri('$oplogDir/$fileName'), headers: _auth);
+      // 429 / 503：网盘在限流。
+      //
+      // 这里**先把已经拿到的进度落盘再抛**。以前进度只在整轮结束时保存一次，
+      // 于是一撞限流这一轮就白干——下一轮从第一条开始重拉，再撞一次限流，
+      // 越试越糟，新设备（历史最多、要拉的条数最多）几乎永远同步不完。
+      //
+      // 抛出去而不是静默 continue：上层 `SyncController` 认得 503/429，
+      // 会进入 30 分钟冷却，而不是继续在这里敲。
+      if (response.statusCode == 429 || response.statusCode == 503) {
+        await _saveAppliedOps(_applied);
+        throw StateError(tr(
+          'HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）',
+          args: {
+            'code': '${response.statusCode}',
+            'got': '${_applied.length}',
+            'total': '${_index.length}',
+          },
+        ));
+      }
       if (response.statusCode != 200) {
         missingFiles += 1;
         debugPrint('remote op $opId missing: HTTP ${response.statusCode}');
         continue;
       }
+      var applied = false;
       try {
         final plain = await Envelope.open(key: contentKey, envelope: response.bodyBytes);
         final op = _decodeOp(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
@@ -915,17 +959,14 @@ class SyncEngine {
         if (remoteStamp != null) clock.observe(remoteStamp);
         if (op.docId == AppearanceSync.docId) {
           await _applyRemotePrefs(op);
-          _applied.add(opId);
-          continue;
-        }
-        if (op.docId.startsWith('l:')) {
+        } else if (op.docId.startsWith('l:')) {
           await _applyRemoteList(op);
-          _applied.add(opId);
-          continue;
+        } else {
+          await _applyRemote(op);
+          pulled += 1;
         }
-        await _applyRemote(op);
         _applied.add(opId);
-        pulled += 1;
+        applied = true;
       } catch (error) {
         // A file we cannot read is skipped, not fatal: another device may have
         // written it with a format this build does not know yet. But it is
@@ -933,6 +974,18 @@ class SyncEngine {
         unreadable += 1;
         firstReadError ??= '$error';
         debugPrint('remote op $opId unreadable: $error');
+      }
+      if (!applied) continue;
+      appliedThisRound += 1;
+      // 分批落盘 + 喘气。
+      //
+      // 新设备第一次同步要拉全部历史（oplog 只增不删，见 1.3.84 的修复），
+      // 几百条请求连着打，坚果云这类按请求数限流的网盘必然回 503。这里每
+      // [pullProgressBatch] 条存一次进度、停 [pullThrottle] 一下：
+      // 既降低瞬时速率，也让中途被打断时能接着上次的位置来。
+      if (appliedThisRound % pullProgressBatch == 0) {
+        await _saveAppliedOps(_applied);
+        await Future<void>.delayed(pullThrottle);
       }
     }
     if (missingFiles > 0 || unreadable > 0) {

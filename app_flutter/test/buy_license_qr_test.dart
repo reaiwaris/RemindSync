@@ -240,10 +240,11 @@ void main() {
       find.descendant(of: card, matching: find.textContaining('一次买断')),
       findsNothing,
     );
-    // 已激活时右下角换成许可证徽标，不再摆购买码：只剩小兔子一张图。
+    // 已激活时二维码和爱发电那只小兔子**都不再出现**：卡面上只剩代码画的
+    // 部分（芯片、状态字、品牌、一张证书图标）。
     expect(
       find.descendant(of: card, matching: find.byType(Image)),
-      findsOneWidget,
+      findsNothing,
     );
   });
 }

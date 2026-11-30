@@ -870,6 +870,7 @@ const Map<String, String> ja = {
   // —— 同期の診断：取得できなかった件数を出す ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "リモート索引は {total} 件。うち {missing} 件はファイルを取得できず、{bad} 件は開けませんでした{sample}",
   "（第一条：{e}）": "（1 件目：{e}）",
+  "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code}（クラウドが制限中。{got}/{total} 件取得済み、後で続きから再開します）",
 };
 
 /// Español
@@ -1693,6 +1694,7 @@ const Map<String, String> es = {
   // —— Diagnóstico de sincronización ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "El índice remoto tiene {total} entradas: {missing} sin archivo y {bad} que no se pudieron abrir{sample}",
   "（第一条：{e}）": " (primera: {e})",
+  "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (la nube está limitando; {got}/{total} descargados, se reanudará luego)",
 };
 
 /// Français
@@ -2526,6 +2528,7 @@ const Map<String, String> fr = {
   // —— Diagnostic de synchronisation ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "L’index distant compte {total} entrées : {missing} sans fichier et {bad} illisibles{sample}",
   "（第一条：{e}）": " (premier : {e})",
+  "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (le nuage limite les requêtes ; {got}/{total} récupérés, reprise plus tard)",
 };
 
 /// Deutsch
@@ -3348,6 +3351,7 @@ const Map<String, String> de = {
   // —— Sync-Diagnose ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "Der entfernte Index hat {total} Einträge: {missing} ohne Datei, {bad} nicht lesbar{sample}",
   "（第一条：{e}）": " (erste: {e})",
+  "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (die Cloud drosselt; {got}/{total} geholt, geht später weiter)",
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

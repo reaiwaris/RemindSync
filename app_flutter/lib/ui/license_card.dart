@@ -67,7 +67,9 @@ class LicenseCardView extends StatelessWidget {
     final ink = AppColors.licenseCardInkFor(brightness);
     final ink2 = AppColors.licenseCardInkSecondaryFor(brightness);
     return AspectRatio(
-      aspectRatio: 16 / 9,
+      // 已激活的卡面内容少（芯片 + 状态 + 底部一条身份），16:9 会空出一大片。
+      // 压扁一档，视觉上才和左边那行字、下面那张对比表一个重量。
+      aspectRatio: licensed ? 2.2 : 16 / 9,
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.licenseCardFor(brightness),
@@ -80,12 +82,20 @@ class LicenseCardView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _topRow(accent: accent, ink: ink, ink2: ink2),
-              const Spacer(),
-              _brandRow(accent: accent, ink: ink, ink2: ink2),
-              const Spacer(),
+              // 未激活：品牌在中间（下面还跟着二维码，中间需要一点呼吸）。
+              // 已激活：品牌收到底部那一行去（见 _bottomRow），中间整片留白——
+              // 卡面上只有「芯片 + 已激活」和底下一条身份，视线不打架。
+              if (!licensed) ...[
+                const Spacer(flex: 3),
+                _brandRow(accent: accent, ink: ink, ink2: ink2),
+                const Spacer(flex: 3),
+              ] else
+                const Spacer(),
               _bottomRow(
                 accent: accent,
+                ink: ink,
                 ink2: ink2,
+                licensed: licensed,
                 brightness: brightness,
               ),
             ],
@@ -114,7 +124,7 @@ class LicenseCardView extends StatelessWidget {
             tr('已激活'),
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w900,
               letterSpacing: 0.2,
               color: accent,
             ),
@@ -128,7 +138,7 @@ class LicenseCardView extends StatelessWidget {
                   text: tr('一次买断'),
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: accent,
                   ),
                 ),
@@ -137,7 +147,7 @@ class LicenseCardView extends StatelessWidget {
                   text: tr('永久使用'),
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: ink,
                   ),
                 ),
@@ -148,35 +158,54 @@ class LicenseCardView extends StatelessWidget {
     );
   }
 
-  /// 卡片左上角那两枚交叠的圆点（银行卡芯片的影子）。
+  /// 卡片左上角那两枚圆点（银行卡芯片的影子）。
+  ///
+  /// **两枚一样大、同一条水平中线上**。以前是 19 和 16、一个 top:0 一个
+  /// top:2，视觉上一大一小还歪着——用户一眼就看出来「不对齐」。
+  ///
+  /// 现在两枚同直径（[_chipDot]），垂直居中、水平重叠三分之一，读起来是
+  /// 一个对称的芯片图案。
   Widget _chip({required Color accent, required Color ink}) {
+    const dot = _chipDot;
     return SizedBox(
-      width: 34,
-      height: 20,
+      width: dot * 2 - _chipOverlap,
+      height: dot,
       child: Stack(
         children: [
           Positioned(
             left: 0,
             top: 0,
             child: Container(
-              width: 19,
-              height: 19,
+              width: dot,
+              height: dot,
               decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
             ),
           ),
           Positioned(
-            left: 14,
-            top: 2,
+            // 第二枚压在右半边：两个圆心仍然在同一条水平线上。
+            left: dot - _chipOverlap,
+            top: 0,
             child: Container(
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+              width: dot,
+              height: dot,
+              decoration: BoxDecoration(
+                color: accent,
+                shape: BoxShape.circle,
+                // 一枚浅色圆压在深色圆上时，边界靠一圈细环分开，不然糊成一块。
+                border: Border.all(color: ink.withValues(alpha: 0.18)),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  /// 芯片圆的直径。
+  static const double _chipDot = 18;
+
+  /// 两枚圆重叠多少。
+  static const double _chipOverlap = 6;
 
   /// 中间一行：品牌标志 + 「许可证」。
   Widget _brandRow({
@@ -192,7 +221,7 @@ class LicenseCardView extends StatelessWidget {
           'RemindSync',
           style: TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w900,
             letterSpacing: -0.2,
             color: ink,
           ),
@@ -202,7 +231,7 @@ class LicenseCardView extends StatelessWidget {
           tr('许可证'),
           style: TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: ink2,
           ),
         ),
@@ -210,12 +239,39 @@ class LicenseCardView extends StatelessWidget {
     );
   }
 
-  /// 底下一行：爱发电的小兔子 + 购买二维码。
+  /// 底下一行。
+  ///
+  ///  **没激活**：爱发电小兔子 + 「爱发电·扫码支持」+ 购买二维码。
+  ///  **已激活**：左边是应用名和「许可证」（品牌收到底部），右边是一张带勾的
+  ///  证书；**不再出现爱发电和扫码**——用户已经买过了，再摆一次「扫码支持」
+  ///  既没用也显得没完没了。
   Widget _bottomRow({
     required Color accent,
+    required Color ink,
     required Color ink2,
+    required bool licensed,
     required Brightness brightness,
   }) {
+    if (licensed) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: _brandRow(accent: accent, ink: ink, ink2: ink2)),
+          const SizedBox(width: 10),
+          // 已经买过了，右下角摆的是证件本身：一张带勾的证书。
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: AppIcon(AppIcons.license, size: 24, color: accent),
+          ),
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -236,13 +292,17 @@ class LicenseCardView extends StatelessWidget {
                     text: tr('爱发电'),
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       color: accent,
                     ),
                   ),
                   TextSpan(
                     text: tr('·扫码支持'),
-                    style: TextStyle(fontSize: 11, color: ink2),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: ink2,
+                    ),
                   ),
                 ],
               ),
@@ -250,25 +310,12 @@ class LicenseCardView extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        if (licensed)
-          // 已经买过了，右下角不再摆购买码，换成证件本身：一张带勾的证书。
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: AppIcon(AppIcons.license, size: 26, color: accent),
-          )
-        else
-          Image.asset(
-            licenseQrAssetFor(brightness),
-            width: 56,
-            height: 56,
-            fit: BoxFit.contain,
-          ),
+        Image.asset(
+          licenseQrAssetFor(brightness),
+          width: 56,
+          height: 56,
+          fit: BoxFit.contain,
+        ),
       ],
     );
   }
