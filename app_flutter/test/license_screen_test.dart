@@ -170,6 +170,25 @@ void main() {
     expect(find.text('功能对比'), findsOneWidget);
   });
 
+  testWidgets('已激活：卡面上不再有展开 / 收起的下拉箭头', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    // 以前已激活时卡面右上角挂着一颗展开 / 收起的箭头：它是卡上唯一的
+    // 装饰，却和「已激活」那三个字抢注意力。现在撤了，卡面只剩状态、
+    // 「全部功能已解锁」和底部那一行身份。
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
+    // 撤掉箭头之后，那句「全部功能已解锁」补上了中间的空位。
+    expect(find.text('全部功能已解锁'), findsOneWidget);
+  });
+
   testWidgets('未激活（试用结束）：输入激活码和购买说明都在', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(

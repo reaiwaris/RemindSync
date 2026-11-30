@@ -44,19 +44,16 @@ String get afdianLogoAsset => afdianLogoAssetFor(AppColors.brightness);
 ///  * 图标与文字全是矢量，切到任意密度都不会糊。
 ///
 /// 卡片本身仍然是**一个可以点的按钮**：已激活时点一下展开许可证信息，没激活时
-/// 点一下全屏看大图。右下角那颗小徽标说明「这张卡能点」。
+/// 点一下全屏看大图。
+///
+/// 两种状态**一样大**（都是 16:9）：卡片是页面最上面那块内容，已激活时把它
+/// 压扁一档，整页的重心就会往上飘。内容少的那部分靠中间那句「全部功能已解锁」
+/// 填上，不是靠缩卡片。
 class LicenseCardView extends StatelessWidget {
-  const LicenseCardView({super.key, required this.licensed, this.trailing});
+  const LicenseCardView({super.key, required this.licensed});
 
   /// 已激活（白卡）／没激活（紫卡）。
   final bool licensed;
-
-  /// 顶上一行中间的那颗小徽标（提示「这张卡能点」）。
-  ///
-  /// 放在这里而不是叠在卡面上，是因为叠上去的位置随卡片宽度变（平板上卡片更
-  /// 宽，按比例算会飘到别的行里）；交给卡片自己排，永远在两枚圆点和状态字
-  /// 正中间。
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +64,9 @@ class LicenseCardView extends StatelessWidget {
     final ink = AppColors.licenseCardInkFor(brightness);
     final ink2 = AppColors.licenseCardInkSecondaryFor(brightness);
     return AspectRatio(
-      // 已激活的卡面内容少（芯片 + 状态 + 底部一条身份），16:9 会空出一大片。
-      // 压扁一档，视觉上才和左边那行字、下面那张对比表一个重量。
-      aspectRatio: licensed ? 2.2 : 16 / 9,
+      // 两种状态一样大：以前已激活压到 2.2，结果整页的重心往上飘，
+      // 卡片和下面那张对比表不在一个重量上。
+      aspectRatio: 16 / 9,
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.licenseCardFor(brightness),
@@ -82,15 +79,16 @@ class LicenseCardView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _topRow(accent: accent, ink: ink, ink2: ink2),
-              // 未激活：品牌在中间（下面还跟着二维码，中间需要一点呼吸）。
-              // 已激活：品牌收到底部那一行去（见 _bottomRow），中间整片留白——
-              // 卡面上只有「芯片 + 已激活」和底下一条身份，视线不打架。
-              if (!licensed) ...[
-                const Spacer(flex: 3),
+              // 中间那一段上下留一样的空白：卡面内容不多不少，正好居中，
+              // 和页面上的其它元素平衡。
+              const Spacer(flex: 3),
+              // 未激活：中间是品牌（下面还跟着二维码，中间需要一点呼吸）。
+              // 已激活：中间写「全部功能已解锁」——空着那一片反而像漏了东西。
+              if (licensed)
+                _unlockedNote(accent: accent, ink2: ink2)
+              else
                 _brandRow(accent: accent, ink: ink, ink2: ink2),
-                const Spacer(flex: 3),
-              ] else
-                const Spacer(),
+              const Spacer(flex: 3),
               _bottomRow(
                 accent: accent,
                 ink: ink,
@@ -115,10 +113,6 @@ class LicenseCardView extends StatelessWidget {
       children: [
         _chip(accent: accent, ink: ink),
         const Spacer(),
-        if (trailing != null) ...[
-          trailing!,
-          const Spacer(),
-        ],
         if (licensed)
           Text(
             tr('已激活'),
@@ -239,12 +233,44 @@ class LicenseCardView extends StatelessWidget {
     );
   }
 
+  /// 已激活时中间那一段：一句「全部功能已解锁」加一行副标题。
+  ///
+  /// 这段以前是**空的**（品牌收到底部之后中间留了一大片白），看着像卡片少画了
+  /// 东西。现在把它填上：用户最想听的一句话——买完了，什么都能用。
+  Widget _unlockedNote({required Color accent, required Color ink2}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          tr('全部功能已解锁'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.2,
+            color: accent,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          tr('同步 · 强提醒 · 外观自定义'),
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: ink2,
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 底下一行。
   ///
   ///  **没激活**：爱发电小兔子 + 「爱发电·扫码支持」+ 购买二维码。
-  ///  **已激活**：左边是应用名和「许可证」（品牌收到底部），右边是一张带勾的
-  ///  证书；**不再出现爱发电和扫码**——用户已经买过了，再摆一次「扫码支持」
-  ///  既没用也显得没完没了。
+  ///  **已激活**：就是品牌那一行（应用名 +「许可证」）。**不再出现爱发电、扫码，
+  ///  也不再摆右下角那张证书方块**——用户已经买过了，再摆一次「扫码支持」既没用
+  ///  也显得没完没了；那张 44×44 的盾牌是卡面上唯一的装饰，撤掉之后中间那段
+  ///  「全部功能已解锁」正好补上它的位置。
   Widget _bottomRow({
     required Color accent,
     required Color ink,
@@ -253,24 +279,7 @@ class LicenseCardView extends StatelessWidget {
     required Brightness brightness,
   }) {
     if (licensed) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: _brandRow(accent: accent, ink: ink, ink2: ink2)),
-          const SizedBox(width: 10),
-          // 已经买过了，右下角摆的是证件本身：一张带勾的证书。
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            alignment: Alignment.center,
-            child: AppIcon(AppIcons.license, size: 24, color: accent),
-          ),
-        ],
-      );
+      return _brandRow(accent: accent, ink: ink, ink2: ink2);
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,

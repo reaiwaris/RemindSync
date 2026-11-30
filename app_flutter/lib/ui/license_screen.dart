@@ -194,9 +194,9 @@ class _PurchaseNotes extends StatelessWidget {
 ///  * 没激活：点一下，全屏看大图 + 下载——卡面上带着购买二维码，用户要能
 ///    看清、还要能存下来。
 ///
-/// 卡片上那颗图标提示，说明「这张卡能点」：已激活时是展开/收起的箭头，
-/// 没激活时是「看大图」。**不再有一行文字提示**——卡片上本来就写着
-/// 「已激活」「未激活」，再说一遍是重复。
+/// 卡片上**不再挂任何提示图标**：以前已激活时有一颗展开 / 收起的箭头，
+/// 未激活时有一颗全屏放大的徽标，两颗都撤了——卡面上本来就写着「已激活」
+/// 「一次买断」，再说一遍是重复；装饰多了反而把状态字挤到边上。
 ///
 /// 两种状态共用卡片下面那一个槽位，内容跟着授权状态走。
 class _LicenseHeroSection extends StatefulWidget {
@@ -276,39 +276,7 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
         onTap: () => licensed
             ? _toggle()
             : showLicenseCardViewer(context, licensed),
-        child: LicenseCardView(
-          licensed: licensed,
-          // 未激活不给徽标（那颗「放大」图标已经去掉，见 _cardBadge）。
-          trailing: licensed ? _cardBadge(licensed, expanded) : null,
-        ),
-      ),
-    );
-  }
-
-  /// 卡片上那颗提示：告诉用户「这张卡能点」，顺便说明点了会发生什么。
-  ///
-  /// **只在已激活时出现**（展开 / 收起的箭头）。未激活时不再挂一颗全屏图标：
-  /// 卡面上本来就有二维码，右下角还有更清楚的购买入口，那颗「放大」徽标既
-  /// 抢注意力又和下面那块二维码重复。
-  Widget _cardBadge(bool licensed, bool expanded) {
-    const accent = AppColors.licenseAccent;
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        // 卡片浅色时是 #E3E3E3、深色时是 #191919：一律用点缀色点一下，
-        // 两种底上都看得见，也不会把注意力从二维码和状态字上拽走。
-        color: accent.withValues(alpha: 0.14),
-        shape: BoxShape.circle,
-        border: Border.all(color: accent.withValues(alpha: 0.32)),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        expanded
-            ? Icons.keyboard_arrow_up_rounded
-            : Icons.keyboard_arrow_down_rounded,
-        size: 16,
-        color: accent,
+        child: LicenseCardView(licensed: licensed),
       ),
     );
   }

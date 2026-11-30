@@ -501,6 +501,9 @@ final Map<String, String> settingsEn = {
   // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
   '一次买断': 'One-time purchase',
   '永久使用': 'use forever',
+  '全部功能已解锁': 'Everything is unlocked',
+  '同步 · 强提醒 · 外观自定义':
+      'Sync · strong reminders · custom appearance',
   '爱发电': 'Afdian',
   '·扫码支持': '·Scan to support',
   '普通\\激活': 'Free\\Activated',

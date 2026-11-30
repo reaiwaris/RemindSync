@@ -122,10 +122,52 @@ void main() {
     // 用户已经买过了，「扫码支持」对他没有意义（明确要求去掉）。
     expect(cardAssets(tester), isEmpty);
     expect(find.textContaining('扫码支持'), findsNothing);
-    // 右下角摆的是证件本身：一张带勾的证书。
+    // 右下角那张 44×44 的证书方块（盾牌）也撤了：卡面上只剩品牌那一行
+    // 里的一枚 19 的小图标。
+    final licenseIcons = tester.widgetList<AppIcon>(find.byWidgetPredicate(
+      (w) => w is AppIcon && w.svg == AppIcons.license,
+    ));
+    expect(licenseIcons, hasLength(1), reason: '不该再有一张 44×44 的证书方块');
+    expect(licenseIcons.first.size, 19);
+  });
+
+  testWidgets('已激活和未激活的卡片一样大（都是 16:9）', (tester) async {
+    await tester.pumpWidget(app(Brightness.light));
+    await tester.pumpAndSettle();
+    final free = tester.getSize(find.byType(LicenseCardView));
+
+    await tester.pumpWidget(app(Brightness.light, licensed: true));
+    await tester.pumpAndSettle();
+    final paid = tester.getSize(find.byType(LicenseCardView));
+
+    // 以前已激活压到 2.2，整页的重心就往上飘，和下面那张对比表不在一个
+    // 重量上。现在两种状态一样大。
+    expect(paid.width, closeTo(free.width, 0.01));
+    expect(paid.height, closeTo(free.height, 0.01));
+    expect(paid.width / paid.height, closeTo(16 / 9, 0.01));
+  });
+
+  testWidgets('已激活：中间写「全部功能已解锁」，并上下居中', (tester) async {
+    await tester.pumpWidget(app(Brightness.light, licensed: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('全部功能已解锁'), findsOneWidget);
+    expect(find.text('同步 · 强提醒 · 外观自定义'), findsOneWidget);
+
+    // 这句是卡面上最重的一句：点缀色 + w900。
+    final note = tester.widget<Text>(find.text('全部功能已解锁'));
+    expect(note.style?.fontWeight, FontWeight.w900);
+    expect(note.style?.color, AppColors.licenseAccent);
+
+    // 空出来的那一片正好被这段填上，上下留白一样多——不是吊在上边。
+    final card = tester.getRect(find.byType(LicenseCardView));
+    final title = tester.getRect(find.text('全部功能已解锁'));
+    final sub = tester.getRect(find.text('同步 · 强提醒 · 外观自定义'));
+    final block = Rect.fromLTRB(title.left, title.top, sub.right, sub.bottom);
     expect(
-      find.byWidgetPredicate((w) => w is AppIcon && w.svg == AppIcons.license),
-      findsWidgets,
+      (block.center.dy - card.center.dy).abs(),
+      lessThan(card.height / 6),
+      reason: '「全部功能已解锁」那一段应该在卡片里上下居中',
     );
   });
 

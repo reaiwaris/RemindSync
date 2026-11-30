@@ -831,6 +831,8 @@ const Map<String, String> ja = {
   // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
   "一次买断": "買い切り",
   "永久使用": "ずっと使えます",
+  "全部功能已解锁": "すべての機能が解禁されました",
+  "同步 · 强提醒 · 外观自定义": "同期 · 強提醒 · 外観のカスタマイズ",
   "爱发电": "Afdian",
   "·扫码支持": "·スキャンで応援",
   "普通\\激活": "無料\\ライセンス",
@@ -1655,6 +1657,9 @@ const Map<String, String> es = {
   // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
   "一次买断": "Compra única",
   "永久使用": "uso permanente",
+  "全部功能已解锁": "Todo desbloqueado",
+  "同步 · 强提醒 · 外观自定义":
+      "Sincronización · recordatorios intensos · personalización del aspecto",
   "爱发电": "Afdian",
   "·扫码支持": "·Escanea para apoyar",
   "普通\\激活": "Normal\\Activado",
@@ -2489,6 +2494,9 @@ const Map<String, String> fr = {
   // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
   "一次买断": "Achat unique",
   "永久使用": "usage à vie",
+  "全部功能已解锁": "Tout est débloqué",
+  "同步 · 强提醒 · 外观自定义":
+      "Synchronisation · rappels renforcés · personnalisation de l’apparence",
   "爱发电": "Afdian",
   "·扫码支持": "·Scannez pour soutenir",
   "普通\\激活": "Normal\\Activé",
@@ -3312,6 +3320,9 @@ const Map<String, String> de = {
   // —— 许可证卡片（代码绘制的那张卡）与功能对比表 ——
   "一次买断": "Einmaliger Kauf",
   "永久使用": "dauerhaft nutzbar",
+  "全部功能已解锁": "Alles freigeschaltet",
+  "同步 · 强提醒 · 外观自定义":
+      "Synchronisation · starke Erinnerungen · eigenes Erscheinungsbild",
   "爱发电": "Afdian",
   "·扫码支持": "·Scannen zum Unterstützen",
   "普通\\激活": "Normal\\Aktiviert",
