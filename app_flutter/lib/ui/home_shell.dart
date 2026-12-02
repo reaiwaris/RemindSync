@@ -1827,6 +1827,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             initialSettings: _settings,
             syncHasVault: _sync?.hasVault ?? false,
             syncUnlocked: _sync?.isUnlocked ?? false,
+            // 同步页上要列出网盘上参与同步的设备（含这台）。
+            loadDevices: _sync == null
+                ? null
+                : () => _sync!.listDevices(_settings),
             upcomingTasks: _tasks,
           ),
         ),

@@ -21,6 +21,7 @@ import '../data/reminder_service.dart';
 import '../data/theme_preference.dart';
 import '../model/task.dart';
 import '../sync/sync_controller.dart';
+import '../sync/sync_engine.dart';
 import '../sync/sync_settings.dart';
 import 'text_page.dart';
 import 'theme.dart';
@@ -32,6 +33,7 @@ import 'license_screen.dart';
 import 'terms_screen.dart';
 import 'round_back_button.dart';
 import 'settings_metrics.dart';
+import 'sync_status_dialog.dart';
 
 /// 独立的设置页，从首页右上角的设置入口进入。
 ///
@@ -88,7 +90,17 @@ class SettingsScreen extends StatefulWidget {
     this.onOpenUrl,
     this.apkBridge,
     this.apkDownloader,
+    this.loadDevices,
   });
+
+  /// 网盘上参与同步的设备（含这台自己）。
+  ///
+  /// 同步页上要列出它们：用户问得最多的第二件事就是「另一台设备还在同步吗？
+  /// 它叫什么名字」。以前这个列表只在一个没人打开的弹窗里，等于没有。
+  ///
+  /// null 表示不提供（测试里不接网盘）。读设备要能解开网盘上的文件，所以
+  /// 解不开时它自己会返回空列表，界面照实说「还没有别的设备」。
+  final Future<List<SyncDevice>> Function()? loadDevices;
 
   /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
   ///
@@ -390,6 +402,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 更常看的是状态，不该让表单占满一屏。用户点过一次之后以他自己的选择为准。
   bool? _syncSetupOpenOverride;
 
+  /// 「安全」是展开还是收起。
+  ///
+  /// 默认收起：里面两件事（轮换 12 词、设主口令）都是低频动作，摊在页面上
+  /// 只会让人以为天天要用。
+  bool _securityOpen = false;
+
+  void _toggleSecurity() {
+    Haptics.select();
+    setState(() => _securityOpen = !_securityOpen);
+  }
+
+  /// 同步设备列表的加载结果。
+  ///
+  /// 缓存住：列表每重画一次就去问一次网盘，点两下就是两轮请求。同步跑完
+  /// 或者重新打开同步页时再作废它。
+  Future<List<SyncDevice>>? _devicesFuture;
+
+  Future<List<SyncDevice>> _loadDevices() {
+    final loader = widget.loadDevices;
+    if (loader == null) return Future.value(const <SyncDevice>[]);
+    return _devicesFuture ??= loader();
+  }
+
+  /// 设备列表作废，下次重画时重新去网盘上读一遍。
+  void _refreshDevices() {
+    _devicesFuture = null;
+  }
+
   /// 页面底部那颗「立即同步」正在跑：跑的时候按钮禁用并显示状态，
   /// 免得用户以为没反应而反复点（每点一次就是一轮完整同步）。
   bool _syncBusy = false;
@@ -414,6 +454,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on Object catch (error) {
       debugPrint('sync from page failed: $error');
     } finally {
+      // 同步完网盘上的在场记录变了，设备列表要重新读。
+      _refreshDevices();
       if (mounted) setState(() => _syncBusy = false);
     }
   }
@@ -775,6 +817,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _openSyncPage() {
     Haptics.select();
+    // 每次进这一页都重新读一次设备列表：刚在另一台设备上同步过的话，
+    // 这里要能看到最新的那一台。
+    _refreshDevices();
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => _SyncPage(owner: this),
     ));
@@ -861,6 +906,124 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     ];
+  }
+
+  /// 同步设备：网盘上参与同步的设备（含这台自己）。
+  ///
+  /// 摆在这一页上、紧跟着「最近遇到的问题」——这两件事是用户打开同步页最想问
+  /// 的：「有没有出错」「还有谁在同步」。以前设备列表只在一个没人打开的弹窗
+  /// 里，等于没有。
+  Widget _deviceList() {
+    final loader = widget.loadDevices;
+    if (loader == null) {
+      return Text(
+        tr('网盘上还没有别的设备说过话。'),
+        style: TextStyle(
+            fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+      );
+    }
+    return FutureBuilder<List<SyncDevice>>(
+      future: _loadDevices(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Row(
+            children: [
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: AppColors.inkTertiary),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                tr('正在读设备…'),
+                style: TextStyle(
+                    fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+              ),
+            ],
+          );
+        }
+        if (snapshot.hasError) {
+          return Text(
+            tr('读不到其他设备：{error}',
+                args: {'error': '${snapshot.error}'}),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+          );
+        }
+        final devices = snapshot.data ?? const <SyncDevice>[];
+        if (devices.isEmpty) {
+          return Text(
+            tr('网盘上还没有别的设备说过话。'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final device in devices) _deviceRow(device),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 一台设备：一颗圆点 + 名字 + 平台和最后出现的时间。
+  Widget _deviceRow(SyncDevice device) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: device.isCurrent ? AppColors.ink : AppColors.surfaceRaised,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              device.isCurrent
+                  ? Icons.smartphone_rounded
+                  : Icons.devices_rounded,
+              size: 16,
+              color: device.isCurrent ? AppColors.onInk : AppColors.inkSecondary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  device.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  '${platformLabel(device.platform)} · ${whenSeen(device.lastSeenAt)}',
+                  style: TextStyle(
+                      fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+          if (device.isCurrent)
+            Text(
+              tr('这台设备'),
+              style: TextStyle(fontSize: 12, color: AppColors.inkTertiary),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _subInfoRow(String label, String value) {
@@ -961,6 +1124,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         // 点这一行推过去，返回键回来。
                         summary: _settingsSummary(),
                         onTap: _openSyncPage,
+                        // 这张卡只有一行，卡片顶上再画一条分隔线就是一根
+                        // 悬着的杠：上面是「我的数据」卡片，下面什么都没有，
+                        // 用户会以为这里被划掉了。组内第一行都不要这条线。
+                        showDivider: false,
                       ),
                     ],
                   ),
@@ -1935,13 +2102,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// 安全：同步密钥的说明。
+  /// 安全：同步密钥 + 两个动作按钮。
+  ///
+  /// 以前这一块是四段说明文字加两个整宽按钮，一屏塞不下，用户还得读完一整段
+  /// 才知道该按哪一个。现在只留一行状态和**并排的两个按钮**：这一块能干什么，
+  /// 一眼就完了。
   Widget _buildSecurityBody() {
     final hasCredential = _recovery.text.trim().isNotEmpty;
     // 打开设置页时的快照，加上这一页里探测/创建到的最新事实：刚建完 vault
-    // 就该看到「重新生成 12 词」，而不是「网盘上还没有同步数据」。
+    // 就该看到「生成 12 词」，而不是「网盘上还没有同步数据」。
     final hasVault = _vaultOnDrive ?? widget.syncHasVault;
     final unlocked = widget.syncUnlocked || _createdHere;
+    // 「生成 12 词」本质是**轮换**：要有 vault.bin、并且这把钥匙已经解锁，
+    // 才能重新包一份。空网盘上它必然失败，所以那会儿不显示按钮，只说一句话。
+    final ready = hasVault && unlocked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1951,70 +2125,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
           allowedLabel: tr('已填写'),
           deniedLabel: tr('未填写'),
         ),
-        const SizedBox(height: 8),
-        Text(
-          hasCredential
-              ? tr('已填同步密钥，同步的文件可以被解开。')
-              : tr('没填同步密钥时，只有普通任务会同步；要和另一台设备互相同步，得填它的 12 个词或主口令。'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          tr('同步密钥只保存在这台设备上（跟任务数据库放在同一个应用私有目录里），不会写进同步文件，也不会发到任何地方。'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-        ),
-        if (syncUiVisible && widget.onRegenerateSyncKey != null) ...[
-          const SizedBox(height: 12),
-          // 「生成 12 词」本质是**轮换**：要有 vault.bin、并且这把钥匙已经
-          // 解锁，才能重新包一份。空网盘上它必然失败，所以不显示按钮，改为
-          // 一段说明——第一份要到「同步」卡片里点「创建同步密钥」。
-          if (hasVault && unlocked) ...[
-            SizedBox(
-              width: double.infinity,
-              child: _SecondaryButton(
-                label: _generatingKey ? tr('正在生成…') : tr('重新生成 12 词'),
-                onPressed: _generatingKey ? null : _generateSyncKey,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr('生成一把新的：旧的 12 个词立刻作废，另一台设备要换成新的。主密钥不变，已经同步过的任务不用重传。'),
-              style: TextStyle(
-                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-            ),
-            if (widget.onSetPassphrase != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                tr('主口令'),
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: double.infinity,
+        const SizedBox(height: 12),
+        if (ready)
+          Row(
+            children: [
+              Expanded(
                 child: _SecondaryButton(
-                  label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
-                  onPressed: _settingPassphrase ? null : _setPassphrase,
+                  label: _generatingKey ? tr('正在生成…') : tr('生成 12 词'),
+                  onPressed: _generatingKey ? null : _generateSyncKey,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                tr('设了主口令，在别的设备上就可以用它解锁，不用非填 12 个词。主密钥不变，数据不重传。'),
-                style: TextStyle(
-                    fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SecondaryButton(
+                  label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
+                  onPressed: _settingPassphrase || widget.onSetPassphrase == null
+                      ? null
+                      : _setPassphrase,
+                ),
               ),
             ],
-          ] else
-            Text(
-              tr('网盘上还没有同步数据：到「同步」卡片里点「创建同步密钥」，这台设备就能当第一台；创建之后这里才会出现「重新生成 12 词」。'),
-              style: TextStyle(
-                  fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-            ),
-        ],
+          )
+        else
+          Text(
+            tr('网盘上还没有同步数据：先在「网盘设置」里配好网盘并同步一次，这里才能生成 12 词。'),
+            style: TextStyle(
+                fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+          ),
       ],
     );
   }
@@ -3271,22 +3408,26 @@ class SettingsRow extends StatelessWidget {
   }
 
   Widget _trailing() {
-    // 两种状态用**同一枚**图标：可展开的那一行把右箭头旋转 90° 当成下箭头。
+    // 两种状态用**两枚不同的箭头**，尺寸也刻意不同：
     //
-    // 以前可展开行用 `expand_more_rounded`、普通行用 `arrow_forward_ios_rounded`：
-    // 同一列里两枚箭头粗细不一样、宽度也不一样（前者是等宽三角，后者是细尖），
-    // 扫一眼就能看出歪。现在只有一枚，转向不同而已，视觉天然对齐。
+    //  * 可展开的行 → 小一号的实心下箭头（13），展开后翻上去；
+    //  * 跳转的行 → 大一号的细尖右箭头（18），这是「点这里会跳走」的入口，
+    //    必须一眼看得见。
+    //
+    // 以前两处都用同一枚 `arrow_forward_ios_rounded` 旋转 90°：结果下箭头
+    // 还是那个细尖的，和又宽又实的 `expand_more_rounded` 放在一起时一粗一细，
+    // 用户看着就是「大小不一」。
     if (expandable) {
       return AnimatedRotation(
-        turns: expanded ? 0.25 : 0,
+        turns: expanded ? 0.5 : 0,
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
         child: SizedBox(
-          width: SettingsMetrics.trailingIconSize,
-          height: SettingsMetrics.trailingIconSize,
+          width: SettingsMetrics.foldIconSize,
+          height: SettingsMetrics.foldIconSize,
           child: Icon(
-            Icons.arrow_forward_ios_rounded,
-            size: SettingsMetrics.trailingIconSize,
+            Icons.expand_more_rounded,
+            size: SettingsMetrics.foldIconSize,
             color: AppColors.inkTertiary,
           ),
         ),
@@ -3868,11 +4009,11 @@ class _AboutFold extends StatelessWidget {
                     turns: expanded ? 0.5 : 0,
                     duration: const Duration(milliseconds: 180),
                     child: SizedBox(
-                      width: SettingsMetrics.trailingIconSize,
-                      height: SettingsMetrics.trailingIconSize,
+                      width: SettingsMetrics.foldIconSize,
+                      height: SettingsMetrics.foldIconSize,
                       child: Icon(
                         Icons.expand_more_rounded,
-                        size: SettingsMetrics.trailingIconSize,
+                        size: SettingsMetrics.foldIconSize,
                         color: AppColors.inkTertiary,
                       ),
                     ),
@@ -4187,6 +4328,12 @@ Widget _subGroup(String title, List<Widget> children) {
   );
 }
 /// 可折叠的一块：标题行 + 箭头，点开才显示内容。
+///
+/// **整块都能点**：收起的时候，点标题、点下面那行说明、点卡片里的空白处，
+/// 都是同一个动作——展开。以前只有「标题文字」和箭头那一点点位置能点，
+/// 用户得瞄准字才能展开，点了卡片别的地方毫无反应。
+///
+/// 展开之后，里面的输入框和按钮**不在这块手势里**：点它们不会误触收起。
 Widget _subFold({
   required String title,
   required String summary,
@@ -4196,65 +4343,81 @@ Widget _subFold({
 }) {
   return Container(
     margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
     decoration: BoxDecoration(
       color: AppColors.surface,
       borderRadius: AppRadius.card,
       border: Border.all(color: AppColors.surfaceBorder),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink,
+    clipBehavior: Clip.antiAlias,
+    child: GestureDetector(
+      // 收起时**整张卡片**都是热点：标题、说明、卡片里的空白处，点哪儿都展开。
+      // 展开之后这个手势撤掉——里面的输入框和按钮要能正常点，不能被它吃掉。
+      behavior: HitTestBehavior.opaque,
+      onTap: open ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
                   ),
-                ),
+                  // 折叠用的小下箭头：展开后翻上去，提示「再点一下收起」。
+                  AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: SizedBox(
+                      width: SettingsMetrics.foldIconSize,
+                      height: SettingsMetrics.foldIconSize,
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        size: SettingsMetrics.foldIconSize,
+                        color: AppColors.inkTertiary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              AnimatedRotation(
-                turns: open ? 0.25 : 0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-                child: Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 14,
-                  color: AppColors.inkTertiary,
-                ),
+            ),
+            if (!open) ...[
+              const SizedBox(height: 2),
+              Text(
+                summary,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: AppColors.inkTertiary),
               ),
             ],
-          ),
-        ),
-        if (!open) ...[
-          const SizedBox(height: 2),
-          Text(
-            summary,
-            style: TextStyle(
-                fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
-          ),
-        ],
-        AnimatedCrossFade(
-          firstChild: const SizedBox(width: double.infinity),
-          secondChild: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+            AnimatedCrossFade(
+              firstChild: const SizedBox(width: double.infinity),
+              secondChild: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+              crossFadeState:
+                  open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+              duration: const Duration(milliseconds: 200),
             ),
-          ),
-          crossFadeState:
-              open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-          duration: const Duration(milliseconds: 200),
+          ],
         ),
-      ],
+      ),
     ),
   );
 }
@@ -4321,11 +4484,14 @@ class _SyncPage extends StatelessWidget {
         ),
       ),
       children: () => [
-        // 第一次配置的人（还没保存过网盘）上面两块全是空的：摆在最前面只会
+        // 第一次配置的人（还没保存过网盘）上面三块全是空的：摆在最前面只会
         // 让人以为「出错了」，所以整个不显示，直接给表单。
         if (configured) ...[
           _subCard(tr('网盘信息'), owner._syncInfoRows()),
           _subCard(tr('最近遇到的问题'), owner._problemRows()),
+          // 设备列表紧跟在「最近遇到的问题」下面：这两件事是用户打开这一页
+          // 最想问的——「有没有出错」「还有谁在同步」。
+          _subCard(tr('参与同步的设备'), [owner._deviceList()]),
         ],
         _subFold(
           title: tr('网盘设置'),
@@ -4344,7 +4510,13 @@ class _SyncPage extends StatelessWidget {
         ),
         // 还没配好网盘时整块不出现：生成 12 词、设主口令都要先有网盘上的数据。
         if (configured)
-          _subCard(tr('安全'), [owner._buildSecurityBody()]),
+          _subFold(
+            title: tr('安全'),
+            summary: tr('生成 12 词、设置主口令'),
+            open: owner._securityOpen,
+            onTap: owner._toggleSecurity,
+            children: [owner._buildSecurityBody()],
+          ),
       ],
     );
   }
@@ -4406,9 +4578,10 @@ class _AboutPage extends StatelessWidget {
       // 带底色的卡片只会显得沉。
       children: () => [
         _aboutHeader(),
-        const SizedBox(height: 18),
+        const SizedBox(height: 22),
         _aboutDocLink(
           title: tr('使用手册'),
+          icon: AppIcons.listCheck,
           body: pickDoc(
             locale: resolveLocale(appLocale.value),
             zh: _manualText,
@@ -4419,11 +4592,19 @@ class _AboutPage extends StatelessWidget {
             de: manualDe,
           ),
         ),
-        _aboutDocLink(title: tr('隐私说明'), screen: () => const PrivacyScreen()),
-        _aboutDocLink(title: tr('免责声明与授权'), screen: () => const TermsScreen()),
-        const SizedBox(height: 8),
+        _aboutDocLink(
+          title: tr('隐私说明'),
+          icon: AppIcons.shieldCheck,
+          screen: () => const PrivacyScreen(),
+        ),
+        _aboutDocLink(
+          title: tr('免责声明与授权'),
+          icon: AppIcons.license,
+          screen: () => const TermsScreen(),
+        ),
+        const SizedBox(height: 10),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         // 支持作者：默认收起，点开才看到两张收款码。
         _AboutFold(
           title: tr('支持作者'),
@@ -4451,41 +4632,43 @@ class _AboutPage extends StatelessWidget {
     );
   }
 
-  /// 关于页的头：应用图标 + 名称，下面一行版本号。
+  /// 关于页的头：应用图标 + 名称 + 版本号。
+  ///
+  /// **居中**放在最上面：下面几行（使用手册、支持作者、危险操作…）都是左对齐
+  /// 带图标的行，头部再左对齐的话，一颗 56px 的图标和一列 22px 的行图标互相
+  /// 打架，整页看着是歪的。居中之后它就是一张「名片」，下面的行再整整齐齐
+  /// 排下去。
+  ///
+  /// 图标用的是仓库里现成的那张（`assets/icons/icon.png`），也就是真正装到
+  /// 桌面上、能在应用列表里看到的那一颗。以前这里自己画了一个「深色方块 +
+  /// 对勾」：它跟系统里那颗不是同一个东西，用户看别人的截图或者换了启动
+  /// 主题之后对不上，以为装错了应用。
   Widget _aboutHeader() {
-    return Row(
+    return Column(
       children: [
-        Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            color: AppColors.ink,
-            borderRadius: BorderRadius.circular(13),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.asset(
+            'assets/icons/icon.png',
+            width: 56,
+            height: 56,
+            fit: BoxFit.cover,
           ),
-          child: Icon(Icons.check_rounded, size: 26, color: AppColors.onInk),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'RemindSync',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                tr('版本 {v}', args: {'v': appVersion}),
-                style:
-                    TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
-              ),
-            ],
+        const SizedBox(height: 12),
+        Text(
+          'RemindSync',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.2,
+            color: AppColors.ink,
           ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          tr('版本 {v}', args: {'v': appVersion}),
+          style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
         ),
       ],
     );
@@ -4494,11 +4677,13 @@ class _AboutPage extends StatelessWidget {
   /// 一个文档入口：图标 + 标题 + 右箭头，点开是整页。
   Widget _aboutDocLink({
     required String title,
+    required String icon,
     String? body,
     Widget Function()? screen,
   }) {
     return _AboutLink(
       title: title,
+      icon: icon,
       onTap: () {
         Haptics.select();
         Navigator.of(owner.context).push(MaterialPageRoute(

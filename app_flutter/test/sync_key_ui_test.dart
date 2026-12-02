@@ -82,12 +82,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 「安全」现在就在同步页里（跟着同步密钥一起搬过来的），不用再折叠展开。
+  /// 「安全」现在是同步页里可折叠的一块：默认收起，要点开才看到里面的内容。
   Future<void> openSecurity(WidgetTester tester) async {
     await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('安全'));
   }
 
-  testWidgets('网盘上还没有 vault：不显示重新生成，改显示第一次使用的说明',
+  testWidgets('「安全」整块都能点：点说明文字也一样展开', (tester) async {
+    useTallViewport(tester);
+    await tester.pumpWidget(buildScreen(hasVault: true, unlocked: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同步'));
+    await tester.pumpAndSettle();
+
+    // 收起时标题下面那行说明在；展开后它就收起来了。
+    expect(find.text('生成 12 词、设置主口令'), findsOneWidget);
+    await tapVisible(tester, find.text('生成 12 词、设置主口令'));
+    expect(find.text('生成 12 词、设置主口令'), findsNothing,
+        reason: '点说明文字也应该把整块展开');
+  });
+
+  testWidgets('网盘上还没有 vault：不显示生成 12 词，改显示第一次使用的说明',
       (tester) async {
     useTallViewport(tester);
     await pumpSync(tester, buildScreen(hasVault: false, unlocked: false));
@@ -95,21 +110,21 @@ void main() {
 
     await openSecurity(tester);
 
-    expect(find.text('重新生成 12 词'), findsNothing,
-        reason: '空网盘上「重新生成」必然失败，不该给一个点了就报错的按钮');
+    expect(find.text('生成 12 词'), findsNothing,
+        reason: '空网盘上「生成 12 词」必然失败，不该给一个点了就报错的按钮');
     expect(find.textContaining('网盘上还没有同步数据'), findsOneWidget);
-    expect(find.textContaining('创建同步密钥'), findsOneWidget,
-        reason: '第一份要到同步卡片里点「创建同步密钥」，这里要说清楚');
+    expect(find.textContaining('先在「网盘设置」里配好网盘'), findsOneWidget,
+        reason: '第一份要在「网盘设置」里配好网盘并同步一次，这里要说清楚');
   });
 
-  testWidgets('有 vault 且已解锁：才出现「重新生成 12 词」', (tester) async {
+  testWidgets('有 vault 且已解锁：才出现「生成 12 词」', (tester) async {
     useTallViewport(tester);
     await pumpSync(tester, buildScreen(hasVault: true, unlocked: true));
     await tester.pumpAndSettle();
 
     await openSecurity(tester);
 
-    expect(find.text('重新生成 12 词'), findsOneWidget);
+    expect(find.text('生成 12 词'), findsOneWidget);
     expect(find.textContaining('网盘上还没有同步数据'), findsNothing);
   });
 
@@ -163,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     await openSecurity(tester);
 
-    await tapVisible(tester, find.text('重新生成 12 词'));
+    await tapVisible(tester, find.text('生成 12 词'));
     await tapVisible(tester, find.text('生成'));
 
     expect(find.text('新的同步密钥'), findsOneWidget);

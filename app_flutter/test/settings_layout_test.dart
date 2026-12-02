@@ -1,5 +1,5 @@
 /// 设置页的行尺寸：图标 22、左内边距 16、图标间距 12、行高 56、
-/// 右箭头 16 且距右 16、卡片间距 10、展开内容和图标左边缘对齐。
+/// 右箭头 18 且距右 16、折叠箭头 13、卡片间距 10、展开内容和图标左边缘对齐。
 ///
 /// 这些断言故意量「渲染出来的像素」，而不是只读常量：以前每个组件各写各的
 /// 数字（18/16/14、5/8/12），常量对得上、界面对不上，用户一眼就看出参差。
@@ -57,7 +57,8 @@ void main() {
     expect(SettingsMetrics.rowPadding, 16);
     expect(SettingsMetrics.iconGap, 12);
     expect(SettingsMetrics.rowHeight, 56);
-    expect(SettingsMetrics.trailingIconSize, 16);
+    expect(SettingsMetrics.trailingIconSize, 18);
+    expect(SettingsMetrics.foldIconSize, 13);
     expect(SettingsMetrics.cardGap, 10);
   });
 
@@ -116,26 +117,11 @@ void main() {
     }
   });
 
-  testWidgets('右箭头 16×16，距卡片右边缘 16', (tester) async {
+  testWidgets('右箭头 18×18，折叠箭头 13×13，都距卡片右边缘 16',
+      (tester) async {
     await pumpAt(tester, const Size(390, 844));
 
-    final row = rowOf('通知');
-    await tester.ensureVisible(row);
-    await tester.pumpAndSettle();
-
-    final group =
-        find.ancestor(of: row, matching: find.byType(SettingsGroup)).first;
-    final chevron = find
-        .descendant(of: row, matching: find.byIcon(Icons.arrow_forward_ios_rounded))
-        .first;
-    expect(tester.getSize(chevron), const Size(16, 16));
-    expect(
-      tester.getRect(group).right - tester.getRect(chevron).right,
-      closeTo(16, 0.01),
-      reason: '箭头距卡片右边缘应该是 16',
-    );
-
-    // 「权限」是跳转行：箭头换成 >，尺寸和右边距同样统一。
+    // 「权限」是跳转行：右边是右箭头——入口，要看得见，所以 18。
     final navRow = rowOf('权限');
     await tester.ensureVisible(navRow);
     await tester.pumpAndSettle();
@@ -145,10 +131,26 @@ void main() {
         .descendant(
             of: navRow, matching: find.byIcon(Icons.arrow_forward_ios_rounded))
         .first;
-    expect(tester.getSize(navChevron), const Size(16, 16));
+    expect(tester.getSize(navChevron), const Size(18, 18));
     expect(
       tester.getRect(navGroup).right - tester.getRect(navChevron).right,
       closeTo(16, 0.01),
+    );
+
+    // 「通知」是展开行：右边是下箭头——只是提示，别抢戏，所以 13。
+    final row = rowOf('通知');
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final group =
+        find.ancestor(of: row, matching: find.byType(SettingsGroup)).first;
+    final fold = find
+        .descendant(of: row, matching: find.byIcon(Icons.expand_more_rounded))
+        .first;
+    expect(tester.getSize(fold), const Size(13, 13));
+    expect(
+      tester.getRect(group).right - tester.getRect(fold).right,
+      closeTo(16, 0.01),
+      reason: '箭头距卡片右边缘应该是 16',
     );
   });
 

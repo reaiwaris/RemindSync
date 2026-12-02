@@ -151,6 +151,11 @@ final Map<String, String> settingsEn = {
   '同步密钥（另一台设备上的 12 个词，或你当初设置的主口令）':
       'Sync key (the 12 words from another device, or the passphrase you chose)',
   '重新生成 12 词': 'Regenerate 12 words',
+  '生成 12 词': 'Generate 12 words',
+  '生成 12 词、设置主口令': 'Generate 12 words, set a passphrase',
+  '正在读设备…': 'Reading devices…',
+  '网盘上还没有同步数据：先在「网盘设置」里配好网盘并同步一次，这里才能生成 12 词。':
+      'No sync data on the drive yet: set up the drive under “Drive settings” and sync once — then you can generate the 12 words here.',
   '第一次使用不需要生成——填好网盘信息、设置一个主口令，第一次同步时会自动创建。创建后这里会出现 12 词恢复码。':
       'No need to generate on first use — fill in the drive details and set a passphrase; the first sync creates it. The 12-word recovery code appears here afterwards.',
   '先解锁再操作：先在同步页成功同步一次':

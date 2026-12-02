@@ -120,7 +120,7 @@ void main() {
       find.descendant(
           of: row, matching: find.byIcon(Icons.arrow_forward_ios_rounded)),
       findsOneWidget,
-      reason: '右侧要有统一的 16×16 箭头',
+      reason: '右侧要有统一的 18×18 右箭头',
     );
 
     // 点击行为不变：重放新手引导。
