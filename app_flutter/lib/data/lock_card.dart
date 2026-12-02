@@ -75,11 +75,12 @@ class LockCardPreference {
   static const String hoursKey = 'lock_card_hours';
   static const String backgroundKey = 'lock_card_background';
 
-  /// 默认：开，提前 3 小时。
+  /// 默认：**关**，提前 3 小时。
   ///
-  /// 默认开着而不是默认关着：这是一个用户专门来这个页面开的特性，而且它属于
-  /// 激活后的能力（没激活时根本不会发通知），不会误伤免费用户。
-  static const bool defaultEnabled = true;
+  /// 默认关着是有意的：这一页会把锁屏顶掉一次（页面方案绕不开），对一个
+  /// 刚装好应用的人等于「锁屏突然变了」。所以先不打扰，等用户自己到
+  /// 「外观 → 提醒 → 锁屏待办」里打开——打开时页面上已经写清楚了代价。
+  static const bool defaultEnabled = false;
   static const int defaultHours = 3;
 
   /// 默认背景：跟随应用。

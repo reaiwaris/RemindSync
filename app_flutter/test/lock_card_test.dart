@@ -30,7 +30,8 @@ void main() {
       read: (key) async => memory[key],
       write: (key, value) async => memory[key] = value,
     );
-    LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+    // 默认是关的（见 defaultEnabled 的注释）；这一组测的是「开着的时候」的行为。
+    LockCardPreference.enabled = true;
     LockCardPreference.hours = LockCardPreference.defaultHours;
     LockCardPreference.background = LockCardPreference.defaultBackground;
     final messenger =
@@ -200,7 +201,8 @@ void main() {
   group('偏好', () {
     test('存了再读回来，还是那一档', () async {
       await LockCardPreference.save(enabled: false, hours: 6);
-      LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+      // 默认是关的（见 defaultEnabled 的注释）；这一组测的是「开着的时候」的行为。
+    LockCardPreference.enabled = true;
       LockCardPreference.hours = LockCardPreference.defaultHours;
 
       await LockCardPreference.load();

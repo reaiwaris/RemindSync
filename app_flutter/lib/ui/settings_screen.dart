@@ -42,6 +42,7 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.onOpenData,
+    this.openSyncOnStart = false,
     this.onOpenTrash,
     this.onOpenRecent,
     required this.taskCount,
@@ -128,6 +129,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// 给这份数据设一个主口令（已经有就替换）。主密钥不变。
   final Future<void> Function(String passphrase)? onSetPassphrase;
+
+  /// 打开这一页之后立刻推到「同步」子页。
+  ///
+  /// 首页那条同步状态条被点一下就走这条路：用户要看的是同步页，不该先落在
+  /// 设置列表上再自己找一次。
+  final bool openSyncOnStart;
 
   /// 点击「我的数据」卡片时调用，用于跳转到统计页。
   final VoidCallback onOpenData;
@@ -415,6 +422,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 只会让用户点进一个空的更新页。
     if (PlatformCaps.supportsInAppUpdate) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _detectUpdate());
+    }
+    // 从首页状态条点进来：直接落在「同步」页上。
+    if (widget.openSyncOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSyncPage();
+      });
     }
     // 用户已经进到设置页了：顶栏那顆红点算「已读」，灭掉。
     // 这一页里「关于」那一行自己那颗点还在，等他真的点进关于再消。
@@ -4042,7 +4055,13 @@ class _SettingsSubPage extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(
                   20, topInset(context) + 6, 20, bottomInset(context) + 28),
               children: [
-                const RoundBackButton(),
+                // ListView 的 children 会被**横向拉伸**：直接放 RoundBackButton
+                // 会让那颗 42dp 的按钮变成整行宽的一条（和别的页面不一样）。
+                // 包一层 Align，让它保持自己的尺寸、靠左。
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: RoundBackButton(),
+                ),
                 const SizedBox(height: 16),
                 Text(title, style: AppText.pageTitle),
                 const SizedBox(height: 3),

@@ -183,10 +183,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     });
   }
 
-  /// How much the last pass moved, in both directions.
-  int _lastPulled = 0;
-  int _lastPushed = 0;
-
   /// 同步最近遇到的问题，新的在前。
   ///
   /// 每一轮失败都留下一句话，弹窗里实时显示它们——用户不用猜「为什么手机上的
@@ -755,8 +751,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         setState(() {
           _lastSyncAt = DateTime.now();
           _lastSyncFailed = !outcome.ok;
-          _lastPulled = outcome.pulled;
-          _lastPushed = outcome.pushed;
           if (!outcome.ok) _recordProblem(outcome.message);
         });
         if (outcome.ok) {
@@ -785,8 +779,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         setState(() {
           _lastSyncAt = DateTime.now();
           _lastSyncFailed = true;
-          _lastPulled = 0;
-          _lastPushed = 0;
           _recordProblem(message);
         });
       }
@@ -927,17 +919,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  /// The sentence under the dialog's title: what the sync is doing right now.
-  String get _syncStatusLabel {
-    if (!_settings.isComplete) return tr('还没设置网盘，先去设置里填上');
-    if (_syncing) return tr('正在同步…');
-    // 冷却期间直接说「还要等多久」，而不是让用户对着 503 原文猜。
-    if (_rateLimited) return _cooldownLabel;
-    if (_lastSyncFailed) return tr('上次同步没成功');
-    if (_lastSyncAt == null) return tr('还没有同步过');
-    return tr('已同步 · {clock}', args: {'clock': _clockTime(_lastSyncAt!)});
-  }
-
   /// 网盘地址，弹窗里写成一行字：`dav.jianguoyun.com/dav`。
   ///
   /// 带上路径是有意的：`/dav` 这一段在不在，决定了手机和电脑是不是在看同一个
@@ -960,129 +941,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   String get _cooldownLabel =>
       tr('限流中，约 {n} 分钟后再试', args: {'n': '${_sync?.cooldownMinutes ?? 1}'});
 
-  String get _syncServer {
-    final raw = _settings.url.trim();
-    if (raw.isEmpty) return '';
-    final uri = Uri.tryParse(raw);
-    if (uri == null || uri.host.isEmpty) return raw;
-    final path = uri.path.replaceAll(RegExp(r'/+$'), '');
-    return '${uri.host}$path';
-  }
-
-  /// 同步密钥在这台设备上的状态。
-  ///
-  /// 填了但还没解锁的时候说不出指纹，就只说「已填」——不编一个猜出来的。
-  String get _syncKeyState {
-    if (_settings.credential.trim().isEmpty) return '';
-    final fingerprint = _sync?.fingerprint;
-    return fingerprint == null
-        ? tr('已填（还没解锁）')
-        : tr('已解锁 · {fingerprint}', args: {'fingerprint': fingerprint});
-  }
-
   /// The sync's state, read live by the dialog.
   ///
   /// 弹窗每隔不到一秒问一次，屏幕上写的就是应用此刻知道的——同步刚开始、刚失败、
   /// 刚拉回来一批任务，弹窗自己就变了，不用用户关掉重开。
-  SyncStatus _readSyncStatus() => SyncStatus(
-        label: _syncStatusLabel,
-        detail: _lastSyncLabel == tr('未同步') ? null : _lastSyncLabel,
-        syncing: _syncing,
-        lastSyncAt: _lastSyncAt,
-        pulled: _lastPulled,
-        pushed: _lastPushed,
-        problems: List.unmodifiable(_syncProblems),
-        server: _syncServer,
-        folder: _sync?.resolvedRoot.isNotEmpty == true
-            ? _sync!.resolvedRoot
-            : _settings.root.trim(),
-        keyState: _syncKeyState,
-        remoteOps: _remoteOpsLabel,
-        listDocs: _listDocsLabel,
-        cooldownMinutes: _sync?.cooldownMinutes,
-        // 「8 分钟检查到底跑没跑」的现场证据：上一次什么时候查的、查出什么。
-        lastCheckAt: _cadence.lastCheckAt,
-        lastCheckResult: _cadence.lastCheckResult,
-        checkInterval: _cadence.checkInterval,
-      );
-
-  /// 「本机 5 个 · 网盘 3 个」：清单文档在两端各有多少。
-  String get _listDocsLabel {
-    final engine = _sync?.lastEngine;
-    if (_settings.credential.trim().isEmpty) return '';
-    if (engine == null) return tr('还没读取');
-    final stats = engine.listStats;
-    return tr('本机 {local} 个 · 网盘 {remote} 个',
-        args: {'local': '${stats.local}', 'remote': '${stats.remote}'});
-  }
-
-  /// 「网盘上一共 N 条操作，其中 M 条是本机写的」。
+  /// 底部那条同步状态被点一下：直接推到「同步」页。
   ///
-  /// 这一行是给排查用的：M 为 0 说明本机的东西一条都没推上去；
-  /// N 为 0 说明这个目录里什么都没有（目录或钥匙不对）。
-  String get _remoteOpsLabel {
-    final engine = _sync?.lastEngine;
-    if (_settings.credential.trim().isEmpty) return '';
-    if (engine == null) return tr('还没读取');
-    final stats = engine.indexStats;
-    return tr('{total} 条 · 本机 {mine} 条',
-        args: {'total': '${stats.total}', 'mine': '${stats.mine}'});
-  }
-
-  /// Open the sync dialog: this device, its state, and everybody else in the vault.
-  Future<void> _openSyncStatus() async {
+  /// 以前这里弹一个云同步弹窗；同步独立成页之后，弹窗里的东西（状态、设备、
+  /// 问题）那一页全有，还能顺手改设置——所以直接推页，不再叠弹窗。
+  Future<void> _openSyncPageFromHome() async {
     Haptics.select();
-    if (_syncLocked) {
-      // 闸门关着：给一个说清楚的弹窗，而不是一句 toast——用户是来问
-      // 「同步怎么没动」的，这里要回答「还没有许可证」。
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: AppColors.surfaceRaised,
-          title: Text(tr('同步状态')),
-          content: Text(
-            tr('还没有许可证 · 同步未启用。\n\n激活后可用：多设备同步、强提醒、外观自定义。'),
-            style: TextStyle(
-                fontSize: 13.5, height: 1.5, color: AppColors.inkSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(tr('知道了')),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _openSettings();
-              },
-              child: Text(tr('去设置')),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-    final controller = _sync;
-    final name = _sync?.deviceNameFor(_settings) ?? tr('这台设备');
-    await showSyncStatusDialog(
-      context,
-      deviceName: name,
-      readStatus: _readSyncStatus,
-      loadDevices: () async {
-        if (controller == null) return const [];
-        return controller.listDevices(_settings);
-      },
-      onRemoveDevice: _settings.canSync ? _forgetDevice : null,
-      onOpenSettings: _settings.isComplete ? null : _openSettings,
-      onSyncNow: _settings.isComplete
-          ? () {
-              Haptics.select();
-              _syncNow(reason: 'manual');
-            }
-          : null,
-    );
+    await _openSettings(openSync: true);
   }
-
   /// 14:30 — the time of day, without the date.
   String _clockTime(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
@@ -1670,8 +1540,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _settings = next.copyWith(deviceId: _settings.deviceId);
       _lastSyncAt = DateTime.now();
       _lastSyncFailed = false;
-      _lastPulled = 0;
-      _lastPushed = 0;
       // 第一轮推送失败时 controller 会带出一句原因：vault 建好了、任务没上去，
       // 不能让用户以为整份数据已经在网盘上了。
       final warning = controller.lastCreateWarning;
@@ -1708,13 +1576,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } on SyncSettingsError catch (error) {
       if (mounted) showToast(context, error.message);
     }
-  }
-
-  /// 把一台设备从同步列表里去掉（只删它在网盘上的在场记录）。
-  Future<void> _forgetDevice(SyncDevice device) async {
-    final controller = _sync;
-    if (controller == null) return;
-    await controller.forgetDevice(_settings, device);
   }
 
   /// 打开「近期完成」：单独一页，最近七天完成的任务。
@@ -1820,7 +1681,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     unawaited(_checkClipboard());
   }
 
-  Future<void> _openSettings() async {
+  Future<void> _openSettings({bool openSync = false}) async {
     // 设置页里能改底部栏样式，回来要重建一次。
     Haptics.select();
     // Re-read the permissions first: the user may have toggled them in the system
@@ -1834,6 +1695,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         builder: (context) => Scaffold(
           backgroundColor: AppColors.canvas,
           body: SettingsScreen(
+            openSyncOnStart: openSync,
             taskCount: _tasks.length,
             openCount: open,
             overdueCount: overdue,
@@ -2019,7 +1881,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     lastSyncClock:
                         _lastSyncAt == null ? null : _clockOf(_lastSyncAt!),
                   ),
-                  onTap: _openSyncStatus,
+                  onTap: _openSyncPageFromHome,
                 ),
                 _bottomBar(),
               ],

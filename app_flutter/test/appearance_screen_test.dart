@@ -45,7 +45,8 @@ void main() {
     // 震动节奏也是全局静态值，别的测试改过会漏进来。
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
     // 锁屏卡片的两项设置同样是全局静态值。
-    LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+    // 锁屏待办默认关；这一页的用例要看到开关下面的细项，所以显式打开。
+    LockCardPreference.enabled = true;
     LockCardPreference.hours = LockCardPreference.defaultHours;
     LockCardPreference.background = LockCardPreference.defaultBackground;
     for (final entry in PriorityColors.defaults.entries) {
@@ -67,7 +68,8 @@ void main() {
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
-    LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+    // 锁屏待办默认关；这一页的用例要看到开关下面的细项，所以显式打开。
+    LockCardPreference.enabled = true;
     LockCardPreference.hours = LockCardPreference.defaultHours;
     LockCardPreference.background = LockCardPreference.defaultBackground;
   });
