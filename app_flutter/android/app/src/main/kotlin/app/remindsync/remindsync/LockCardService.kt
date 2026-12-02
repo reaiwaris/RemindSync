@@ -78,15 +78,20 @@ class LockCardService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> {
-                    // 亮屏了：如果还锁着，就把卡片挂上去。
-                    if (isLocked()) LockCardActivity.launch(this@LockCardService)
+                    // 亮屏了：只有「有新安排还没给用户看过」才弹一次。
+                    //
+                    // 每次锁屏都挂上去会把锁屏时钟顶掉，用户得上滑才能看时间——
+                    // 那太打扰。所以卡片是一次性的提示，看完就消。
+                    if (isLocked() && LockCardNotifier.consumePending(this@LockCardService)) {
+                        LockCardActivity.launch(this@LockCardService)
+                    }
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     // 解锁了：卡片必须让开，否则会盖在桌面上。
                     LockCardActivity.dismiss(this@LockCardService)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
-                    // 灭屏：先收起，下次亮屏再挂（省得留一个僵尸页面）。
+                    // 灭屏：先收起，下次亮屏再按需弹。
                     LockCardActivity.dismiss(this@LockCardService)
                 }
             }
@@ -115,8 +120,11 @@ class LockCardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 现在如果正锁着屏，立刻把卡片对一遍（可能是刚改了设置）。
-        if (isLocked()) {
+        // 刚改了设置、或者刚有新安排进窗口：如果此刻正锁着且屏幕亮着，
+        // 就把这**一次**提示放出来（放完就消，不会每次锁屏都弹）。
+        if (isInteractive() && isLocked() &&
+            LockCardNotifier.consumePending(this)
+        ) {
             LockCardActivity.launch(this)
         }
         return START_STICKY
@@ -135,6 +143,16 @@ class LockCardService : Service() {
         // isDeviceLocked：有锁屏密码且确实锁着。比 isKeyguardLocked 更准——
         // 后者在「锁屏但未设密码」时也可能为 true。
         return keyguard.isDeviceLocked || keyguard.isKeyguardLocked
+    }
+
+    /** 屏幕亮着吗。
+     *
+     * 灭屏时不能弹：那样会在用户没看的时候拉起一个页面，既没用又可能被系统
+     * 拦下来。留着「待提示」，下次亮屏再弹。
+     */
+    private fun isInteractive(): Boolean {
+        val power = getSystemService(android.os.PowerManager::class.java) ?: return false
+        return power.isInteractive
     }
 
     private fun buildNotification(): Notification {

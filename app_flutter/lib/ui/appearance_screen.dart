@@ -568,7 +568,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return _card([
       _switchRow(
         title: tr('锁屏待办'),
-        description: tr('到点前这段时间，锁屏上显示接下来要做的待办'),
+        description: tr('有新安排进入提前量时，点亮屏幕提示一次'),
         value: enabled,
         onChanged: (value) async {
           await LockCardPreference.save(enabled: value);
@@ -607,7 +607,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          tr('窗口里最多显示两条；没有待办时卡片空着'),
+          tr('窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用'),
           style: TextStyle(
             fontSize: 11.5,
             height: 1.5,
@@ -696,6 +696,15 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           const SizedBox(height: 8),
           Text(
             tr('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.5,
+              color: AppColors.inkTertiary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('提示出现时，锁屏时钟会临时让位一次，上滑就回去。'),
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,

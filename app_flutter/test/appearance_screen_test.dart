@@ -229,13 +229,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('锁屏待办'), findsOneWidget);
-      expect(find.text('到点前这段时间，锁屏上显示接下来要做的待办'), findsOneWidget);
+      expect(find.text('有新安排进入提前量时，点亮屏幕提示一次'), findsOneWidget);
       expect(find.text('提前多久显示'), findsOneWidget);
       // 几档提前量都在。
       for (final hours in LockCardPreference.hoursOptions) {
         expect(find.text('$hours 小时'), findsOneWidget, reason: '缺少「$hours 小时」这一档');
       }
-      expect(find.text('窗口里最多显示两条；没有待办时卡片空着'), findsOneWidget);
+      // 同一条只提示一次：这是修掉「每次锁屏都被盖住」之后的行为。
+      expect(find.text('窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用'), findsOneWidget);
     });
 
     testWidgets('写清楚还差哪两个前提，并且能一键去授权', (tester) async {
@@ -263,6 +264,8 @@ void main() {
       // 那条「正在运行」是系统强制的前台服务通知，得提前说清楚。
       expect(find.text('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
           findsOneWidget);
+      // 提示出现时锁屏时钟会被临时顶掉——这是页面方案的客观行为，先说明。
+      expect(find.text('提示出现时，锁屏时钟会临时让位一次，上滑就回去。'), findsOneWidget);
 
       expect(find.text('去授权'), findsOneWidget);
       await tester.tap(find.text('去授权'));

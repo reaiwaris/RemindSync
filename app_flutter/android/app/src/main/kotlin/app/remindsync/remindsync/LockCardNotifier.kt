@@ -42,6 +42,15 @@ object LockCardNotifier {
     private const val KEY_HOURS = "hours"
     private const val KEY_SIGNATURE = "signature"
 
+    /**
+     * 有没有「还没给用户看过」的新内容。
+     *
+     * 卡片不再每次锁屏都挂上去——那会把锁屏时钟顶掉，用户必须上滑才能看时间，
+     * 太打扰。现在只有**内容变了**（有新安排进入提前量）才标一次，用户下次
+     * 点亮屏幕时提示一下，看完就消。
+     */
+    private const val KEY_PENDING = "pending"
+
     /** 样式的两个键：背景档位（follow / none / glass）与明暗。 */
     private const val STYLE_KEY_BG = "bg"
     private const val STYLE_KEY_DARK = "dark"
@@ -121,6 +130,7 @@ object LockCardNotifier {
             .edit()
             .remove(KEY_PAYLOAD)
             .remove(KEY_SIGNATURE)
+            .remove(KEY_PENDING)
             .apply()
         cancelAlarm(context)
         LockCardActivity.dismiss(context)
@@ -143,10 +153,10 @@ object LockCardNotifier {
     }
 
     /**
-     * 重新算一遍：要不要换内容、排下一次闹钟、让服务对一遍当前该显示什么。
+     * 重新算一遍：内容变了标一次「待提示」、排下一次闹钟、按需起停服务。
      *
-     * 服务在有任务要盯的时候必须活着——只有它听着亮屏 / 解锁，卡片才能自己
-     * 出现和收起。没有任务了就停掉，连带那条「正在运行」的通知一起消失。
+     * 服务在有任务要盯的时候必须活着——只有它听着亮屏，卡片才能在用户点亮屏幕
+     * 时弹出来。没有任务了就停掉，连带那条「正在运行」的通知一起消失。
      */
     fun sync(context: Context) {
         val payload = readPayload(context)
@@ -159,9 +169,11 @@ object LockCardNotifier {
         val now = System.currentTimeMillis()
         val rows = rowsOf(context, now)
         val signature = signatureOf(rows)
-        // 内容变了才让页面对一遍，免得每次同步都重弹一次卡片。
+        // 内容变了：标一次「待提示」，并且把当前可能挂着的那张收起来——
+        // 免得用户看到的是旧内容。
         if (signature != readSignature(context)) {
             writeSignature(context, signature)
+            setPending(context, rows.isNotEmpty())
             LockCardActivity.dismiss(context)
         }
         val tasks = payload.optJSONArray("tasks") ?: JSONArray()
@@ -172,6 +184,27 @@ object LockCardNotifier {
             LockCardService.stop(context)
         }
         scheduleNext(context, tasks, hoursOf(context), now)
+    }
+
+    /** 标 / 清「还没给用户看过的新内容」。 */
+    fun setPending(context: Context, pending: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING, pending)
+            .apply()
+    }
+
+    /**
+     * 取一次「待提示」并把它消掉。
+     *
+     * 一次内容只提示一次：用户看完（或者上滑收起、解锁）之后，同一条内容不会
+     * 再冒出来；只有真的来了新安排才会再提示。
+     */
+    fun consumePending(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_PENDING, false)) return false
+        prefs.edit().putBoolean(KEY_PENDING, false).apply()
+        return true
     }
 
     /** 还有没到点的待办吗：没有就没什么可盯的，服务可以停。 */

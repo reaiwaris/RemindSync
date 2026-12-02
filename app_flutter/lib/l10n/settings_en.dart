@@ -565,6 +565,8 @@ final Map<String, String> settingsEn = {
   '锁屏常驻': 'Keep on the lock screen',
   '到点前这段时间，锁屏上显示接下来要做的待办':
       'During that lead time the lock screen shows the todos coming up',
+  '有新安排进入提前量时，点亮屏幕提示一次':
+      'When new todos enter the lead window, one reminder appears as you turn the screen on',
   '到点前这段时间，锁屏上一直挂着接下来要做的待办':
       'During that lead time the lock screen keeps the upcoming todos in view',
   '提前多久显示': 'How far ahead',
@@ -574,6 +576,10 @@ final Map<String, String> settingsEn = {
       'The card goes up this long before a todo is due',
   '窗口里最多显示两条；没有待办时卡片空着':
       'At most two todos; with none, the card stays empty',
+  '窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用':
+      'At most two todos; each one is shown once — swipe up to dismiss, tap to open the app',
+  '提示出现时，锁屏时钟会临时让位一次，上滑就回去。':
+      'While the reminder is up, the lock-screen clock steps aside for a moment; swipe up and it comes back.',
   '窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来':
       'At most two todos in view; nothing is shown when there is none, and you can swipe it away for now',
   '怎么放到锁屏上': 'How to put it on the lock screen',

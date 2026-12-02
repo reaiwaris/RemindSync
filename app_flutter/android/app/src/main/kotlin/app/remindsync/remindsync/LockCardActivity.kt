@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -145,7 +146,31 @@ class LockCardActivity : Activity() {
                     ),
             )
         }
+        // 上滑收起：系统在锁屏上给的手势提示就是「上滑」，这里跟上它，
+        // 用户上滑一下就能回到锁屏时钟，而不是被一张卡片堵着。
+        content.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downY = event.y
+                    false // 交回给点击事件
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (downY - event.y > swipeThreshold()) {
+                        finish()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
+        }
     }
+
+    /** 上一次按下的位置，用来判断是不是「往上滑」。 */
+    private var downY = 0f
+
+    private fun swipeThreshold(): Int = dp(48)
 
     private fun bind(view: View, rows: List<LockCardNotifier.CardRow>, ink: Int) {
         val ids = intArrayOf(R.id.lock_row1, R.id.lock_row2)
