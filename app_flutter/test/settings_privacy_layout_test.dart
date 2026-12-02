@@ -103,14 +103,13 @@ void main() {
         .first;
     expect(tester.getSize(row).height, SettingsMetrics.rowHeight);
 
-    final group =
-        find.ancestor(of: row, matching: find.byType(SettingsGroup)).first;
+    // 关于页不再用 SettingsGroup（整页不用卡片），左边距由页面自己给 20。
     final icon = find.descendant(of: row, matching: find.byType(AppIcon)).first;
     expect(tester.getSize(icon), const Size(22, 22));
     expect(
-      tester.getRect(icon).left - tester.getRect(group).left,
-      closeTo(SettingsMetrics.rowPadding, 0.01),
-      reason: '图标左边缘应和卡片左边缘相距 16',
+      tester.getRect(icon).left,
+      closeTo(20 + SettingsMetrics.rowPadding, 0.01),
+      reason: '图标左边缘应和页面左边缘相距 20+16',
     );
     expect(
       tester.getRect(label).left - tester.getRect(icon).right,

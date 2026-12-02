@@ -58,14 +58,20 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: '缺少「$title」这一节');
     }
 
-    // 「关于」现在是一整页：点进去之后，设备名称 / 危险操作在里面；
-    // 「安全」讲的是同步密钥，跟着搬到「同步」页去了。
+    // 「关于」现在是一整页：版本、三个文档入口、支持作者、危险操作（点开才展开）。
+    // 设备名称与「安全」都跟着搬到「同步」页了。
     await tapVisible(tester, find.text('关于'));
-    for (final title in ['设备名称', '危险操作']) {
+    for (final title in [
+      '使用手册',
+      '隐私说明',
+      '免责声明与授权',
+      '支持作者',
+      '危险操作',
+    ]) {
       expect(find.text(title), findsOneWidget, reason: '「关于」页里缺少「$title」');
     }
-    expect(find.text('安全'), findsNothing,
-        reason: '「安全」应该只在「同步」页里，不该还在关于页');
+    expect(find.text('设备名称'), findsNothing, reason: '设备名称已经搬到同步页');
+    expect(find.text('安全'), findsNothing, reason: '「安全」只在「同步」页里');
   });
 
   testWidgets('the appearance card turns the motion off', (tester) async {
@@ -91,10 +97,16 @@ void main() {
 
   testWidgets('the device name can be renamed', (tester) async {
     usePhoneViewport(tester);
+    // 同步那一行只有授权可用时才出现。
+    LicenseStore.instance
+        .debugSetAccess(entitlement: Entitlement.trial, loaded: true);
+    addTearDown(LicenseStore.instance.debugClearAccess);
     await tester.pumpWidget(MaterialApp(home: buildScreen()));
     await tester.pumpAndSettle();
 
-    await tapVisible(tester, find.text('关于'));
+    // 设备名称在「同步 → 网盘设置」里：它只影响同步记录里写哪台设备改的。
+    await tapVisible(tester, find.text('同步').first);
+    await tapVisible(tester, find.text('网盘设置'));
     expect(find.text('这台设备的名字'), findsOneWidget);
     expect(find.text('保存设备名'), findsOneWidget);
   });

@@ -604,6 +604,7 @@ final Map<String, String> settingsEn = {
   '上次同步没成功，点这里看原因': 'The last sync did not go through — tap to see why',
   '已同步': 'Synced',
   // —— 同步页（网盘信息 / 问题 / 折叠的网盘设置）——
+  '版本 {v}': 'Version {v}',
   '上次同步': 'Last sync',
   '上次检查': 'Last check',
   '还没检查过': 'Not checked yet',

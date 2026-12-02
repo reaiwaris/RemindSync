@@ -2658,6 +2658,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// 关于：版本与这个应用是干什么的。
+  // 关于页改成自定义排版后，这块旧实现暂时留着：里面的文案与导航逻辑后面
+  // 还要搬进别的入口，删早了会丢东西。
+  // ignore: unused_element
   Widget _buildAboutBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4163,6 +4166,7 @@ Widget _subCard(String title, List<Widget> children) {
 
 /// 用 [SettingsGroup] 装的子页面分区：行样式、左内边距和设置页完全一致
 /// （_AboutLink / _AboutFold 本来就是按这个内边距设计的）。
+// ignore: unused_element
 Widget _subGroup(String title, List<Widget> children) {
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4357,35 +4361,152 @@ class _AboutPage extends StatelessWidget {
       title: tr('settings.about'),
       subtitle: tr('版本、设备与授权说明'),
       tick: owner._pageTick,
+      // 「检查更新」贴在底部常驻：它是这一页唯一的动作。iOS 上没有应用内更新，
+      // 那一栏整个不出现。
+      bottomBar: PlatformCaps.supportsInAppUpdate
+          ? (context) => _fixedBar(
+                context,
+                OutlinedButton(
+                  onPressed: owner._checkingUpdate
+                      ? null
+                      : () => owner._checkForUpdates(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.ink,
+                    side: BorderSide(color: AppColors.surfaceBorder),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.base),
+                    ),
+                    textStyle: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (owner._checkingUpdate)
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: AppColors.ink),
+                        )
+                      else
+                        Icon(Icons.refresh_rounded,
+                            size: 18, color: AppColors.ink),
+                      const SizedBox(width: 8),
+                      Text(owner._checkingUpdate
+                          ? tr('正在检查更新…')
+                          : tr('检查更新')),
+                    ],
+                  ),
+                ),
+              )
+          : null,
+      // 这一页**不用卡片**：名称、版本、文档入口、支持作者、引导、危险操作都是
+      // 普通的行，靠间距和一条细分割线分开。关于页没有需要分组的东西，套一层层
+      // 带底色的卡片只会显得沉。
       children: () => [
-        _subCard(tr('应用信息'), [owner._buildAboutBody()]),
-        _subGroup(tr('设备'), [
-          _AboutFold(
-            title: tr('设备名称'),
-            icon: AppIcons.phone,
-            expanded: owner._aboutSection == 'device',
-            onTap: () => owner._toggleAboutSection('device'),
-            child: owner._buildDeviceBody(),
+        _aboutHeader(),
+        const SizedBox(height: 18),
+        _aboutDocLink(
+          title: tr('使用手册'),
+          body: pickDoc(
+            locale: resolveLocale(appLocale.value),
+            zh: _manualText,
+            en: manualEn,
+            ja: manualJa,
+            es: manualEs,
+            fr: manualFr,
+            de: manualDe,
           ),
-          _AboutFold(
-            title: tr('支持作者'),
-            icon: AppIcons.support,
-            expanded: owner._aboutSection == 'support',
-            onTap: () => owner._toggleAboutSection('support'),
-            child: const _SupportBody(),
+        ),
+        _aboutDocLink(title: tr('隐私说明'), screen: () => const PrivacyScreen()),
+        _aboutDocLink(title: tr('免责声明与授权'), screen: () => const TermsScreen()),
+        const SizedBox(height: 8),
+        Divider(height: 1, thickness: 1, color: AppColors.divider),
+        const SizedBox(height: 4),
+        // 支持作者：默认收起，点开才看到两张收款码。
+        _AboutFold(
+          title: tr('支持作者'),
+          icon: AppIcons.support,
+          expanded: owner._aboutSection == 'support',
+          onTap: () => owner._toggleAboutSection('support'),
+          child: const _SupportBody(),
+        ),
+        // 新手引导看一遍就关掉之后，再想找只能从这里进。
+        if (owner.widget.onReplayGuide != null)
+          _AboutLink(
+            title: tr('重新观看引导'),
+            icon: AppIcons.repeat,
+            onTap: owner.widget.onReplayGuide!,
           ),
-          // 新手引导看一遍就关掉之后，再想找只能从这里进。
-          if (owner.widget.onReplayGuide != null)
-            _AboutLink(
-              title: tr('重新观看引导'),
-              icon: AppIcons.repeat,
-              onTap: owner.widget.onReplayGuide!,
-            ),
-        ]),
-        _subCard(tr('危险操作'), [
-          owner._buildDangerBody(),
-        ]),
+        // 危险操作同样默认收起：它不是日常动作，摊在页面上容易被误点。
+        _AboutFold(
+          title: tr('危险操作'),
+          icon: AppIcons.warning,
+          expanded: owner._aboutSection == 'danger',
+          onTap: () => owner._toggleAboutSection('danger'),
+          child: owner._buildDangerBody(),
+        ),
       ],
+    );
+  }
+
+  /// 关于页的头：应用图标 + 名称，下面一行版本号。
+  Widget _aboutHeader() {
+    return Row(
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: AppColors.ink,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(Icons.check_rounded, size: 26, color: AppColors.onInk),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'RemindSync',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tr('版本 {v}', args: {'v': appVersion}),
+                style:
+                    TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 一个文档入口：图标 + 标题 + 右箭头，点开是整页。
+  Widget _aboutDocLink({
+    required String title,
+    String? body,
+    Widget Function()? screen,
+  }) {
+    return _AboutLink(
+      title: title,
+      onTap: () {
+        Haptics.select();
+        Navigator.of(owner.context).push(MaterialPageRoute(
+          builder: (_) => screen != null
+              ? screen()
+              : TextPage(title: title, body: body ?? ''),
+        ));
+      },
     );
   }
 }
