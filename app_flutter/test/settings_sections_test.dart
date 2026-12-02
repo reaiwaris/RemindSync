@@ -58,11 +58,14 @@ void main() {
       expect(find.text(title), findsOneWidget, reason: '缺少「$title」这一节');
     }
 
-    // 展开「关于」之后，这三个小节要在里面。
+    // 「关于」现在是一整页：点进去之后，设备名称 / 危险操作在里面；
+    // 「安全」讲的是同步密钥，跟着搬到「同步」页去了。
     await tapVisible(tester, find.text('关于'));
-    for (final title in ['设备名称', '安全', '危险操作']) {
-      expect(find.text(title), findsOneWidget, reason: '「关于」里缺少「$title」');
+    for (final title in ['设备名称', '危险操作']) {
+      expect(find.text(title), findsOneWidget, reason: '「关于」页里缺少「$title」');
     }
+    expect(find.text('安全'), findsNothing,
+        reason: '「安全」应该只在「同步」页里，不该还在关于页');
   });
 
   testWidgets('the appearance card turns the motion off', (tester) async {

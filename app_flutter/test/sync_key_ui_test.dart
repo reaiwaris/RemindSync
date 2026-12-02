@@ -36,6 +36,13 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  /// 打开设置之后先点进「同步」页：网盘表单、密钥、安全现在都搬到那一页了。
+  Future<void> pumpSync(WidgetTester tester, Widget screen) async {
+    await tester.pumpWidget(screen);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('同步'));
+    await tester.pumpAndSettle();
+  }
   const generated = <String>[
     'apple', 'banana', 'cherry', 'date', 'elder', 'fig',
     'grape', 'honey', 'iris', 'juniper', 'kiwi', 'lemon',
@@ -72,15 +79,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// 「安全」现在就在同步页里（跟着同步密钥一起搬过来的），不用再折叠展开。
   Future<void> openSecurity(WidgetTester tester) async {
-    await tapVisible(tester, find.text('关于'));
-    await tapVisible(tester, find.text('安全'));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('网盘上还没有 vault：不显示重新生成，改显示第一次使用的说明',
       (tester) async {
     useTallViewport(tester);
-    await tester.pumpWidget(buildScreen(hasVault: false, unlocked: false));
+    await pumpSync(tester, buildScreen(hasVault: false, unlocked: false));
     await tester.pumpAndSettle();
 
     await openSecurity(tester);
@@ -94,7 +101,7 @@ void main() {
 
   testWidgets('有 vault 且已解锁：才出现「重新生成 12 词」', (tester) async {
     useTallViewport(tester);
-    await tester.pumpWidget(buildScreen(hasVault: true, unlocked: true));
+    await pumpSync(tester, buildScreen(hasVault: true, unlocked: true));
     await tester.pumpAndSettle();
 
     await openSecurity(tester);
@@ -107,7 +114,7 @@ void main() {
       (tester) async {
     useTallViewport(tester);
 
-    await tester.pumpWidget(buildScreen(hasVault: true, unlocked: true));
+    await pumpSync(tester, buildScreen(hasVault: true, unlocked: true));
     await tester.pumpAndSettle();
 
     // 同步卡片是恢复码输入框所在的位置。
@@ -149,7 +156,7 @@ void main() {
   testWidgets('生成成功后的弹窗：默认打码，显示后才展开，复制完整明文',
       (tester) async {
     useTallViewport(tester);
-    await tester.pumpWidget(buildScreen(hasVault: true, unlocked: true));
+    await pumpSync(tester, buildScreen(hasVault: true, unlocked: true));
     await tester.pumpAndSettle();
     await openSecurity(tester);
 
@@ -157,15 +164,21 @@ void main() {
     await tapVisible(tester, find.text('生成'));
 
     expect(find.text('新的同步密钥'), findsOneWidget);
-    expect(find.textContaining('apple ·'), findsOneWidget,
-        reason: '默认只露第一个词，其余打码');
-    expect(find.textContaining('apple banana cherry'), findsNothing,
-        reason: '弹窗默认不能显示完整明文');
 
+    // 弹窗打开时，背景那一页也在树上（同步页里也有恢复码），所以这两条断言
+    // 都限定在弹窗内部——不然会把背景里的文字当成本弹窗的内容。
     final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.textContaining('apple ·')),
+        findsOneWidget,
+        reason: '默认只露第一个词，其余打码');
+    expect(
+        find.descendant(
+            of: dialog, matching: find.textContaining('apple banana cherry')),
+        findsNothing,
+        reason: '弹窗默认不能显示完整明文');
     await tapVisible(
         tester, find.descendant(of: dialog, matching: find.byTooltip('显示')));
-    expect(find.textContaining('apple banana cherry'), findsOneWidget);
+    expect(find.textContaining('apple banana cherry'), findsWidgets);
 
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -190,7 +203,7 @@ void main() {
   testWidgets('探测到空网盘：显示「创建第一份」和「已经有别的设备」两块',
       (tester) async {
     useTallViewport(tester);
-    await tester.pumpWidget(buildScreen(
+    await pumpSync(tester, buildScreen(
       hasVault: false,
       unlocked: false,
       onProbeVault: (settings) async => false,
@@ -217,7 +230,7 @@ void main() {
   testWidgets('探测到已有 vault：保持原来的「填 12 词」样子，不出现创建块',
       (tester) async {
     useTallViewport(tester);
-    await tester.pumpWidget(buildScreen(
+    await pumpSync(tester, buildScreen(
       hasVault: true,
       unlocked: true,
       onProbeVault: (settings) async => true,
@@ -242,7 +255,7 @@ void main() {
     useTallViewport(tester);
     String? createdWith;
     SyncSettings? createdSettings;
-    await tester.pumpWidget(buildScreen(
+    await pumpSync(tester, buildScreen(
       hasVault: false,
       unlocked: false,
       onProbeVault: (settings) async => false,
@@ -304,7 +317,7 @@ void main() {
   testWidgets('两次口令不一样：不创建', (tester) async {
     useTallViewport(tester);
     var created = false;
-    await tester.pumpWidget(buildScreen(
+    await pumpSync(tester, buildScreen(
       hasVault: false,
       unlocked: false,
       onProbeVault: (settings) async => false,

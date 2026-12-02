@@ -20,6 +20,8 @@ import 'data_screen.dart';
 import '../data/reminder_service.dart';
 import '../data/task_store.dart';
 import '../data/lock_card.dart';
+import '../data/platform_caps.dart';
+import '../data/update_badge.dart';
 import '../data/widget_bridge.dart';
 import '../sync/manifest_mark.dart';
 import '../sync/sync_controller.dart';
@@ -43,6 +45,7 @@ import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'onboarding_guide.dart';
 import 'strong_reminder_screen.dart';
+import 'sync_status_banner.dart';
 import 'sync_status_dialog.dart';
 import 'tab_switcher.dart';
 import 'tag_filter_bar.dart';
@@ -147,10 +150,38 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// When the last sync pass finished, and whether it worked.
   ///
-  /// The header badge draws a different cloud for each of the three: never
-  /// synced, synced, or the sync did not go through.
+  /// 底部那条状态条（[SyncStatusBanner]）按这两项决定说什么：成功是一闪而过
+  /// 的「已同步 · 14:32」，失败是一直挂着的警告。
   DateTime? _lastSyncAt;
   bool _lastSyncFailed = false;
+
+  /// 「刚同步成功」那条要不要显示（三秒后自己收起）。
+  ///
+  /// 成功是一件**不需要用户处理**的事：看一眼「刚同步过」就够，不该一直占着
+  /// 底部。失败相反——它要一直挂着，直到用户修好或者手动重试。
+  bool _successBannerVisible = false;
+  Timer? _successBannerTimer;
+
+  /// 状态条现在该显示什么。
+  SyncBannerState get _syncBannerState {
+    // 没配网盘 / 同步没启用时不打扰：这条状态条只在「真的有同步这件事」时
+    // 出现。失败中的例外由下面的分支兜住（失败说明他配过）。
+    if (_syncing) return SyncBannerState.syncing;
+    if (_lastSyncFailed || _rateLimited) return SyncBannerState.failed;
+    if (_successBannerVisible) return SyncBannerState.success;
+    return SyncBannerState.hidden;
+  }
+
+  /// 成功那条亮三秒，然后滑走。
+  void _flashSuccessBanner() {
+    _successBannerTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _successBannerVisible = true);
+    _successBannerTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      setState(() => _successBannerVisible = false);
+    });
+  }
 
   /// How much the last pass moved, in both directions.
   int _lastPulled = 0;
@@ -349,6 +380,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 授权状态决定同步入口显不显示（见 syncEntryVisible）：读出来 / 激活之后
     // 要让顶栏重画一次，否则「激活成功」之后那朵云要等下一次重建才出现。
     LicenseStore.instance.addListener(_onLicenseChanged);
+    // 有没有新版本：启动后查一次，有就在设置图标右上角点一颗小红点。
+    // 用户点进设置（看到「关于」那一行）之后灭掉。
+    hasNewVersion.addListener(_onNewVersionChanged);
+    if (PlatformCaps.supportsInAppUpdate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(checkForNewVersion());
+      });
+    }
     _startup();
     _refreshPermissions();
     _loadSettings();
@@ -385,12 +424,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _cadence.stop();
+    _successBannerTimer?.cancel();
+    hasNewVersion.removeListener(_onNewVersionChanged);
     _calendarLink.dispose();
     _tasksNotifier.dispose();
     super.dispose();
   }
 
   /// 授权变了（读完了 / 激活了 / 退出激活）：重画一次，同步入口跟着出现或消失。
+  void _onNewVersionChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onLicenseChanged() {
     if (!mounted) return;
     if (!syncAllowed) {
@@ -716,6 +761,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         });
         if (outcome.ok) {
           _noteSyncSucceeded(DateTime.now());
+          _flashSuccessBanner();
         }
       }
       return outcome;
@@ -880,14 +926,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       debugPrint('could not read the last sync time: $error');
     }
   }
-
-  /// The cloud in the header says how the sync is doing.
-  String get _syncIcon => syncIconFor(
-        configured: _settings.isComplete,
-        syncing: _syncing,
-        failed: _lastSyncFailed,
-        everSynced: _lastSyncAt != null,
-      );
 
   /// The sentence under the dialog's title: what the sync is doing right now.
   String get _syncStatusLabel {
@@ -1964,7 +2002,28 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // as corners if the list scrolls behind them. The lists reserve [bottomBarHeight]
       // at the end so the last card still clears it.
       extendBody: !layout.useRail,
-      bottomNavigationBar: layout.useRail ? null : _bottomBar(),
+      bottomNavigationBar: layout.useRail
+          ? null
+          // 状态条挂在底部栏**上方**：它和底部栏是一组（都在屏幕下沿），
+          // 同步这件事就发生在用户眼皮底下，不用抬头找。
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SyncStatusBanner(
+                  state: _syncBannerState,
+                  label: syncBannerLabel(
+                    state: _syncBannerState,
+                    configured: _settings.isComplete,
+                    rateLimited: _rateLimited,
+                    cooldownLabel: _cooldownLabel,
+                    lastSyncClock:
+                        _lastSyncAt == null ? null : _clockOf(_lastSyncAt!),
+                  ),
+                  onTap: _openSyncStatus,
+                ),
+                _bottomBar(),
+              ],
+            ),
     );
   }
 
@@ -1979,10 +2038,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               subtitle: _dateLabel,
               onSettings: _openSettings,
               onSearch: _openSearch,
-              syncIcon: _syncIcon,
-              syncing: _syncing,
-              onSyncStatus: _openSyncStatus,
-              showSync: syncEntryVisible(_settings),
+              hasNewVersion: hasNewVersion.value,
             ),
             _headerDivider(),
             Expanded(
@@ -2232,10 +2288,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           subtitle: _tab == 1 ? tr('点一天看那天的安排') : _dateLabel,
           onSettings: _openSettings,
           onSearch: _openSearch,
-          syncIcon: _syncIcon,
-          syncing: _syncing,
-          onSyncStatus: _openSyncStatus,
-          showSync: syncEntryVisible(_settings),
+          hasNewVersion: hasNewVersion.value,
         ),
         _headerDivider(),
         Expanded(
@@ -2525,10 +2578,7 @@ class _Header extends StatelessWidget {
     required this.subtitle,
     required this.onSettings,
     required this.onSearch,
-    required this.syncIcon,
-    required this.syncing,
-    required this.onSyncStatus,
-    required this.showSync,
+    required this.hasNewVersion,
     this.embedded = false,
   });
 
@@ -2543,22 +2593,8 @@ class _Header extends StatelessWidget {
   /// 里的一枚图标：任何时候点一下就是搜索。
   final VoidCallback onSearch;
 
-  /// The cloud that says how the sync is doing.
-  final String syncIcon;
-
-  /// Whether a sync pass is running right now — the cloud breathes while it is.
-  final bool syncing;
-
-  /// 打开「同步状态」弹窗。
-  final VoidCallback onSyncStatus;
-
-  /// 顶栏画不画那朵云。
-  ///
-  /// 只有「试用期内或已激活」并且「保存过一份填全的网盘设置」时才画
-  /// （[syncEntryVisible]）：没配网盘的人看到一朵点了也没内容的云只会困惑，
-  /// 试用到期的人更不该看见同步入口。不画的时候整颗按钮都不在，
-  /// 不留一个空位。
-  final bool showSync;
+  /// 设置图标右上角那颗小红点：发现新版本时亮，进去看过一次就灭。
+  final bool hasNewVersion;
 
   /// 这块标题在面板里（平板三栏的右栏）。
   ///
@@ -2578,8 +2614,8 @@ class _Header extends StatelessWidget {
         embedded ? 8 : (compact ? 6 : 12),
       ),
       child: Row(
-        // 标题/副标题整块与右侧的同步/设置按钮垂直居中：以前顶部对齐，
-        // 按钮顶端和标题顶端齐平，视觉上像按钮「掉」在标题旁边。
+        // 标题/副标题整块与右侧的按钮垂直居中：以前顶部对齐，按钮顶端和标题
+        // 顶端齐平，视觉上像按钮「掉」在标题旁边。
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
@@ -2609,39 +2645,58 @@ class _Header extends StatelessWidget {
                     ],
                   ),
           ),
-          // 搜索：顶栏里的一枚图标。
+          // 顶栏只留两枚：搜索、设置。
           //
-          // 放在同步和设置的前面——它是用户最常找的东西，而设置是「很少碰」
-          // 的那一类。点开就是一整页搜索，不用先切到哪一页。
+          // 那朵「同步状态」的云搬到了底部栏上方（见 [SyncStatusBanner]）：
+          // 它常年不变、又要点开才知道内容，占着顶栏最贵的位置不值；而且同步
+          // 失败时它变个颜色，用户多半也看不出那是在报警。
           IconButton(
             onPressed: onSearch,
             icon: AppIcon(AppIcons.search,
                 size: 28, color: AppColors.inkSecondary),
             tooltip: tr('搜索'),
           ),
-          // 左边那朵云说同步的状态：点开就知道现在是谁在同步、同步得怎么样。
-          //
-          // 同步进行中它会轻轻起伏——图标本身不动，动的只是那口气，用户一眼
-          // 就知道「它正在干活」，而不是「它卡住了」。
-          //
-          // 没配网盘 / 试用到期时这颗按钮整个不出现（见 [showSync]）。
-          if (showSync)
-            IconButton(
-              onPressed: onSyncStatus,
-              icon: syncing
-                  ? BusyAppIcon(syncIcon,
-                      size: 28, color: AppColors.inkSecondary)
-                  : AppIcon(syncIcon, size: 28, color: AppColors.inkSecondary),
-              tooltip: tr('同步状态'),
+          _SettingsButton(onTap: onSettings, showDot: hasNewVersion),
+        ],
+      ),
+    );
+  }
+}
+
+/// 顶栏那颗「设置」，右上角可以挂一颗小红点。
+///
+/// 红点用 [Stack] 叠在图标右上角：只改一点点像素，不挤压旁边的搜索按钮。
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton({required this.onTap, required this.showDot});
+
+  final VoidCallback onTap;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tr('设置'),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AppIcon(AppIcons.hexagon, size: 28, color: AppColors.inkSecondary),
+          if (showDot)
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                key: const ValueKey('header_new_version_dot'),
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5484D),
+                  shape: BoxShape.circle,
+                  // 一圈和页面同色的描边：压在图标上也分得开。
+                  border: Border.all(color: AppColors.page, width: 1.6),
+                ),
+              ),
             ),
-          // 「近期完成」不再放顶栏：它挪到 设置 → 我的数据 里，
-          // 顶栏只留「同步」和「设置」两枚，顶部更安静。
-          IconButton(
-            onPressed: onSettings,
-            icon: AppIcon(AppIcons.hexagon,
-                size: 28, color: AppColors.inkSecondary),
-            tooltip: tr('设置'),
-          ),
         ],
       ),
     );

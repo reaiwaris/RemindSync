@@ -126,7 +126,7 @@ void main() {
     final group =
         find.ancestor(of: row, matching: find.byType(SettingsGroup)).first;
     final chevron = find
-        .descendant(of: row, matching: find.byIcon(Icons.expand_more_rounded))
+        .descendant(of: row, matching: find.byIcon(Icons.arrow_forward_ios_rounded))
         .first;
     expect(tester.getSize(chevron), const Size(16, 16));
     expect(

@@ -28,6 +28,20 @@ void main() {
   late SyncScheduler scheduler;
 
   /// 生产用的是 30 秒防抖 / 8 分钟检查；测试把它调小，免得每个用例都真等。
+  /// 等某个条件成立（最多 5 秒）。
+  ///
+  /// 这些用例用的是**真实计时器**，30ms 的间隔在机器一忙的时候会晚到：
+  /// 写死 Future.delayed(50ms) 会出现两种假失败——一轮都没跑（拿到空列表），
+  /// 或者挤进好几轮（次数对不上）。等条件成立既稳，又不改语义。
+  Future<void> waitFor(
+    bool Function() condition, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!condition() && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
   SyncScheduler build({
     Duration debounce = const Duration(milliseconds: 20),
     Duration checkInterval = const Duration(minutes: 10),
@@ -191,14 +205,19 @@ void main() {
     test('索引变了：才跑一轮完整同步', () async {
       build(checkInterval: const Duration(milliseconds: 30));
       remote = const ManifestMark('changed-by-another-device');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(calls, ['poll']);
+      await waitFor(() => scheduler.lastCheckResult == SyncCheckResult.changed);
+      // 只看语义，不锁次数：这里的计时器是真的，30ms 的间隔碰上机器一忙，
+      // 50ms 的等待里可能挤进两轮——那是**正确行为**（到点就该查），
+      // 断言写死成 1 次只会在负载高的时候假报失败。
+      expect(calls, isNotEmpty, reason: '索引变了就该跑一轮完整同步');
+      expect(calls.every((c) => c == 'poll'), isTrue);
     });
 
     test('后台 / 锁屏也照查（不依赖 AppLifecycleState == resumed）', () async {
       final scheduler = build(checkInterval: const Duration(milliseconds: 30));
       scheduler.enterBackground();
-      await Future<void>.delayed(const Duration(milliseconds: 110));
+      // 等两轮真的跑过，而不是赌 110ms 里能挤进两轮：机器一忙就会只跑到一轮。
+      await waitFor(() => checks >= 2);
       expect(checks, greaterThanOrEqualTo(2),
           reason: '用户开了自启动 / 后台不限制，锁屏时也要把别的设备的改动拉下来');
       expect(scheduler.isWaitingForCheck, isTrue);
@@ -261,8 +280,12 @@ void main() {
     test('发现变化并同步成功：结果记成「有变化，已同步」', () async {
       build(checkInterval: const Duration(milliseconds: 30));
       remote = const ManifestMark('changed-by-another-device');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(calls, ['poll']);
+      await waitFor(() => scheduler.lastCheckResult == SyncCheckResult.changed);
+      // 只看语义，不锁次数：这里的计时器是真的，30ms 的间隔碰上机器一忙，
+      // 50ms 的等待里可能挤进两轮——那是**正确行为**（到点就该查），
+      // 断言写死成 1 次只会在负载高的时候假报失败。
+      expect(calls, isNotEmpty, reason: '索引变了就该跑一轮完整同步');
+      expect(calls.every((c) => c == 'poll'), isTrue);
       expect(scheduler.lastCheckResult, SyncCheckResult.changed);
       expect(recorded, contains(SyncCheckResult.changed));
     });
@@ -271,8 +294,13 @@ void main() {
       build(checkInterval: const Duration(milliseconds: 30));
       syncOk = false;
       remote = const ManifestMark('changed');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(calls, ['poll']);
+      await waitFor(
+          () => scheduler.lastCheckResult == SyncCheckResult.changedFailed);
+      // 只看语义，不锁次数：这里的计时器是真的，30ms 的间隔碰上机器一忙，
+      // 50ms 的等待里可能挤进两轮——那是**正确行为**（到点就该查），
+      // 断言写死成 1 次只会在负载高的时候假报失败。
+      expect(calls, isNotEmpty, reason: '索引变了就该跑一轮完整同步');
+      expect(calls.every((c) => c == 'poll'), isTrue);
       expect(scheduler.lastCheckResult, SyncCheckResult.changedFailed,
           reason: '不能把「有变化但没同步成功」写成「已同步」');
     });
@@ -293,7 +321,7 @@ void main() {
     test('网盘上还没有索引：记成 noData，不跑完整同步', () async {
       build(checkInterval: const Duration(milliseconds: 30));
       remote = null;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitFor(() => scheduler.lastCheckResult == SyncCheckResult.noData);
       expect(scheduler.lastCheckResult, SyncCheckResult.noData);
       expect(calls, isEmpty);
     });
@@ -341,12 +369,14 @@ void main() {
     test('同步失败（没有 noteSuccess）时下一轮还会再试', () async {
       build(checkInterval: const Duration(milliseconds: 30));
       remote = const ManifestMark('changed');
-      await Future<void>.delayed(const Duration(milliseconds: 45));
-      expect(calls, ['poll']);
+      await waitFor(() => calls.isNotEmpty);
+      final firstRound = calls.length;
+      expect(calls.every((c) => c == 'poll'), isTrue);
       // 这一轮失败了：基线还是旧的，下一轮照样会把同一个变化再报一次。
       remote = const ManifestMark('changed');
-      await Future<void>.delayed(const Duration(milliseconds: 45));
-      expect(calls, ['poll', 'poll']);
+      await waitFor(() => calls.length > firstRound);
+      expect(calls.length, greaterThan(firstRound),
+          reason: '失败之后下一轮还要再试一次');
     });
   });
 

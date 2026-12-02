@@ -16,6 +16,7 @@ import '../l10n/docs_en.dart';
 import '../l10n/docs_i18n.dart';
 import '../data/license.dart';
 import '../data/platform_caps.dart';
+import '../data/update_badge.dart';
 import '../data/reminder_service.dart';
 import '../data/theme_preference.dart';
 import '../model/task.dart';
@@ -264,7 +265,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // 已并入「关于」，保留常量名方便以后拆回来；当前未使用。
   // ignore: unused_field
   static const _dangerCard = 'danger';
-  static const _aboutCard = 'about';
 
   // 项目里没有 lib/data/background_guide.dart，按要求把 5 条引导文案内联；
   // 以后有了共享数据源，把这里换成 BackgroundGuide.steps 即可。
@@ -416,6 +416,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (PlatformCaps.supportsInAppUpdate) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _detectUpdate());
     }
+    // 用户已经进到设置页了：顶栏那顆红点算「已读」，灭掉。
+    // 这一页里「关于」那一行自己那颗点还在，等他真的点进关于再消。
+    markNewVersionSeen();
   }
 
   /// 进设置页时查一次有没有新版本。
@@ -713,8 +716,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// 设置页「同步」那一行右侧的一行小字：现在是配了还是没配。
+  String _settingsSummary() =>
+      widget.initialSettings.canSync ? tr('已设置') : tr('未设置');
+
+  /// 子页面（同步 / 关于）用的重建心跳。
+  ///
+  /// 那两个页面和设置页共用同一份状态：表单控件、探测进度、保存回执都还活在
+  /// 这一页的 State 里（页面栈下方的设置页没有销毁）。这一页 setState 之后，
+  /// 往上推的那一页也要跟着重画，否则「已保存」这种回执不会出现在子页面上。
+  final ValueNotifier<int> _pageTick = ValueNotifier<int>(0);
+
+  void _openSyncPage() {
+    Haptics.select();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _SyncPage(owner: this),
+    ));
+  }
+
+  void _openAboutPage() {
+    Haptics.select();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _AboutPage(owner: this),
+    ));
+  }
+
+  /// 子页面里折叠某一小节（设备名称 / 支持作者）。
+  ///
+  /// 折叠状态住在这里：子页面只是画出来，`setState` 不能从外面调。
+  void _toggleAboutSection(String key) {
+    setState(() => _aboutSection = _aboutSection == key ? '' : key);
+  }
+
+  /// 网盘的基本情况：同步页最上面那块，一眼看清「填的是谁、盘上有没有数据」。
+  List<Widget> _syncInfoRows() {
+    final s = widget.initialSettings;
+    String orFill(String value, String fallback) =>
+        value.trim().isEmpty ? fallback : value.trim();
+    return [
+      _subInfoRow(tr('服务器地址'), orFill(s.url, tr('未填写'))),
+      _subInfoRow(tr('账号'), orFill(s.username, tr('未填写'))),
+      _subInfoRow(tr('同步目录'), orFill(s.root, tr('自动（remindsync）'))),
+      _subInfoRow(
+        tr('网盘上的数据'),
+        (widget.syncHasVault || _createdHere) ? tr('已创建') : tr('还没有'),
+      ),
+      _subInfoRow(tr('这台设备'), orFill(s.deviceName, tr('未命名'))),
+    ];
+  }
+
+  Widget _subInfoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 92,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12.5, color: AppColors.inkTertiary),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 这一页每次重建，让推上去的子页面也重画一次（见 [_pageTick]）。
+    // 放在帧后：构建过程中直接改 notifier 会触发「build 期间标记重建」。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _pageTick.value++;
+    });
     // Colours are read from AppColors, which is not an InheritedWidget, so nothing
     // would otherwise mark this screen dirty when the mode changes. Reading the
     // theme here creates that dependency: a light/dark switch rebuilds the screen
@@ -772,11 +858,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SettingsRow(
                         title: tr('settings.sync'),
                         icon: AppIcons.cloudSync,
-                        expandable: true,
-                        expanded: _expanded == _syncCard,
-                        onTap: () => _toggleCard(_syncCard),
-                        showDivider: false,
-                        child: _buildSyncBody(),
+                        // 同步这块内容多（网盘表单 / 密钥 / 安全 / 设备），
+                        // 挤在设置页里展开会把整页拉得很长。现在它是一整页：
+                        // 点这一行推过去，返回键回来。
+                        summary: _settingsSummary(),
+                        onTap: _openSyncPage,
                       ),
                     ],
                   ),
@@ -958,69 +1044,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsRow(
                       title: tr('settings.about'),
                       icon: AppIcons.info,
-                      expandable: true,
-                      expanded: _expanded == _aboutCard,
-                      onTap: () => _toggleCard(_aboutCard),
+                      // 「关于」也独立成一页：版本、更新、设备名称、支持作者、
+                      // 危险操作都挪过去，设置页只留一个入口。
+                      summary: appVersion,
+                      onTap: _openAboutPage,
                       showDivider: false,
                       // 有新版本时，箭头左边亮一个小红点：不用点进去找，
                       // 打开设置就知道「有新版了」。
                       trailingBadge: _hasNewVersion ? const _NewVersionDot() : null,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildAboutBody(),
-                          // 新手引导重看入口：看一遍就关掉之后再想找，只能从这里进。
-                          // 和上面的「检查更新 / 使用手册 / 隐私说明」同一套行：
-                          // 图标 22、行高 56、右侧箭头 16，只是点下去是重播而不是翻页。
-                          if (widget.onReplayGuide != null)
-                            _AboutLink(
-                              title: tr('重新观看引导'),
-                              icon: AppIcons.repeat,
-                              onTap: widget.onReplayGuide!,
-                            ),
-                          // 每个子模块先折叠成一行，点开才展开：设置页第一屏应该能扫完，
-                          // 细节按需展开。
-                          const SizedBox(height: 12),
-                          _AboutFold(
-                            title: tr('设备名称'),
-                            icon: AppIcons.phone,
-                            expanded: _aboutSection == 'device',
-                            onTap: () => setState(() => _aboutSection =
-                                _aboutSection == 'device' ? '' : 'device'),
-                            child: _buildDeviceBody(),
-                          ),
-                          _AboutFold(
-                            title: tr('安全'),
-                            icon: AppIcons.shieldCheck,
-                            expanded: _aboutSection == 'security',
-                            onTap: () => setState(() => _aboutSection =
-                                _aboutSection == 'security' ? '' : 'security'),
-                            child: _buildSecurityBody(),
-                          ),
-                          // 支持作者：和「危险操作」同级，默认收起。
-                          _AboutFold(
-                            title: tr('支持作者'),
-                            icon: AppIcons.support,
-                            expanded: _aboutSection == 'support',
-                            onTap: () => setState(
-                              () => _aboutSection =
-                                  _aboutSection == 'support' ? '' : 'support',
-                            ),
-                            child: const _SupportBody(),
-                          ),
-                          // 危险操作单独放在整页最后、视觉上弱化：它不是日常动作，
-                          // 不该和「设备名称」长成一个样子混在中间。
-                          _AboutFold(
-                            title: tr('危险操作'),
-                            icon: AppIcons.warning,
-                            danger: true,
-                            expanded: _aboutSection == 'danger',
-                            onTap: () => setState(() => _aboutSection =
-                                _aboutSection == 'danger' ? '' : 'danger'),
-                            child: _buildDangerBody(),
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),
@@ -3193,16 +3224,21 @@ class SettingsRow extends StatelessWidget {
   }
 
   Widget _trailing() {
+    // 两种状态用**同一枚**图标：可展开的那一行把右箭头旋转 90° 当成下箭头。
+    //
+    // 以前可展开行用 `expand_more_rounded`、普通行用 `arrow_forward_ios_rounded`：
+    // 同一列里两枚箭头粗细不一样、宽度也不一样（前者是等宽三角，后者是细尖），
+    // 扫一眼就能看出歪。现在只有一枚，转向不同而已，视觉天然对齐。
     if (expandable) {
       return AnimatedRotation(
-        turns: expanded ? 0.5 : 0,
+        turns: expanded ? 0.25 : 0,
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
         child: SizedBox(
           width: SettingsMetrics.trailingIconSize,
           height: SettingsMetrics.trailingIconSize,
           child: Icon(
-            Icons.expand_more_rounded,
+            Icons.arrow_forward_ios_rounded,
             size: SettingsMetrics.trailingIconSize,
             color: AppColors.inkTertiary,
           ),
@@ -3662,7 +3698,12 @@ class _AboutLink extends StatelessWidget {
       onTap: busy ? null : onTap,
       child: SizedBox(
         height: SettingsMetrics.rowHeight,
-        child: Row(
+        // 这两行现在直接住在 SettingsGroup 里（没有外层展开区给内边距了），
+        // 自己带上和 SettingsRow 一样的左右留白。
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+              horizontal: SettingsMetrics.rowPadding),
+          child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (icon != null) ...[
@@ -3706,6 +3747,7 @@ class _AboutLink extends StatelessWidget {
               ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -3722,7 +3764,6 @@ class _AboutFold extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.icon,
-    this.danger = false,
   });
 
   final String title;
@@ -3730,16 +3771,13 @@ class _AboutFold extends StatelessWidget {
   /// 子模块图标（Mage 图标集），尺寸固定 [SettingsMetrics.iconSize]。
   final String? icon;
 
-  /// 危险操作：整行用次级墨色，视觉上比「设备名称 / 安全」弱一档。
-  final bool danger;
-
   final bool expanded;
   final VoidCallback onTap;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final ink = danger ? AppColors.inkSecondary : AppColors.ink;
+    final ink = AppColors.ink;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3753,7 +3791,10 @@ class _AboutFold extends StatelessWidget {
             },
             child: SizedBox(
               height: SettingsMetrics.rowHeight,
-              child: Row(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: SettingsMetrics.rowPadding),
+                child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
@@ -3793,6 +3834,7 @@ class _AboutFold extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
         AnimatedCrossFade(
           firstChild: const SizedBox(width: double.infinity),
@@ -3958,6 +4000,184 @@ class _SupportBody extends StatelessWidget {
           style: TextStyle(
               fontSize: 12.5, height: 1.6, color: AppColors.inkTertiary),
         ),
+      ],
+    );
+  }
+}
+
+/// 设置里的子页面外壳：返回键 + 标题 + 内容。
+///
+/// 「同步」「关于」两块以前是设置页里两张可展开的卡片，展开之后能把整页拉到
+/// 很长；内容一多，用户既找不到重点、也记不住自己刚改了什么。现在它们是
+/// **两页**：点一行推过去，返回键回来。
+///
+/// 状态仍然住在设置页的 State 里（那一页在栈下方没有销毁），这里只是把它画出来。
+/// 设置页每次重建都会 [tick] 一下，这一页跟着重画，所以「已保存」这类回执能
+/// 立刻出现在这儿。
+class _SettingsSubPage extends StatelessWidget {
+  const _SettingsSubPage({
+    required this.title,
+    required this.subtitle,
+    required this.tick,
+    required this.children,
+  });
+
+  final String title;
+  final String subtitle;
+  final ValueListenable<int> tick;
+  final List<Widget> Function() children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                  20, topInset(context) + 6, 20, bottomInset(context) + 28),
+              children: [
+                const RoundBackButton(),
+                const SizedBox(height: 16),
+                Text(title, style: AppText.pageTitle),
+                const SizedBox(height: 3),
+                Text(subtitle, style: AppText.pageSubtitle),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<int>(
+                  valueListenable: tick,
+                  builder: (context, _, __) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 子页面里的一块：小标题 + 内容。
+Widget _subCard(String title, List<Widget> children) {
+  return Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: AppRadius.card,
+      border: Border.all(color: AppColors.surfaceBorder),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.inkTertiary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ...children,
+      ],
+    ),
+  );
+}
+
+/// 用 [SettingsGroup] 装的子页面分区：行样式、左内边距和设置页完全一致
+/// （_AboutLink / _AboutFold 本来就是按这个内边距设计的）。
+Widget _subGroup(String title, List<Widget> children) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 8),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.inkTertiary,
+          ),
+        ),
+      ),
+      SettingsGroup(children: children),
+    ],
+  );
+}
+/// 「同步」独立页。
+class _SyncPage extends StatelessWidget {
+  const _SyncPage({required this.owner});
+
+  final _SettingsScreenState owner;
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSubPage(
+      title: tr('settings.sync'),
+      subtitle: tr('网盘、同步密钥与设备'),
+      tick: owner._pageTick,
+      children: () => [
+        // 先给「基本情况」，再给「怎么改」：用户打开这一页多半是想确认
+        // 「我连的是哪个盘、盘上到底有没有数据」。
+        _subCard(tr('网盘信息'), owner._syncInfoRows()),
+        _subCard(tr('网盘设置'), [owner._buildSyncBody()]),
+        // 「安全」原来在「关于」里：它讲的是同步密钥，跟版本号、设备名放在一起
+        // 没有道理。同步独立成页之后，它跟着搬到这里。
+        _subCard(tr('安全'), [owner._buildSecurityBody()]),
+      ],
+    );
+  }
+}
+
+/// 「关于」独立页。
+class _AboutPage extends StatelessWidget {
+  const _AboutPage({required this.owner});
+
+  final _SettingsScreenState owner;
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSubPage(
+      title: tr('settings.about'),
+      subtitle: tr('版本、设备与授权说明'),
+      tick: owner._pageTick,
+      children: () => [
+        _subCard(tr('应用信息'), [owner._buildAboutBody()]),
+        _subGroup(tr('设备'), [
+          _AboutFold(
+            title: tr('设备名称'),
+            icon: AppIcons.phone,
+            expanded: owner._aboutSection == 'device',
+            onTap: () => owner._toggleAboutSection('device'),
+            child: owner._buildDeviceBody(),
+          ),
+          _AboutFold(
+            title: tr('支持作者'),
+            icon: AppIcons.support,
+            expanded: owner._aboutSection == 'support',
+            onTap: () => owner._toggleAboutSection('support'),
+            child: const _SupportBody(),
+          ),
+          // 新手引导看一遍就关掉之后，再想找只能从这里进。
+          if (owner.widget.onReplayGuide != null)
+            _AboutLink(
+              title: tr('重新观看引导'),
+              icon: AppIcons.repeat,
+              onTap: owner.widget.onReplayGuide!,
+            ),
+        ]),
+        _subCard(tr('危险操作'), [
+          owner._buildDangerBody(),
+        ]),
       ],
     );
   }

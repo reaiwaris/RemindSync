@@ -120,7 +120,8 @@ void main() {
     );
     final decoration = container.decoration! as BoxDecoration;
 
-    expect(decoration.shape, BoxShape.circle);
+    expect(decoration.shape, BoxShape.rectangle);
+    expect(decoration.borderRadius, AppRadius.control);
     expect(decoration.color, AppColors.surface);
     expect(decoration.border, isNull, reason: '用户要求不要加边缘/描边');
     expect(decoration.boxShadow, isNull, reason: '用户要求不要加阴影');

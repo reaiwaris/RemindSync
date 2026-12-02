@@ -164,7 +164,7 @@ void main() {
     // 红点要在**最右侧那个向下箭头**的左边，不是随便塞在行里。
     final chevron = find.descendant(
       of: find.byType(SettingsRow),
-      matching: find.byIcon(Icons.expand_more_rounded),
+      matching: find.byIcon(Icons.arrow_forward_ios_rounded),
     );
     expect(chevron, findsWidgets);
     final dotRect = tester.getRect(dot.first);

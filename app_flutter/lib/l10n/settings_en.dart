@@ -600,6 +600,20 @@ final Map<String, String> settingsEn = {
   '跟随应用': 'Follow the app',
   '无背景': 'No background',
   '毛玻璃': 'Frosted glass',
+  '还没设置网盘，点这里去填': 'No drive set up yet — tap to fill it in',
+  '上次同步没成功，点这里看原因': 'The last sync did not go through — tap to see why',
+  '已同步': 'Synced',
+  // —— 同步 / 关于两页 ——
+  '网盘、同步密钥与设备': 'Drive, sync key and devices',
+  '版本、设备与授权说明': 'Version, devices and licence notes',
+  '网盘信息': 'Drive details',
+  '设备': 'Device',
+  '网盘设置': 'Drive settings',
+  '应用信息': 'App info',
+  '网盘上的数据': 'Data on the drive',
+  '自动（remindsync）': 'Automatic (remindsync)',
+  '未设置': 'Not set up',
+  '还没有': 'Not yet',
   // —— 同步诊断：远端记录拉不下来时把数字说出来 ——
   '远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}':
       '{total} entries in the remote index: {missing} had no file, '

@@ -346,7 +346,7 @@ class _PermissionScreenState extends State<PermissionScreen>
               height: backSide,
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                shape: BoxShape.circle,
+                borderRadius: AppRadius.control,
               ),
               child: Icon(
                 Icons.arrow_back_ios_new_rounded,

@@ -44,7 +44,7 @@ class TextPage extends StatelessWidget {
                       height: 40,
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: AppRadius.pill,
+                        borderRadius: AppRadius.control,
                       ),
                       child: Icon(Icons.arrow_back_ios_new_rounded,
                           size: 17, color: AppColors.ink),

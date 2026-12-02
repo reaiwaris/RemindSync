@@ -184,7 +184,7 @@ class _BackButton extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-            color: AppColors.surface, shape: BoxShape.circle),
+            color: AppColors.surface, borderRadius: AppRadius.control),
         child: Icon(Icons.arrow_back_ios_new_rounded,
             size: 17, color: AppColors.ink),
       ),

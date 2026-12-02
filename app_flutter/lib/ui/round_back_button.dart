@@ -5,15 +5,13 @@ import 'adaptive.dart';
 import 'haptics.dart';
 import 'theme.dart';
 
-/// 全应用统一的圆底返回键。
+/// 全应用统一的返回键。
 ///
-/// 「我的数据」页原来自己写了一份：42dp（平板 44dp）的实心圆 + 17dp 的返回箭头，
-/// 没有描边也没有阴影。设置页后来为了「在壁纸上也看得见」给同一颗按钮加了 1px
-/// 描边和投影，于是两个页面的返回键长得不一样了。
+/// 以前它是**圆形**（42dp 实心圆 + 箭头）。用户要求「不要圆形，跟系统设置里
+/// 那些按钮同步圆角」——所以现在改成和卡片、按钮同一套的 [AppRadius.control]
+/// 圆角矩形，尺寸仍按最小触摸目标给。
 ///
-/// 用户的要求是「设置里的返回按钮跟我的数据里的一样，不要阴影和边框」，所以这里
-/// 只保留「我的数据」那一份的样子，两个页面都从这里取——尺寸、图标、颜色、按下
-/// 反馈只有一处定义，以后不会再各自漂移。
+/// 所有二级 / 三级页面都从这里取，不再各自手写一份，免得又漂移出两种样子。
 class RoundBackButton extends StatelessWidget {
   const RoundBackButton({super.key, this.onTap});
 
@@ -22,7 +20,7 @@ class RoundBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 平板上按 44dp 的最小触摸目标给；手机是 42dp 的圆。
+    // 平板上按 44dp 的最小触摸目标给；手机是 42dp。
     final side = AppLayout.of(context).isTablet ? 44.0 : 42.0;
     return Semantics(
       button: true,
@@ -40,11 +38,10 @@ class RoundBackButton extends StatelessWidget {
         child: Container(
           width: side,
           height: side,
-          // 只有一层实心圆：不加描边、不加阴影。压在背景图上时靠底色和图标
-          // 的对比区分，不再靠「浮起来」的效果。
+          // 和「设置」里那些按钮/卡片同一套圆角，不再是正圆。
           decoration: BoxDecoration(
             color: AppColors.surface,
-            shape: BoxShape.circle,
+            borderRadius: AppRadius.control,
           ),
           child: Icon(
             Icons.arrow_back_ios_new_rounded,

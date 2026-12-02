@@ -1,6 +1,7 @@
 /// 设置页的返回钮必须和「我的数据」页是**同一颗**：
 /// * 两个页面用的都是 [RoundBackButton]；
-/// * 圆底是实心的，没有描边、没有阴影（用户：不要用阴影和加边缘）。
+/// * 底色实心、**圆角矩形**（用户：不要圆形，跟系统设置里的按钮同步圆角），
+///   没有描边、没有阴影。
 library;
 
 import 'dart:io';
@@ -66,7 +67,7 @@ void main() {
     expect(find.byType(RoundBackButton), findsOneWidget);
   });
 
-  testWidgets('设置页返回钮：实心圆、无描边、无阴影', (tester) async {
+  testWidgets('设置页返回钮：实心圆角矩形、无描边、无阴影', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(settings());
     await tester.pumpAndSettle();
@@ -75,13 +76,15 @@ void main() {
       tester,
       const ValueKey('settings_back'),
     );
-    expect(decoration.shape, BoxShape.circle);
+    // 用户要求「不要圆形，跟系统设置里那些按钮同步圆角」。
+    expect(decoration.shape, BoxShape.rectangle);
+    expect(decoration.borderRadius, AppRadius.control);
     expect(decoration.color, AppColors.surface);
     expect(decoration.border, isNull, reason: '返回钮不要加边缘/描边');
     expect(decoration.boxShadow, isNull, reason: '返回钮不要加阴影');
   });
 
-  testWidgets('「我的数据」页返回钮也是同一套：实心圆、无描边、无阴影',
+  testWidgets('「我的数据」页返回钮也是同一套：实心圆角矩形、无描边、无阴影',
       (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(MaterialApp(
@@ -92,7 +95,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final decoration = decorationOf(tester, const ValueKey('data_back'));
-    expect(decoration.shape, BoxShape.circle);
+    expect(decoration.shape, BoxShape.rectangle);
+    expect(decoration.borderRadius, AppRadius.control);
     expect(decoration.color, AppColors.surface);
     expect(decoration.border, isNull);
     expect(decoration.boxShadow, isNull);
