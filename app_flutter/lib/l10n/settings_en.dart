@@ -603,7 +603,17 @@ final Map<String, String> settingsEn = {
   '还没设置网盘，点这里去填': 'No drive set up yet — tap to fill it in',
   '上次同步没成功，点这里看原因': 'The last sync did not go through — tap to see why',
   '已同步': 'Synced',
-  // —— 同步 / 关于两页 ——
+  // —— 同步页（网盘信息 / 问题 / 折叠的网盘设置）——
+  '上次同步': 'Last sync',
+  '上次检查': 'Last check',
+  '还没检查过': 'Not checked yet',
+  '最近遇到的问题': 'Recent problems',
+  '这段时间没遇到问题': 'Nothing went wrong lately',
+  '还没配置网盘，先填下面的地址与账号':
+      'No drive set up yet — fill in the address and account below',
+  '地址、账号、应用密码、同步目录与设备名称':
+      'Address, account, app password, folder and device name',
+  '第一次使用：先填这里': 'First time: fill this in',  // —— 同步 / 关于两页 ——
   '网盘、同步密钥与设备': 'Drive, sync key and devices',
   '版本、设备与授权说明': 'Version, devices and licence notes',
   '网盘信息': 'Drive details',

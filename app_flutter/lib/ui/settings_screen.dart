@@ -384,6 +384,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 保存后的回执，用来在按钮下方显示一行小字。
   String? _savedLabel;
 
+  /// 「网盘设置」是展开还是收起。
+  ///
+  /// 默认按**有没有配好**决定：第一次配置的人一进来就该看到表单；已经配好的人
+  /// 更常看的是状态，不该让表单占满一屏。用户点过一次之后以他自己的选择为准。
+  bool? _syncSetupOpenOverride;
+
+  /// 页面底部那颗「立即同步」正在跑：跑的时候按钮禁用并显示状态，
+  /// 免得用户以为没反应而反复点（每点一次就是一轮完整同步）。
+  bool _syncBusy = false;
+
+  bool get _syncConfigured => widget.initialSettings.canSync;
+
+  bool get _syncSetupOpen => _syncSetupOpenOverride ?? !_syncConfigured;
+
+  void _toggleSyncSetup() {
+    Haptics.select();
+    setState(() => _syncSetupOpenOverride = !_syncSetupOpen);
+  }
+
+  /// 底部「立即同步」：跑一轮，期间锁住按钮。
+  Future<void> _syncFromPage() async {
+    final onSync = widget.onSync;
+    if (onSync == null || _syncBusy) return;
+    Haptics.select();
+    setState(() => _syncBusy = true);
+    try {
+      await onSync(_collect());
+    } on Object catch (error) {
+      debugPrint('sync from page failed: $error');
+    } finally {
+      if (mounted) setState(() => _syncBusy = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -534,9 +568,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  void _sync() {
-    widget.onSync?.call(_collect());
-  }
+  // 「立即同步」的动作搬到了页面底部那颗固定按钮上（见 _syncFromPage）：
+  // 表单里那颗同名按钮已经去掉，方法留着会和它重复。
 
   /// 「已经有别的设备在用了」：填了 12 词/主口令就保存并连上去。
   ///
@@ -775,6 +808,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
         (widget.syncHasVault || _createdHere) ? tr('已创建') : tr('还没有'),
       ),
       _subInfoRow(tr('这台设备'), orFill(s.deviceName, tr('未命名'))),
+      // 用户打开这一页最常问的就是「上次什么时候同步过、有没有在检查」。
+      _subInfoRow(tr('上次同步'), widget.lastSyncLabel ?? tr('未同步')),
+      _subInfoRow(tr('上次检查'), widget.lastCheckLabel ?? tr('还没检查过')),
+    ];
+  }
+
+  /// 「最近遇到的问题」：限流 / 上次失败的说明。
+  ///
+  /// 没有问题时也照样给一行「这段时间没遇到问题」——空着一块会让用户以为
+  /// 是没加载出来。
+  List<Widget> _problemRows() {
+    final cooldown = widget.syncCooldownLabel;
+    if (cooldown == null) {
+      return [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.check_circle_rounded,
+                size: 15, color: AppColors.priorityLow),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                tr('这段时间没遇到问题'),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: AppColors.inkSecondary),
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+    return [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded,
+              size: 15, color: AppColors.priorityHigh),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              cooldown,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.priorityHigh),
+            ),
+          ),
+        ],
+      ),
     ];
   }
 
@@ -1308,18 +1393,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
         const SizedBox(height: 14),
-        // 同步这一块只留两个动作：保存 / 立即同步。
-        //
-        // 「测试连接」和「同步自检」都拿掉了：它们问的是同一件事（网盘通不通），
-        // 而「立即同步」本来就会在下面那行回执里说清楚结果——多两个按钮只会让
-        // 用户先猜该点哪一个。
-        Row(
-          children: [
-            Expanded(child: _PrimaryButton(label: tr('保存'), onPressed: _save)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _SecondaryButton(label: tr('立即同步'), onPressed: _sync)),
-          ],
+        // 网盘设置里只留一个「保存」：立即同步已经贴在页面底部常驻了，
+        // 这里再放一颗一样的只会让用户先猜点哪个。
+        SizedBox(
+          width: double.infinity,
+          child: _PrimaryButton(label: tr('保存'), onPressed: _save),
         ),
         if (_savedLabel != null)
           Padding(
@@ -1337,56 +1415,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
               fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
         ),
-        const SizedBox(height: 6),
-        Text(
-          tr('上次同步：{when}', args: {'when': widget.lastSyncLabel ?? tr('未同步')}),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
-        ),
-        if (widget.syncCooldownLabel != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            widget.syncCooldownLabel!,
-            style: TextStyle(
-                fontSize: 12.5,
-                height: 1.4,
-                fontWeight: FontWeight.w600,
-                color: AppColors.priorityHigh),
-          ),
-        ],
-        const SizedBox(height: 10),
-        Divider(height: 1, thickness: 1, color: AppColors.divider),
-        // 检查节奏固定：前台、后台和锁屏时都每 8 分钟看一眼网盘索引，变了才
-        // 同步，没变就只发这一个请求。
-        //
-        // 这里以前是一个「及时同步」开关。删掉它有两个原因：关掉之后应用就
-        // 完全没有自动检查（另一台设备改了数据，这台永远不会自己看到），而且
-        // 关过的用户升级之后那个 `0` 还留在偏好里，「同步不动」就是这么来的。
-        const SizedBox(height: 10),
-        Text(
-          tr('每 8 分钟自动检查一次网盘索引（前台、后台和锁屏都查，关不掉）'),
-          style: TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          tr('索引没变就只发这一个请求；变了才跑一轮完整同步。'),
-          style: TextStyle(
-              fontSize: 12, height: 1.35, color: AppColors.inkTertiary),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          widget.lastCheckLabel ?? tr('上次检查：尚未检查'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.4, color: AppColors.inkSecondary),
-        ),
       ],
     );
   }
-
   /// 同步密钥输入框：默认打码，右侧显示/复制。
   ///
   /// 抽出来是因为它有两个位置：有 vault 时独占一行；空网盘时在「已经有别的
@@ -4033,12 +4064,19 @@ class _SettingsSubPage extends StatelessWidget {
     required this.subtitle,
     required this.tick,
     required this.children,
+    this.bottomBar,
   });
 
   final String title;
   final String subtitle;
   final ValueListenable<int> tick;
   final List<Widget> Function() children;
+
+  /// 贴在屏幕底部的那一条（主按钮）。null 表示这一页没有。
+  ///
+  /// 「立即同步」放这里而不是塞进表单：用户改完设置往下滑，主按钮永远在
+  /// 手指够得到的地方，也不用在长表单里找。
+  final Widget Function(BuildContext context)? bottomBar;
 
   @override
   Widget build(BuildContext context) {
@@ -4051,29 +4089,41 @@ class _SettingsSubPage extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                  20, topInset(context) + 6, 20, bottomInset(context) + 28),
+            child: Column(
               children: [
-                // ListView 的 children 会被**横向拉伸**：直接放 RoundBackButton
-                // 会让那颗 42dp 的按钮变成整行宽的一条（和别的页面不一样）。
-                // 包一层 Align，让它保持自己的尺寸、靠左。
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: RoundBackButton(),
-                ),
-                const SizedBox(height: 16),
-                Text(title, style: AppText.pageTitle),
-                const SizedBox(height: 3),
-                Text(subtitle, style: AppText.pageSubtitle),
-                const SizedBox(height: 16),
-                ValueListenableBuilder<int>(
-                  valueListenable: tick,
-                  builder: (context, _, __) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children(),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                        20, topInset(context) + 6, 20, 20),
+                    children: [
+                      // ListView 的 children 会被**横向拉伸**：直接放
+                      // RoundBackButton 会让那颗 42dp 的按钮变成整行宽的一条
+                      // （和别的页面不一样）。包一层 Align。
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: RoundBackButton(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(title, style: AppText.pageTitle),
+                      const SizedBox(height: 3),
+                      Text(subtitle, style: AppText.pageSubtitle),
+                      const SizedBox(height: 16),
+                      ValueListenableBuilder<int>(
+                        valueListenable: tick,
+                        builder: (context, _, __) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                // 固定底栏：内容怎么滚，它都贴在屏幕最下面。
+                if (bottomBar != null)
+                  ValueListenableBuilder<int>(
+                    valueListenable: tick,
+                    builder: (context, _, __) => bottomBar!(context),
+                  ),
               ],
             ),
           ),
@@ -4132,6 +4182,86 @@ Widget _subGroup(String title, List<Widget> children) {
     ],
   );
 }
+/// 可折叠的一块：标题行 + 箭头，点开才显示内容。
+Widget _subFold({
+  required String title,
+  required String summary,
+  required bool open,
+  required VoidCallback onTap,
+  required List<Widget> children,
+}) {
+  return Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: AppRadius.card,
+      border: Border.all(color: AppColors.surfaceBorder),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              AnimatedRotation(
+                turns: open ? 0.25 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 14,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!open) ...[
+          const SizedBox(height: 2),
+          Text(
+            summary,
+            style: TextStyle(
+                fontSize: 12, height: 1.4, color: AppColors.inkTertiary),
+          ),
+        ],
+        AnimatedCrossFade(
+          firstChild: const SizedBox(width: double.infinity),
+          secondChild: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+          crossFadeState:
+              open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 200),
+        ),
+      ],
+    ),
+  );
+}
+
+/// 子页面底部那条固定按钮：通栏、50dp。
+Widget _fixedBar(BuildContext context, Widget child) {
+  return Padding(
+    padding: EdgeInsets.fromLTRB(20, 8, 20, bottomInset(context) + 12),
+    child: SizedBox(width: double.infinity, height: 50, child: child),
+  );
+}
 /// 「同步」独立页。
 class _SyncPage extends StatelessWidget {
   const _SyncPage({required this.owner});
@@ -4140,23 +4270,81 @@ class _SyncPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final configured = owner._syncConfigured;
     return _SettingsSubPage(
       title: tr('settings.sync'),
-      subtitle: tr('网盘、同步密钥与设备'),
+      subtitle: configured
+          ? tr('网盘、同步密钥与设备')
+          : tr('还没配置网盘，先填下面的地址与账号'),
       tick: owner._pageTick,
+      // 「立即同步」贴在底部常驻：它是这一页唯一的主操作，不该埋在表单末尾
+      // 让人往下滑着找。跑的时候按钮自己变「正在同步…」并禁用，防止反复点。
+      bottomBar: (context) => _fixedBar(
+        context,
+        FilledButton(
+          onPressed: owner._syncBusy ? null : owner._syncFromPage,
+          style: FilledButton.styleFrom(
+            backgroundColor:
+                owner._syncBusy ? AppColors.inkSecondary : AppColors.ink,
+            foregroundColor: AppColors.onInk,
+            disabledBackgroundColor: AppColors.inkSecondary,
+            disabledForegroundColor: AppColors.onInk,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.base),
+            ),
+            textStyle:
+                const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (owner._syncBusy)
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.onInk,
+                  ),
+                )
+              else
+                Icon(Icons.sync_rounded,
+                    size: 18, color: AppColors.onInk),
+              const SizedBox(width: 8),
+              Text(owner._syncBusy ? tr('正在同步…') : tr('立即同步')),
+            ],
+          ),
+        ),
+      ),
       children: () => [
-        // 先给「基本情况」，再给「怎么改」：用户打开这一页多半是想确认
-        // 「我连的是哪个盘、盘上到底有没有数据」。
-        _subCard(tr('网盘信息'), owner._syncInfoRows()),
-        _subCard(tr('网盘设置'), [owner._buildSyncBody()]),
-        // 「安全」原来在「关于」里：它讲的是同步密钥，跟版本号、设备名放在一起
-        // 没有道理。同步独立成页之后，它跟着搬到这里。
-        _subCard(tr('安全'), [owner._buildSecurityBody()]),
+        // 第一次配置的人（还没保存过网盘）上面两块全是空的：摆在最前面只会
+        // 让人以为「出错了」，所以整个不显示，直接给表单。
+        if (configured) ...[
+          _subCard(tr('网盘信息'), owner._syncInfoRows()),
+          _subCard(tr('最近遇到的问题'), owner._problemRows()),
+        ],
+        _subFold(
+          title: tr('网盘设置'),
+          summary: configured
+              ? tr('地址、账号、应用密码、同步目录与设备名称')
+              : tr('第一次使用：先填这里'),
+          open: owner._syncSetupOpen,
+          onTap: owner._toggleSyncSetup,
+          children: [
+            owner._buildSyncBody(),
+            const SizedBox(height: 16),
+            // 设备名称也在这里输入：它只影响「同步记录里写哪台设备改的」，
+            // 跟网盘设置是同一件事，没必要在「关于」里单占一块。
+            owner._buildDeviceBody(),
+          ],
+        ),
+        // 还没配好网盘时整块不出现：生成 12 词、设主口令都要先有网盘上的数据。
+        if (configured)
+          _subCard(tr('安全'), [owner._buildSecurityBody()]),
       ],
     );
   }
 }
-
 /// 「关于」独立页。
 class _AboutPage extends StatelessWidget {
   const _AboutPage({required this.owner});

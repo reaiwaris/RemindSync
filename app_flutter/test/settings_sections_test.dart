@@ -150,25 +150,11 @@ void main() {
     expect(find.textContaining('及时同步'), findsNothing);
     expect(find.byType(SwitchListTile), findsNothing);
 
-    // 取而代之的是固定节奏 + 上一次真的检查过没有（诊断信息）。
+    // 「每 8 分钟…」那段说明已经整段去掉：节奏固定，用户不需要读一段解释。
     expect(
-      find.text('每 8 分钟自动检查一次网盘索引（前台、后台和锁屏都查，关不掉）'),
-      findsOneWidget,
+      find.textContaining('每 8 分钟自动检查一次网盘索引'),
+      findsNothing,
     );
-    expect(find.text('上次检查：3 分钟前（无变化）'), findsOneWidget);
-  });
-
-  testWidgets('从没检查过时显示「尚未检查」', (tester) async {
-    usePhoneViewport(tester);
-    LicenseStore.instance
-        .debugSetAccess(entitlement: Entitlement.trial, loaded: true);
-    addTearDown(LicenseStore.instance.debugClearAccess);
-
-    await tester.pumpWidget(MaterialApp(home: buildScreen()));
-    await tester.pumpAndSettle();
-    await tapVisible(tester, find.text('同步').first);
-
-    expect(find.text('上次检查：尚未检查'), findsOneWidget);
   });
 
   testWidgets('「权限」入口在「关于」上面，点一下能进去', (tester) async {

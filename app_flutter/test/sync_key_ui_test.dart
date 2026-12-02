@@ -42,6 +42,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('同步'));
     await tester.pumpAndSettle();
+    // 「网盘设置」现在是可折叠的（已配置默认收起），字段要点开才在树上。
+    await tester.tap(find.text('网盘设置'));
+    await tester.pumpAndSettle();
   }
   const generated = <String>[
     'apple', 'banana', 'cherry', 'date', 'elder', 'fig',

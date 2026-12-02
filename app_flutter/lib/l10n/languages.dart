@@ -912,7 +912,13 @@ const Map<String, String> ja = {
   "网盘上的数据": "クラウド上のデータ",
   "自动（remindsync）": "自動（remindsync）",
   "未设置": "未設定",
-  "还没有": "まだ",  // —— 同期の診断：取得できなかった件数を出す ——
+  "还没有": "まだ",  "上次检查": "前回の確認",
+  "还没检查过": "まだ確認していません",
+  "最近遇到的问题": "最近の問題",
+  "这段时间没遇到问题": "最近は問題ありませんでした",
+  "还没配置网盘，先填下面的地址与账号": "クラウドが未設定です。下のアドレスとアカウントを入力してください",
+  "地址、账号、应用密码、同步目录与设备名称": "アドレス・アカウント・アプリパスワード・フォルダ・端末名",
+  "第一次使用：先填这里": "初回はここから入力",  // —— 同期の診断：取得できなかった件数を出す ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "リモート索引は {total} 件。うち {missing} 件はファイルを取得できず、{bad} 件は開けませんでした{sample}",
   "（第一条：{e}）": "（1 件目：{e}）",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code}（クラウドが制限中。{got}/{total} 件取得済み、後で続きから再開します）",
@@ -1782,7 +1788,13 @@ const Map<String, String> es = {
   "网盘上的数据": "Datos en la nube",
   "自动（remindsync）": "Automático (remindsync)",
   "未设置": "Sin configurar",
-  "还没有": "Todavía no",  // —— Diagnóstico de sincronización ——
+  "还没有": "Todavía no",  "上次检查": "Última comprobación",
+  "还没检查过": "Sin comprobar todavía",
+  "最近遇到的问题": "Problemas recientes",
+  "这段时间没遇到问题": "Últimamente no hubo problemas",
+  "还没配置网盘，先填下面的地址与账号": "Aún no hay nube configurada; rellena abajo la dirección y la cuenta",
+  "地址、账号、应用密码、同步目录与设备名称": "Dirección, cuenta, contraseña de aplicación, carpeta y nombre del dispositivo",
+  "第一次使用：先填这里": "Primera vez: empieza aquí",  // —— Diagnóstico de sincronización ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "El índice remoto tiene {total} entradas: {missing} sin archivo y {bad} que no se pudieron abrir{sample}",
   "（第一条：{e}）": " (primera: {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (la nube está limitando; {got}/{total} descargados, se reanudará luego)",
@@ -2662,7 +2674,13 @@ const Map<String, String> fr = {
   "网盘上的数据": "Données sur le cloud",
   "自动（remindsync）": "Automatique (remindsync)",
   "未设置": "Non configuré",
-  "还没有": "Pas encore",  // —— Diagnostic de synchronisation ——
+  "还没有": "Pas encore",  "上次检查": "Dernière vérification",
+  "还没检查过": "Pas encore vérifié",
+  "最近遇到的问题": "Problèmes récents",
+  "这段时间没遇到问题": "Aucun problème récemment",
+  "还没配置网盘，先填下面的地址与账号": "Aucun cloud configuré — renseignez l’adresse et le compte ci-dessous",
+  "地址、账号、应用密码、同步目录与设备名称": "Adresse, compte, mot de passe d’application, dossier et nom de l’appareil",
+  "第一次使用：先填这里": "Première fois : commencez ici",  // —— Diagnostic de synchronisation ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "L’index distant compte {total} entrées : {missing} sans fichier et {bad} illisibles{sample}",
   "（第一条：{e}）": " (premier : {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (le nuage limite les requêtes ; {got}/{total} récupérés, reprise plus tard)",
@@ -3531,7 +3549,13 @@ const Map<String, String> de = {
   "网盘上的数据": "Daten in der Cloud",
   "自动（remindsync）": "Automatisch (remindsync)",
   "未设置": "Nicht eingerichtet",
-  "还没有": "Noch nicht",  // —— Sync-Diagnose ——
+  "还没有": "Noch nicht",  "上次检查": "Letzte Prüfung",
+  "还没检查过": "Noch nicht geprüft",
+  "最近遇到的问题": "Letzte Probleme",
+  "这段时间没遇到问题": "Zuletzt keine Probleme",
+  "还没配置网盘，先填下面的地址与账号": "Noch kein Cloud eingerichtet – Adresse und Konto unten eintragen",
+  "地址、账号、应用密码、同步目录与设备名称": "Adresse, Konto, App-Passwort, Ordner und Gerätename",
+  "第一次使用：先填这里": "Erstes Mal: hier eintragen",  // —— Sync-Diagnose ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "Der entfernte Index hat {total} Einträge: {missing} ohne Datei, {bad} nicht lesbar{sample}",
   "（第一条：{e}）": " (erste: {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (die Cloud drosselt; {got}/{total} geholt, geht später weiter)",
