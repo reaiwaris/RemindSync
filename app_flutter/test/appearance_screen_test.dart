@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/license.dart';
+import 'package:remindsync/data/lock_card.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/strong_vibration.dart';
 import 'package:remindsync/ui/appearance_screen.dart';
@@ -43,6 +44,9 @@ void main() {
     AppPrefs.weekStartsOnMonday = true;
     // 震动节奏也是全局静态值，别的测试改过会漏进来。
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
+    // 锁屏卡片的两项设置同样是全局静态值。
+    LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+    LockCardPreference.hours = LockCardPreference.defaultHours;
     for (final entry in PriorityColors.defaults.entries) {
       PriorityColors.values[entry.key] = entry.value;
     }
@@ -62,6 +66,8 @@ void main() {
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
+    LockCardPreference.enabled = LockCardPreference.defaultEnabled;
+    LockCardPreference.hours = LockCardPreference.defaultHours;
   });
 
   void usePhoneViewport(WidgetTester tester) {
@@ -102,13 +108,40 @@ void main() {
     expect(find.text('一处调好，整个应用跟着变'), findsOneWidget);
   });
 
-  testWidgets('独立页分六组：底栏 / 背景 / 界面 / 强提醒 / 颜色 / 日历', (tester) async {
+  testWidgets('独立页分三大区：外观 / 提醒 / 系统', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(buildAppearancePage());
     await tester.pumpAndSettle();
 
-    for (final group in ['底栏', '背景', '界面', '强提醒', '颜色', '日历']) {
-      expect(find.text(group), findsOneWidget, reason: '缺少「$group」这一组');
+    for (final section in ['外观', '提醒', '系统']) {
+      expect(find.text(section), findsOneWidget, reason: '缺少「$section」这一大区');
+    }
+    // 每个大区都有一句人话说明。
+    for (final hint in [
+      '这些是你每天都会看见的东西：底栏、背景、圆角、颜色。',
+      '提醒响起来的样子，以及锁屏上那张常驻的待办卡片。',
+      '和日期有关的全局习惯。',
+    ]) {
+      expect(find.text(hint), findsOneWidget, reason: '缺少说明「$hint」');
+    }
+  });
+
+  testWidgets('七个子项都在：底栏 / 背景 / 界面 / 颜色 / 强提醒 / 锁屏待办 / 日历',
+      (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(buildAppearancePage());
+    await tester.pumpAndSettle();
+
+    for (final group in [
+      '底栏',
+      '背景',
+      '界面',
+      '颜色',
+      '强提醒',
+      '锁屏待办',
+      '日历',
+    ]) {
+      expect(find.text(group), findsOneWidget, reason: '缺少「$group」这一项');
     }
   });
 
@@ -193,6 +226,74 @@ void main() {
     expect(find.text('每周从哪天开始'), findsNothing);
     expect(find.text('优先级颜色'), findsNothing);
     expect(find.text('震动节奏'), findsNothing);
+  });
+
+  group('锁屏待办', () {
+    testWidgets('开关和提前小时数都在，缺一不可', (tester) async {
+      usePhoneViewport(tester);
+      await tester.pumpWidget(buildAppearancePage());
+      await tester.pumpAndSettle();
+
+      expect(find.text('锁屏常驻'), findsOneWidget);
+      expect(find.text('到点前这段时间，锁屏上一直挂着接下来要做的待办'), findsOneWidget);
+      expect(find.text('提前多久显示'), findsOneWidget);
+      // 几档提前量都在。
+      for (final hours in LockCardPreference.hoursOptions) {
+        expect(find.text('$hours 小时'), findsOneWidget, reason: '缺少「$hours 小时」这一档');
+      }
+      expect(find.text('窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来'),
+          findsOneWidget);
+    });
+
+    testWidgets('关掉开关：存下来，并且告诉原生把卡片收起来', (tester) async {
+      usePhoneViewport(tester);
+      final calls = <MethodCall>[];
+      const channel = MethodChannel('app.remindsync/lockcard');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(buildAppearancePage());
+      await tester.pumpAndSettle();
+
+      expect(LockCardPreference.enabled, isTrue);
+      // 找到「锁屏常驻」那一行的开关（前面还有别的开关，所以按顺序取）。
+      final switchFinder = find.byType(Switch);
+      await tester.tap(switchFinder.last);
+      await tester.pumpAndSettle();
+
+      expect(LockCardPreference.enabled, isFalse);
+      expect(calls.where((c) => c.method == 'cancel'), hasLength(1));
+    });
+
+    testWidgets('改提前小时数：存下来，并且让原生重算', (tester) async {
+      usePhoneViewport(tester);
+      final calls = <MethodCall>[];
+      const channel = MethodChannel('app.remindsync/lockcard');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(buildAppearancePage());
+      await tester.pumpAndSettle();
+
+      expect(LockCardPreference.hours, 3);
+      await tester.tap(find.text('6 小时'));
+      await tester.pumpAndSettle();
+
+      expect(LockCardPreference.hours, 6);
+      final setHours = calls.where((c) => c.method == 'setHours').toList();
+      expect(setHours, hasLength(1));
+      expect(setHours.first.arguments, 6);
+    });
   });
 
   group('强提醒 · 震动节奏', () {

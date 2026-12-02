@@ -120,6 +120,35 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // 锁屏上的待办卡片：Dart 推来候选任务和提前量，原生自己算窗口、
+        // 挂上 / 撤下通知，并排下一次闹钟（应用不开也没关系）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/lockcard")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "update" -> {
+                        val payload = call.arguments as? String
+                        if (payload != null) {
+                            LockCardNotifier.update(applicationContext, payload)
+                        }
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        LockCardNotifier.cancel(applicationContext)
+                        result.success(true)
+                    }
+                    "setHours" -> {
+                        val hours = call.argument<Number>("hours")?.toInt() ?: 3
+                        LockCardNotifier.setHours(applicationContext, hours)
+                        result.success(true)
+                    }
+                    "resume" -> {
+                        LockCardNotifier.resume(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 「检查更新」里的「打开下载页」：用系统浏览器打开 Gitee 的 release 页。
         // 返回 false 表示没有浏览器 / 地址不合法，Dart 侧给 toast 兜底。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/url")

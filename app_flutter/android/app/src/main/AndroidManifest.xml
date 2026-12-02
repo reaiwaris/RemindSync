@@ -100,6 +100,17 @@
             android:name=".QuickReminderReceiver"
             android:exported="false" />
 
+        <!-- 锁屏上的待办卡片：闹钟链的闹钟落到这里，醒一次重算一次窗口。
+             开机那条：重启之后系统把闹钟清空了，得重排一次。 -->
+        <receiver
+            android:name=".LockCardReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".ClipWatchService"
             android:exported="true"

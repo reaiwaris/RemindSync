@@ -42,7 +42,7 @@ class WidgetBridge {
     // 今天已经做完了就顺延到下一次），和非重复任务放在一起比。
     final pending = <TaskItem>[
       for (final task in tasks)
-        if (!task.done && task.dueAt != null) ..._project(task, now),
+        if (!task.done && task.dueAt != null) ...projectOccurrence(task, now),
     ];
 
     final todayAll = <TaskItem>[
@@ -83,7 +83,7 @@ class WidgetBridge {
     final rows = <Map<String, Object?>>[
       for (final task
           in todayAll.where((task) => !identical(task, hero)).take(3))
-        _row(task, now),
+        rowFor(task, now),
     ];
 
     final doneToday = tasks.where((task) {
@@ -98,9 +98,9 @@ class WidgetBridge {
     }).length;
 
     final snapshot = <String, Object?>{
-      'hero': hero == null ? null : _row(hero, now),
+      'hero': hero == null ? null : rowFor(hero, now),
       'kind': kind,
-      'overdueHero': nearestOverdue == null ? null : _row(nearestOverdue, now),
+      'overdueHero': nearestOverdue == null ? null : rowFor(nearestOverdue, now),
       'othersCount': rows.length,
       'othersText': _othersText(
           todayAll.where((task) => !identical(task, hero)).toList()),
@@ -141,7 +141,10 @@ class WidgetBridge {
   /// 算不出下一次（规则被改坏、或者往后所有日子都被跳过了）就退回它原本的
   /// dueAt —— **绝不把重复任务从组件上抹掉**：「凭空消失」比「时间不太准」
   /// 更糟。
-  static List<TaskItem> _project(TaskItem task, DateTime now) {
+  ///
+  /// 锁屏卡片（`lock_card.dart`）也用这一份投影：两处对「重复任务今天几点
+  /// 发生」的判断必须是同一套，否则桌面上和锁屏上会显示不同的时刻。
+  static List<TaskItem> projectOccurrence(TaskItem task, DateTime now) {
     final due = task.dueAt!;
     if (task.repeat == RepeatRule.none) return [task];
     final today = DateTime(now.year, now.month, now.day);
@@ -167,15 +170,22 @@ class WidgetBridge {
   }
 
   /// 一条任务在小组件里的样子：和应用卡片上的三行一一对应。
-  static Map<String, Object?> _row(TaskItem task, DateTime now) => {
+  ///
+  /// 锁屏卡片（`lock_card.dart`）用的是**同一份**：桌面上和锁屏上看到的
+  /// 一定是同一条、同一个时刻。
+  static Map<String, Object?> rowFor(TaskItem task, DateTime now) => {
         'title': task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim(),
-        'meta': _metaFor(task, now),
+        'meta': metaFor(task, now),
         'count': task.reminderCount,
         // 清单已经移除：不再往小组件传清单名。
         'strong': task.strongReminder,
         'priority': task.priority.name,
         'priorityColor': priorityColorHex(task.priority),
         'overdue': task.dueAt!.isBefore(now),
+        // 原生那边要自己算「这一条现在在不在窗口里」，得知道它到底几点到点。
+        'dueAt': task.dueAt!.millisecondsSinceEpoch,
+        // 重复规则的名字（已翻译）：原生那边拼时间行时也要它。
+        'repeat': task.repeat == RepeatRule.none ? '' : task.repeat.label,
       };
 
   /// 卡片第二行的前半段：逾期/今天/明天 + 时间，和应用卡片上那一行同构。
@@ -183,12 +193,12 @@ class WidgetBridge {
   /// 重复任务在前面加一句重复规则（「每天 · 18:00」）：组件上分不出「这条
   /// 每天都会来」和「今天才有这一件」，写清楚用户才不会被同一条天天出现
   /// 弄糊涂。规则名用的是现成的翻译（[RepeatRuleInfo.label]），不多造词条。
-  static String _metaFor(TaskItem task, DateTime now) {
+  static String metaFor(TaskItem task, DateTime now) {
     final due = task.dueAt!;
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(due.year, due.month, due.day);
     final gap = day.difference(today).inDays;
-    final clock = _clock(due);
+    final clock = clockFor(due);
     final base = switch (gap) {
       _ when due.isBefore(now) => tr('逾期 · {clock}', args: {'clock': '$clock'}),
       0 => clock,
@@ -238,6 +248,6 @@ class WidgetBridge {
     } on PlatformException {}
   }
 
-  static String _clock(DateTime at) =>
+  static String clockFor(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
 }

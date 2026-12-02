@@ -14,9 +14,9 @@ void main() {
   });
 
   void usePhoneViewport(WidgetTester tester) {
-    // 够高：外观页现在有六组（底栏 / 背景 / 界面 / 强提醒 / 颜色 / 日历），
-    // 整页比一屏长，下面几组也要能一次找得到。
-    tester.view.physicalSize = const Size(1200, 6000);
+    // 够高：外观页现在分三大区、七个子项（底栏 / 背景 / 界面 / 颜色 / 强提醒 /
+    // 锁屏待办 / 日历），整页比一屏长，下面几项也要能一次找得到。
+    tester.view.physicalSize = const Size(1200, 7200);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
   }

@@ -19,6 +19,7 @@ import 'clipboard_offer.dart';
 import 'data_screen.dart';
 import '../data/reminder_service.dart';
 import '../data/task_store.dart';
+import '../data/lock_card.dart';
 import '../data/widget_bridge.dart';
 import '../sync/manifest_mark.dart';
 import '../sync/sync_controller.dart';
@@ -506,6 +507,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await widget.store.purgeTrash();
     await _reload();
     unawaited(WidgetBridge.sync(_tasks));
+    // 锁屏上那张待办卡片：应用刚启动，这一次推过去会把「用户划掉过」的
+    // 那笔账忘掉——他都打开应用了，应该是又想看这些待办。
+    unawaited(LockCardBridge.sync(_tasks, resetDismissal: true));
     if (!mounted) return;
     if (TaskStore.isEphemeral) {
       // 本地库没能打开，界面上的空清单不是用户自己清掉的。说明白，别让人以为
@@ -1164,6 +1168,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _schedulePush();
     // 桌面小组件跟着一起更新：它读的是这份快照。
     unawaited(WidgetBridge.sync(_tasks));
+    // 锁屏上那张待办卡片也跟着更新：窗口里有没有待办、是哪两条，都变了。
+    unawaited(LockCardBridge.sync(_tasks));
   }
 
   /// 提醒要响，系统得先允许通知。

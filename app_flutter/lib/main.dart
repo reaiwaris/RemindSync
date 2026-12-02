@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data/ai_config.dart';
 import 'data/appearance_access.dart';
 import 'data/license.dart';
+import 'data/lock_card.dart';
 import 'data/onboarding.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
@@ -153,6 +154,9 @@ class _BootstrapState extends State<_Bootstrap> {
     // 强提醒的震动节奏：用户在「外观」里选的那一档。提醒页一出现就要开始
     // 震（`initState` 是同步的），所以必须在应用启动时就读好。
     await StrongVibrationPreference.load();
+    // 锁屏上那张待办卡片的两项设置（开不开、提前几小时）。原生那边也存了
+    // 一份小时数，但这一份才是给界面看的唯一口径。
+    await LockCardPreference.load();
     final radius = await PrefsBackend.read('radius');
     // 主题走唯一口径：ThemePreference 先读 shared_preferences、再读数据库，
     // 写的时候两边都写。锁屏那个独立引擎读的是同一份（见 strong_reminder_main.dart）。

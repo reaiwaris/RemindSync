@@ -514,6 +514,15 @@ final Map<String, String> settingsEn = {
 
   // —— 外观独立页 ——
   '一处调好，整个应用跟着变': 'Set it once, the whole app follows',
+  // 三大区：外观 / 提醒 / 系统
+  '提醒': 'Reminders',
+  '系统': 'System',
+  '外观自定义': 'Appearance',
+  '这些是你每天都会看见的东西：底栏、背景、圆角、颜色。':
+      'What you look at every day: the bottom bar, the background, corners, colours.',
+  '提醒响起来的样子，以及锁屏上那张常驻的待办卡片。':
+      'How reminders announce themselves, and the todo card that lives on your lock screen.',
+  '和日期有关的全局习惯。': 'Global habits around dates.',
   '底栏': 'Bottom bar',
   '背景': 'Background',
   '界面': 'Interface',
@@ -551,6 +560,16 @@ final Map<String, String> settingsEn = {
   '两下一组、一组比一组响，像闹钟一样':
       'Two pulses per group, each group louder — like an alarm',
   '试听': 'Preview',
+  // —— 锁屏上的待办卡片 ——
+  '锁屏待办': 'Lock screen todos',
+  '锁屏常驻': 'Keep on the lock screen',
+  '到点前这段时间，锁屏上一直挂着接下来要做的待办':
+      'During that lead time the lock screen keeps the upcoming todos in view',
+  '提前多久显示': 'How far ahead',
+  '到点前这么久，卡片就挂上锁屏':
+      'The card goes up this long before a todo is due',
+  '窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来':
+      'At most two todos in view; nothing is shown when there is none, and you can swipe it away for now',
   // —— 同步诊断：远端记录拉不下来时把数字说出来 ——
   '远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}':
       '{total} entries in the remote index: {missing} had no file, '

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/appearance_access.dart';
+import '../data/lock_card.dart';
 import '../data/preferences.dart';
 import '../data/strong_vibration.dart';
 import '../l10n/app_locale.dart';
@@ -21,9 +22,16 @@ import 'vibration_waveform.dart';
 /// 文字加滑杆，用户要上下翻很久才找得到自己那一条，而且没有一句说明告诉她
 /// 「这一条改的是什么」。
 ///
-/// 现在它是**一页**，按「底栏 / 背景 / 界面 / 颜色 / 日历」分五组，每一组是
-/// 一张卡片，每一条都有一句人话说明；页面顶部的返回键、标题、节奏都跟
-/// 「许可证」页是同一套。
+/// 现在它是**一页**，按 **「外观 / 提醒 / 系统」三大区** 排：
+///
+///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈）、颜色——
+///     都是每天抬头就能看见的那些；
+///  2. **提醒**：强提醒的震动节奏、锁屏上那张常驻的待办卡片；
+///  3. **系统**：和日期有关的全局习惯（每周从哪天开始）。
+///
+/// 三大区是页面上的**第一层**，每区下面再分子项（子项还是一张卡片）。
+/// 以前六组平铺在同一层，用户看不出「底栏」和「圆角」是一类、「震动节奏」和
+/// 「锁屏卡片」又是一类。
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key});
 
@@ -85,17 +93,40 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   if (!allowed)
                     _licenseNotice()
                   else ...[
-                    _group(tr('底栏'), _barGroup()),
-                    const SizedBox(height: _gap),
-                    _group(tr('背景'), const BackgroundSection()),
-                    const SizedBox(height: _gap),
-                    _group(tr('界面'), _interfaceGroup()),
-                    const SizedBox(height: _gap),
-                    _group(tr('强提醒'), _strongGroup()),
-                    const SizedBox(height: _gap),
-                    _group(tr('颜色'), _colorGroup()),
-                    const SizedBox(height: _gap),
-                    _group(tr('日历'), _calendarGroup()),
+                    // —— 三大区之一：外观 ——
+                    _section(
+                      tr('外观'),
+                      tr('这些是你每天都会看见的东西：底栏、背景、圆角、颜色。'),
+                      [
+                        _group(tr('底栏'), _barGroup()),
+                        const SizedBox(height: _gap),
+                        _group(tr('背景'), const BackgroundSection()),
+                        const SizedBox(height: _gap),
+                        _group(tr('界面'), _interfaceGroup()),
+                        const SizedBox(height: _gap),
+                        _group(tr('颜色'), _colorGroup()),
+                      ],
+                    ),
+                    const SizedBox(height: 26),
+                    // —— 三大区之二：提醒 ——
+                    _section(
+                      tr('提醒'),
+                      tr('提醒响起来的样子，以及锁屏上那张常驻的待办卡片。'),
+                      [
+                        _group(tr('强提醒'), _strongGroup()),
+                        const SizedBox(height: _gap),
+                        _group(tr('锁屏待办'), _lockCardGroup()),
+                      ],
+                    ),
+                    const SizedBox(height: 26),
+                    // —— 三大区之三：系统 ——
+                    _section(
+                      tr('系统'),
+                      tr('和日期有关的全局习惯。'),
+                      [
+                        _group(tr('日历'), _calendarGroup()),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -103,6 +134,39 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// 三大区的一区：大标题 + 一句说明 + 下面的若干子项。
+  ///
+  /// 这一层是页面上的**第一层**，比下面每个子项的标题大一档、重一档——
+  /// 六组设置平铺在同一层的时候，用户看不出哪些是一类。现在「外观 / 提醒 /
+  /// 系统」是三块，一眼就知道自己要看的东西在哪一块里。
+  Widget _section(String title, String description, List<Widget> children) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.3,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          description,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.5,
+            color: AppColors.inkSecondary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        ...children,
+      ],
     );
   }
 
@@ -516,6 +580,70 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
   }
 
+  /// 「锁屏待办」组：锁屏上常驻的那张待办卡片。
+  ///
+  /// 它是**提醒**的一部分，和强提醒是同一类事：「到点了怎么告诉你」。
+  ///
+  ///  * 开关：要不要在锁屏上常驻；
+  ///  * 提前多久：到点前这么久，卡片就挂上锁屏。
+  ///
+  /// 窗口里没有待办时卡片自己撤掉；用户左右一划可以先把它收起来，内容没变
+  /// 就不会再冒出来。
+  Widget _lockCardGroup() {
+    final enabled = LockCardPreference.enabled;
+    return _card([
+      _switchRow(
+        title: tr('锁屏常驻'),
+        description: tr('到点前这段时间，锁屏上一直挂着接下来要做的待办'),
+        value: enabled,
+        onChanged: (value) async {
+          await LockCardPreference.save(enabled: value);
+          if (!mounted) return;
+          setState(() {});
+          if (value) {
+            await LockCardBridge.resume();
+          } else {
+            await LockCardBridge.cancel();
+          }
+        },
+      ),
+      if (enabled) ...[
+        const SizedBox(height: _gap),
+        _row(
+          title: tr('提前多久显示'),
+          description: tr('到点前这么久，卡片就挂上锁屏'),
+          control: _ChoicePills(
+            options: [
+              for (final hours in LockCardPreference.hoursOptions)
+                tr('{h} 小时', args: {'h': '$hours'}),
+            ],
+            value: tr('{h} 小时',
+                args: {'h': '${LockCardPreference.hours}'}),
+            onChanged: (value) async {
+              final hours = LockCardPreference.hoursOptions.firstWhere(
+                (hours) => tr('{h} 小时', args: {'h': '$hours'}) == value,
+                orElse: () => LockCardPreference.defaultHours,
+              );
+              await LockCardPreference.save(hours: hours);
+              if (!mounted) return;
+              setState(() {});
+              await LockCardBridge.setHours(hours);
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          tr('窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来'),
+          style: TextStyle(
+            fontSize: 11.5,
+            height: 1.5,
+            color: AppColors.inkTertiary,
+          ),
+        ),
+      ],
+    ]);
+  }
+
   /// 「颜色」组：优先级颜色（高 / 中 / 低 / 无）。
   Widget _colorGroup() {
     return _card([
@@ -706,7 +834,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(tr('settings.appearance'), style: AppText.pageTitle),
+        Text(tr('外观自定义'), style: AppText.pageTitle),
         const SizedBox(height: 3),
         Text(tr('一处调好，整个应用跟着变'), style: AppText.pageSubtitle),
       ],
@@ -789,6 +917,70 @@ class AppearanceSegmented extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// 几档里挑一个：胶囊按钮，横向排不下就自动换行。
+///
+/// 为什么不用 [AppearanceSegmented]：分段控件要求所有选项**一行**塞得下，
+/// 而「1 / 2 / 3 / 6 / 12 小时」五个挤在一起，窄屏上每一格都得把字省略成
+/// 「12 小…」。胶囊会换行，每个选项都读得完整。
+class _ChoicePills extends StatelessWidget {
+  const _ChoicePills({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final option in options)
+          Semantics(
+            button: true,
+            selected: option == value,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Haptics.select();
+                if (option == value) return;
+                onChanged(option);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+                decoration: BoxDecoration(
+                  color: option == value
+                      ? AppColors.ink
+                      : AppColors.settingsSurfaceRaised,
+                  borderRadius: AppRadius.control,
+                ),
+                child: Text(
+                  option,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: option == value
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: option == value
+                        ? AppColors.onInk
+                        : AppColors.inkSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -842,6 +842,12 @@ const Map<String, String> ja = {
   "后续更新的功能": "今後追加される機能",
   // —— 外观独立页 ——
   "一处调好，整个应用跟着变": "一度調整すれば、アプリ全体に反映されます",
+  // 三大区：外观 / 提醒 / 系统（「提醒」这个词条表里已经有了）
+  "系统": "システム",
+  "外观自定义": "外観のカスタマイズ",
+  "这些是你每天都会看见的东西：底栏、背景、圆角、颜色。": "毎日目にするもの：ボトムバー、背景、角丸、配色。",
+  "提醒响起来的样子，以及锁屏上那张常驻的待办卡片。": "リマインダーの通知の見た目と、ロック画面に常駐するタスクカード。",
+  "和日期有关的全局习惯。": "日付に関する全体的な設定。",
   "底栏": "ボトムバー",
   "背景": "背景",
   "界面": "インターフェース",
@@ -869,6 +875,13 @@ const Map<String, String> ja = {
   "密集的短脉冲，马达弱的机型也听得见": "短い振動を密集させる。振動の弱い端末でもわかる",
   "两下一组、一组比一组响，像闹钟一样": "二連打をグループごとに。グループごとに強くなります",
   "试听": "試す",
+  // —— ロック画面のタスクカード ——
+  "锁屏待办": "ロック画面のタスク",
+  "锁屏常驻": "ロック画面に常駐",
+  "到点前这段时间，锁屏上一直挂着接下来要做的待办": "期限のこの時間中は、次にやるタスクをロック画面に表示し続けます",
+  "提前多久显示": "何時間前に表示するか",
+  "到点前这么久，卡片就挂上锁屏": "期限のこの時間前になると、カードをロック画面に出します",
+  "窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来": "表示されるのは最大 2 件。対象がなければ表示せず、横にスワイプすれば一時的に隠せます",
   // —— 同期の診断：取得できなかった件数を出す ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "リモート索引は {total} 件。うち {missing} 件はファイルを取得できず、{bad} 件は開けませんでした{sample}",
   "（第一条：{e}）": "（1 件目：{e}）",
@@ -1669,6 +1682,12 @@ const Map<String, String> es = {
   "后续更新的功能": "Funciones que llegan más adelante",
   // —— 外观独立页 ——
   "一处调好，整个应用跟着变": "Ajústalo una vez y toda la app cambia",
+  // 三大区：外观 / 提醒 / 系统（「提醒」这个词条表里已经有了）
+  "系统": "Sistema",
+  "外观自定义": "Personalizar el aspecto",
+  "这些是你每天都会看见的东西：底栏、背景、圆角、颜色。": "Lo que ves cada día: la barra inferior, el fondo, las esquinas y los colores.",
+  "提醒响起来的样子，以及锁屏上那张常驻的待办卡片。": "Cómo avisan los recordatorios y la tarjeta de tareas que vive en la pantalla de bloqueo.",
+  "和日期有关的全局习惯。": "Costumbres globales sobre las fechas.",
   "底栏": "Barra inferior",
   "背景": "Fondo",
   "界面": "Interfaz",
@@ -1696,6 +1715,13 @@ const Map<String, String> es = {
   "密集的短脉冲，马达弱的机型也听得见": "Pulses cortos y densos, se oye incluso con un motor débil",
   "两下一组、一组比一组响，像闹钟一样": "Dos pulsos por grupo, cada grupo más fuerte, como una alarma",
   "试听": "Probar",
+  // —— 锁屏上的待办卡片 ——
+  "锁屏待办": "Tareas en la pantalla de bloqueo",
+  "锁屏常驻": "Mantener en la pantalla de bloqueo",
+  "到点前这段时间，锁屏上一直挂着接下来要做的待办": "Durante ese margen, la pantalla de bloqueo mantiene a la vista las próximas tareas",
+  "提前多久显示": "Cuánto tiempo antes",
+  "到点前这么久，卡片就挂上锁屏": "La tarjeta aparece en la pantalla de bloqueo con esta antelación",
+  "窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来": "Como mucho dos tareas; si no hay ninguna no se muestra nada, y puedes deslizarla para ocultarla un rato",
   // —— Diagnóstico de sincronización ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "El índice remoto tiene {total} entradas: {missing} sin archivo y {bad} que no se pudieron abrir{sample}",
   "（第一条：{e}）": " (primera: {e})",
@@ -2506,6 +2532,12 @@ const Map<String, String> fr = {
   "后续更新的功能": "Fonctionnalités à venir",
   // —— 外观独立页 ——
   "一处调好，整个应用跟着变": "Réglez une fois, toute l’app suit",
+  // 三大区：外观 / 提醒 / 系统（「提醒」这个词条表里已经有了）
+  "系统": "Système",
+  "外观自定义": "Personnaliser l’apparence",
+  "这些是你每天都会看见的东西：底栏、背景、圆角、颜色。": "Ce que vous voyez tous les jours : barre du bas, fond, coins, couleurs.",
+  "提醒响起来的样子，以及锁屏上那张常驻的待办卡片。": "La façon dont les rappels s’annoncent, et la carte de tâches qui vit sur l’écran verrouillé.",
+  "和日期有关的全局习惯。": "Les habitudes globales autour des dates.",
   "底栏": "Barre inférieure",
   "背景": "Arrière-plan",
   "界面": "Interface",
@@ -2533,6 +2565,13 @@ const Map<String, String> fr = {
   "密集的短脉冲，马达弱的机型也听得见": "Impulsions courtes et rapprochées, audible même avec un moteur faible",
   "两下一组、一组比一组响，像闹钟一样": "Deux impulsions par groupe, chaque groupe plus fort, comme une alarme",
   "试听": "Essayer",
+  // —— 锁屏上的待办卡片 ——
+  "锁屏待办": "Tâches sur l’écran verrouillé",
+  "锁屏常驻": "Garder sur l’écran verrouillé",
+  "到点前这段时间，锁屏上一直挂着接下来要做的待办": "Pendant ce délai, l’écran verrouillé garde les prochaines tâches en vue",
+  "提前多久显示": "Combien de temps à l’avance",
+  "到点前这么久，卡片就挂上锁屏": "La carte apparaît sur l’écran verrouillé ce délai avant l’échéance",
+  "窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来": "Deux tâches au maximum ; rien ne s’affiche s’il n’y en a pas, et un glissement permet de la masquer un moment",
   // —— Diagnostic de synchronisation ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "L’index distant compte {total} entrées : {missing} sans fichier et {bad} illisibles{sample}",
   "（第一条：{e}）": " (premier : {e})",
@@ -3332,6 +3371,12 @@ const Map<String, String> de = {
   "后续更新的功能": "Später hinzukommende Funktionen",
   // —— 外观独立页 ——
   "一处调好，整个应用跟着变": "Einmal einstellen, die ganze App passt sich an",
+  // 三大区：外观 / 提醒 / 系统（「提醒」这个词条表里已经有了）
+  "系统": "System",
+  "外观自定义": "Darstellung anpassen",
+  "这些是你每天都会看见的东西：底栏、背景、圆角、颜色。": "Was du jeden Tag siehst: untere Leiste, Hintergrund, Ecken, Farben.",
+  "提醒响起来的样子，以及锁屏上那张常驻的待办卡片。": "Wie Erinnerungen sich melden – und die Aufgabenkarte auf dem Sperrbildschirm.",
+  "和日期有关的全局习惯。": "Globale Gewohnheiten rund um Daten.",
   "底栏": "Untere Leiste",
   "背景": "Hintergrund",
   "界面": "Oberfläche",
@@ -3359,6 +3404,13 @@ const Map<String, String> de = {
   "密集的短脉冲，马达弱的机型也听得见": "Dichte kurze Impulse – auch bei schwachem Motor spürbar",
   "两下一组、一组比一组响，像闹钟一样": "Zwei Impulse pro Gruppe, jede Gruppe lauter – wie ein Wecker",
   "试听": "Anhören",
+  // —— 锁屏上的待办卡片 ——
+  "锁屏待办": "Aufgaben auf dem Sperrbildschirm",
+  "锁屏常驻": "Auf dem Sperrbildschirm behalten",
+  "到点前这段时间，锁屏上一直挂着接下来要做的待办": "In diesem Zeitraum bleiben die nächsten Aufgaben auf dem Sperrbildschirm sichtbar",
+  "提前多久显示": "Wie weit im Voraus",
+  "到点前这么久，卡片就挂上锁屏": "So lange vor der Fälligkeit erscheint die Karte auf dem Sperrbildschirm",
+  "窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来": "Höchstens zwei Aufgaben; ohne Aufgaben wird nichts gezeigt, und seitliches Wischen blendet die Karte vorübergehend aus",
   // —— Sync-Diagnose ——
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "Der entfernte Index hat {total} Einträge: {missing} ohne Datei, {bad} nicht lesbar{sample}",
   "（第一条：{e}）": " (erste: {e})",
@@ -3504,6 +3556,8 @@ const Map<String, String> hantChars = {
   // 「强提醒的震动节奏」那批文案里的字：
   // 马达（马达弱的机型）、闹钟（闹钟一样）。
   '马': '馬', '闹': '鬧',
+  // 锁屏待办卡片那批文案里的字：常驻（繁体是「常駐」）。
+  '驻': '駐',
 };
 
 /// 词汇层面的差异（先整体替换，再逐字转换）。
@@ -3539,8 +3593,9 @@ const Map<String, String> hantPhrases = {
   // 「历」逐字会转成「歷」（歷史），但日历是「曆」；「周」表示一周时是「週」。
   '日历': '日曆',
   '一周': '一週',
-  // 「跟着」的「着」在繁体里是「著」。
+  // 「跟着」「挂着」的「着」在繁体里是「著」。
   '跟着': '跟著',
+  '挂着': '掛著',
 };
 
 /// 简体 → 繁体（词汇 + 逐字）。
