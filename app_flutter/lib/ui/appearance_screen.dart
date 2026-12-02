@@ -93,40 +93,28 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   if (!allowed)
                     _licenseNotice()
                   else ...[
-                    // —— 三大区之一：外观 ——
-                    _section(
-                      tr('外观'),
-                      tr('这些是你每天都会看见的东西：底栏、背景、圆角、颜色。'),
-                      [
-                        _group(tr('底栏'), _barGroup()),
-                        const SizedBox(height: _gap),
-                        _group(tr('背景'), const BackgroundSection()),
-                        const SizedBox(height: _gap),
-                        _group(tr('界面'), _interfaceGroup()),
-                        const SizedBox(height: _gap),
-                        _group(tr('颜色'), _colorGroup()),
-                      ],
-                    ),
-                    const SizedBox(height: 26),
-                    // —— 三大区之二：提醒 ——
-                    _section(
-                      tr('提醒'),
-                      tr('提醒响起来的样子，以及锁屏上那张常驻的待办卡片。'),
-                      [
-                        _group(tr('强提醒'), _strongGroup()),
-                        const SizedBox(height: _gap),
-                        _group(tr('锁屏待办'), _lockCardGroup()),
-                      ],
-                    ),
-                    const SizedBox(height: 26),
-                    // —— 三大区之三：系统 ——
-                    _section(
-                      tr('系统'),
-                      tr('和日期有关的全局习惯。'),
-                      [
-                        _group(tr('日历'), _calendarGroup()),
-                      ],
-                    ),
+                    // 一层盒子，不再用文字分组。
+                    //
+                    // 以前这里是「外观 / 提醒 / 系统」三大区，每个大区带一句
+                    // 说明、下面再挂组名——页面上有三分之一的字是在**分类**，
+                    // 不是在说设置本身。现在只有盒子：盒子里面自带标题，盒子
+                    // 之间只留一条间距，中间一个字都不放。
+                    //
+                    // 顺序按「每天都动的 → 偶尔动的 → 跟日期有关的」排：
+                    // 底栏、背景、界面、颜色，然后是提醒相关的两块，最后日历。
+                    _barGroup(),
+                    const SizedBox(height: _gap),
+                    const BackgroundSection(),
+                    const SizedBox(height: _gap),
+                    _interfaceGroup(),
+                    const SizedBox(height: _gap),
+                    _colorGroup(),
+                    const SizedBox(height: _gap),
+                    _strongGroup(),
+                    const SizedBox(height: _gap),
+                    _lockCardGroup(),
+                    const SizedBox(height: _gap),
+                    _calendarGroup(),
                   ],
                 ],
               ),
@@ -134,62 +122,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  /// 三大区的一区：大标题 + 一句说明 + 下面的若干子项。
-  ///
-  /// 这一层是页面上的**第一层**，比下面每个子项的标题大一档、重一档——
-  /// 六组设置平铺在同一层的时候，用户看不出哪些是一类。现在「外观 / 提醒 /
-  /// 系统」是三块，一眼就知道自己要看的东西在哪一块里。
-  Widget _section(String title, String description, List<Widget> children) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: AppColors.ink,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          description,
-          style: TextStyle(
-            fontSize: 12.5,
-            height: 1.5,
-            color: AppColors.inkSecondary,
-          ),
-        ),
-        const SizedBox(height: 14),
-        ...children,
-      ],
-    );
-  }
-
-  /// 分组标题 + 一张卡片。
-  Widget _group(String title, Widget card) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-              color: AppColors.inkTertiary,
-            ),
-          ),
-        ),
-        const SizedBox(height: _gap),
-        card,
-      ],
     );
   }
 
@@ -638,6 +570,27 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             fontSize: 11.5,
             height: 1.5,
             color: AppColors.inkTertiary,
+          ),
+        ),
+        const SizedBox(height: _gap),
+        _row(
+          title: tr('卡片底色'),
+          description: tr('跟随应用时，锁屏上的卡片和桌面上的卡片是同一档深浅'),
+          control: _ChoicePills(
+            options: [
+              for (final value in LockCardBackground.values) value.label,
+            ],
+            value: LockCardPreference.background.label,
+            onChanged: (value) async {
+              final picked = LockCardBackground.values.firstWhere(
+                (option) => option.label == value,
+                orElse: () => LockCardPreference.defaultBackground,
+              );
+              await LockCardPreference.save(background: picked);
+              if (!mounted) return;
+              setState(() {});
+              await LockCardBridge.setStyle();
+            },
           ),
         ),
       ],
@@ -1150,20 +1103,29 @@ class _BackgroundSectionState extends State<BackgroundSection> {
       animation: AppBackground.instance,
       builder: (context, _) {
         final bg = AppBackground.instance;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = !_open),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+        // 这一块也是一张**盒子**，和上下那些设置一个样。
+        //
+        // 以前它是裸的一行「设置背景 ⌄」文字：夹在一堆盒子中间，看着像没做完，
+        // 用户也找不到「背景」在哪儿。
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.card,
+            border: Border.all(color: AppColors.surfaceBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _open = !_open),
                 child: Row(
                   children: [
                     Text(
-                      tr('设置背景'),
+                      tr('背景'),
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.ink,
                       ),
@@ -1186,55 +1148,55 @@ class _BackgroundSectionState extends State<BackgroundSection> {
                   ],
                 ),
               ),
-            ),
-            if (_open) ...[
-              const SizedBox(height: 4),
-              Text(
-                tr('选一张照片当作背景；卡片和页面会变成毛玻璃，透出这张图。'),
-                style: TextStyle(
-                    fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppearanceMiniButton(
-                      label: bg.enabled ? tr('换一张') : tr('从相册选择'),
-                      busy: _busy,
-                      onTap: _pick,
-                    ),
-                  ),
-                  if (bg.enabled) ...[
-                    const SizedBox(width: 10),
+              if (_open) ...[
+                const SizedBox(height: 8),
+                Text(
+                  tr('选一张照片当作背景；卡片和页面会变成毛玻璃，透出这张图。'),
+                  style: TextStyle(
+                      fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
                     Expanded(
                       child: AppearanceMiniButton(
-                        label: tr('调整位置'),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const BackgroundEditorPage(),
+                        label: bg.enabled ? tr('换一张') : tr('从相册选择'),
+                        busy: _busy,
+                        onTap: _pick,
+                      ),
+                    ),
+                    if (bg.enabled) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: AppearanceMiniButton(
+                          label: tr('调整位置'),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BackgroundEditorPage(),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
-              if (bg.enabled) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      tr('背景模糊 {v}', args: {'v': bg.blur.toStringAsFixed(0)}),
-                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: bg.blur,
-                        min: 0,
-                        max: 24,
-                        divisions: 24,
-                        activeColor: AppColors.ink,
-                        onChanged: (value) => bg.setBlur(value),
+                ),
+                if (bg.enabled) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Text(
+                        tr('背景模糊 {v}',
+                            args: {'v': bg.blur.toStringAsFixed(0)}),
+                        style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: bg.blur,
+                          min: 0,
+                          max: 24,
+                          divisions: 24,
+                          activeColor: AppColors.ink,
+                          onChanged: (value) => bg.setBlur(value),
                       ),
                     ),
                   ],
@@ -1301,15 +1263,15 @@ class _BackgroundSectionState extends State<BackgroundSection> {
                     setState(() {});
                   },
                 ),
+                ],
               ],
             ],
-          ],
+          ),
         );
       },
     );
   }
 }
-
 /// 「恢复默认」图标（Mage Icons：循环箭头）。
 const String appearanceResetIcon =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.75 6.75h-12a4 4 0 0 0-4 4v2m16-1v2a4 4 0 0 1-4 4h-12"/><path d="m16.75 9.75l3-3l-3-3m-10 11l-3 3l3 3"/></g></svg>';

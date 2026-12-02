@@ -141,6 +141,12 @@ class MainActivity : FlutterActivity() {
                         LockCardNotifier.setHours(applicationContext, hours)
                         result.success(true)
                     }
+                    "setStyle" -> {
+                        val bg = call.argument<String>("bg")
+                        val dark = call.argument<Boolean>("dark")
+                        LockCardNotifier.setStyle(applicationContext, bg, dark)
+                        result.success(true)
+                    }
                     "resume" -> {
                         LockCardNotifier.resume(applicationContext)
                         result.success(true)

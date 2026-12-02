@@ -276,6 +276,8 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     _platformBrightness.value = dispatcher.platformBrightness;
     dispatcher.onPlatformBrightnessChanged = () {
       _platformBrightness.value = dispatcher.platformBrightness;
+      // 「跟随系统」时明暗是系统说了算：系统切了，锁屏卡片的底色也得跟着换。
+      _refreshLockCardStyle();
     };
   }
 
@@ -303,6 +305,18 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     if (!mounted) return;
     setState(() => _mode = appThemeMode.value);
     _persistThemeMode(appThemeMode.value);
+    // 锁屏那张待办卡片的底和字色跟着应用的明暗走：换了主题就通知原生重贴，
+    // 不然它要等到下一次任务变动才会换色。
+    _refreshLockCardStyle();
+  }
+
+  /// 把「现在的明暗」推给锁屏卡片。
+  ///
+  /// 只是重贴样式，不动窗口、不动闹钟，所以随便调。
+  void _refreshLockCardStyle() {
+    if (!AppearanceAccess.allowed) return;
+    if (!LockCardPreference.enabled) return;
+    unawaited(LockCardBridge.setStyle());
   }
 
   void _onRadiusChanged() {

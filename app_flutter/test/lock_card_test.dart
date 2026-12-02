@@ -32,6 +32,7 @@ void main() {
     );
     LockCardPreference.enabled = LockCardPreference.defaultEnabled;
     LockCardPreference.hours = LockCardPreference.defaultHours;
+    LockCardPreference.background = LockCardPreference.defaultBackground;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -117,6 +118,17 @@ void main() {
     ]);
 
     expect(payloadOf()['hours'], 6);
+  });
+
+  test('推送里带上底色档位和明暗：原生按这两个自己挑底和字色', () async {
+    LockCardPreference.background = LockCardBackground.glass;
+    await LockCardBridge.sync([
+      TaskItem(id: 'a', title: '一件事', dueAt: now.add(const Duration(hours: 1))),
+    ]);
+
+    final payload = payloadOf();
+    expect(payload['bg'], 'glass');
+    expect(payload['dark'], isA<bool>());
   });
 
   test('每一条都带上了到点时刻：原生要靠它算窗口', () async {
@@ -212,6 +224,22 @@ void main() {
       await LockCardPreference.load();
 
       expect(LockCardPreference.hours, LockCardPreference.defaultHours);
+    });
+
+    test('底色档位存了再读回来，还是那一档', () async {
+      await LockCardPreference.save(background: LockCardBackground.none);
+      LockCardPreference.background = LockCardPreference.defaultBackground;
+
+      await LockCardPreference.load();
+
+      expect(LockCardPreference.background, LockCardBackground.none);
+    });
+
+    test('底色的 id 认不出来就用「跟随应用」', () async {
+      expect(LockCardPreference.defaultBackground, LockCardBackground.follow);
+      expect(LockCardPreference.backgroundFromId('blur'), LockCardBackground.follow);
+      expect(LockCardPreference.backgroundFromId(null), LockCardBackground.follow);
+      expect(LockCardPreference.backgroundFromId('glass'), LockCardBackground.glass);
     });
   });
 }

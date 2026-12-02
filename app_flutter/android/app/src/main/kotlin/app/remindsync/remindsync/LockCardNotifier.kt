@@ -60,12 +60,24 @@ object LockCardNotifier {
     private const val KEY_PAYLOAD = "payload"
     private const val KEY_HOURS = "hours"
     private const val KEY_SIGNATURE = "signature"
+    private const val KEY_STYLE = "style"
 
     /** 闹钟链的动作。 */
     private const val ACTION_TICK = "app.remindsync.lockcard.TICK"
     private const val REQUEST_ALARM = 7711
 
     private const val HOUR_MILLIS = 3600_000L
+
+    /** 样式的两个键：背景档位（follow / none / glass）与明暗。 */
+    private const val STYLE_KEY_BG = "bg"
+    private const val STYLE_KEY_DARK = "dark"
+
+    /** 强调色：最近那一条的标题和时间用它，和应用里的点缀色同一档。 */
+    private val ACCENT = Color.parseColor("#F0A020")
+
+    /** 卡面上的字色：浅色底用近黑、深色底用近白（和应用里的卡面同一套）。 */
+    private val INK_LIGHT = Color.parseColor("#151515")
+    private val INK_DARK = Color.parseColor("#F2F2F2")
 
     // —— 对外的三个入口 ——
 
@@ -85,6 +97,13 @@ object LockCardNotifier {
             // 不用重新推一遍任务列表——改个数字就够了。
             val hours = parsed.optInt("hours", -1)
             if (hours >= 0) writeHours(context, hours)
+            // 卡片样式（背景 / 明暗）：同样存一份，改样式时只推这两个值。
+            parsed.optString("bg", "").takeIf { it.isNotEmpty() }?.let {
+                writeStyle(context, STYLE_KEY_BG, it)
+            }
+            if (parsed.has("dark")) {
+                writeStyle(context, STYLE_KEY_DARK, if (parsed.optBoolean("dark")) "1" else "0")
+            }
             // 应用刚启动时推过来的这一份：把「用户划掉过」忘掉。用户打开了应用，
             // 说明又想看这些待办了——划掉的那张应该重新回来。
             if (parsed.optBoolean("reset", false)) {
@@ -97,6 +116,15 @@ object LockCardNotifier {
     /** 改了提前小时数：存下，然后重算一次。 */
     fun setHours(context: Context, hours: Int) {
         writeHours(context, hours)
+        sync(context)
+    }
+
+    /** 改了卡片样式（背景 / 明暗）：存下，然后重贴一次。 */
+    fun setStyle(context: Context, bg: String?, dark: Boolean?) {
+        if (!bg.isNullOrEmpty()) writeStyle(context, STYLE_KEY_BG, bg)
+        if (dark != null) writeStyle(context, STYLE_KEY_DARK, if (dark) "1" else "0")
+        // 样式变了要强制重贴：签名只认内容，不认颜色，否则换了背景它还说「没变」。
+        forgetDismissal(context)
         sync(context)
     }
 
@@ -171,12 +199,24 @@ object LockCardNotifier {
         now: Long,
     ) {
         ensureChannel(context)
+        val dark = isDarkStyle(context)
         val views = RemoteViews(context.packageName, R.layout.lock_card)
+
+        // 整块卡的底：跟随应用 / 无背景 / 毛玻璃，明暗各一套。
+        views.setInt(
+            R.id.lock_root,
+            "setBackgroundResource",
+            backgroundResOf(styleOf(context), dark),
+        )
+
+        // 文字色：深色底上用近白，浅色底上用近黑。
+        val ink = if (dark) INK_DARK else INK_LIGHT
+
         for (index in 0..1) {
             val prefix = if (index == 0) "lock1" else "lock2"
             if (index < shown.size) {
                 views.setViewVisibility(rowId(prefix), View.VISIBLE)
-                fillRow(views, prefix, shown[index], strings, now)
+                fillRow(views, prefix, shown[index], strings, now, ink, index == 0)
             } else {
                 views.setViewVisibility(rowId(prefix), View.GONE)
             }
@@ -196,14 +236,14 @@ object LockCardNotifier {
             .setContentTitle("RemindSync")
             .setContentText(shown.firstOrNull()?.optString("title") ?: "")
             .setCustomContentView(views)
-            // 展开态用同一份视图：锁屏上系统默认摊开的正是这一块，两张卡都在。
+            // 展开态用同一份视图：锁屏上系统默认摊开的正是这一块，两行都在。
             .setCustomBigContentView(views)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setContentIntent(pending)
-            // 点一下进应用，卡片随之消失。
-            .setAutoCancel(true)
-            // 不是 ongoing：用户左右一划就能把它收起来。
-            .setOngoing(false)
+            // 点一下进应用；卡片本身靠窗口自己撤，不靠「点掉」。
+            .setAutoCancel(false)
+            // **常驻**：锁屏上就在那儿，左右滑动滑不掉。
+            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -212,61 +252,43 @@ object LockCardNotifier {
         NotificationManagerCompatProxy.notify(context, NOTIFICATION_ID, notification)
     }
 
-    /** 往一行里填：标题、时间行、优先级色条、提醒数。 */
+    /** 往一行里填：色胶囊、标题、右侧时间。 */
     private fun fillRow(
         views: RemoteViews,
         prefix: String,
         task: JSONObject,
         strings: JSONObject,
         now: Long,
+        ink: Int,
+        highlight: Boolean,
     ) {
         views.setTextViewText(id(prefix, "title"), task.optString("title"))
-        val meta = metaFor(task, now, strings)
-        views.setTextViewText(id(prefix, "meta"), meta)
+        views.setTextViewText(id(prefix, "time"), timeTextOf(task, now, strings))
 
-        val count = task.optInt("count", 0)
-        val countVisible = if (count > 0) View.VISIBLE else View.GONE
-        views.setTextViewText(id(prefix, "count"), if (count > 0) count.toString() else "")
-        views.setViewVisibility(id(prefix, "count"), countVisible)
-        views.setViewVisibility(id(prefix, "bell"), countVisible)
+        // 最近那一条用强调色，其余用正文色：参考稿里第一行就是橙色的，
+        // 一眼能看出「马上要做的」是哪一条。
+        views.setTextColor(id(prefix, "title"), if (highlight) ACCENT else ink)
+        views.setTextColor(id(prefix, "time"), if (highlight) ACCENT else ink)
 
-        // 和应用卡片一样：逾期用警告三角，正常用时钟。
-        val overdue = task.optLong("dueAt", 0L) < now
-        views.setViewVisibility(id(prefix, "warn"), if (overdue) View.VISIBLE else View.GONE)
-        views.setViewVisibility(id(prefix, "clock"), if (!overdue) View.VISIBLE else View.GONE)
-
-        // 强提醒只改颜色：把那颗铃铛染红，和应用内卡片一致。
-        val strong = task.optBoolean("strong", false)
-        val bellColor = if (strong) Color.parseColor("#E5484D") else Color.TRANSPARENT
-        views.setInt(id(prefix, "bell"), "setColorFilter", bellColor)
-
-        // 用户可以在外观里改四个优先级颜色，快照里带了十六进制值。
+        // 色胶囊：用户在「外观」里改过的优先级颜色直接用，读不到就用字色。
         val custom = task.optString("priorityColor")
-        if (custom.startsWith("#") && custom.length == 7) {
-            val color = Color.parseColor(custom)
-            for (bar in barIds(prefix)) {
-                views.setInt(bar, "setColorFilter", color)
-            }
+        val color = if (custom.startsWith("#") && custom.length == 7) {
+            runCatching { Color.parseColor(custom) }.getOrNull() ?: ink
+        } else {
+            ink
         }
-        val wanted = when (task.optString("priority")) {
-            "high" -> 0
-            "medium" -> 1
-            "low" -> 2
-            else -> 3
-        }
-        for ((slot, bar) in barIds(prefix).withIndex()) {
-            views.setViewVisibility(bar, if (slot == wanted) View.VISIBLE else View.GONE)
-        }
+        views.setInt(id(prefix, "bar"), "setColorFilter", color)
     }
 
     /**
-     * 卡片时间行：逾期 / 今天 / 明天 / 某月某日 + 时分，重复任务前面加规则名。
+     * 右侧那一列的时间：今天只给「10:00」，明天给「明天 10:00」，
+     * 更远给「9月3日 10:00」。
      *
-     * 和 Dart 那边（`WidgetBridge.metaFor`）是同一套口径——但这里**必须自己算**：
+     * 和 Dart 那边（`WidgetBridge.metaFor`）同一个口径，但这里**必须自己算**：
      * 应用可能好几天没开过，Dart 推过来的那串文字早就过期了（「明天 09:00」
      * 过了午夜就变成昨天）。格式串由 Dart 翻译好传过来，这里只负责替换。
      */
-    private fun metaFor(task: JSONObject, now: Long, strings: JSONObject): String {
+    private fun timeTextOf(task: JSONObject, now: Long, strings: JSONObject): String {
         val due = task.optLong("dueAt", 0L)
         val clock = clockOf(due)
         val dueCalendar = calendarOf(due)
@@ -274,30 +296,25 @@ object LockCardNotifier {
 
         val sameDay = dueCalendar.get(Calendar.YEAR) == nowCalendar.get(Calendar.YEAR) &&
             dueCalendar.get(Calendar.DAY_OF_YEAR) == nowCalendar.get(Calendar.DAY_OF_YEAR)
-        val tomorrow = calendarOf(now + 24L * HOUR_MILLIS)
+        if (sameDay) return clock
 
-        val body = when {
-            due < now -> fill(
-                strings.optString("overdue", "逾期 · {clock}"),
-                mapOf("clock" to clock),
-            )
-            sameDay -> clock
-            dueCalendar.get(Calendar.YEAR) == tomorrow.get(Calendar.YEAR) &&
-                dueCalendar.get(Calendar.DAY_OF_YEAR) == tomorrow.get(Calendar.DAY_OF_YEAR) -> fill(
+        val tomorrow = calendarOf(now + 24L * HOUR_MILLIS)
+        if (dueCalendar.get(Calendar.YEAR) == tomorrow.get(Calendar.YEAR) &&
+            dueCalendar.get(Calendar.DAY_OF_YEAR) == tomorrow.get(Calendar.DAY_OF_YEAR)
+        ) {
+            return fill(
                 strings.optString("tomorrow", "明天 {clock}"),
                 mapOf("clock" to clock),
             )
-            else -> fill(
-                strings.optString("date", "{month}月{day}日 {clock}"),
-                mapOf(
-                    "month" to (dueCalendar.get(Calendar.MONTH) + 1).toString(),
-                    "day" to dueCalendar.get(Calendar.DAY_OF_MONTH).toString(),
-                    "clock" to clock,
-                ),
-            )
         }
-        val repeat = task.optString("repeat", "")
-        return if (repeat.isEmpty()) body else "$repeat · $body"
+        return fill(
+            strings.optString("date", "{month}月{day}日 {clock}"),
+            mapOf(
+                "month" to (dueCalendar.get(Calendar.MONTH) + 1).toString(),
+                "day" to dueCalendar.get(Calendar.DAY_OF_MONTH).toString(),
+                "clock" to clock,
+            ),
+        )
     }
 
     private fun fill(template: String, values: Map<String, String>): String {
@@ -323,8 +340,10 @@ object LockCardNotifier {
     // —— 内容签名：判断「这一张是不是刚才那张」 ——
 
     /**
-     * 签名里带了时间行：一条待办到点时，时间行从「18:00」变成「逾期 · 18:00」，
-     * 那时候卡片应该重新出现一次——到点了，该看了。
+     * 签名：内容的指纹。
+     *
+     * 卡片是常驻的（滑不掉），这一条只用来**避免重复贴同一张**——同一份内容
+     * 每来一次同步就重贴一次，会在通知栏闪一下。
      */
     private fun signatureOf(shown: List<JSONObject>, now: Long, strings: JSONObject): String {
         val buffer = StringBuilder()
@@ -333,7 +352,7 @@ object LockCardNotifier {
                 .append('|')
                 .append(task.optLong("dueAt", 0L))
                 .append('|')
-                .append(metaFor(task, now, strings))
+                .append(timeTextOf(task, now, strings))
                 .append(';')
         }
         return buffer.toString()
@@ -455,32 +474,53 @@ object LockCardNotifier {
         manager.createNotificationChannel(channel)
     }
 
+    // —— 样式：背景档位 + 明暗 ——
+
+    /** 读样式：`follow`（跟随应用）/ `none`（无背景）/ `glass`（毛玻璃）。 */
+    private fun styleOf(context: Context): String {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_BG, null)
+        return raw ?: "follow"
+    }
+
+    /** 应用现在是深色还是浅色（Dart 那边算好推过来的）。 */
+    private fun isDarkStyle(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_DARK, "0") == "1"
+
+    private fun writeStyle(context: Context, key: String, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, value)
+            .apply()
+    }
+
+    /** 按「背景档位 + 明暗」挑一张底。 */
+    private fun backgroundResOf(style: String, dark: Boolean): Int = when (style) {
+        "none" -> R.drawable.lock_card_bg_none
+        "glass" -> if (dark) {
+            R.drawable.lock_card_bg_glass_dark
+        } else {
+            R.drawable.lock_card_bg_glass_light
+        }
+        else -> if (dark) {
+            R.drawable.lock_card_bg_follow_dark
+        } else {
+            R.drawable.lock_card_bg_follow_light
+        }
+    }
+
     // —— 布局 id ——
 
     private fun id(prefix: String, name: String): Int = when (name) {
         "title" -> if (prefix == "lock1") R.id.lock1_title else R.id.lock2_title
-        "meta" -> if (prefix == "lock1") R.id.lock1_meta else R.id.lock2_meta
-        "warn" -> if (prefix == "lock1") R.id.lock1_warn else R.id.lock2_warn
-        "clock" -> if (prefix == "lock1") R.id.lock1_clock else R.id.lock2_clock
-        "bell" -> if (prefix == "lock1") R.id.lock1_bell else R.id.lock2_bell
-        "count" -> if (prefix == "lock1") R.id.lock1_count else R.id.lock2_count
+        "time" -> if (prefix == "lock1") R.id.lock1_time else R.id.lock2_time
+        "bar" -> if (prefix == "lock1") R.id.lock1_bar else R.id.lock2_bar
         else -> 0
     }
 
     private fun rowId(prefix: String): Int =
         if (prefix == "lock1") R.id.lock_row1 else R.id.lock_row2
-
-    private fun barIds(prefix: String): IntArray = if (prefix == "lock1") {
-        intArrayOf(
-            R.id.lock1_bar_high, R.id.lock1_bar_medium,
-            R.id.lock1_bar_low, R.id.lock1_bar_none,
-        )
-    } else {
-        intArrayOf(
-            R.id.lock2_bar_high, R.id.lock2_bar_medium,
-            R.id.lock2_bar_low, R.id.lock2_bar_none,
-        )
-    }
 }
 
 /**

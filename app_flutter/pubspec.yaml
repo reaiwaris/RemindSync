@@ -1,7 +1,7 @@
 name: remindsync
 description: RemindSync 鈥?encrypted reminders, mirrored to your own WebDAV drive.
 publish_to: 'none'
-version: 1.86.48+1933
+version: 1.86.49+1934
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

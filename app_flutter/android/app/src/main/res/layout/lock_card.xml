@@ -1,244 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 锁屏上的待办卡片：和应用里的待办卡同构——圆角卡 + 优先级色条 + 标题 +
-     时间行。最多两张（上面一张、下面一张），只有一张时下面那张整条隐藏。
+<!-- 锁屏上的待办卡片。
 
-     和桌面小组件那几张布局是同一套画法（同一个 widget_card_small 底、
-     同一根色条），所以锁屏上看到的和应用里看到的不会是两个样子。 -->
+     样式和应用里的待办卡一致：**一整块圆角卡**，里面按行排——
+     左边一根优先级色胶囊、中间标题、右边时间。
+
+     以前这里是一行一张小卡（各自圆角、各自留白），两行叠在一起像两张贴纸，
+     锁屏上很碎。现在是一块卡装两行，行距固定，整块只有一个圆角。
+
+     背景由 Kotlin 侧按「跟随应用 / 无背景 / 毛玻璃」换 drawable，见 lock_card_bg_*。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/lock_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:background="@drawable/lock_card_bg_follow_light"
+    android:orientation="vertical"
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="14dp">
 
     <LinearLayout
         android:id="@+id/lock_row1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/widget_card_small"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="9dp"
-        android:paddingBottom="9dp">
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp">
 
-        <FrameLayout
-            android:layout_width="8dp"
-            android:layout_height="match_parent"
-            android:minHeight="34dp">
+        <ImageView
+            android:id="@+id/lock1_bar"
+            android:layout_width="11dp"
+            android:layout_height="36dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_bar_pill" />
 
-            <ImageView
-                android:id="@+id/lock1_bar_high"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock1_bar_medium"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock1_bar_low"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock1_bar_none"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="visible" />
-        </FrameLayout>
-
-        <LinearLayout
+        <TextView
+            android:id="@+id/lock1_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="14dp"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="21sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/lock1_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/widget_text"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/lock1_warn"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="0dp"
-                    android:layout_marginEnd="5dp"
-                    android:src="@drawable/ic_widget_warning"
-                    android:visibility="gone" />
-                <ImageView
-                    android:id="@+id/lock1_clock"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="0dp"
-                    android:layout_marginEnd="5dp"
-                    android:src="@drawable/ic_widget_clock" />
-                <TextView
-                    android:id="@+id/lock1_meta"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="@color/widget_text_dim"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/lock1_bell"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="4dp"
-                    android:src="@drawable/ic_widget_bell"
-                    android:visibility="gone" />
-                <TextView
-                    android:id="@+id/lock1_count"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/widget_text_dim"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </LinearLayout>
+        <TextView
+            android:id="@+id/lock1_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textColor="@color/widget_text"
+            android:textSize="19sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/lock_row2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/widget_card_small"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="9dp"
-        android:paddingBottom="9dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
         android:visibility="gone">
 
-        <FrameLayout
-            android:layout_width="8dp"
-            android:layout_height="match_parent"
-            android:minHeight="34dp">
+        <ImageView
+            android:id="@+id/lock2_bar"
+            android:layout_width="11dp"
+            android:layout_height="36dp"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_bar_pill" />
 
-            <ImageView
-                android:id="@+id/lock2_bar_high"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock2_bar_medium"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock2_bar_low"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="gone" />
-            <ImageView
-                android:id="@+id/lock2_bar_none"
-                android:layout_width="8dp"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_bar_pill"
-                android:scaleType="fitXY"
-                android:visibility="visible" />
-        </FrameLayout>
-
-        <LinearLayout
+        <TextView
+            android:id="@+id/lock2_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="14dp"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="21sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/lock2_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/widget_text"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/lock2_warn"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="0dp"
-                    android:layout_marginEnd="5dp"
-                    android:src="@drawable/ic_widget_warning"
-                    android:visibility="gone" />
-                <ImageView
-                    android:id="@+id/lock2_clock"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="0dp"
-                    android:layout_marginEnd="5dp"
-                    android:src="@drawable/ic_widget_clock" />
-                <TextView
-                    android:id="@+id/lock2_meta"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="@color/widget_text_dim"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/lock2_bell"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="4dp"
-                    android:src="@drawable/ic_widget_bell"
-                    android:visibility="gone" />
-                <TextView
-                    android:id="@+id/lock2_count"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/widget_text_dim"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-        </LinearLayout>
+        <TextView
+            android:id="@+id/lock2_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textColor="@color/widget_text"
+            android:textSize="19sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

@@ -29,9 +29,42 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import '../ui/theme.dart';
 import 'appearance_access.dart';
 import 'preferences.dart';
 import 'widget_bridge.dart';
+
+/// 锁屏卡片的底色。
+///
+/// 参考稿里给了两张：一张**没有底**（字和色胶囊直接浮在壁纸上），一张有底。
+/// 这里做成三档，用户自己挑——默认「跟随应用」，卡片底色和应用里的卡片是
+/// 同一档明暗，锁屏和桌面看起来是一套东西。
+enum LockCardBackground {
+  /// 跟随应用：底色和明暗都跟应用里的卡片一致。
+  follow,
+
+  /// 无背景：只有字和色胶囊，透出壁纸。
+  none,
+
+  /// 毛玻璃：半透明的底，壁纸透出来一点。
+  glass,
+}
+
+extension LockCardBackgroundInfo on LockCardBackground {
+  /// 存进偏好里的标识（英文，跨语言稳定）。
+  String get id => switch (this) {
+        LockCardBackground.follow => 'follow',
+        LockCardBackground.none => 'none',
+        LockCardBackground.glass => 'glass',
+      };
+
+  /// 界面上显示的名字。
+  String get label => switch (this) {
+        LockCardBackground.follow => tr('跟随应用'),
+        LockCardBackground.none => tr('无背景'),
+        LockCardBackground.glass => tr('毛玻璃'),
+      };
+}
 
 /// 锁屏卡片的两项设置：开不开、提前多久。
 class LockCardPreference {
@@ -40,6 +73,7 @@ class LockCardPreference {
   /// 偏好里的 key。
   static const String enabledKey = 'lock_card_enabled';
   static const String hoursKey = 'lock_card_hours';
+  static const String backgroundKey = 'lock_card_background';
 
   /// 默认：开，提前 3 小时。
   ///
@@ -47,6 +81,9 @@ class LockCardPreference {
   /// 激活后的能力（没激活时根本不会发通知），不会误伤免费用户。
   static const bool defaultEnabled = true;
   static const int defaultHours = 3;
+
+  /// 默认背景：跟随应用。
+  static const LockCardBackground defaultBackground = LockCardBackground.follow;
 
   /// 提前量可选的几档（小时）。
   ///
@@ -57,6 +94,7 @@ class LockCardPreference {
   /// 当前生效值。
   static bool enabled = defaultEnabled;
   static int hours = defaultHours;
+  static LockCardBackground background = defaultBackground;
 
   /// 读当前设置。
   static Future<void> load() async {
@@ -65,17 +103,32 @@ class LockCardPreference {
     final rawHours = await PrefsBackend.read(hoursKey);
     final parsed = int.tryParse(rawHours ?? '');
     hours = hoursOptions.contains(parsed) ? parsed! : defaultHours;
+    background = backgroundFromId(await PrefsBackend.read(backgroundKey));
+  }
+
+  /// 按 id 找回背景档位；认不出来就用默认。
+  static LockCardBackground backgroundFromId(String? raw) {
+    for (final value in LockCardBackground.values) {
+      if (value.id == raw) return value;
+    }
+    return defaultBackground;
   }
 
   /// 存当前设置。
-  static Future<void> save({bool? enabled, int? hours}) async {
+  static Future<void> save({
+    bool? enabled,
+    int? hours,
+    LockCardBackground? background,
+  }) async {
     if (enabled != null) LockCardPreference.enabled = enabled;
     if (hours != null) LockCardPreference.hours = hours;
+    if (background != null) LockCardPreference.background = background;
     await PrefsBackend.write(
       enabledKey,
       LockCardPreference.enabled ? '1' : '0',
     );
     await PrefsBackend.write(hoursKey, '${LockCardPreference.hours}');
+    await PrefsBackend.write(backgroundKey, LockCardPreference.background.id);
   }
 }
 
@@ -131,13 +184,15 @@ class LockCardBridge {
     final payload = jsonEncode(<String, Object?>{
       'hours': hours,
       'reset': resetDismissal,
+      // 样式：底色档位 + 应用现在是深还是浅。原生按这两个自己挑底和字色。
+      'bg': LockCardPreference.background.id,
+      'dark': AppColors.isDark,
       'tasks': <Map<String, Object?>>[
         for (final task in candidates.take(_maxCandidates))
           WidgetBridge.rowFor(task, now),
       ],
       // 原生那边没有 i18n：时间行的格式串在这里翻好传过去。
       'strings': <String, String>{
-        'overdue': tr('逾期 · {clock}'),
         'tomorrow': tr('明天 {clock}'),
         'date': tr('{month}月{day}日 {clock}'),
       },
@@ -158,6 +213,20 @@ class LockCardBridge {
       // 非 Android：没有锁屏卡片这回事。
     } on PlatformException {
       // 原生还没接上：忽略，不能因此把整页崩掉。
+    }
+  }
+
+  /// 只改了样式（背景档位 / 明暗）：不用重推任务列表。
+  static Future<void> setStyle() async {
+    try {
+      await _channel.invokeMethod<void>('setStyle', <String, Object?>{
+        'bg': LockCardPreference.background.id,
+        'dark': AppColors.isDark,
+      });
+    } on MissingPluginException {
+      // 同上。
+    } on PlatformException {
+      // 同上。
     }
   }
 

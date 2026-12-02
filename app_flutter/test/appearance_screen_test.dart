@@ -47,6 +47,7 @@ void main() {
     // 锁屏卡片的两项设置同样是全局静态值。
     LockCardPreference.enabled = LockCardPreference.defaultEnabled;
     LockCardPreference.hours = LockCardPreference.defaultHours;
+    LockCardPreference.background = LockCardPreference.defaultBackground;
     for (final entry in PriorityColors.defaults.entries) {
       PriorityColors.values[entry.key] = entry.value;
     }
@@ -68,6 +69,7 @@ void main() {
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
     LockCardPreference.enabled = LockCardPreference.defaultEnabled;
     LockCardPreference.hours = LockCardPreference.defaultHours;
+    LockCardPreference.background = LockCardPreference.defaultBackground;
   });
 
   void usePhoneViewport(WidgetTester tester) {
@@ -108,40 +110,32 @@ void main() {
     expect(find.text('一处调好，整个应用跟着变'), findsOneWidget);
   });
 
-  testWidgets('独立页分三大区：外观 / 提醒 / 系统', (tester) async {
+  testWidgets('页面只用盒子分组：盒子自己带标题，盒子之间不放文字', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(buildAppearancePage());
     await tester.pumpAndSettle();
 
-    for (final section in ['外观', '提醒', '系统']) {
-      expect(find.text(section), findsOneWidget, reason: '缺少「$section」这一大区');
+    // 每一块盒子自己的标题。
+    for (final title in [
+      '样式',
+      '背景',
+      '圆角',
+      '优先级颜色',
+      '震动节奏',
+      '锁屏常驻',
+      '每周从哪天开始',
+    ]) {
+      expect(find.text(title), findsWidgets, reason: '缺少盒子「$title」');
     }
-    // 每个大区都有一句人话说明。
-    for (final hint in [
+
+    // 以前页面上有三分之一的字是在**分类**（大区标题 + 一句说明 + 组名）。
+    // 现在这些都不该出现，只剩盒子。
+    for (final removed in [
       '这些是你每天都会看见的东西：底栏、背景、圆角、颜色。',
       '提醒响起来的样子，以及锁屏上那张常驻的待办卡片。',
       '和日期有关的全局习惯。',
     ]) {
-      expect(find.text(hint), findsOneWidget, reason: '缺少说明「$hint」');
-    }
-  });
-
-  testWidgets('七个子项都在：底栏 / 背景 / 界面 / 颜色 / 强提醒 / 锁屏待办 / 日历',
-      (tester) async {
-    usePhoneViewport(tester);
-    await tester.pumpWidget(buildAppearancePage());
-    await tester.pumpAndSettle();
-
-    for (final group in [
-      '底栏',
-      '背景',
-      '界面',
-      '颜色',
-      '强提醒',
-      '锁屏待办',
-      '日历',
-    ]) {
-      expect(find.text(group), findsOneWidget, reason: '缺少「$group」这一项');
+      expect(find.text(removed), findsNothing, reason: '不该再有分类说明「$removed」');
     }
   });
 
@@ -293,6 +287,38 @@ void main() {
       final setHours = calls.where((c) => c.method == 'setHours').toList();
       expect(setHours, hasLength(1));
       expect(setHours.first.arguments, 6);
+    });
+
+    testWidgets('卡片底色三档都在，选一个就存下来并让原生重贴', (tester) async {
+      usePhoneViewport(tester);
+      final calls = <MethodCall>[];
+      const channel = MethodChannel('app.remindsync/lockcard');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(buildAppearancePage());
+      await tester.pumpAndSettle();
+
+      expect(find.text('卡片底色'), findsOneWidget);
+      for (final label in ['跟随应用', '无背景', '毛玻璃']) {
+        expect(find.text(label), findsWidgets, reason: '缺少「$label」这一档');
+      }
+      expect(LockCardPreference.background, LockCardBackground.follow);
+
+      await tester.tap(find.text('毛玻璃').last);
+      await tester.pumpAndSettle();
+
+      expect(LockCardPreference.background, LockCardBackground.glass);
+      final setStyle = calls.where((c) => c.method == 'setStyle').toList();
+      expect(setStyle, hasLength(1), reason: '换底色要通知原生重贴，不能只存下来');
+      final args = setStyle.first.arguments as Map<Object?, Object?>;
+      expect(args['bg'], 'glass');
+      expect(args['dark'], isA<bool>());
     });
   });
 

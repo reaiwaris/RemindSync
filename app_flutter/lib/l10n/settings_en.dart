@@ -570,6 +570,12 @@ final Map<String, String> settingsEn = {
       'The card goes up this long before a todo is due',
   '窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来':
       'At most two todos in view; nothing is shown when there is none, and you can swipe it away for now',
+  '卡片底色': 'Card background',
+  '跟随应用时，锁屏上的卡片和桌面上的卡片是同一档深浅':
+      'When it follows the app, the lock-screen card is exactly as light or dark as the cards in the app',
+  '跟随应用': 'Follow the app',
+  '无背景': 'No background',
+  '毛玻璃': 'Frosted glass',
   // —— 同步诊断：远端记录拉不下来时把数字说出来 ——
   '远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}':
       '{total} entries in the remote index: {missing} had no file, '
