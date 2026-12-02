@@ -512,21 +512,25 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     }
   }
 
-  /// 「锁屏待办」组：锁屏上常驻的那张待办卡片。
+  /// 「锁屏待办」组：锁屏上那张待办卡片。
   ///
   /// 它是**提醒**的一部分，和强提醒是同一类事：「到点了怎么告诉你」。
   ///
-  ///  * 开关：要不要在锁屏上常驻；
-  ///  * 提前多久：到点前这么久，卡片就挂上锁屏。
+  /// ## 为什么要「添加一次」
   ///
-  /// 窗口里没有待办时卡片自己撤掉；用户左右一划可以先把它收起来，内容没变
-  /// 就不会再冒出来。
+  /// 这张卡片是**锁屏小组件**，不是通知。通知的外观由各家系统画——圆角、
+  /// 内边距、字号都不一样，同一份内容在不同手机上差得很远；小组件是我们自己的
+  /// 布局，样子可控。代价是 Android 不允许应用自己往锁屏上塞小组件，得用户
+  /// 在锁屏的编辑界面里添加一次。所以这一组下面写清楚怎么加。
+  ///
+  ///  * 开关：要不要在锁屏上显示（关掉就整块空着）；
+  ///  * 提前多久：到点前这么久，卡片开始显示那条待办。
   Widget _lockCardGroup() {
     final enabled = LockCardPreference.enabled;
     return _card([
       _switchRow(
-        title: tr('锁屏常驻'),
-        description: tr('到点前这段时间，锁屏上一直挂着接下来要做的待办'),
+        title: tr('锁屏待办'),
+        description: tr('到点前这段时间，锁屏上显示接下来要做的待办'),
         value: enabled,
         onChanged: (value) async {
           await LockCardPreference.save(enabled: value);
@@ -543,7 +547,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         const SizedBox(height: _gap),
         _row(
           title: tr('提前多久显示'),
-          description: tr('到点前这么久，卡片就挂上锁屏'),
+          description: tr('到点前这么久，卡片开始显示这一条'),
           control: _ChoicePills(
             options: [
               for (final hours in LockCardPreference.hoursOptions)
@@ -565,7 +569,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          tr('窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来'),
+          tr('窗口里最多显示两条；没有待办时卡片空着'),
           style: TextStyle(
             fontSize: 11.5,
             height: 1.5,
@@ -593,8 +597,65 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             },
           ),
         ),
+        const SizedBox(height: _gap),
+        _howToAdd(),
       ],
     ]);
+  }
+
+  /// 怎么把这块卡片放到锁屏上。
+  ///
+  /// 这一步**只能用户自己做**：Android 不允许应用自己往锁屏上塞小组件。
+  /// 不写清楚，用户打开这个开关之后会发现「什么都没发生」。
+  Widget _howToAdd() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
+      decoration: BoxDecoration(
+        color: AppColors.settingsSurfaceRaised,
+        borderRadius: AppRadius.control,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 15,
+                color: AppColors.inkSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                tr('怎么放到锁屏上'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('锁屏界面 → 长按空白处 → 添加小组件 → 选 RemindSync。只需要加一次，之后卡片自己跟着待办更新。'),
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.55,
+              color: AppColors.inkSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('需要 Android 14 及以上，并且系统支持锁屏小组件。'),
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.5,
+              color: AppColors.inkTertiary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// 「颜色」组：优先级颜色（高 / 中 / 低 / 无）。

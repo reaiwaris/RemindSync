@@ -122,7 +122,7 @@ void main() {
       '圆角',
       '优先级颜色',
       '震动节奏',
-      '锁屏常驻',
+      '锁屏待办',
       '每周从哪天开始',
     ]) {
       expect(find.text(title), findsWidgets, reason: '缺少盒子「$title」');
@@ -228,15 +228,29 @@ void main() {
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      expect(find.text('锁屏常驻'), findsOneWidget);
-      expect(find.text('到点前这段时间，锁屏上一直挂着接下来要做的待办'), findsOneWidget);
+      expect(find.text('锁屏待办'), findsOneWidget);
+      expect(find.text('到点前这段时间，锁屏上显示接下来要做的待办'), findsOneWidget);
       expect(find.text('提前多久显示'), findsOneWidget);
       // 几档提前量都在。
       for (final hours in LockCardPreference.hoursOptions) {
         expect(find.text('$hours 小时'), findsOneWidget, reason: '缺少「$hours 小时」这一档');
       }
-      expect(find.text('窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来'),
-          findsOneWidget);
+      expect(find.text('窗口里最多显示两条；没有待办时卡片空着'), findsOneWidget);
+    });
+
+    testWidgets('写清楚要在锁屏上添加一次，并说明系统要求', (tester) async {
+      usePhoneViewport(tester);
+      await tester.pumpWidget(buildAppearancePage());
+      await tester.pumpAndSettle();
+
+      // 这张卡片是锁屏小组件：Android 不允许应用自己往锁屏上塞，
+      // 必须由用户添加一次。不写清楚，用户打开开关后会发现「什么都没发生」。
+      expect(find.text('怎么放到锁屏上'), findsOneWidget);
+      expect(
+        find.text('锁屏界面 → 长按空白处 → 添加小组件 → 选 RemindSync。只需要加一次，之后卡片自己跟着待办更新。'),
+        findsOneWidget,
+      );
+      expect(find.text('需要 Android 14 及以上，并且系统支持锁屏小组件。'), findsOneWidget);
     });
 
     testWidgets('关掉开关：存下来，并且告诉原生把卡片收起来', (tester) async {

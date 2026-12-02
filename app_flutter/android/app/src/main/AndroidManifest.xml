@@ -96,6 +96,24 @@
             </intent-filter>
         </receiver>
 
+        <!-- 锁屏小组件：`widgetCategory="keyguard"`（见 res/xml/lock_widget_info.xml），
+             只出现在锁屏的小组件选择器里，不进桌面列表。
+
+             为什么是小组件而不是通知：通知的外观由各家系统画，圆角、内边距、
+             字号全不一样；小组件是我们自己的 RemoteViews，样子可控。代价是
+             用户得在锁屏上添加一次——Android 不允许应用自己往锁屏上塞。 -->
+        <receiver
+            android:name=".LockWidgetProvider"
+            android:label="RemindSync 锁屏待办"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lock_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".QuickReminderReceiver"
             android:exported="false" />

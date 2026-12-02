@@ -389,6 +389,9 @@ class MainActivity : FlutterActivity() {
         // 应用内更新下载的 APK 装完就没用了，启动时把旧版本清掉：
         // 不清的话每更新一版就多留一个 60MB 多的包，几十版下来几个 GB。
         ApkInstaller.cleanupOldApks(applicationContext, onlyOlderToInstalled = true)
+        // 1.86.48 / 1.86.49 的锁屏卡片是通知做的，渠道还留在系统设置里。
+        // 现在改成小组件了，那条渠道点了没反应，启动时清掉。
+        LockCardNotifier.deleteLegacyChannel(applicationContext)
     }
 
     override fun onNewIntent(intent: Intent) {

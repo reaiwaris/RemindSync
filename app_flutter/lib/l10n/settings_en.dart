@@ -560,16 +560,27 @@ final Map<String, String> settingsEn = {
   '两下一组、一组比一组响，像闹钟一样':
       'Two pulses per group, each group louder — like an alarm',
   '试听': 'Preview',
-  // —— 锁屏上的待办卡片 ——
+  // —— 锁屏上的待办卡片（锁屏小组件）——
   '锁屏待办': 'Lock screen todos',
   '锁屏常驻': 'Keep on the lock screen',
+  '到点前这段时间，锁屏上显示接下来要做的待办':
+      'During that lead time the lock screen shows the todos coming up',
   '到点前这段时间，锁屏上一直挂着接下来要做的待办':
       'During that lead time the lock screen keeps the upcoming todos in view',
   '提前多久显示': 'How far ahead',
+  '到点前这么久，卡片开始显示这一条':
+      'The card starts showing this todo this long before it is due',
   '到点前这么久，卡片就挂上锁屏':
       'The card goes up this long before a todo is due',
+  '窗口里最多显示两条；没有待办时卡片空着':
+      'At most two todos; with none, the card stays empty',
   '窗口里最多显示两条；没有待办就不显示，左右一划可以先收起来':
       'At most two todos in view; nothing is shown when there is none, and you can swipe it away for now',
+  '怎么放到锁屏上': 'How to put it on the lock screen',
+  '锁屏界面 → 长按空白处 → 添加小组件 → 选 RemindSync。只需要加一次，之后卡片自己跟着待办更新。':
+      'Lock screen → long-press empty space → Add widget → pick RemindSync. You only add it once; after that the card follows your todos by itself.',
+  '需要 Android 14 及以上，并且系统支持锁屏小组件。':
+      'Needs Android 14 or later, and a system that supports lock-screen widgets.',
   '卡片底色': 'Card background',
   '跟随应用时，锁屏上的卡片和桌面上的卡片是同一档深浅':
       'When it follows the app, the lock-screen card is exactly as light or dark as the cards in the app',
