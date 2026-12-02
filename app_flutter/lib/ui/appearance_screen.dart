@@ -64,6 +64,44 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 读的是 [StrongVibrationPreference.selected]（启动时读好的），写的是存储值。
   late StrongVibrationPattern _vibration = StrongVibrationPreference.selected;
 
+  /// 「显示在其他应用上层」有没有给。
+  ///
+  /// null = 还没问到（首帧）；false 时页面上那颗「去授权」才出现。锁屏卡片是
+  /// 从后台拉起的页面，没有这个权限 Android 10+ 根本不让它出现。
+  bool? _overlayAllowed;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshOverlay();
+  }
+
+  Future<void> _refreshOverlay() async {
+    try {
+      final allowed =
+          await _reminderChannel.invokeMethod<bool>('canOverlay') ?? false;
+      if (!mounted) return;
+      setState(() => _overlayAllowed = allowed);
+    } on Object {
+      // 非 Android，或者原生还没接上：当作没有，页面上给「去授权」。
+      if (!mounted) return;
+      setState(() => _overlayAllowed = false);
+    }
+  }
+
+  /// 跳系统设置让用户开「显示在其他应用上层」，回来之后再问一次。
+  Future<void> _requestOverlay() async {
+    Haptics.select();
+    try {
+      await _reminderChannel.invokeMethod<void>('requestOverlay');
+    } on Object {
+      // 打不开设置页就算了：文案里已经写了去哪儿开。
+    }
+    // 用户可能开了也可能没开，回来重新问一次。
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await _refreshOverlay();
+  }
+
   @override
   Widget build(BuildContext context) {
     final allowed = AppearanceAccess.allowed;
@@ -598,16 +636,23 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ),
         const SizedBox(height: _gap),
-        _howToAdd(),
+        _lockCardNeeds(),
       ],
     ]);
   }
 
-  /// 怎么把这块卡片放到锁屏上。
+  /// 把卡片挂到锁屏上还差什么。
   ///
-  /// 这一步**只能用户自己做**：Android 不允许应用自己往锁屏上塞小组件。
-  /// 不写清楚，用户打开这个开关之后会发现「什么都没发生」。
-  Widget _howToAdd() {
+  /// 这一块卡片是**自己画的、盖在锁屏上的页面**（不是通知，也不是小组件），
+  /// 所以有两个前提：
+  ///
+  ///  * 「显示在其他应用上层」：Android 10 起，没有这个权限就不允许从后台
+  ///    拉起页面——卡片根本不会出现；
+  ///  * 系统别把应用后台杀掉：ColorOS 这类 ROM 默认会杀，得让用户自己去
+  ///    「允许后台运行 / 自启动」。
+  ///
+  /// 少哪一个都不写清楚，用户打开开关之后只会看到「什么都没发生」。
+  Widget _lockCardNeeds() {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
       decoration: BoxDecoration(
@@ -626,7 +671,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               ),
               const SizedBox(width: 6),
               Text(
-                tr('怎么放到锁屏上'),
+                tr('要让它出现在锁屏上，还需要'),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -635,18 +680,22 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            tr('锁屏界面 → 长按空白处 → 添加小组件 → 选 RemindSync。只需要加一次，之后卡片自己跟着待办更新。'),
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.55,
-              color: AppColors.inkSecondary,
-            ),
+          const SizedBox(height: 8),
+          _needRow(
+            done: _overlayAllowed,
+            title: tr('显示在其他应用上层'),
+            // 还在问权限状态时不给「去授权」：按钮会闪一下又消失。
+            action: (_overlayAllowed ?? true) ? null : tr('去授权'),
+            onTap: _requestOverlay,
           ),
           const SizedBox(height: 6),
+          _needRow(
+            done: null,
+            title: tr('在系统设置里允许「后台运行 / 自启动」，否则锁屏上不会出现'),
+          ),
+          const SizedBox(height: 8),
           Text(
-            tr('需要 Android 14 及以上，并且系统支持锁屏小组件。'),
+            tr('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,
@@ -655,6 +704,64 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 「还需要」清单里的一行。
+  ///
+  /// [done] 为 null 时不当它是「可勾选的检查项」，只当一条说明（自启动那一条
+  /// 我们查不到状态，硬画一个勾或叉都是在骗人）。
+  Widget _needRow({
+    required bool? done,
+    required String title,
+    String? action,
+    VoidCallback? onTap,
+  }) {
+    final Widget leading = done == null
+        ? Icon(Icons.info_outline_rounded,
+            size: 15, color: AppColors.inkTertiary)
+        : Icon(
+            done ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            size: 15,
+            color: done ? AppColors.priorityLow : AppColors.inkSecondary,
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: leading,
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.5,
+              color: AppColors.inkSecondary,
+            ),
+          ),
+        ),
+        if (action != null && onTap != null) ...[
+          const SizedBox(width: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              child: Text(
+                action,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

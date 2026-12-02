@@ -5,27 +5,25 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.view.View
-import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * 锁屏上的那张**待办卡片**（锁屏小组件）。
+ * 锁屏上的那张**待办卡片**（数据与时机）。
  *
  * ## 它是什么
  *
- * 到了某件待办的提前量（默认 3 小时）之前，锁屏上的小组件就开始显示接下来
- * 要做的待办——最多两条，样式和应用里的待办卡片一样（色胶囊 + 标题 + 时间）。
- * 窗口里没有待办时，小组件渲染成**全透明**（什么都不显示）。
+ * 到了某件待办的提前量（默认 3 小时）之前，锁屏上就显示接下来要做的待办——
+ * 最多两条，样式和应用里的待办卡片一样（色胶囊 + 标题 + 时间）。
+ * 窗口里没有待办时，卡片整个不出现。
  *
- * ## 为什么是小组件，不是通知
+ * ## 为什么自己画
  *
  * 通知的外观由各家系统画：圆角、内边距、字号、展开态全都不一样，同一份内容
- * 在不同手机上差得很远。小组件是我们自己的 RemoteViews，尺寸和配色都由我们
- * 决定。代价是**需要用户在锁屏上添加一次**——Android 不允许应用自己往锁屏上
- * 塞小组件。
+ * 在不同手机上差得很远（用户明确不要）。锁屏小组件只有原生 Android 14 支持，
+ * ColorOS 这类 ROM 还没开放。所以改成自己画一个盖在锁屏上的页面
+ * （见 [LockCardActivity]），由 [LockCardService] 负责什么时候挂上去。
  *
  * ## 数据从哪来
  *
@@ -34,7 +32,7 @@ import java.util.Calendar
  * 在没有应用运行时也发生。
  *
  * 闹钟链（[scheduleNext]）就是为这件事排的：每次到一个「窗口会变」的时刻醒来，
- * 重算一次、刷新一次小组件，再排下一次。
+ * 重算一次、让页面对一遍，再排下一次。
  */
 object LockCardNotifier {
 
@@ -117,7 +115,7 @@ object LockCardNotifier {
         sync(context)
     }
 
-    /** 关掉：清空小组件、撤掉闹钟。 */
+    /** 关掉：收起卡片、撤掉闹钟、停掉服务。 */
     fun cancel(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -125,15 +123,16 @@ object LockCardNotifier {
             .remove(KEY_SIGNATURE)
             .apply()
         cancelAlarm(context)
-        LockWidgetProvider.refreshAll(context)
+        LockCardActivity.dismiss(context)
+        LockCardService.stop(context)
     }
 
     /**
      * 删掉 1.86.48 / 1.86.49 留下的通知渠道。
      *
      * 那两个版本用的是通知方案，渠道一旦建好就永远留在系统设置里。现在改成
-     * 小组件了，那条「锁屏待办」渠道只会让用户在通知设置里看到一个点了没反应
-     * 的条目。
+     * 自绘锁屏页了，那条「锁屏待办」渠道只会让用户在通知设置里看到一个点了
+     * 没反应的条目。
      */
     fun deleteLegacyChannel(context: Context) {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
@@ -143,23 +142,45 @@ object LockCardNotifier {
         }
     }
 
-    /** 重新算一遍：要不要换内容、排下一次闹钟、刷新小组件。 */
+    /**
+     * 重新算一遍：要不要换内容、排下一次闹钟、让服务对一遍当前该显示什么。
+     *
+     * 服务在有任务要盯的时候必须活着——只有它听着亮屏 / 解锁，卡片才能自己
+     * 出现和收起。没有任务了就停掉，连带那条「正在运行」的通知一起消失。
+     */
     fun sync(context: Context) {
         val payload = readPayload(context)
         if (payload == null) {
             cancelAlarm(context)
-            LockWidgetProvider.refreshAll(context)
+            LockCardActivity.dismiss(context)
+            LockCardService.stop(context)
             return
         }
         val now = System.currentTimeMillis()
         val rows = rowsOf(context, now)
         val signature = signatureOf(rows)
-        // 内容没变就不重画：小组件每次 updateAppWidget 都会闪一下。
+        // 内容变了才让页面对一遍，免得每次同步都重弹一次卡片。
         if (signature != readSignature(context)) {
             writeSignature(context, signature)
-            LockWidgetProvider.refreshAll(context)
+            LockCardActivity.dismiss(context)
         }
-        scheduleNext(context, payload.optJSONArray("tasks") ?: JSONArray(), hoursOf(context), now)
+        val tasks = payload.optJSONArray("tasks") ?: JSONArray()
+        if (hasUpcoming(tasks, now)) {
+            LockCardService.start(context)
+        } else {
+            LockCardActivity.dismiss(context)
+            LockCardService.stop(context)
+        }
+        scheduleNext(context, tasks, hoursOf(context), now)
+    }
+
+    /** 还有没到点的待办吗：没有就没什么可盯的，服务可以停。 */
+    private fun hasUpcoming(tasks: JSONArray, now: Long): Boolean {
+        for (index in 0 until tasks.length()) {
+            val task = tasks.optJSONObject(index) ?: continue
+            if (task.optLong("dueAt", 0L) > 0L) return true
+        }
+        return false
     }
 
     /**
@@ -199,54 +220,6 @@ object LockCardNotifier {
                 highlight = index == highlightIndex,
             )
         }
-    }
-
-    /**
-     * 画一张小组件。
-     *
-     * 没有待办时整块透明：锁屏上「不显示」就是什么都不画。小组件的槽位是
-     * 系统按尺寸预留的，应用没法把它收起来——所以这里只有「画」和「不画」。
-     */
-    fun buildViews(context: Context, now: Long = System.currentTimeMillis()): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.lock_card)
-        val rows = rowsOf(context, now)
-        val dark = isDarkStyle(context)
-        val ink = if (dark) INK_DARK else INK_LIGHT
-
-        // 一行都没有：底也透明，两行都藏起来 —— 锁屏上什么都不出现。
-        val background = if (rows.isEmpty()) {
-            R.drawable.lock_card_bg_none
-        } else {
-            backgroundResOf(styleOf(context), dark)
-        }
-        views.setInt(R.id.lock_root, "setBackgroundResource", background)
-
-        for (index in 0..1) {
-            val prefix = if (index == 0) "lock1" else "lock2"
-            val row = rows.getOrNull(index)
-            if (row == null) {
-                views.setViewVisibility(rowId(prefix), View.GONE)
-            } else {
-                views.setViewVisibility(rowId(prefix), View.VISIBLE)
-                views.setTextViewText(id(prefix, "title"), row.title)
-                views.setTextViewText(id(prefix, "time"), row.time)
-                views.setTextColor(id(prefix, "title"), if (row.highlight) ACCENT else ink)
-                views.setTextColor(id(prefix, "time"), if (row.highlight) ACCENT else ink)
-                views.setInt(id(prefix, "bar"), "setColorFilter", row.barColor)
-            }
-        }
-
-        // 点一下进应用。
-        val launch = Intent(context, MainActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pending = PendingIntent.getActivity(
-            context,
-            0,
-            launch,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        views.setOnClickPendingIntent(R.id.lock_root, pending)
-        return views
     }
 
     // —— 时间列 ——
@@ -426,7 +399,7 @@ object LockCardNotifier {
             .getString(STYLE_KEY_BG, null) ?: "follow"
 
     /** 应用现在是深色还是浅色（Dart 那边算好推过来的）。 */
-    private fun isDarkStyle(context: Context): Boolean =
+    fun isDarkStyle(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_DARK, "0") == "1"
 
@@ -436,6 +409,10 @@ object LockCardNotifier {
             .putString(key, value)
             .apply()
     }
+
+    /** 当前该用哪张底（给 [LockCardActivity] 用）。 */
+    fun backgroundResOf(context: Context, dark: Boolean): Int =
+        backgroundResOf(styleOf(context), dark)
 
     /** 按「背景档位 + 明暗」挑一张底。 */
     private fun backgroundResOf(style: String, dark: Boolean): Int = when (style) {
@@ -454,13 +431,4 @@ object LockCardNotifier {
 
     // —— 布局 id ——
 
-    private fun id(prefix: String, name: String): Int = when (name) {
-        "title" -> if (prefix == "lock1") R.id.lock1_title else R.id.lock2_title
-        "time" -> if (prefix == "lock1") R.id.lock1_time else R.id.lock2_time
-        "bar" -> if (prefix == "lock1") R.id.lock1_bar else R.id.lock2_bar
-        else -> 0
-    }
-
-    private fun rowId(prefix: String): Int =
-        if (prefix == "lock1") R.id.lock_row1 else R.id.lock_row2
 }

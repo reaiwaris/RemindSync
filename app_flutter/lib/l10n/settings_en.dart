@@ -581,6 +581,13 @@ final Map<String, String> settingsEn = {
       'Lock screen → long-press empty space → Add widget → pick RemindSync. You only add it once; after that the card follows your todos by itself.',
   '需要 Android 14 及以上，并且系统支持锁屏小组件。':
       'Needs Android 14 or later, and a system that supports lock-screen widgets.',
+  '要让它出现在锁屏上，还需要': 'For it to appear on the lock screen you also need',
+  '显示在其他应用上层': 'Display over other apps',
+  '去授权': 'Allow',
+  '在系统设置里允许「后台运行 / 自启动」，否则锁屏上不会出现':
+      'Allow “run in background / auto-start” in the system settings, otherwise it will not appear',
+  '它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。':
+      'It leaves a “running” entry in the notification shade — that is the system requiring a background service, not the card itself.',
   '卡片底色': 'Card background',
   '跟随应用时，锁屏上的卡片和桌面上的卡片是同一档深浅':
       'When it follows the app, the lock-screen card is exactly as light or dark as the cards in the app',

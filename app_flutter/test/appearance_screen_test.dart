@@ -238,19 +238,43 @@ void main() {
       expect(find.text('窗口里最多显示两条；没有待办时卡片空着'), findsOneWidget);
     });
 
-    testWidgets('写清楚要在锁屏上添加一次，并说明系统要求', (tester) async {
+    testWidgets('写清楚还差哪两个前提，并且能一键去授权', (tester) async {
       usePhoneViewport(tester);
+      final calls = <MethodCall>[];
+      const channel = MethodChannel('app.remindsync/reminder');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'canOverlay') return false;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      // 这张卡片是锁屏小组件：Android 不允许应用自己往锁屏上塞，
-      // 必须由用户添加一次。不写清楚，用户打开开关后会发现「什么都没发生」。
-      expect(find.text('怎么放到锁屏上'), findsOneWidget);
+      // 这张卡片是自己画的、盖在锁屏上的页面：没有「显示在其他应用上层」
+      // 就根本拉不起来；系统后台杀进程也会让它不出现。两样都得写出来。
+      expect(find.text('要让它出现在锁屏上，还需要'), findsOneWidget);
+      expect(find.text('显示在其他应用上层'), findsOneWidget);
+      expect(find.text('在系统设置里允许「后台运行 / 自启动」，否则锁屏上不会出现'),
+          findsOneWidget);
+      // 那条「正在运行」是系统强制的前台服务通知，得提前说清楚。
+      expect(find.text('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
+          findsOneWidget);
+
+      expect(find.text('去授权'), findsOneWidget);
+      await tester.tap(find.text('去授权'));
+      await tester.pump();
+      // 点完之后会等一小会儿再回问权限状态（用户可能刚在系统页里开了），
+      // 把那一次延时推过去，别留一个挂着的定时器。
+      await tester.pump(const Duration(seconds: 1));
       expect(
-        find.text('锁屏界面 → 长按空白处 → 添加小组件 → 选 RemindSync。只需要加一次，之后卡片自己跟着待办更新。'),
-        findsOneWidget,
+        calls.where((c) => c.method == 'requestOverlay'),
+        hasLength(1),
+        reason: '点「去授权」要真的拉起系统设置页',
       );
-      expect(find.text('需要 Android 14 及以上，并且系统支持锁屏小组件。'), findsOneWidget);
     });
 
     testWidgets('关掉开关：存下来，并且告诉原生把卡片收起来', (tester) async {

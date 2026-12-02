@@ -31,4 +31,19 @@
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
+    <!-- 锁屏待办卡片的页面主题：**全透明**。
+
+         这一页只画一块卡片，其余区域必须透出锁屏本身（壁纸、时钟、通知）。
+         所以窗口底色透明、不要遮罩、不要预览图，也不显示标题栏和状态栏。
+
+         windowIsTranslucent + windowShowWallpaper=false：不铺自己的底，
+         让锁屏的壁纸照常可见。 -->
+    <style name="LockCardTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>
