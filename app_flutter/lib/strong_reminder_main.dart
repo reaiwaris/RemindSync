@@ -38,6 +38,14 @@ import 'ui/theme.dart';
 /// 这里不要紧，因为它有静态调用者；但入口那个名字必须留在 `main.dart`。
 Future<void> runStrongReminderApp() async {
   WidgetsFlutterBinding.ensureInitialized();
+  /// 语言也要在 `runApp` 之前读好。
+  ///
+  /// 这是**另一个 Flutter 引擎**：主应用里 `appLocale` 只是进程内存中的一个
+  /// `ValueNotifier`，这里拿到的是它的初始值（简体中文）。于是锁屏强提醒页
+  /// 不管用户在设置里选了哪门语言，页面上永远是中文——`tr()` 本身没坏，是
+  /// 没人告诉它现在是哪门语言。和主题、震动节奏一样，语言也只从存储里读
+  /// （同一个 `locale` key）。
+  await loadLocale();
   // 主题必须在 runApp 之前读到：晚一步，第一帧就是默认的「跟随系统」，
   // 用户会先看到一帧别的明暗再跳回来。
   final themeMode = await ThemePreference.load();
