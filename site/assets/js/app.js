@@ -513,65 +513,7 @@
   var parseRun = doc.getElementById('parseRun');
   if (parseRun) parseRun.addEventListener('click', renderParse);
 
-  /* ---------- 强提醒拖拽 ---------- */
-  var alarm = doc.getElementById('alarmCard');
-  var alarmHint = doc.getElementById('alarmHint');
-  var alarmReset = doc.getElementById('alarmReset');
-
-  if (alarm) {
-    var drag = null;
-
-    function setHint(text) {
-      if (alarmHint) alarmHint.textContent = text;
-    }
-
-    alarm.addEventListener('pointerdown', function (e) {
-      if (alarm.classList.contains('is-done') || alarm.classList.contains('is-dismissed')) return;
-      drag = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
-      alarm.setPointerCapture(e.pointerId);
-      alarm.style.transition = 'none';
-    });
-
-    alarm.addEventListener('pointermove', function (e) {
-      if (!drag) return;
-      drag.dx = e.clientX - drag.x;
-      drag.dy = e.clientY - drag.y;
-      var dx = drag.dx;
-      var dy = Math.min(0, drag.dy);
-      alarm.style.transform = 'translate(' + dx + 'px,' + dy + 'px) rotate(' + (dx / 30) + 'deg)';
-      alarm.style.borderColor = dx > 40 ? 'rgba(95,184,101,.55)' : dy < -40 ? 'var(--border)' : 'var(--border)';
-    });
-
-    function endDrag() {
-      if (!drag) return;
-      var dx = drag.dx, dy = drag.dy;
-      drag = null;
-      alarm.style.transition = 'transform .28s cubic-bezier(.22,.61,.36,1), border-color .2s, background .25s, opacity .25s';
-      alarm.style.transform = '';
-      alarm.style.borderColor = '';
-      if (dx > 90) {
-        alarm.classList.add('is-done');
-        setHint(t('f3.done'));
-      } else if (dy < -90) {
-        alarm.classList.add('is-dismissed');
-        setHint(t('f3.dismissed'));
-      } else {
-        setHint(t('f3.idle'));
-      }
-    }
-
-    alarm.addEventListener('pointerup', endDrag);
-    alarm.addEventListener('pointercancel', endDrag);
-    alarm.addEventListener('pointerleave', function () { if (drag) endDrag(); });
-
-    if (alarmReset) {
-      alarmReset.addEventListener('click', function () {
-        alarm.classList.remove('is-done', 'is-dismissed');
-        alarm.style.transform = '';
-        setHint(t('f3.idle'));
-      });
-    }
-  }
+  /* ---------- 强提醒：改成截图，不再有拖拽演示 ---------- */
 
   /* ---------- 截图画集 ---------- */
   // 所有格子一起铺开，点任意一张开灯箱；不再有「切换标签换一张图」那套交互。
@@ -643,6 +585,15 @@
     if (e.key === 'ArrowRight' && lbList.length) showAt(lbIndex + 1);
     if (e.key === 'ArrowLeft' && lbList.length) showAt(lbIndex - 1);
   });
+
+  // 二维码卡也能点开看大图（和界面图集同一个灯箱）
+  var qrCard = doc.querySelector('.dl__card--qr');
+  if (qrCard) {
+    qrCard.addEventListener('click', function () {
+      var img = qrCard.querySelector('img');
+      if (img) openLightbox(img.currentSrc || img.src, false);
+    });
+  }
 
   if (gallery) {
     gallery.addEventListener('click', function (e) {

@@ -303,54 +303,61 @@ p { margin: 0; }
 .outChip--low .v { color: var(--green); }
 .outChip--tag .v { color: var(--violet); }
 
-/* 02 列表 */
-.listmock { padding: 18px 18px 14px; }
+/* 02 列表：照着应用里的待办卡做——左侧优先级色条 / 标题 + 时间 / 右侧勾选圈 */
+.listmock { padding: 18px 18px 12px; }
 .listmock__head {
   display: flex; justify-content: space-between; align-items: baseline;
-  margin: 0 0 8px; font-size: 12px; color: var(--ink-3); letter-spacing: .02em;
+  margin: 0 0 9px; font-size: 12.5px; color: var(--ink-3);
 }
-.listmock__head:not(:first-child) { margin-top: 14px; }
+.listmock__head:not(:first-child) { margin-top: 16px; }
+
 .row {
-  display: grid; grid-template-columns: 3px 1fr auto; align-items: center; gap: 12px;
-  padding: 9px 13px; margin-bottom: 6px; border-radius: 11px;
+  display: grid; grid-template-columns: 3px minmax(0, 1fr) auto;
+  align-items: center; gap: 12px;
+  padding: 12px 14px; margin-bottom: 8px;
+  border-radius: 14px;
   background: var(--surface); border: 1px solid var(--border-soft);
-  font-size: 14px;
-  transition: transform .18s var(--ease), border-color .18s;
+  transition: transform .18s var(--ease), border-color .18s, background .18s;
 }
-.row:hover { transform: translateX(3px); border-color: var(--border); }
-.row i { width: 3px; height: 18px; border-radius: 2px; background: var(--ink-3); }
-.row em { font-style: normal; font-size: 12px; color: var(--ink-3); }
-.row--overdue i { background: var(--amber); }
-.row--overdue em { color: var(--amber); }
-.row--high i { background: var(--red); }
-.row--high em { color: var(--red); }
-.row--done { opacity: .5; }
-.row--done span { text-decoration: line-through; }
-
-/* 03 强提醒 */
-.demo--alarm { padding: 26px; display: grid; place-items: center; min-height: 300px;
-  background-image: radial-gradient(circle at 50% 42%, rgba(229, 72, 77, .07), transparent 62%); }
-.alarm {
-  position: relative; width: min(100%, 330px); padding: 24px 22px 20px;
-  border-radius: 22px; background: #0B0B0A; border: 1px solid var(--border);
-  box-shadow: 0 26px 60px rgba(0, 0, 0, .6);
-  cursor: grab; touch-action: none; user-select: none;
-  will-change: transform;
-  transition: box-shadow .2s, border-color .2s, background .25s;
+.row:hover { transform: translateX(3px); border-color: var(--border); background: var(--raised); }
+.row > i {
+  width: 3px; height: 30px; border-radius: 2px; background: var(--ink-4, #4A4A4E);
 }
-.alarm:active { cursor: grabbing; }
-.alarm.is-done { border-color: rgba(95, 184, 101, .55); background: #0C1410; }
-.alarm.is-dismissed { border-color: var(--border-soft); background: #0A0A0A; opacity: .82; }
-.alarm__time { font-size: 12px; color: var(--ink-3); letter-spacing: .02em; }
-.alarm__title { margin-top: 8px; font-size: 26px; letter-spacing: -.02em; }
-.alarm__auto { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
-.alarm__hint { margin-top: 20px; font-size: 12.5px; color: var(--ink-2); }
-.alarm__actions { display: flex; gap: 10px; margin-top: 14px; }
-.alarm__pill {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
-  background: var(--raised); border: 1px solid var(--border); color: var(--ink-2);
+.row__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.row__title {
+  font-size: 14.5px; font-weight: 600; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row__meta {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; color: var(--ink-3);
+}
+.row__check {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1.6px solid var(--ink-4, #4A4A4E);
+  background: transparent; flex: none;
+}
+.row__check--on {
+  border-color: var(--green); background: var(--green);
+  position: relative;
+}
+.row__check--on::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border-right: 1.6px solid #0A0A0A; border-bottom: 1.6px solid #0A0A0A;
+  transform: rotate(42deg);
 }
 
+.row--overdue > i { background: var(--amber); }
+.row--overdue .row__meta { color: var(--amber); }
+.row--high > i { background: var(--red); }
+.row--high .row__meta { color: var(--red); }
+.row--done { opacity: .55; }
+.row--done .row__title { text-decoration: line-through; }
+/* 03 强提醒：直接放一张锁屏页截图 */
+.demo--shot { padding: 22px; display: grid; place-items: center; background-image: radial-gradient(circle at 50% 40%, rgba(229, 72, 77, .08), transparent 62%); }
+.phone--demo { width: min(252px, 64%); }
+.phone--demo .phone__screen { border-radius: 22px; }
+.demo--shot img { cursor: zoom-in; }
 /* 04 流程 */
 .demo--flow { padding: 28px 24px; }
 .flow { position: relative; display: grid; gap: 14px; }
@@ -493,12 +500,12 @@ p { margin: 0; }
   margin-top: auto; padding-top: 14px; font-size: 13.5px; font-weight: 700; color: var(--ink);
 }
 .dl__btn::after { content: " →"; color: var(--ink-3); }
+.dl__card--qr { padding: 12px; gap: 0; cursor: zoom-in; align-items: center; justify-content: center; }
+.dl__card--qr img { width: 100%; height: auto; border-radius: 12px; }
+.dl__card--qr figcaption { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
 .dl__btn--ghost { color: var(--ink-2); }
-.dl__foot { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 22px; align-items: stretch; margin-top: 20px; }
+.dl__foot { display: grid; gap: 12px; margin-top: 20px; }
 .dl__side { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
-.dl__qr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-soft); }
-.dl__qrCap { font-size: 12px; color: var(--ink-3); }
-.dl__qr img { width: 100%; height: auto; border-radius: 12px; opacity: .92; }
 .dl__note { padding: 18px 20px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border-soft); color: var(--ink-2); font-size: 13.5px; line-height: 1.8; }
 .dl__all { font-size: 13.5px; }
 .dl__all a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -622,8 +629,6 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
   .buyCardWrap { grid-column: span 2; }
   .steps { grid-template-columns: repeat(2, 1fr); }
   .dl { grid-template-columns: repeat(2, 1fr); }
-  .dl__qr { grid-column: span 2; }
-  .dl__qr img { max-width: 320px; }
 }
 
 @media (max-width: 900px) {
@@ -657,7 +662,6 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
   .buyCardWrap { grid-column: auto; }
   .steps { grid-template-columns: 1fr; }
   .dl { grid-template-columns: 1fr; }
-  .dl__qr { grid-column: auto; }
   .cta__inner { flex-direction: column; align-items: flex-start; }
   .cta__actions { width: 100%; }
   .cta__actions .btn { flex: 1; }
@@ -679,8 +683,6 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
 
 /* 画廊里「电脑端」那一张按宽度铺开，别塞进手机壳 */
 @media (max-width: 720px) {
-  .dl__foot { grid-template-columns: 1fr; }
-  .dl__qr img { max-width: 260px; margin: 0 auto; }
 }
 /* 小屏上第二枚浮动卡片会和手机内容打架，收起来更干净 */
 @media (max-width: 720px) {
