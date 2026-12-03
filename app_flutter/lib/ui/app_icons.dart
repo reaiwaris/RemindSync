@@ -51,13 +51,13 @@ class AppIcons {
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><path fill="currentColor" d="M20.03 6.313a6.15 6.15 0 0 0-4.28-4.26a1.9 1.9 0 0 0-.91 0a1.9 1.9 0 0 0-.77.46l-1.82 1.83l-7.83 7.83a1.65 1.65 0 0 0-.52 1l-.49 3.42a1.74 1.74 0 0 0 .07.82c.09.262.237.502.43.7c.192.2.428.35.69.44q.283.09.58.09q.125.015.25 0l3.45-.49a2 2 0 0 0 1-.5l9.67-9.67a1.9 1.9 0 0 0 .45-.77a1.9 1.9 0 0 0 .03-.9m-1.47.5a.27.27 0 0 1-.07.13l-1.3 1.3l-3.35-3.31l1.29-1.3a.35.35 0 0 1 .13-.08a.24.24 0 0 1 .12 0a4.62 4.62 0 0 1 3.19 3.15a.3.3 0 0 1-.01.11m1.66 15.19H3.79a.75.75 0 1 1 0-1.5h16.42a.75.75 0 1 1 0 1.5z"/></svg>
 ''';
 
-  /// 搜索：一枚加粗的放大镜。
+  /// 搜索/清单入口：三条粗细渐变的横杠（MingCute「list」，用户指定）。
   ///
-  /// 以前用的是 Mage Icons 那个描边 2 的搜索图标，用户嫌「细、不好看」。这里
-  /// 自己画一个：正圆 + 45° 手柄，描边加到 2.6，圆头圆角——放在 28dp 上和
-  /// 旁边那枚设置图标一个分量，不会显得怯。
+  /// 以前这里是一枚自绘的加粗放大镜（正圆 + 45° 手柄，描边 2.6）。用户换成了
+  /// 这个：三条杠本身自带「越来越细」的层次，填充式，和旁边那枚设置图标一个
+  /// 分量，放在 28dp 上不会显得怯。
   static const String search = '''
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.6"><circle cx="10.6" cy="10.6" r="6.4"/><path d="m15.4 15.4 4.4 4.4"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="M14.27 16.524c1.358.246 1.677 2.075.487 2.771A1.6 1.6 0 0 1 14 19.5h-4c-.624-.028-1.183-.376-1.406-.977c-.376-1.012.371-1.977 1.406-2.023h4Zm3-6c1.484.268 1.667 2.357.253 2.882A1.5 1.5 0 0 1 17 13.5H7c-.717-.032-1.344-.502-1.476-1.23c-.172-.953.543-1.728 1.476-1.77h10Zm3-6c1.727.312 1.616 2.892-.27 2.976H4c-.717-.032-1.344-.502-1.476-1.23C2.352 5.317 3.067 4.542 4 4.5h16Z"/></svg>
   ''';
 
   static const String delete = '''

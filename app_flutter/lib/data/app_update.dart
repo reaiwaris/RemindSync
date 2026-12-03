@@ -13,6 +13,18 @@ const String apkAssetSuffix = '.apk';
 const String latestReleaseApi =
     'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases/latest';
 
+/// 版本列表（新→旧）。安卓端的更新检查优先用它。
+///
+/// `/releases/latest` 在 Gitee 上是「**创建时间**最晚的那个 release」，而不是
+/// 「版本号最大的那个」。这个仓库同时发安卓（1.86.x）和桌面（1.3.x）两条线，
+/// 只要桌面版是最后创建的，latest 就指向 `v1.3.89`，手机拿它和 1.86.58 一比，
+/// 结论永远是「已是最新」——用户就这样收不到安卓更新。
+///
+/// 所以改成拉一页列表，只认**带 APK 附件**的那些，再取版本号最大的一条。桌面
+/// 端的 release 没有 APK，天然被排除，两条线的先后顺序也不再影响结果。
+const String releasesListApi =
+    'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases?per_page=30&page=1';
+
 /// 用户点「检查更新」后最多等 12 秒：超时就当失败，界面给一句人话提示。
 ///
 /// 12 而不是 8：国内移动网络第一次 TLS 握手偶尔要好几秒，8 秒会把「其实
@@ -203,6 +215,43 @@ ReleaseInfo? parseLatestRelease(String body) {
   }
 }
 
+/// 从一页 release 列表里挑出「安卓端最新的那个版本」。
+///
+/// 规则两条，缺一不可：
+///   1. 必须**带 APK 附件**——没有 APK 的是桌面版，装不到手机上；
+///   2. 取 [ReleaseInfo.version] 最大的那一条（不是列表第一项，Gitee 按创建
+///      时间倒序，和版本号大小无关）。
+///
+/// 一个可用的都没有时返回 null，调用方回退到 `/releases/latest`。
+ReleaseInfo? parseBestAndroidRelease(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! List) return null;
+    ReleaseInfo? best;
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final apk = pickApkAssetUrl(item['assets']);
+      if (apk == null) continue; // 桌面版：手机上装不了
+      final tag = item['tag_name'];
+      if (tag is! String || tag.trim().isEmpty) continue;
+      final version = normalizeVersion(tag);
+      if (version.isEmpty) continue;
+      final rawUrl = item['html_url'];
+      final htmlUrl = rawUrl is String ? rawUrl.trim() : '';
+      final info = ReleaseInfo(
+        tagName: tag,
+        version: version,
+        htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : releasePageFallback,
+        apkUrl: apk,
+      );
+      if (best == null || isNewerVersion(info.version, best.version)) best = info;
+    }
+    return best;
+  } on Object {
+    return null;
+  }
+}
+
 /// 从 Gitee release 的 `assets[]` 里挑出 APK 的下载直链。
 ///
 /// 规则只有一条：`name` 以 `.apk` 结尾（大小写不敏感）就用它的
@@ -242,28 +291,36 @@ bool _isHttpUrl(String value) {
 Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
   final currentVersion = normalizeVersion(appVersion);
   final client = httpClient ?? http.Client();
+  const headers = {
+    // 带上 UA：Gitee 前面的 CDN 会拦「一个 UA 都没有」的请求（浏览器和 curl
+    // 都自带一个，所以从电脑上试总是好的，手机上却可能被挡）。
+    'Accept': 'application/json',
+    'User-Agent': 'RemindSync/$appVersion (Android)',
+  };
   try {
-    final response = await client.get(
-      Uri.parse(latestReleaseApi),
-      // 带上 UA：Gitee 前面的 CDN 会拦「一个 UA 都没有」的请求（浏览器和 curl
-      // 都自带一个，所以从电脑上试总是好的，手机上却可能被挡）。
-      headers: const {
-        'Accept': 'application/json',
-        'User-Agent': 'RemindSync/$appVersion (Android)',
-      },
-      // 国内移动网络第一次 TLS 握手偶尔要好几秒，8 秒会把「其实能通」的请求
-      // 判成超时。12 秒仍然是一个用户愿意等的长度。
-    ).timeout(updateCheckTimeout);
-
-    if (response.statusCode != 200) {
-      debugPrint('update check bad status: ${response.statusCode}');
-      return UpdateCheckResult.failed(
-        currentVersion: currentVersion,
-        failure: UpdateFailure.badStatus,
-        statusCode: response.statusCode,
-      );
+    // 先按「带 APK 的最新版」找——桌面版的 release 再新也不会干扰。
+    // 这一步失败（网络抖动、列表接口变了）才退回 /releases/latest。
+    var response = await client
+        .get(Uri.parse(releasesListApi), headers: headers)
+        .timeout(updateCheckTimeout);
+    ReleaseInfo? release;
+    if (response.statusCode == 200) {
+      release = parseBestAndroidRelease(response.body);
     }
-    final release = parseLatestRelease(response.body);
+    if (release == null) {
+      response = await client
+          .get(Uri.parse(latestReleaseApi), headers: headers)
+          .timeout(updateCheckTimeout);
+      if (response.statusCode != 200) {
+        debugPrint('update check bad status: ${response.statusCode}');
+        return UpdateCheckResult.failed(
+          currentVersion: currentVersion,
+          failure: UpdateFailure.badStatus,
+          statusCode: response.statusCode,
+        );
+      }
+      release = parseLatestRelease(response.body);
+    }
     if (release == null) {
       debugPrint('update check unparsable body (${response.body.length} chars)');
       return UpdateCheckResult.failed(

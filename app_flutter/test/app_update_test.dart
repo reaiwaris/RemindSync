@@ -147,26 +147,59 @@ void main() {
     Future<UpdateCheckResult> run(MockClient client) =>
         checkForUpdate(httpClient: client);
 
+    /// 桩：版本列表返回 [list]，`/releases/latest` 返回 [latest]（可为 null）。
+    ///
+    /// 更新检查现在**先**打列表接口（只认带 APK 的那条），拿不到才退回
+    /// `/releases/latest`，所以桩要按 URL 分流。
+    MockClient serve({
+      required Object listBody,
+      Object? latestBody,
+      int listStatus = 200,
+      int latestStatus = 200,
+    }) {
+      return MockClient((request) async {
+        final url = request.url.toString();
+        if (url == releasesListApi) {
+          return http.Response(
+            listBody is String ? listBody : jsonEncode(listBody),
+            listStatus,
+          );
+        }
+        expect(url, latestReleaseApi);
+        final body = latestBody ??
+            (listBody is List ? listBody.first : listBody);
+        return http.Response(
+          body is String ? body : jsonEncode(body),
+          latestStatus,
+        );
+      });
+    }
+
+    Map<String, Object?> releaseJson(String tag, {String? apk, bool desktop = false}) => {
+          'tag_name': tag,
+          'html_url':
+              'https://gitee.com/warisablimit/RemindSync/releases/tag/$tag',
+          'assets': [
+            if (apk != null)
+              {
+                'name': apk.split('/').last,
+                'browser_download_url': apk,
+              },
+            if (desktop)
+              {
+                'name': 'RemindSync-1.3.90-win-x64.zip.001',
+                'browser_download_url':
+                    'https://gitee.com/warisablimit/RemindSync/releases/download/v1.3.90/RemindSync-1.3.90-win-x64.zip.001',
+              },
+          ],
+        };
+
     test('远端更新时给出最新版本、下载页和 APK 直链', () async {
       const apkUrl =
           'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0.apk';
-      final result = await run(MockClient((request) async {
-        expect(request.url.toString(), latestReleaseApi);
-        return http.Response(
-          jsonEncode({
-            'tag_name': 'v1.99.0',
-            'html_url':
-                'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0',
-            'assets': [
-              {
-                'name': 'RemindSync-1.99.0.apk',
-                'browser_download_url': apkUrl,
-              },
-            ],
-          }),
-          200,
-        );
-      }));
+      final result = await run(serve(
+        listBody: [releaseJson('v1.99.0', apk: apkUrl)],
+      ));
       expect(result.status, UpdateStatus.updateAvailable);
       expect(result.currentVersion, appVersion);
       expect(result.latestVersion, '1.99.0');
@@ -175,10 +208,44 @@ void main() {
       expect(result.apkUrl, apkUrl);
     });
 
+    /// 真实踩过的坑：桌面版 release 创建得更晚，Gitee 的 `/releases/latest`
+    /// 就指向它（`v1.3.89`），手机拿 1.3.89 和 1.86.58 一比，结论永远是
+    /// 「已是最新」——安卓更新再也收不到。列表里有桌面版也不该干扰。
+    test('桌面版的 release 不会盖住安卓的最新版', () async {
+      const apkUrl =
+          'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0.apk';
+      final result = await run(serve(
+        listBody: [
+          // 列表第一条是「刚创建」的桌面版：按创建时间倒序，它排在最前面。
+          releaseJson('v1.3.90', desktop: true),
+          releaseJson('v1.99.0', apk: apkUrl),
+          releaseJson('v1.86.10', apk: apkUrl.replaceAll('1.99.0', '1.86.10')),
+        ],
+        // 而且 latest 接口也返回桌面版（这就是线上真实情况）。
+        latestBody: releaseJson('v1.3.90', desktop: true),
+      ));
+      expect(result.status, UpdateStatus.updateAvailable,
+          reason: '1.99.0 比 $appVersion 新，不该被桌面版挡掉');
+      expect(result.latestVersion, '1.99.0');
+      expect(result.apkUrl, apkUrl);
+    });
+
+    test('列表接口不可用时退回 /releases/latest', () async {
+      const apkUrl =
+          'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0.apk';
+      final result = await run(serve(
+        listBody: 'server error',
+        listStatus: 500,
+        latestBody: releaseJson('v1.99.0', apk: apkUrl),
+      ));
+      expect(result.status, UpdateStatus.updateAvailable);
+      expect(result.latestVersion, '1.99.0');
+    });
+
     test('同版本 / 本地更新时都是已是最新', () async {
       for (final tag in ['v$appVersion', 'v1.85.9']) {
-        final result = await run(MockClient(
-          (_) async => http.Response(jsonEncode({'tag_name': tag}), 200),
+        final result = await run(serve(
+          listBody: [releaseJson(tag, apk: 'https://example.com/$tag.apk')],
         ));
         expect(result.status, UpdateStatus.upToDate, reason: tag);
         expect(result.downloadUrl, isNull);

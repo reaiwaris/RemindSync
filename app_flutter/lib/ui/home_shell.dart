@@ -158,16 +158,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 「刚同步成功」那条要不要显示（三秒后自己收起）。
   ///
   /// 成功是一件**不需要用户处理**的事：看一眼「刚同步过」就够，不该一直占着
-  /// 底部。失败相反——它要一直挂着，直到用户修好或者手动重试。
+  /// 底部。
   bool _successBannerVisible = false;
   Timer? _successBannerTimer;
+
+  /// 失败那条是不是还没到点。
+  ///
+  /// 失败以前是**一直挂着**的，理由是「要提醒用户去修」。实际用下来它只是在
+  /// 底部常驻一行字，用户早就看见过了，却再也收不掉——一直占着屏幕下方最贵
+  /// 的那条位置。现在改成最多 20 秒：够看见、够点进去看原因，之后自己让开。
+  /// 真正的失败原因仍然完整留在「同步 → 最近遇到的问题」里，不会丢。
+  bool _failureBannerVisible = false;
+  Timer? _failureBannerTimer;
 
   /// 状态条现在该显示什么。
   SyncBannerState get _syncBannerState {
     // 没配网盘 / 同步没启用时不打扰：这条状态条只在「真的有同步这件事」时
     // 出现。失败中的例外由下面的分支兜住（失败说明他配过）。
     if (_syncing) return SyncBannerState.syncing;
-    if (_lastSyncFailed || _rateLimited) return SyncBannerState.failed;
+    if ((_lastSyncFailed || _rateLimited) && _failureBannerVisible) {
+      return SyncBannerState.failed;
+    }
     if (_successBannerVisible) return SyncBannerState.success;
     return SyncBannerState.hidden;
   }
@@ -180,6 +191,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _successBannerTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
       setState(() => _successBannerVisible = false);
+    });
+  }
+
+  /// 失败那条亮最多 20 秒，然后让位。
+  void _flashFailureBanner() {
+    _failureBannerTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _failureBannerVisible = true);
+    _failureBannerTimer = Timer(const Duration(seconds: 20), () {
+      if (!mounted) return;
+      setState(() => _failureBannerVisible = false);
     });
   }
 
@@ -421,6 +443,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _cadence.stop();
     _successBannerTimer?.cancel();
+    _failureBannerTimer?.cancel();
     hasNewVersion.removeListener(_onNewVersionChanged);
     _calendarLink.dispose();
     _tasksNotifier.dispose();
@@ -756,6 +779,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         if (outcome.ok) {
           _noteSyncSucceeded(DateTime.now());
           _flashSuccessBanner();
+        } else {
+          _flashFailureBanner();
         }
       }
       return outcome;
@@ -781,6 +806,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           _lastSyncFailed = true;
           _recordProblem(message);
         });
+        _flashFailureBanner();
       }
       return SyncOutcome(pulled: 0, pushed: 0, message: message, ok: false);
     } finally {
@@ -1553,6 +1579,44 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return words;
   }
 
+  /// 「安全 → 重建网盘密钥文件」：换一把新钥匙并**覆盖**网盘上那份。
+  ///
+  /// 只在一种情况下用：网盘上的 `vault.bin` 已被别的设备换掉，本机这把钥匙再也
+  /// 打不开它（每次同步都报「同步密钥不正确，或数据已损坏」）。那时两台设备各
+  /// 拿一把互不相通的钥匙，靠填词走不出来，只能由一台重新立一把、另一台重连。
+  ///
+  /// 确认对话框在设置页那边，这里只管执行并把新 12 词带回去。
+  Future<List<String>> _rebuildVaultOnDrive(
+      SyncSettings settings, String passphrase) async {
+    final controller = _sync;
+    if (controller == null) {
+      throw StateError(tr('同步还没准备好，稍后再试'));
+    }
+    if (!settings.isComplete) {
+      throw StateError(tr('先在同步里填好网盘地址、账号和应用密码'));
+    }
+    final words = await controller.rebuildVaultOnDrive(settings, passphrase);
+    final credential = words.join(' ');
+    final resolved = controller.resolvedRoot.trim();
+    final next = settings.copyWith(
+      credential: credential,
+      root: resolved.isEmpty ? settings.root : resolved,
+    );
+    await _persistSettings(next);
+    if (!mounted) return words;
+    setState(() {
+      _settings = next.copyWith(deviceId: _settings.deviceId);
+      _lastSyncAt = DateTime.now();
+      _lastSyncFailed = false;
+      final warning = controller.lastCreateWarning;
+      _lastSyncLabel = warning == null
+          ? tr('已重建 · {clock}', args: {'clock': _clockOf(DateTime.now())})
+          : tr('已重建，但任务还没上传：{msg}', args: {'msg': warning});
+    });
+    _noteSyncSucceeded(DateTime.now());
+    return words;
+  }
+
   /// 探测网盘上有没有 vault.bin：设置页据此决定显示「创建」还是「连接」。
   Future<bool> _probeVault(SyncSettings settings) async {
     final controller = _sync;
@@ -1731,6 +1795,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onRegenerateSyncKey: _regenerateSyncKey,
             onSetPassphrase: _setPassphrase,
             onCreateVault: _createVaultOnDrive,
+            onRebuildVault: (passphrase) => _rebuildVaultOnDrive(_settings, passphrase),
             onProbeVault: _probeVault,
             onOpenExactAlarm: () async {
               await ReminderService.openExactAlarmSettings();

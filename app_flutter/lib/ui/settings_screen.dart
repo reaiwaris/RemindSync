@@ -85,6 +85,7 @@ class SettingsScreen extends StatefulWidget {
     this.onRegenerateSyncKey,
     this.onSetPassphrase,
     this.onCreateVault,
+    this.onRebuildVault,
     this.onProbeVault,
     this.onCheckUpdate,
     this.onOpenUrl,
@@ -141,6 +142,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// 给这份数据设一个主口令（已经有就替换）。主密钥不变。
   final Future<void> Function(String passphrase)? onSetPassphrase;
+
+  /// 重建网盘上的密钥文件：换一把新钥匙并覆盖旧的，返回新的 12 词。
+  ///
+  /// 只在网盘上那份 `vault.bin` 已经被别的设备换掉、本机这把钥匙再也打不开
+  /// 它的时候用。调用前必须让用户明确确认——这是一次不可撤销的换钥匙。
+  final Future<List<String>> Function(String passphrase)? onRebuildVault;
 
   /// 打开这一页之后立刻推到「同步」子页。
   ///
@@ -2152,8 +2159,153 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(
                 fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
           ),
+        // 重建：网盘上那份密钥已经被别的设备换掉时，只有这一条路能走回来。
+        // 它不是日常动作，所以永远摆在两个按钮下面、并带一次明确确认。
+        if (widget.onRebuildVault != null) ...[
+          const SizedBox(height: 10),
+          _SecondaryButton(
+            label: _rebuildingVault ? tr('正在重建…') : tr('重建网盘密钥文件'),
+            onPressed: _rebuildingVault ? null : _rebuildVault,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr('网盘上的密钥文件已被别的设备换掉、本机这把钥匙打不开它时才用。'),
+            style: TextStyle(
+                fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+          ),
+        ],
       ],
     );
+  }
+
+  bool _rebuildingVault = false;
+
+  /// 重建网盘上的密钥文件：确认 → 用新钥匙覆盖 → 把新的 12 词摆给用户抄。
+  Future<void> _rebuildVault() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+        title: Text(tr('重建网盘上的密钥文件？')),
+        content: Text(
+          tr('会生成一把新钥匙并覆盖网盘上现有的密钥文件：本机任务不丢、会整份重传，其它设备原来的 12 词立刻作废。'),
+          style: const TextStyle(fontSize: 14.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(tr('重建')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    // 新 vault 需要一个主口令（和创建时同一个要求：至少 8 位）。这里直接让
+    // 用户设一个新的，密码框复用主口令那两个输入。
+    final pass = await _askNewPassphrase();
+    if (pass == null || !mounted) return;
+
+    setState(() => _rebuildingVault = true);
+    try {
+      final words = await widget.onRebuildVault!.call(pass);
+      if (!mounted) return;
+      await _showWords(words);
+    } on Object catch (error) {
+      if (!mounted) return;
+      debugPrint('vault rebuild failed: $error');
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: AppColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+          title: Text(tr('重建失败')),
+          content: Text('$error', style: const TextStyle(fontSize: 14.5, height: 1.5)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr('知道了')),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _rebuildingVault = false);
+    }
+  }
+
+  /// 请用户给新 vault 设一个主口令（至少 8 位）。取消返回 null。
+  Future<String?> _askNewPassphrase() async {
+    final first = TextEditingController();
+    final second = TextEditingController();
+    String? error;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setInner) => AlertDialog(
+          backgroundColor: AppColors.canvas,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+          title: Text(tr('给新密钥设一个主口令')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('至少 8 位，自己记得住就行。它和下面生成的 12 词都能打开同一份数据。'),
+                style: TextStyle(
+                    fontSize: 13, height: 1.5, color: AppColors.inkSecondary),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: first,
+                obscureText: true,
+                decoration: InputDecoration(
+                    labelText: tr('主口令'), errorText: error),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: second,
+                obscureText: true,
+                decoration: InputDecoration(labelText: tr('再输一次')),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr('取消')),
+            ),
+            TextButton(
+              onPressed: () {
+                final a = first.text.trim();
+                final b = second.text.trim();
+                if (a.length < 8) {
+                  setInner(() => error = tr('主口令至少 8 个字符'));
+                  return;
+                }
+                if (a != b) {
+                  setInner(() => error = tr('两次输入不一致'));
+                  return;
+                }
+                Navigator.of(context).pop(a);
+              },
+              child: Text(tr('确定')),
+            ),
+          ],
+        ),
+      ),
+    );
+    first.dispose();
+    second.dispose();
+    return result;
   }
 
   bool _settingPassphrase = false;
@@ -4602,10 +4754,19 @@ class _AboutPage extends StatelessWidget {
           icon: AppIcons.license,
           screen: () => const TermsScreen(),
         ),
+        // 新手引导看一遍就关掉之后，再想找只能从这里进。就挂在免责声明下面：
+        // 它是「文档类」动作，和上面三行是同一类。
+        if (owner.widget.onReplayGuide != null)
+          _AboutLink(
+            title: tr('重新观看引导'),
+            icon: AppIcons.repeat,
+            onTap: owner.widget.onReplayGuide!,
+          ),
         const SizedBox(height: 10),
         Divider(height: 1, thickness: 1, color: AppColors.divider),
         const SizedBox(height: 6),
-        // 支持作者：默认收起，点开才看到两张收款码。
+        // 分割线以下算同一个分类：**支持作者** 与 **危险操作**。
+        // 两者都是「不常用的收纳项」，都默认收起、点开才看到内容。
         _AboutFold(
           title: tr('支持作者'),
           icon: AppIcons.support,
@@ -4613,14 +4774,6 @@ class _AboutPage extends StatelessWidget {
           onTap: () => owner._toggleAboutSection('support'),
           child: const _SupportBody(),
         ),
-        // 新手引导看一遍就关掉之后，再想找只能从这里进。
-        if (owner.widget.onReplayGuide != null)
-          _AboutLink(
-            title: tr('重新观看引导'),
-            icon: AppIcons.repeat,
-            onTap: owner.widget.onReplayGuide!,
-          ),
-        // 危险操作同样默认收起：它不是日常动作，摊在页面上容易被误点。
         _AboutFold(
           title: tr('危险操作'),
           icon: AppIcons.warning,

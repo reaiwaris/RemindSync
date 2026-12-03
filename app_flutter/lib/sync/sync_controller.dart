@@ -491,6 +491,108 @@ class SyncController {
   String get _vaultExistsMessage =>
       tr('网盘里已经有数据，不能覆盖；请用另一台设备的 12 词来解锁');
 
+  /// **重建**网盘上的 `vault.bin`：这台设备重新生成一把钥匙，覆盖掉旧文件。
+  ///
+  /// 只有一种情况该用它：网盘上那份密钥文件已经被别的设备换掉（典型是旧的
+  /// 电脑端版本会把自己的密钥传上去），本机这把钥匙再也打不开它——于是每次
+  /// 同步都报「同步密钥不正确，或数据已损坏」。这时候两台设备各自拿着一把
+  /// 谁也打不开对方的钥匙，靠填词是走不出来的。
+  ///
+  /// 做法和「第一台设备创建」完全一样（新的随机主密钥 + 新的 12 词），区别只
+  /// 在于**允许覆盖**。所以：
+  ///   * 本机的任务不会丢，创建完会整份推上去（见第 6 步）；
+  ///   * 其它设备需要**用这串新 12 词重新连一次**，旧词再也不通；
+  ///   * 调用方必须先让用户明确确认，这是一次不可撤销的换钥匙。
+  Future<List<String>> rebuildVaultOnDrive(
+    SyncSettings settings,
+    String passphrase, {
+    Random? random,
+    int opsLimit = VaultFile.defaultOpsLimit,
+    int memLimit = VaultFile.defaultMemLimit,
+  }) async {
+    if (!settings.isComplete) {
+      throw StateError(tr('请先填写服务器地址、账号和应用密码'));
+    }
+    final pass = passphrase.trim();
+    if (pass.length < 8) {
+      throw StateError(tr('主口令至少 8 个字符'));
+    }
+
+    // 目录照旧：用户填了就照他填的，留空用桌面端的默认目录。
+    final root = _rootForCreation(settings);
+    _resolvedRoot = root;
+    _resolvedFor = '${settings.url.trim()}|${settings.root.trim()}';
+    final config = _configFor(settings);
+
+    final rng = random ?? Random.secure();
+    final master = Uint8List.fromList(
+        List<int>.generate(KeyDerivation.masterKeyLength, (_) => rng.nextInt(256)));
+    final created = await VaultFile.create(
+      passphrase: pass,
+      masterKey: master,
+      label: deviceNameFor(settings),
+      random: rng,
+      opsLimit: opsLimit,
+      memLimit: memLimit,
+    );
+
+    final uri = Uri.parse('${config.scopedUrl()}/${VaultFile.path}');
+    try {
+      var response =
+          await _putVault(config, uri, created.vaultJson, overwrite: true);
+      if (response.statusCode == 404 || response.statusCode == 409) {
+        // 目录还不存在（或网盘拒绝直接覆盖），建好目录再写一次。
+        await _ensureFoldersForCreate(config, settings);
+        response =
+            await _putVault(config, uri, created.vaultJson, overwrite: true);
+      }
+      if (response.statusCode >= 300) {
+        _throwVaultWriteStatus(response.statusCode);
+      }
+    } on SyncFailure {
+      rethrow;
+    } on StateError {
+      rethrow;
+    } on Object catch (error) {
+      final text = describeNetworkError(error);
+      if (text.contains('503') || text.contains('429')) {
+        noteRateLimited();
+        throw SyncFailure(
+            SyncErrorKind.throttled, tr('网盘临时限制访问（请求太频繁），请过几分钟再同步'));
+      }
+      throw StateError(tr('无法访问网盘：{msg}', args: {'msg': text}));
+    }
+
+    // 本机切到新钥匙。
+    _hasVault = true;
+    _masterKey = master;
+    final keys = await KeyDerivation.subkeys(master);
+    _contentKey = keys.content;
+    _nameKey = keys.name;
+    _fingerprint = KeyDerivation.fingerprint(master);
+    _unlockedFor = created.words.join(' ');
+
+    // 整份重推一次：换钥匙之后网盘上的旧文件都是别人钥匙下的密文。
+    _lastCreateWarning = null;
+    try {
+      await store.resetSyncState();
+      await store.writeState('syncRoot', _resolvedRoot ?? '');
+      final first = engine(settings);
+      final outcome = await first.syncOnce();
+      final written = first.lastWrittenManifestMark;
+      if (written != null) _lastManifestMark = written;
+      if (!outcome.ok) _lastCreateWarning = outcome.message;
+    } on Object catch (error) {
+      _lastCreateWarning = _explain(error);
+    }
+    try {
+      await engine(settings).publishPresence();
+    } on Object catch (error) {
+      debugPrint('presence after rebuild failed: $error');
+    }
+    return created.words;
+  }
+
   /// 创建时用哪个目录：用户填了就照他填的，留空就是桌面端的默认 `remindsync`。
   static String _rootForCreation(SyncSettings settings) {
     final typed = settings.root.trim().replaceAll(RegExp(r'^/+|/+$'), '');
@@ -502,14 +604,18 @@ class SyncController {
   /// 这个头是「只在文件不存在时才写」：网盘里已经有一份的时候服务器要回 412，
   /// 于是连竞态窗口里都不会覆盖别人的 vault。
   Future<http.Response> _putVault(
-      SyncConfig config, Uri uri, String vaultJson) {
+      SyncConfig config, Uri uri, String vaultJson,
+      {bool overwrite = false}) {
     return http
         .put(
           uri,
           headers: {
             ..._authFor(config),
             'content-type': 'application/json; charset=utf-8',
-            'if-none-match': '*',
+            // 默认**绝不覆盖**：创建是「第一台设备」的事，网盘上已有别人的
+            // vault 时必须失败。只有「重建」这一条用户明确确认过的路径才传
+            // overwrite: true。
+            if (!overwrite) 'if-none-match': '*',
           },
           body: utf8.encode(vaultJson),
         )
