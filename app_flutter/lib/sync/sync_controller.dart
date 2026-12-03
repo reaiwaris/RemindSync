@@ -723,18 +723,21 @@ class SyncController {
   /// Reading the presence files needs the vault's keys, so it only works after
   /// the recovery code has been entered in this session. When it does not, the
   /// list comes back empty and the caller says so.
+  ///
+  /// **失败要冒泡，不要吞成空列表。**
+  ///
+  /// 以前这里 `catch` 住一切、返回 `const []`，于是「读失败」和「网盘上确实
+  /// 没有别的设备」在界面上是同一句话。手机端 12 词解不开网盘上被换掉的
+  /// `vault.bin` 时，用户看到的是「网盘上还没有别的设备说过话」——一句听起来
+  /// 像「一切都好，只是没别人」的话，把真正的原因藏掉了。
   Future<List<SyncDevice>> listDevices(SyncSettings settings) async {
     if (!settings.isComplete) return const [];
-    try {
-      await unlock(settings);
-      final devices = await engine(settings).listDevices();
-      return [
-        for (final device in devices)
-          device.copyWith(isCurrent: device.deviceId == deviceId),
-      ];
-    } on Object {
-      return const [];
-    }
+    await unlock(settings);
+    final devices = await engine(settings).listDevices();
+    return [
+      for (final device in devices)
+        device.copyWith(isCurrent: device.deviceId == deviceId),
+    ];
   }
 
   /// Only checks that the drive answers — no keys are involved, so a user with an
