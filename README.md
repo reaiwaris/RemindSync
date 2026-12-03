@@ -18,8 +18,8 @@ iOS 15+ | Flutter | `app_flutter/ios/` | 随安卓同步（需在 Mac 上构建�
 > 授权：[GNU AGPL-3.0](LICENSE) —— 可自由使用、修改、分发；修改后对外提供服务需公开源码。免费版功能见下方「免费与激活」。
 > 中文摘要见 [LICENSE.zh.md](LICENSE.zh.md)。商业授权请联系作者。
 
-> **项目主页**：[warisablimit.gitee.io/RemindSync](https://warisablimit.gitee.io/RemindSync/) ——
-> 截图、能力介绍、常见问题与下载入口都在那儿，源码在 [`site/`](site/)。
+> **项目主页**：源码在 [`site/`](site/)，纯静态单页（无构建、无外部依赖），
+> 双击 `site/index.html` 即可本地打开。线上地址待定——Gitee Pages 已停止服务。
 
 ---
 

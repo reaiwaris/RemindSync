@@ -3,7 +3,10 @@
 这是 RemindSync 的项目主页（应用介绍站），纯静态 HTML/CSS/JS，**没有任何构建步骤**，
 也没有外部 CDN 依赖——所有资源都在本目录内，断网也能跑。
 
-线上地址：`https://warisablimit.gitee.io/RemindSync/`（由 Gitee Pages 托管）
+> **线上地址待定。** Gitee Pages 服务已停止（`/repos/{owner}/{repo}/pages` 返回 405，
+> 仓库「服务 → 集成与服务」里已无 Pages 入口，帮助中心的 Pages 文档也已下架），
+> 因此 `*.gitee.io` 目前无法开通。站点已入库，换任意静态托管（GitHub Pages /
+> Cloudflare Pages / Netlify 等）上传本目录即可，无需改动代码。
 
 ---
 
@@ -21,42 +24,27 @@ site/
     └── img/            截图与图标（jpg，已压缩）
 ```
 
-## 二、部署到 Gitee Pages
+## 二、本地预览
 
-Gitee Pages **没有开放 API**，只能在网页控制台开启（`/repos/{owner}/{repo}/pages`
-对 GET/POST 都返回 405）。步骤：
-
-1. 在浏览器登录 Gitee；
-2. 打开 <https://gitee.com/warisablimit/RemindSync>；
-3. 顶部「服务」→「Gitee Pages」；
-4. 部署分支选 **main**，部署目录填 **site**；
-5. 点「启动 / 更新」，等 1–3 分钟。
-
-首次开启可能要求完成实名认证；免费版有月度流量上限。
-
-> 想换成根域名 `https://warisablimit.gitee.io/`，需要另建一个与用户名同名的仓库
-> （`warisablimit`），把站点放到那个仓库里。那样会多一个仓库，本站没有这么做。
-
-### 改了内容怎么发布
-
-Pages 不会自动跟着 git 走，**每次推完都要回控制台点一次「更新」**：
+双击 `index.html` 就能看（全部是相对路径）。更接近线上的方式：
 
 ```powershell
-git -C D:/vibe_coding/my_web add site
-git -C D:/vibe_coding/my_web commit -m "docs(site): ..."
-git -C D:/vibe_coding/my_web push
-# 然后去 服务 → Gitee Pages → 更新
-```
-
-## 三、本地预览
-
-站点用的是相对路径，直接双击 `index.html` 也能看，但更接近线上的方式是起个静态服务器：
-
-```powershell
-# 任意静态服务器都行，例如 Python 自带的
 python -m http.server 8899 --directory D:/vibe_coding/my_web/site
 # 浏览器打开 http://127.0.0.1:8899/
 ```
+
+## 三、部署到哪里
+
+站点是纯静态目录，任何静态托管都能直接用，**不需要构建、不需要 Node**：
+
+| 平台 | 免费额度 | 网址形态 | 备注 |
+|---|---|---|---|
+| GitHub Pages | 有 | `用户名.github.io/仓库名` | 与 juniexd.github.io/NextTodo 同款 |
+| Cloudflare Pages | 有 | `项目名.pages.dev`，可绑自有域名 | 支持直接拖拽上传 |
+| Netlify / Vercel | 有 | `项目名.netlify.app` 等 | 同上 |
+| 国内对象存储静态托管 | 按量 | 默认域名可直连 | 绑自有域名需 ICP 备案 |
+
+> Gitee Pages 已下线，`gitee.io` 这条路径走不通了。
 
 ## 四、内容维护要点
 
