@@ -149,8 +149,6 @@ window.SITE_I18N = {
     'price.pro3': '强提醒（未激活时按普通通知发出）',
     'price.pro4': '一次买断，永久使用，无订阅',
     'price.buy': '去爱发电获取',
-    'price.cardHint': '点一下卡片可以放大',
-    'price.note': '激活码是 Ed25519 签名的离线凭证：不联网、不检查设备数、不上报。',
 
     'dl.kicker': '下载',
     'dl.title': '装上就能用',
@@ -348,8 +346,6 @@ window.SITE_I18N = {
     'price.pro3': 'Full-screen alarms (falls back to a normal notification)',
     'price.pro4': 'One-time purchase, yours forever, no subscription',
     'price.buy': 'Get it on Afdian',
-    'price.cardHint': 'Click the card to enlarge',
-    'price.note': 'Licence codes are Ed25519-signed and verified offline: no network, no device counting, no reporting.',
 
     'dl.kicker': 'Download',
     'dl.title': 'Install and go',
