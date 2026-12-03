@@ -140,12 +140,12 @@ void main() {
 
     // 生效值：全部回出厂默认。
     expect(AppearanceAccess.allowed, isFalse);
-    expect(AppearanceAccess.radius, 8);
+    expect(AppearanceAccess.radius, AppPrefs.defaultRadius);
     expect(AppearanceAccess.compact, isFalse);
     expect(AppearanceAccess.motionEnabled, isTrue);
     expect(AppearanceAccess.floatingTabBar, isFalse);
     expect(AppearanceAccess.floatingBarRadius, 24);
-    expect(AppRadius.base, 8, reason: '渲染层读的圆角也必须是默认值');
+    expect(AppRadius.base, AppPrefs.defaultRadius, reason: '渲染层读的圆角也必须是默认值');
     expect(AppColors.priorityHighOverride, isNull,
         reason: '降级后优先级颜色也回默认');
 

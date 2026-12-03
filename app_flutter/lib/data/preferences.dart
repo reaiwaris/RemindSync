@@ -27,7 +27,7 @@ class AppPrefs {
   // 值慢慢走偏。
   static const bool defaultMotionEnabled = true;
   static const bool defaultCompact = false;
-  static const double defaultRadius = 8;
+  static const double defaultRadius = 16;
   static const bool defaultFloatingTabBar = false;
   static const double defaultFloatingBarRadius = 24;
 
@@ -37,7 +37,7 @@ class AppPrefs {
   /// 看着像「没画完」，不是一种风格。上限 32：再大卡片就变成胶囊，标题和
   /// 时间挤在圆弧里，字反而不好读。中间这一段才是真正好看的那一段。
   static const double minRadius = 8;
-  static const double maxRadius = 32;
+  static const double maxRadius = 22;
 
   /// 悬浮底部栏的圆角范围。
   ///
