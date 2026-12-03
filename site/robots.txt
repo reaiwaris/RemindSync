@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://warisablimit.gitee.io/RemindSync/sitemap.xml
+Sitemap: https://reaiwaris.github.io/RemindSync/sitemap.xml
