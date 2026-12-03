@@ -73,6 +73,7 @@ window.SITE_I18N = {
     'f2.b3': '体检',
     'f2.b4': '给妈妈打电话',
     'f2.b5': '周报',
+    'f2.d4': '周四',
 
     'f3.tag': '03 · 提醒',
     'f3.t': '错过代价很大的事，用全屏强提醒',
@@ -274,6 +275,7 @@ window.SITE_I18N = {
     'f2.b3': 'Health check',
     'f2.b4': 'Call mum',
     'f2.b5': 'Weekly report',
+    'f2.d4': 'Thu',
 
     'f3.tag': '03 · Alerts',
     'f3.t': 'For the things you cannot afford to miss: a full-screen alarm',

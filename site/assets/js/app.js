@@ -387,9 +387,18 @@
         return { hit: m[0], field: { k: 'repeat', v: m[0], kind: 'meta' } };
       }, 'meta');
 
-      take(/\bin\s+(\d+|an?|two|three|four|five|half an?)\s*(hours?|minutes?|mins?)\b/i, function (m) {
+      // 「in two and a half hours」：先单独认，别让下面那条只认整数。
+      take(/\bin\s+(\d+|one|two|three|four|five)\s+and\s+a\s+half\s+(hours?|minutes?)\b/i, function (m) {
+        var base = /^\d+$/.test(m[1]) ? parseInt(m[1], 10) : (['one', 'two', 'three', 'four', 'five'].indexOf(m[1].toLowerCase()) + 1);
+        if (!isFinite(base)) return null;
+        var mins = /hour/i.test(m[2]) ? base * 60 + 30 : base + 0.5;
+        var d = new Date(Date.now() + mins * 60000);
+        return { hit: m[0], field: { k: 'due', v: fmtDateTime(d), kind: 'time' } };
+      }, 'time');
+
+      take(/\bin\s+(\d+|an?|one|two|three|four|five|half an?)\s*(hours?|minutes?|mins?)\b/i, function (m) {
         var raw = m[1].toLowerCase();
-        var n = /^\d+$/.test(raw) ? parseInt(raw, 10) : (raw === 'an' || raw === 'a') ? 1 : raw === 'half an' || raw === 'half a' ? 0.5 : (['two', 'three', 'four', 'five'].indexOf(raw) + 2);
+        var n = /^\d+$/.test(raw) ? parseInt(raw, 10) : (raw === 'an' || raw === 'a') ? 1 : raw === 'half an' || raw === 'half a' ? 0.5 : (['one', 'two', 'three', 'four', 'five'].indexOf(raw) + 1);
         if (!isFinite(n)) return null;
         var mins = /hour/i.test(m[2]) ? n * 60 : n;
         var d = new Date(Date.now() + mins * 60000);
