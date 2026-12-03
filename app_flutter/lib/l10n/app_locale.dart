@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/preferences.dart';
 import 'ai_i18n.dart';
@@ -140,16 +141,56 @@ String tr(String key, {Map<String, String> args = const {}}) {
   return text;
 }
 
+/// 语言偏好的 key。主应用和锁屏强提醒（另一个引擎）共用这一个。
+const String _localePrefKey = 'locale';
+
+/// 往 `shared_preferences` 里补一份镜像。
+///
+/// 为什么需要：主应用在数据库打开后会把 [PrefsBackend] 换成 SQLite，
+/// 于是语言只写在 **meta 表**里；可锁屏强提醒是**另一个 Flutter 引擎**，
+/// 它不打开任务数据库，只能读 `shared_preferences`。结果就是那一页永远
+/// 拿到 null → 回退到「跟随系统」→ 系统是中文就显示中文。
+///
+/// 主题早就这么处理了（[ThemePreference.save] 两边各写一份），语言漏了。
+Future<void> _mirrorLocaleToPrefs(String raw) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_localePrefKey, raw);
+  } catch (_) {
+    // 某些 ROM 上这个插件会抛：主应用还有数据库兜着，锁屏那页只能跟随系统。
+  }
+}
+
 /// 在 `main()` 里调用：读设置并把 notifier 设好。
+///
+/// 先读 `shared_preferences`（锁屏引擎也写这里），读不到再读数据库——
+/// 和 [ThemePreference.load] 同一个顺序，两边看到的永远是同一档。
 Future<void> loadLocale() async {
-  final raw = await PrefsBackend.read('locale');
+  String? raw;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    raw = prefs.getString(_localePrefKey);
+  } catch (_) {
+    // 插件不可用就走数据库。
+  }
+  if (raw == null) {
+    raw = await PrefsBackend.read(_localePrefKey);
+    // 从数据库读到的（老用户）：顺手补一份镜像，下次锁屏引擎就能直接读到，
+    // 不必让用户再切一次语言。
+    if (raw != null) await _mirrorLocaleToPrefs(raw);
+  }
   appLocale.value = localeFromPrefs(raw);
 }
 
-/// 保存语言选择。
+/// 保存语言选择：`shared_preferences` 与数据库各写一份。
+///
+/// 不是「另存一份状态」——同一个 key、同一个值，两边都写只是为了让**没有
+/// 数据库的锁屏引擎**也能读到。
 Future<void> setLocale(AppLocale value) async {
   appLocale.value = value;
-  await PrefsBackend.write('locale', prefsValueForLocale(value));
+  final raw = prefsValueForLocale(value);
+  await _mirrorLocaleToPrefs(raw);
+  await PrefsBackend.write(_localePrefKey, raw);
 }
 
 /// 语言在设置里显示的名字（始终用该语言自己的写法，用户才找得到）。

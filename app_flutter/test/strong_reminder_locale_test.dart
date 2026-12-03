@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remindsync/data/preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remindsync/l10n/app_locale.dart';
 import 'package:remindsync/strong_reminder_main.dart';
 
@@ -87,6 +88,43 @@ void main() {
       expect(runApp, greaterThan(-1));
       expect(load, lessThan(runApp),
           reason: '语言要在 runApp 之前读好，否则第一帧还是中文');
+    });
+
+    /// 真正的坑：语言只写进了 SQLite 的 meta 表，而锁屏引擎没有数据库。
+    ///
+    /// 上一版只加了 `loadLocale()`、没改存取方式，所以那一页读到的还是 null，
+    /// 回退到「跟随系统」——系统是中文就照样显示中文。主题一直是对的，因为它
+    /// 两边各写一份。这里把「语言也必须两边都写」钉死。
+    test('语言必须同时写进 shared_preferences（锁屏引擎只读得到那份）', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await setLocale(AppLocale.en);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('locale'), 'en',
+          reason: '锁屏强提醒是另一个引擎，只能读 shared_preferences');
+
+      // 再读回来也应该是英文（而不是回退到跟随系统）。
+      appLocale.value = AppLocale.zhHans;
+      await loadLocale();
+      expect(appLocale.value, AppLocale.en);
+    });
+
+    test('数据库里有、镜像里没有时，读到之后要补一份镜像', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      PrefsBackend.useDatabase(
+        read: (key) async => key == 'locale' ? 'ja' : null,
+        write: (key, value) async {},
+      );
+      addTearDown(() => PrefsBackend.useDatabase(
+            read: (key) async => null,
+            write: (key, value) async {},
+          ));
+
+      await loadLocale();
+      expect(appLocale.value, AppLocale.ja);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('locale'), 'ja',
+          reason: '老用户的语言只在数据库里，读到时顺手补镜像，锁屏那页才读得到');
     });
   });
 }

@@ -1908,6 +1908,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             loadDevices: _sync == null
                 ? null
                 : () => _sync!.listDevices(_settings),
+            // 别的设备可以从列表里删掉（只删在场记录，不是吊销）。
+            forgetDevice: _sync == null
+                ? null
+                : (device) => _sync!.forgetDevice(_settings, device),
             upcomingTasks: _tasks,
           ),
         ),

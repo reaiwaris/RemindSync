@@ -102,6 +102,7 @@ class SettingsScreen extends StatefulWidget {
     this.apkBridge,
     this.apkDownloader,
     this.loadDevices,
+    this.forgetDevice,
   });
 
   /// 网盘上参与同步的设备（含这台自己）。
@@ -112,6 +113,13 @@ class SettingsScreen extends StatefulWidget {
   /// null 表示不提供（测试里不接网盘）。读设备要能解开网盘上的文件，所以
   /// 解不开时它自己会返回空列表，界面照实说「还没有别的设备」。
   final Future<List<SyncDevice>> Function()? loadDevices;
+
+  /// 把一台设备从「参与同步的设备」里去掉（删掉它在网盘上的在场记录）。
+  ///
+  /// **不是吊销**：对方手上还有那把钥匙，只要它还开着应用照样能读写；真要断开，
+  /// 只能用「重新生成同步密钥」。所以界面上只对**别的设备**显示这个按钮，并且
+  /// 事后有一句说明，别让人以为按一下就把对方踢下线了。
+  final Future<void> Function(SyncDevice device)? forgetDevice;
 
   /// 网盘上还没有 vault 时，用这台设备创建第一份，返回 12 词恢复码。
   ///
@@ -1089,10 +1097,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               tr('这台设备'),
               style: TextStyle(fontSize: 12, color: AppColors.inkTertiary),
+            )
+          else if (widget.forgetDevice != null)
+            // 别的设备才给删除按钮：删自己等于把本机从列表里抹掉，
+            // 下一轮同步它又会把自己写回来，纯属自欺欺人。
+            IconButton(
+              onPressed: _forgetting == device.deviceId
+                  ? null
+                  : () => _forgetDevice(device),
+              tooltip: tr('从列表里删除'),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              icon: _forgetting == device.deviceId
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppColors.inkTertiary),
+                    )
+                  : Icon(Icons.close_rounded,
+                      size: 16, color: AppColors.inkTertiary),
             ),
         ],
       ),
     );
+  }
+
+  /// 正在删除的设备 id（删除期间那一行显示转圈，避免连点）。
+  String? _forgetting;
+
+  /// 「从列表里删除」：二次确认 → 删掉它在网盘上的在场记录 → 重新读一遍列表。
+  Future<void> _forgetDevice(SyncDevice device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+        title: Text(tr('从设备列表里删除？')),
+        content: Text(
+          tr('只会删掉「{name}」在网盘上的那条在场记录，它下次同步时还会重新出现。'
+              '这不是吊销：那台设备手上的钥匙仍然有效。真要让它不能再同步，'
+              '请用上面的「生成 12 词」换一把新钥匙。',
+              args: {'name': device.name}),
+          style: const TextStyle(fontSize: 14, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(tr('删除')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _forgetting = device.deviceId);
+    try {
+      await widget.forgetDevice!.call(device);
+      if (!mounted) return;
+      setState(_refreshDevices);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    } finally {
+      if (mounted) setState(() => _forgetting = null);
+    }
   }
 
   Widget _subInfoRow(String label, String value) {
