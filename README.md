@@ -1,313 +1,255 @@
 <div align="center">
 
-<img src="RemindSync.png" alt="RemindSync" width="760">
+<img src="desktop-app/public/icons/icon-512.png" width="112" height="112" alt="RemindSync">
 
-# RemindSync · 提醒同步
+# RemindSync
 
-**离线优先**的待办与提醒应用 · 数据只留在你自己的设备上 · 多设备同步走你自己的 WebDAV
+**Offline-first to-do and reminders.** Your data stays on your own devices; when you want more than one device, it syncs through **your own WebDAV** — encrypted locally, so the server only ever sees ciphertext. There is no server run by the author, and no account to create.
 
-[官网](https://reaiwaris.github.io/RemindSync/) · [下载](#下载) · [快速上手](#快速上手把数据传到网盘) · [常见问题](#常见问题)
+[Website](https://reaiwaris.github.io/RemindSync/) · [Download](#download) · [Releases](https://github.com/reaiwaris/RemindSync/releases) · **English** | [简体中文](README.zh-CN.md)
 
 </div>
 
 ---
 
-RemindSync 是一个**不需要注册、不需要联网**的待办与提醒应用，同时提供 **安卓 / iOS / Windows** 三个客户端。
+## Why this one
 
-默认情况下所有数据只存在于你的设备；需要多设备同步时，填**你自己的 WebDAV 地址**（任何标准 WebDAV 服务都行），文件在本地加密后才上传 —— 服务端只能看到密文。**作者没有服务器**，也没有任何后端。
+**Works with no network.** Every read and write hits a local database. In airplane mode you can still add tasks, change due dates and browse the calendar. Sync is an extra, not a prerequisite.
 
-> **手机是主力设备**：同步密钥（12 词）与主口令**只在手机上创建**。电脑端不创建、不显示恢复码，只负责把那串东西输进来。
+**No sign-up, no login.** There is no account system and no cloud backend. On first launch you get exactly one onboarding list and one task — delete them and nothing is ever generated again.
 
----
-
-## 目录
-
-- [为什么是它](#为什么是它)
-- [平台与版本](#平台与版本)
-- [下载](#下载)
-- [快速上手：把数据传到网盘](#快速上手把数据传到网盘)
-- [手机与电脑互连](#手机与电脑互连)
-- [功能](#功能)
-- [同步是怎么跑的](#同步是怎么跑的)
-- [免费与激活](#免费与激活)
-- [权限（安卓）](#权限安卓)
-- [数据与隐私](#数据与隐私)
-- [仓库结构](#仓库结构)
-- [开发构建](#开发构建)
-- [技术架构](#技术架构)
-- [同步协议](#同步协议)
-- [常见问题](#常见问题)
-- [许可与责任边界](#许可与责任边界)
+**You hold the key.** The master key lives only on your devices. Your WebDAV folder holds `vault.bin`, `manifest.bin` and a pile of encrypted oplog files — no plaintext, and no real file names.
 
 ---
 
-## 为什么是它
+## Platforms
 
-**断网照常用。** 所有读写都发生在本地数据库，飞行模式下加任务、改时间、看日历都和平时一样。同步是额外的，不是前提。
-
-**不用注册，不用登录。** 没有账号体系，没有云端后台。第一次启动只有一条引导任务，删掉之后不会再自动生成任何数据。
-
-**钥匙在你手上。** 加密用的主密钥只存在你的设备上。网盘上只有 `vault.bin`、`manifest.bin` 和一堆加密过的操作文件，看不到明文，也看不到真实文件名。
-
----
-
-## 平台与版本
-
-| 平台 | 技术栈 | 源码目录 | 当前版本 |
+| Platform | Stack | Source | Version |
 |---|---|---|---|
 | Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.91 |
 | Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.63 |
-| iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | 随安卓同步（需在 Mac 上构建） |
+| iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | Shares the Android code, must be built on macOS |
 
 ---
 
-## 下载
+## Download
 
-安装包在 **Releases** 页面：<https://gitee.com/warisablimit/RemindSync/releases>
+All installers are on the [Releases](https://github.com/reaiwaris/RemindSync/releases) page.
 
-| 平台 | 文件 |
+| Platform | File |
 |---|---|
-| Android | `RemindSync-1.86.63-android.apk` |
-| Windows | `RemindSync-1.3.91-win-x64.zip.001` + `.002` + `merge-and-extract.bat` |
+| Android | [`RemindSync-1.86.63-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk) |
+| Windows | [`RemindSync-1.3.91-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip) |
 
-**Windows 安装步骤**（Gitee 单个附件上限 100 MB，所以分两卷）：
+**Windows**: unzip anywhere, then run `RemindSync.exe` inside the folder. No installer, no admin rights, no registry entries — delete the folder to uninstall.
 
-1. 把 `.001`、`.002` 和 `merge-and-extract.bat` 下载到**同一个文件夹**
-2. 双击 `merge-and-extract.bat` —— 自动合并、自动解压
-3. 进入解压出的文件夹，双击 `RemindSync.exe`
+**Android**: sideload the APK (allow "install unknown apps" once). The current build is signed with a debug key, so uninstalling it also wipes its local database — export a JSON backup first if you care about the data.
 
-也可以手工合并：`copy /b xxx.zip.001 + xxx.zip.002 xxx.zip` 后再解压。
-
-**iOS**：工程就在仓库里，核心功能与安卓共用同一套 Flutter 代码。但 `.ipa` **必须在 macOS + Xcode 上构建**（Apple 工具链没有 Windows 版）。构建步骤与分发路径见 [`app_flutter/docs/ios-交付说明.md`](app_flutter/docs/ios-交付说明.md)，或直接跑 `app_flutter/tool/build_ios.sh`。
+**iOS**: the Xcode project is in the repo, but an `.ipa` can only be produced on macOS. See [`app_flutter/docs/ios-交付说明.md`](app_flutter/docs/ios-交付说明.md) or run `app_flutter/tool/build_ios.sh`.
 
 ---
 
-## 快速上手：把数据传到网盘
+## Quick start: get your data onto WebDAV
 
-一台全新设备、网盘也是空的，按这个顺序走（**钥匙只在手机上创建**）：
+A brand new device with an empty WebDAV folder — follow this order. **The key is only ever created on the phone.**
 
-1. **在手机上**：设置 → 同步，填 **WebDAV 地址 / 账号 / 应用密码 / 同步目录**
-2. 点「**设置主口令**」，设一个至少 8 位、自己记得住的密码
-3. 保存 → 点「**立即同步**」
-   - 这一步才会在网盘上创建 `vault.bin`，并**弹出 12 词恢复码**
-   - 把 12 个词抄下来离线保存（默认打码，点「显示」展开，点「复制」一键复制）
-4. **在电脑上**：设置 → 同步，填同一份网盘信息，把手机的 12 词填进「同步密钥」，点保存
+1. **On the phone**: Settings → Sync, fill in **WebDAV URL / account / app password / folder**
+2. Tap **Set master passphrase**, pick something at least 8 characters you will remember
+3. Save → tap **Sync now**
+   - This is what creates `vault.bin` on the server and shows you a **12-word recovery phrase**
+   - Write the 12 words down and keep them offline (masked by default; tap reveal, tap copy)
+4. **On the desktop**: Settings → Sync, same WebDAV values, paste the 12 words into **Sync key**, save
 
-> **顺序别反。** 必须先在手机上完成一次「立即同步」，网盘上才有 `vault.bin`；
-> 否则电脑端会找不到密钥文件。
+> **Don't reverse the order.** The phone must run "Sync now" once before `vault.bin` exists;
+> otherwise the desktop app has nothing to find.
 
-**主口令和 12 词的关系**：两者都能打开同一份数据。`vault.bin` 里存了两把锁 —— 一把用主口令开，一把用 12 词开。主口令是方便记的，12 词是**唯一能在忘记口令时救回数据的东西**。
-
-> **电脑端不创建密钥、不显示恢复码、也不接受口令。** 再给桌面端开一个「创建 / 查看」入口，等于给了第二条钥匙来源，最后谁都记不清哪把是真的。
+Both the passphrase and the 12 words open the same data — `vault.bin` carries two wrappers, one per method. The passphrase is the convenient one; **the 12 words are the only way back if you forget it**.
 
 ---
 
-## 手机与电脑互连
+## Connecting devices
 
-### 通过网盘（不同网络时用）
+1. On both devices open **Settings → Sync** and fill in the same WebDAV URL, account, app password and folder
+2. In **Sync key**, paste either **the 12 words from another device** or **the master passphrase**
+3. Save, then tap **Sync now**
 
-1. 两台设备都在「设置 → 同步」里填**你自己的** WebDAV 地址、账号、应用密码、同步目录
-2. 「同步密钥」里填：**另一台设备上的 12 个词**，或**你当初设置的主口令**
-3. 保存后点「立即同步」
+Only the first device creates anything. Every additional device just needs the 12 words (or the passphrase). This works phone↔phone as well as phone↔desktop.
 
-三台设备也一样：**只有第一台需要创建**，后面每一台填那 12 个词（或主口令）即可。界面上的「另一台设备」不分手机还是电脑 —— 两台手机之间同样适用。
-
-### 常见情形速查
-
-| 你的情况 | 怎么做 |
+| Situation | What to do |
 |---|---|
-| 只有一台设备，网盘是空的 | 在手机上按上面「快速上手」四步走 |
-| 第二台设备，网盘已有数据 | 填网盘信息 → 同步密钥里填 12 词或主口令 → 保存 |
-| 忘了主口令，但抄了 12 词 | 同步密钥里填 12 词即可 |
-| 忘记口令、也没抄 12 词，但还有一台手机已解锁 | 在那台**手机**上：设置 → 同步 → 「重新生成 12 词」，抄下来再填 |
-| 全都忘了，也没有任何已解锁设备 | **数据无法找回**（主密钥只在设备上，没有后门） |
+| One device, empty WebDAV folder | Follow the quick start above on the phone |
+| Second device, data already on the server | Fill in WebDAV, paste the 12 words or passphrase, save |
+| Forgot the passphrase, still have the 12 words | Paste the 12 words |
+| Forgot both, but one phone is still unlocked | On that phone: Settings → Sync → **Regenerate 12 words**, then use those |
+| Lost everything and no device is unlocked | **The data is unrecoverable.** The key exists only on your devices |
 
 ---
 
-## 功能
+## Features
 
-### 任务与提醒
+### Tasks and reminders
 
-- 一次性任务与重复任务：每天 / 周一至周五 / 每周 / 每月 / 每年
-- 重复任务按天记录完成；**当天过点没做会留在「逾期」里**，跨天之后才消失（日历里仍能看到那天的记录）
-- 提醒可提前：5 分钟 / 30 分钟 / 1 小时 / 1 天 / 自定义
-- 提醒走系统通知（Windows 通知中心 / 安卓通知栏），可选提示音；要紧的事可以开**强提醒**（亮屏 + 全屏弹窗）
-- 逾期单独分组；优先级四档
-- 清单分类、标签、搜索、日历视图、仪表盘
-- 删除重复任务时可以选：**只删这一次**（这一天不再出现，未来照旧）或**删除整个重复任务**
-- 删除进**最近删除**，保留一天，可恢复（任务与清单都在里面）
+- One-off and repeating tasks: daily / weekdays / weekly / monthly / yearly
+- Repeating tasks are completed per day; a missed occurrence stays in **Overdue** until the day rolls over (the calendar keeps the record)
+- Reminders lead time: 5 min / 30 min / 1 h / 1 day / custom
+- System notifications (Windows Action Center, Android notification shade) with optional sound; anything critical can use a **strong alert** (wake screen + full-screen popup)
+- Overdue gets its own group; four priority levels
+- Lists, tags, search, calendar view, dashboard
+- Deleting a repeating task lets you pick **just this occurrence** or **the whole series**
+- Deleted items go to **Recently deleted** for a day, fully restorable
 
-### 本地智能识别：一句话建一条
+### Parse a sentence into a task
 
-新增任务时不用填表单，把一句话写进去，应用会自己读出**时间、标签、优先级、重复规则和提醒提前量**，把认出来的那几段在输入框里画成灰底圆角（同时从标题里去掉，剩下的就是干净的标题）。
+Type one line and the app pulls out **due time, tags, priority, repeat rule and reminder lead time**, painting what it recognised as grey rounded chips (and stripping them from the title).
 
-| 你写的 | 它读成 |
+| You type | It reads |
 |---|---|
-| 明天九点开会 | 明天 09:00 · 标题「开会」 |
-| 下午三点半面试 | 15:30（今天已过就顺延到明天） |
-| 两小时后取件 | 现在 + 2 小时 |
-| 半小时取快递 | 现在 + 30 分钟 |
-| 月底交房租 | 这个月最后一天 |
-| 每周三站会 | 每周三 · 重复规则「每周」 |
-| 买菜 #家 #超市 | 标签「家」「超市」 |
-| 紧急！改方案 | 优先级「高」 |
-| 提前 10 分钟提醒我 | 提前量 10 分钟 |
-| tomorrow at 9am meeting | 明天 09:00（英文同样可用） |
+| `tomorrow at 9am meeting` | Tomorrow 09:00 · title "meeting" |
+| `in 2 hours pick up parcel` | Now + 2 hours |
+| `in half an hour tea` | Now + 30 minutes |
+| `every Wednesday standup` | Weekly on Wednesday |
+| `groceries #home #supermarket` | Tags "home", "supermarket" |
+| `urgent! redo the proposal` | Priority high |
+| `remind me 10 minutes early` | Lead time 10 minutes |
 
-**它完全跑在你的设备上**：没有网络请求，没有后台大模型，就是一套本地正则 + 日期算术，写完当下出结果，内容不外传。
+It runs **entirely on the device**: no network request, no cloud model — just local regular expressions and date arithmetic. Results appear as you type.
 
-**认不准的时候宁可留白**，猜错一个截止时间比没有时间更糟：
+When it isn't sure, it leaves the text alone. Guessing a wrong deadline is worse than having none: `stretch 20 minutes` is treated as a task that takes 20 minutes, not as one due in 20 minutes; idioms like "three days running" and "utterly satisfied" are not parsed as times.
 
-- 「拉伸 20分钟」被当成要做二十分钟的事，不会凭空多出一个二十分钟后的到期时间（要那样写就加「后」）
-- 「三天两头」「十分满意」里的「三天」「十分」不会被当成时间
-- 相对时间只认「小时 / 分钟 / 钟头 / 半小时」这类硬单位，「三天」「五分」太容易撞车，宁可漏认
+### Voice and AI intake (optional, off by default)
 
-### 语音 + AI 智能录入（可选，默认关闭）
+Settings → **AI intake** swaps the plain "＋" sheet for a panel with **recording / photo / camera / file / paste-link / typing**.
 
-设置 → **AI 智能录入** → 「添加方式」里可以把手动输入换成智能录入面板：**录音 / 照片 / 拍照 / 文件 / 复制链接 / 打字**。
+- Works with any **OpenAI-compatible** endpoint (OpenAI, DeepSeek, Moonshot, Qwen…): base URL, API key and model all live in one card
+- Stop talking and after 1.2 s it is sent for parsing — no "recognise" button
+- If the clipboard holds a URL, the app **downloads the page and extracts the body text** first; the model has no internet access, so handing it a raw URL only produces guesses
+- Results land in a **review sheet**: edit titles, times and priorities, uncheck what you don't want, then tap **Add N items**. **AI never writes to the database directly**
+- The API key stays on that device and is **not synced** through WebDAV
 
-- 任何 **OpenAI 兼容协议**的服务都能接（OpenAI、DeepSeek、Moonshot、通义……），接口地址、密钥、模型都在这一张卡片里
-- 说完话停手 1.2 秒**自动**送去识别，不需要点「识别」
-- 剪贴板里是网址时，应用会**先把网页下载下来抽出正文**再交给模型（模型不能联网，直接丢 URL 只会瞎猜）
-- AI 拆完先弹**验收页**：逐条改标题、改时间、勾掉不要的，点「添加 N 条」才真正落库 —— **AI 不直接写数据库**
-- 密钥只在这台设备上，**不进网盘同步**
-
-| 问题 | 答案 |
+| Question | Answer |
 |---|---|
-| 内容发给谁？ | 你自己填的那个接口地址，从设备直连 |
-| 作者看得到吗？ | 看不到，作者没有服务器 |
-| 语音上传了吗？ | 应用不上传音频；Android 12+ 优先用**本机识别**，只能用系统识别时界面会如实标注 |
+| Who receives the content? | Only the endpoint you configured, straight from your device |
+| Can the author see it? | No. There is no server on the author's side |
+| Is audio uploaded? | The app never uploads audio; Android 12+ prefers **on-device recognition**, and the UI says so when the system service is used instead |
 
-### 外观、语言与引导
+### Appearance, languages, onboarding
 
-- 主题：跟随系统 / 浅色 / 深色；强调色五档；密度紧凑 / 标准 / 宽松
-- 简体中文、繁體中文、English、日本語、Español、Français、Deutsch，或跟随系统 —— 八种语言全部逐条译完（界面、手册、隐私说明、免责声明都有整篇译文，由 `test/i18n_coverage_test.dart` 强制校验）
-- 首次启动走一遍 **6 页新手引导**；随时可在「设置 → 关于 → 重新观看引导」再看
+- Theme: system / light / dark; five accent colours; compact / standard / relaxed density
+- English, 简体中文, 繁體中文, 日本語, Español, Français, Deutsch — every string, manual, privacy notice and disclaimer is fully translated (enforced by `test/i18n_coverage_test.dart`)
+- A 6-page onboarding on first launch, replayable from Settings → About
 
 ---
 
-## 同步是怎么跑的
+## How sync works
 
-两端都是**事件驱动 + 轻量检查**，没有传统意义上的定时全量轮询。
+Both clients are **event-driven with a cheap check**, not a full poll on a timer.
 
-| 触发 | 说明 |
+| Trigger | Behaviour |
 |---|---|
-| 改了数据（增删改任务 / 清单） | 30 秒防抖，连续编辑只发一轮 |
-| 点「立即同步」/ 下拉刷新 / 托盘菜单 | 立即 |
-| 每 8 分钟的轻量检查（默认开） | 只查索引 |
-| 首次解锁、网络恢复 | 补一轮 |
+| Local change (add / edit / delete) | 30 s debounce, one round per burst |
+| "Sync now" / pull to refresh / tray menu | Immediate |
+| Cheap check every 8 minutes (default on) | Index only |
+| First unlock, network comes back | One catch-up round |
 
-轻量检查只发 **1 个请求**：
+The cheap check sends **one request**:
 
 ```
 GET manifest.bin
-  内容没变 → 立刻结束，不发其它请求
-  内容变了 → 才跑一轮完整同步
+  unchanged → stop, no other request
+  changed   → run a full sync round
 ```
 
-- 前台、后台、锁屏都会检查（只要进程还活着）
-- 撞到限流（503 / 429）进入 30 分钟冷却，冷却期一次都不查
-- 正在同步时跳过本轮，一轮结束后重新计时
+- Runs in foreground, background and while locked, as long as the process is alive
+- On rate limiting (503 / 429) it enters a 30-minute cooldown and sends nothing at all
+- If a round is already running, the check is skipped and the timer restarts afterwards
 
-也就是说：**别的设备改了数据，你这边最多 8 分钟内自动看到**，不用手动点。
+In practice: **another device's changes show up within 8 minutes** without touching anything.
 
-**如实说明的限制**：Android 12+ 会在应用进入后台约 10 分钟后**冻结进程**（Cached App Freezer），所有定时器随之停止 —— 开自启动、允许后台、锁屏显示都绕不过。所以被系统冻结或上滑杀掉之后不再同步，直到重新打开。Windows 端没有这个机制。稳态下约 **180 次/天**（旧版全量轮询约 1740 次/天）。
+**Honest limitations.** Android 12+ freezes cached apps roughly 10 minutes after they go to the background, which stops every timer — no permission can prevent it. So sync continues while the app is alive, and stops once the system freezes or you swipe it away, until you reopen it. Windows has no such freezer. Steady state is about **180 requests/day** (the old 1–4 minute full poll was ~1740).
 
 ---
 
-## 免费与激活
+## Free vs. licensed
 
-| 能力 | 免费 | 需要激活 |
+| Capability | Free | Needs a licence |
 |---|---|---|
-| 本地待办、提醒、日历、搜索、备份、最近删除 | ✅ | |
-| 主题与语言 | ✅ | |
-| 云同步（WebDAV） | | ✅ |
-| 外观自定义（强调色、密度、背景等） | | ✅ |
-| 强提醒 | | ✅（未激活时按普通通知发出，仍会响） |
-| 试用期 | **3 天全功能** | |
+| Local tasks, reminders, calendar, search, backup, recently deleted | ✅ | |
+| Themes and languages | ✅ | |
+| Cloud sync (WebDAV) | | ✅ |
+| Appearance customisation (accent, density, background) | | ✅ |
+| Strong alerts | | ✅ (falls back to a normal notification, still rings) |
+| Trial | **3 days of everything** | |
 
-试用结束又没激活时：外观回到默认（你的原选择仍保存），同步入口隐藏，许可证页会说明停用了什么、仍可用什么、数据没丢。
+After the trial without a licence: appearance falls back to defaults (your choices are kept), the sync entry point is hidden, and the licence page explains what stopped working, what still works and that no data was lost.
 
-**激活码是离线的**：Ed25519 签名，客户端内置公钥本地验签，不联网、不检查设备数、不上报。一次买断，无订阅。
+Licence codes are **offline**: Ed25519 signatures verified locally against a public key baked into the app. No network call, no device counting, no reporting. One-time purchase, no subscription.
 
 ---
 
-## 权限（安卓）
+## Permissions (Android)
 
-所有权限集中在**设置 → 权限**，九项，每项实时显示状态，点击直接跳到对应的系统设置页：
+Everything lives in **Settings → Permissions** — nine entries, each showing live state, tapping jumps straight to the matching system page.
 
-| 权限 | 作用 |
+| Permission | Why |
 |---|---|
-| 通知 | 提醒到点才能弹出 |
-| 精确闹钟 | 提醒才能准点（Android 12+） |
-| 全屏通知 | 锁屏上才能全屏弹出强提醒（Android 14+） |
-| 悬浮窗 | 应用切到后台时仍能弹提醒 |
-| 忽略电池优化 | **系统才不会冻结后台同步** |
-| 完全后台行为 | 部分 ROM 的电池策略，放开后后台更稳 |
-| 后台锁定 | 任务列表下拉锁定，系统清理时不杀它 |
-| 无障碍服务 | 读取你**复制**的文字，自动提取成任务 |
-| 自启动 | 开机后能自动运行（部分国产 ROM 需手动打开） |
+| Notifications | Reminders can only appear if this is on |
+| Exact alarms | Reminders fire on time (Android 12+) |
+| Full-screen intents | Strong alerts can fill the lock screen (Android 14+) |
+| Display over other apps | Alerts can appear while the app is in the background |
+| Ignore battery optimisation | **Otherwise the system freezes background sync** |
+| Unrestricted background | Some OEM battery policies need this too |
+| Lock in recents | Keeps the process alive when the system cleans up |
+| Accessibility | Reads text you **copy** and offers it as a task |
+| Autostart | Survives a reboot on some Chinese ROMs |
 
-页首一句话：**这些权限全部放开，后台同步与提醒才最稳。**
-
-另有一项**按需申请**的权限不在权限页里：麦克风。只在「AI 智能录入」开始录音时弹出，拒绝也不影响别的功能。
+Microphone is requested **on demand** only, when AI intake starts recording; denying it breaks nothing else.
 
 ---
 
-## 数据与隐私
+## Privacy
 
-- **加密**：XChaCha20-Poly1305；子密钥由主密钥派生，文件名用 HMAC 派生，网盘上看不到明文与真实文件名
-- **主密钥只在你的设备上**：忘记恢复码且没有其它已解锁设备，数据无法找回
-- **备份**：设置里的「备份与恢复」可导出 JSON（**不含任何密钥**）
-- **AI 接口密钥**同理：只在这台设备上，不进网盘同步
-- **没有遥测**：不统计、不埋点、不上报设备信息
+- **Encryption**: XChaCha20-Poly1305; subkeys derived from the master key, file names derived with HMAC — the server sees neither plaintext nor real names
+- **The master key never leaves your devices**: forget the recovery phrase and have no unlocked device, and the data is gone
+- **Backup**: export JSON from Settings → Backup & restore (contains **no keys**)
+- **AI keys** follow the same rule: device-local, never synced
+- **No telemetry**: no analytics, no tracking, no device reporting
 
 ---
 
-## 仓库结构
-
-仓库只有两个项目目录：
+## Repository layout
 
 ```
 RemindSync/
-├── app_flutter/      手机端（Flutter）· 安卓 + iOS
-├── desktop-app/      电脑端（Electron + Vite + React + TypeScript）
+├── app_flutter/      mobile (Flutter) — Android + iOS
+├── desktop-app/      desktop (Electron + Vite + React + TypeScript)
+├── README.md         English
+├── README.zh-CN.md   简体中文
 ├── LICENSE
-├── LICENSE.zh.md
-└── README.md
+└── LICENSE.zh.md
 ```
 
-官网是纯静态页面（无构建、无外部 CDN），源码维护在 `gh-pages` 分支，不占主分支空间。
+The website is a plain static page (no build step, no external CDN) served from the `gh-pages` branch, so it never clutters this branch.
 
 ---
 
-## 开发构建
+## Build from source
 
-### 电脑端
+### Desktop
 
-```powershell
+```bash
 cd desktop-app
 npm install
-npm run check      # 类型检查
+npm run check      # type check
 npm test           # vitest
-npm run build      # vite 打包
-node scripts/package-desktop.mjs   # 产出 安装包\Windows\RemindSync-<版本>-win-x64
+npm run build      # vite build
+node scripts/package-desktop.mjs   # produces 安装包/Windows/RemindSync-<version>-win-x64
 ```
 
-启动参数：`--hidden` / `--silent` 表示静默启动（开机自启用的就是这个）。
+Launch flags: `--hidden` / `--silent` start silently (used by autostart).
 
-```
-desktop-app/
-  src/        界面与状态（React）
-  desktop/    Electron 主进程、预加载桥
-  scripts/    构建、打包、图标生成
-  tests/      单元测试
-  tools/      激活码签发工具
-```
+### Mobile
 
-### 手机端
-
-```powershell
+```bash
 cd app_flutter
 flutter pub get
 flutter analyze
@@ -315,132 +257,120 @@ flutter test
 flutter build apk --release
 ```
 
-国内网络建议先设镜像，否则拉引擎会很慢：
+Toolchain verified here: **Gradle 9.2.0 + AGP 9.0.0**. Change either and re-verify separately.
 
-```powershell
-setx FLUTTER_STORAGE_BASE_URL https://storage.flutter-io.cn
-```
+### Signing licence codes (private key is not in the repo)
 
-工具链版本：**Gradle 9.2.0 + AGP 9.0.0**（验证过的组合，改动前请先单独验证）。
-
-作者签码（私钥不入库）：
-
-```powershell
+```bash
 cd desktop-app
-node tools/gen-license-keys.mjs                                  # 首次：生成密钥对
+node tools/gen-license-keys.mjs                                  # first run: generate a key pair
 node tools/issue-license.mjs --count 50 --out out/codes.txt \
-     --csv out/ledger.csv [--max-devices 10] [--email xxx]
+     --csv out/ledger.csv [--max-devices 10] [--email you@example.com]
 ```
 
 ---
 
-## 技术架构
+## Architecture
 
-| 层 | 技术 | 规模 | 说明 |
+| Layer | Tech | Size | Notes |
 |---|---|---|---|
-| 界面 `ui/` | Flutter Widget | 24 文件 / ~18,700 行 | 不直接碰平台 API |
-| 数据 `data/` `model/` | Dart | 26 文件 / ~3,800 行 | 存储、提醒服务、授权、桥接 |
-| 同步 `sync/` | Dart | 9 文件 / ~2,960 行 | WebDAV + CRDT + 加密保险库 |
-| 密码学 `crypto/` `crdt/` | Dart | 6 文件 / ~830 行 | 信封加密、密钥派生、恢复词、HLC 合并 |
-| 国际化 `l10n/` | Dart | 7 文件 / ~5,260 行 | 八种语言词条 + 长文译文 |
-| 原生 `android/` | Kotlin | 12 文件 / 2,521 行 | 9 条 MethodChannel 的安卓实现 |
+| UI `ui/` | Flutter widgets | 24 files / ~18,700 lines | Never touches platform APIs |
+| Data `data/` `model/` | Dart | 26 files / ~3,800 lines | Storage, reminder service, licensing, bridges |
+| Sync `sync/` | Dart | 9 files / ~2,960 lines | WebDAV + CRDT + encrypted vault |
+| Crypto `crypto/` `crdt/` | Dart | 6 files / ~830 lines | Envelope encryption, key derivation, recovery phrase, HLC merge |
+| i18n `l10n/` | Dart | 7 files / ~5,260 lines | Eight languages plus long-form translations |
+| Native `android/` | Kotlin | 12 files / 2,521 lines | Nine MethodChannels |
 
-**同步、加密、CRDT 全是纯 Dart，没有一行平台相关代码** —— 这是能低成本铺 iOS / 鸿蒙的原因。
+**Sync, crypto and CRDT are pure Dart** — no platform-specific code — which is what makes iOS (and HarmonyOS) cheap to add.
 
-原生层与 Flutter 之间只有 9 条 MethodChannel：
+Nine MethodChannels connect the native shells:
 
-| 通道 | 负责什么 |
+| Channel | Responsibility |
 |---|---|
-| `app.remindsync/widgets` | 桌面小组件：写快照、触发重画 |
-| `app.remindsync/quickadd` | 悬浮窗快捷添加 + 无障碍监听「复制」 |
-| `app.remindsync/reminder` | 强提醒：精确闹钟、全屏意图、强震动 |
-| `app.remindsync/permissions` | 九项系统权限：查状态 + 跳设置页 |
-| `app.remindsync/apk` | 应用内更新：下载路径 + 拉起安装器 |
-| `app.remindsync/url` | 打开外部链接 |
-| `app.remindsync/strong` | 锁屏提醒页与原生互调 |
-| `app.remindsync/settings` | 打开系统设置页（iOS 侧） |
+| `app.remindsync/widgets` | Home-screen widgets: write snapshots, trigger repaint |
+| `app.remindsync/quickadd` | Floating quick-add + accessibility listener for "copy" |
+| `app.remindsync/reminder` | Strong alerts: exact alarms, full-screen intents, heavy vibration |
+| `app.remindsync/permissions` | Nine permissions: read state, jump to settings |
+| `app.remindsync/apk` | In-app update: download path, launch the installer |
+| `app.remindsync/url` | Open external links |
+| `app.remindsync/strong` | Lock-screen alert page callback |
+| `app.remindsync/settings` | Open system settings (iOS) |
 
-能力差异集中在一个文件里，**界面直接隐藏入口，不画点了没反应的按钮**：
+Capability differences live in one file and the UI hides what does not exist rather than drawing dead buttons:
 
-| 能力 | Android | iOS |
+| Capability | Android | iOS |
 |---|---|---|
-| 核心（任务 / 清单 / 日历 / 搜索 / 提醒 / 同步 / 备份 / 八语言） | ✅ | ✅ |
-| 强提醒（亮屏 + 全屏弹窗） | ✅ | ❌ 需 Time Sensitive 特权 |
-| 九项权限页 | ✅ | ❌ 无逐项权限管理 |
-| 应用内 APK 更新 | ✅ | ❌ 走 App Store |
-| 跨应用剪贴板监听 | ✅ | ❌ 系统不允许 |
-| 桌面小组件 | ✅ AppWidget | ❌ 需另写 WidgetKit |
-| 固定节奏后台轮询 | ✅ | ❌ 频率由系统决定 |
+| Core (tasks / lists / calendar / search / reminders / sync / backup / 8 languages) | ✅ | ✅ |
+| Strong alerts (wake + full screen) | ✅ | ❌ needs the Time Sensitive entitlement |
+| Nine-permission page | ✅ | ❌ no per-permission management |
+| In-app APK update | ✅ | ❌ App Store only |
+| Cross-app clipboard listener | ✅ | ❌ not allowed |
+| Home-screen widgets | ✅ AppWidget | ❌ needs WidgetKit |
+| Fixed-interval background polling | ✅ | ❌ system decides the cadence |
 
-逐文件清单见 [`app_flutter/docs/安卓端框架总览.md`](app_flutter/docs/安卓端框架总览.md)。
+Full file-by-file map: [`app_flutter/docs/安卓端框架总览.md`](app_flutter/docs/安卓端框架总览.md).
 
 ---
 
-## 同步协议
+## Sync protocol
 
-两端一致：
+Identical on both clients:
 
 ```
-vault.bin             主密钥的两种包装（口令 / 12 词恢复码），明文 JSON
+vault.bin             two wrappers of the master key (passphrase / 12-word phrase), plaintext JSON
 manifest.bin          { version, deviceId, deviceName, oplogIndex, updatedAt }
-oplog/<hash>.bin      一次操作一个文件（加密）
-snapshot/<id>         历史压实后的快照（加密）
+oplog/<hash>.bin      one file per operation (encrypted)
+snapshot/<id>         compacted history (encrypted)
 ```
 
-- 文件名：`HMAC(nameKey, 逻辑路径)` 前 26 个 base32 字符 + `.bin`
-- 信封：`version(1) | flags(1) | nonce(24) | ciphertext | tag(16)`
-- 子密钥：`crypto_kdf_derive_from_key(32, id, context, masterKey)`，context 为 `rs-conte` / `rs-fname` / `rs-devic`
-- 文档字段逐字段带 HLC 时间戳，删除是墓碑
+- File name: first 26 base32 chars of `HMAC(nameKey, logical path)` + `.bin`
+- Envelope: `version(1) | flags(1) | nonce(24) | ciphertext | tag(16)`
+- Subkeys: `crypto_kdf_derive_from_key(32, id, context, masterKey)` with contexts `rs-conte` / `rs-fname` / `rs-devic`
+- Every document field carries an HLC timestamp; deletions are tombstones
 
 ---
 
-## 常见问题
+## FAQ
 
-**提醒不响？**
-手机：打开通知权限、精确闹钟，并把应用从电池优化里放行。桌面：确认托盘常驻已开，系统通知未被「专注助手」拦截。
+**Reminders don't fire.** Enable notifications and exact alarms, and exempt the app from battery optimisation. On desktop make sure the tray process is running and Focus Assist is not blocking notifications.
 
-**电脑上找不到「创建同步密钥 / 查看恢复码」了？**
-这是有意的。12 词与主口令只在手机端生成：手机 → 设置 → 同步 → 「重新生成 12 词」。电脑端只负责把那串东西输进来。
+**Where did "create sync key / show recovery phrase" go on desktop?** Removed on purpose. The 12 words and passphrase are generated on the phone only: Settings → Sync → Regenerate 12 words. The desktop app just takes them as input.
 
-**换电脑怎么接上原来的数据？**
-填好 WebDAV 地址与目录，在「同步密钥」里粘贴手机上的 12 个词（或主口令），点保存。
+**Moving to a new computer?** Fill in the WebDAV URL and folder, paste the 12 words (or passphrase) into Sync key, save.
 
-**网盘返回 503？**
-请求太频繁被临时限流。客户端会自动进入 30 分钟冷却，过一会儿再手动同步一次即可。
+**WebDAV returns 503.** Rate limited. The client backs off for 30 minutes; try a manual sync later.
 
-**同步报 401？**
-账号、密码或应用密码不正确。注意要用网盘服务里**单独生成的应用密码**，不是登录密码；有些服务要求账号写完整邮箱，有些只要前缀。
+**Sync returns 401.** Wrong account, password or app password. Use an **app-specific password** generated by your WebDAV provider, not your login password. Some providers want the full email as the account name, others just the prefix.
 
-**桌面开机后看不到窗口？**
-正常。开机自启会**静默驻留后台**（托盘图标），同步与提醒照常运行，点托盘图标即可打开窗口。
+**No window after boot?** Expected. Autostart starts silently into the tray; sync and reminders keep running. Click the tray icon to open it.
 
 ---
 
-## 贡献与反馈
+## Contributing
 
-- 发现 bug 或有建议：开 [Issue](https://github.com/reaiwaris/RemindSync/issues)
-- 提交代码前请先跑一遍对应端的检查（`npm run check && npm test` / `flutter analyze && flutter test`）
-- 欢迎翻译补充，但八种语言的词条必须**逐条译完**，不接受用英文顶替
+- Bugs and ideas: [open an issue](https://github.com/reaiwaris/RemindSync/issues)
+- Run the checks before sending code: `npm run check && npm test` or `flutter analyze && flutter test`
+- Translations are welcome, but all eight languages must be complete — English is not accepted as a placeholder
 
 ---
 
-## 许可与责任边界
+## Licence and scope
 
-**代码**：[GNU AGPL-3.0](LICENSE) —— 可自由使用、修改、分发；修改后对外提供服务必须公开源码。中文摘要见 [LICENSE.zh.md](LICENSE.zh.md)。闭源商用需另行购买商业授权。
+**Code**: [GNU AGPL-3.0](LICENSE). Free to use, modify and redistribute; if you run a modified version as a network service you must publish the modified source. A Chinese summary is in [LICENSE.zh.md](LICENSE.zh.md). Closed-source commercial use requires a separate commercial licence.
 
-| 你要做的事 | 需要什么 |
+| What you want to do | What you need |
 |---|---|
-| 自己用、自己改 | 直接用，遵守 AGPL-3.0 |
-| 改完自己分发 | 可以；分发时附上许可证与源码 |
-| 改完做成网络服务 | 可以，但必须公开**修改版**的源码（AGPL 第 13 条） |
-| 闭源商用 | 另行购买商业授权（与 AGPL 并行，不改变上游许可证） |
+| Use it, modify it | Go ahead, under AGPL-3.0 |
+| Redistribute your changes | Fine; ship the licence and the source |
+| Run it as a network service | Fine, but the **modified** source must be published (AGPL §13) |
+| Closed-source commercial use | Buy a commercial licence; it runs alongside AGPL and does not change the upstream licence |
 
-**许可证（激活码）**授予的是**使用权**，不转移源码著作权。本机离线校验：不联网、不上传设备信息、不存在「服务停了就不能用」。
+**Licence codes** grant a right of use only — no copyright transfer. Verification is entirely local: no network calls, no device reporting, and nothing stops working if a server disappears.
 
-**数据与责任**：数据在你的设备和**你自己的网盘**里。作者没有服务器，因此**无法**查看、备份、恢复或找回你的数据。忘记同步密钥 = 失去已同步的数据，请抄好 12 词并定期导出 JSON 备份。重要数据请自行备份。
+**Data and responsibility**: your data lives on your devices and **your own WebDAV**. The author runs no server and therefore cannot view, back up, restore or recover anything. Losing the sync key means losing synced data — write the 12 words down and export JSON backups regularly. **Back up anything important.**
 
-**备案边界**：本应用不运营服务器、不提供面向公众的互联网信息服务，安装包通过已备案的第三方平台分发。你填写的 WebDAV 地址属于**你自己的服务**，境内主机与域名的 ICP 备案义务由你自行完成。
+**Compliance**: this project operates no server and provides no public internet information service; installers are distributed through third-party platforms that hold the required filings. The WebDAV server you configure is **yours** — any ICP filing obligations in mainland China are yours as the operator.
 
-「RemindSync」名称、图标与界面设计的著作权归作者所有。引用、截图、二次分发时请保留出处与许可证声明。
+The "RemindSync" name, icon and interface design remain the author's copyright. Keep the attribution and licence notice when quoting, screenshotting or redistributing.
 
-> 以上不构成法律意见。涉及具体合规或商业决策时，请咨询专业人士。
+> None of the above is legal advice. Consult a professional for compliance or commercial decisions.
