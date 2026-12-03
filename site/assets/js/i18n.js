@@ -27,10 +27,6 @@ window.SITE_I18N = {
     'hero.scroll': '往下看',
 
     'stats.stars': '星标',
-    'stats.forks': '复刻',
-    'stats.downloads': '安装包下载',
-    'stats.langs': '界面语言',
-    'stats.live': '实时',
 
     'why.kicker': '为什么是它',
     'why.title': '三件大多数待办应用做不到的事',
@@ -171,6 +167,7 @@ window.SITE_I18N = {
     'dl.iosBtn': '看构建说明',
     'dl.all': '全部历史版本',
     'dl.qr': '扫码下载',
+    'dl.qrScan': '扫码加群 / 反馈',
 
     'faq.kicker': '问答',
     'faq.title': '可能会先问的',
@@ -229,10 +226,6 @@ window.SITE_I18N = {
     'hero.scroll': 'Scroll',
 
     'stats.stars': 'Stars',
-    'stats.forks': 'Forks',
-    'stats.downloads': 'Downloads',
-    'stats.langs': 'Languages',
-    'stats.live': 'live',
 
     'why.kicker': 'Why this one',
     'why.title': 'Three things most to-do apps cannot do',
@@ -373,6 +366,7 @@ window.SITE_I18N = {
     'dl.iosBtn': 'Build instructions',
     'dl.all': 'All releases',
     'dl.qr': 'Scan to download',
+    'dl.qrScan': 'Scan to join / feedback',
 
     'faq.kicker': 'FAQ',
     'faq.title': 'Things you might ask first',

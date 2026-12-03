@@ -36,6 +36,10 @@
 
     <div class="nav__actions">
       <button class="lang" id="langBtn" type="button" data-i18n="nav.lang" data-i18n-aria="nav.langAria">English</button>
+      <a class="stars" id="starsPill" href="https://gitee.com/warisablimit/RemindSync" target="_blank" rel="noopener" data-i18n-aria="stats.stars">
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m12 3.2 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1L3.2 9.7l6.1-.9L12 3.2Z" fill="currentColor"/></svg>
+        <span data-stat="stars">6</span>
+      </a>
       <a class="btn btn--sm" href="#download" data-i18n="nav.download">下载</a>
       <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -92,27 +96,7 @@
   </div>
 </section>
 
-<!-- ═════════ STATS ═════════ -->
-<section class="stats" aria-label="stats">
-  <div class="wrap stats__inner">
-    <div class="stat">
-      <b class="stat__num" data-count data-stat="stars">6</b>
-      <span class="stat__k" data-i18n="stats.stars">星标</span>
-    </div>
-    <div class="stat">
-      <b class="stat__num" data-count data-stat="forks">0</b>
-      <span class="stat__k" data-i18n="stats.forks">复刻</span>
-    </div>
-    <div class="stat">
-      <b class="stat__num" data-count data-stat="downloads">—</b>
-      <span class="stat__k" data-i18n="stats.downloads">安装包下载</span>
-    </div>
-    <div class="stat">
-      <b class="stat__num" data-count>8</b>
-      <span class="stat__k" data-i18n="stats.langs">界面语言</span>
-    </div>
-  </div>
-</section>
+
 
 <!-- ═════════ WHY ═════════ -->
 <section class="section" id="why">
@@ -452,6 +436,7 @@
     <div class="dl__foot reveal">
       <div class="dl__qr">
         <img src="assets/img/qq-group.jpg" alt="QQ group" width="560" height="373" loading="lazy">
+        <span class="dl__qrCap" data-i18n="dl.qrScan">扫码加群 / 反馈</span>
       </div>
       <div class="dl__side">
         <p class="dl__note" data-i18n="dl.winNote">Gitee 单个附件上限 100 MB，所以安装包分成两卷。把 .001、.002 和 merge-and-extract.bat 下到同一个文件夹，双击 bat 自动合并解压。</p>

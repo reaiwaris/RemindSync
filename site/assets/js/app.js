@@ -187,28 +187,13 @@
     return true;
   }
 
-  // 星标 / 复刻：Gitee 公开接口（拿不到就保留页面里写死的兜底值）。
+  // 星标：Gitee 公开接口（拿不到就保留页面里写死的兜底值）。
+  // 数字在导航栏那颗胶囊里，点它直接去仓库。
   withTimeout('https://gitee.com/api/v5/repos/warisablimit/RemindSync', 6000).then(function (repo) {
     if (!repo) return;
     setStat('stars', repo.stargazers_count);
-    setStat('forks', repo.forks_count);
-  });
-
-  // 安装包下载数：只有 GitHub 的 release 接口会给出 download_count。
-  // Gitee 不暴露这个数字，所以镜像到 GitHub 之后这里才会亮起来。
-  withTimeout('https://api.github.com/repos/reaiwaris/RemindSync/releases?per_page=30', 6000).then(function (list) {
-    if (!Array.isArray(list)) {
-      var tile = doc.querySelector('[data-stat="downloads"]');
-      if (tile && tile.closest('.stat')) tile.closest('.stat').style.display = 'none';
-      return;
-    }
-    var total = 0;
-    list.forEach(function (rel) {
-      (rel.assets || []).forEach(function (asset) {
-        if (/\.(apk|001|002|bat|zip)$/i.test(asset.name || '')) total += (asset.download_count || 0);
-      });
-    });
-    setStat('downloads', total);
+    var pill = doc.getElementById('starsPill');
+    if (pill) pill.title = '★ ' + repo.stargazers_count + ' · ' + (repo.forks_count || 0) + ' forks';
   });
 
   /* ---------- 一句话解析演示 ---------- */
