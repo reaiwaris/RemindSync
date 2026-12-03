@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RemindSync · 离线优先的待办与提醒</title>
+<meta name="description" content="RemindSync 是一个离线优先的待办与提醒应用，支持 Android / Windows。断网照常用；多设备同步走你自己的 WebDAV，本地加密后才上传，作者没有服务器。">
+<meta name="theme-color" content="#0A0A0A">
+<meta property="og:type" content="website">
+<meta property="og:title" content="RemindSync · 离线优先的待办与提醒">
+<meta property="og:description" content="断网照常用，不注册不登录。多设备同步走你自己的网盘，文件在本地加密后才上传。">
+<meta property="og:image" content="assets/img/icon-512.png">
+<link rel="canonical" href="https://reaiwaris.github.io/RemindSync/">
+<link rel="icon" type="image/png" href="assets/img/icon-256.png">
+<link rel="apple-touch-icon" href="assets/img/icon-256.png">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="nav" id="nav">
+  <div class="wrap nav__inner">
+    <a class="brand" href="#top">
+      <img src="assets/img/icon-256.png" alt="" width="28" height="28">
+      <span class="brand__name">RemindSync</span>
+    </a>
+
+    <nav class="nav__links" id="navLinks">
+      <a href="#features" data-i18n="nav.features">特性</a>
+      <a href="#sync" data-i18n="nav.sync">同步</a>
+      <a href="#pricing" data-i18n="nav.pricing">获取</a>
+      <a href="#faq" data-i18n="nav.faq">问答</a>
+      <span class="nav__sep" aria-hidden="true"></span>
+      <button class="nav__item" id="navLangItem" data-lang-btn type="button">English</button>
+      <a class="nav__item nav__item--cta" href="#download" data-i18n="nav.download">下载</a>
+    </nav>
+
+    <div class="nav__actions">
+      <button class="lang" id="langBtn" data-lang-btn type="button" data-i18n="nav.lang" data-i18n-aria="nav.langAria">
+        English
+      </button>
+      <!--       <a class="stars" id="starsPill" href="https://gitee.com/warisablimit/RemindSync" target="_blank" rel="noopener" data-i18n-aria="stats.stars">
+ -->
+      <a class="stars " id="starsPill" href="https://github.com/reaiwaris/RemindSync" target="_blank" rel="noopener" data-i18n-aria="stats.stars">
+        <svg class="svg1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><!-- Icon from Material Design Icons by Pictogrammers - https://github.com/Templarian/MaterialDesign/blob/master/LICENSE --><path fill="currentColor" d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5c.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34c-.46-1.16-1.11-1.47-1.11-1.47c-.91-.62.07-.6.07-.6c1 .07 1.53 1.03 1.53 1.03c.87 1.52 2.34 1.07 2.91.83c.09-.65.35-1.09.63-1.34c-2.22-.25-4.55-1.11-4.55-4.92c0-1.11.38-2 1.03-2.71c-.1-.25-.45-1.29.1-2.64c0 0 .84-.27 2.75 1.02c.79-.22 1.65-.33 2.5-.33s1.71.11 2.5.33c1.91-1.29 2.75-1.02 2.75-1.02c.55 1.35.2 2.39.1 2.64c.65.71 1.03 1.6 1.03 2.71c0 3.82-2.34 4.66-4.57 4.91c.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2"/></svg>
+        <span>github</span> 
+        <!-- <span data-stat="stars"></span>  -->
+      </a>
+      <a class="stars" id="starsPill" href="https://gitee.com/warisablimit/RemindSync" target="_blank" rel="noopener" data-i18n-aria="stats.stars">
+        <svg class="svg2" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><!-- Icon from Remix Icon by Remix Design - https://github.com/cyberalien/RemixIcon/blob/master/License --><path fill="currentColor" d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10S2 17.523 2 12S6.477 2 12 2m-1.852 4.444a3.704 3.704 0 0 0-3.704 3.704v6.913c0 .273.222.495.494.495h7.285a3.334 3.334 0 0 0 3.333-3.333v-2.84a.494.494 0 0 0-.495-.494h-5.678a.495.495 0 0 0-.494.494v1.234c0 .273.22.494.493.494h3.458c.272 0 .493.221.493.493v.248a1.48 1.48 0 0 1-1.481 1.481H9.16a.494.494 0 0 1-.494-.493v-4.692c0-.818.663-1.48 1.482-1.481h6.913a.495.495 0 0 0 .494-.494V6.938a.493.493 0 0 0-.494-.494z"/></svg>        
+        <span>Gitee</span> 
+        <!-- <span data-stat="stars"></span>  -->
+      </a>
+      <a class="btn btn--sm" href="#download" data-i18n="nav.download">下载</a>
+      <button class="burger" id="burger" type="button" aria-label="Menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ═════════ HERO ═════════ -->
+<section class="hero" id="top">
+  <div class="hero__glow" id="heroGlow" aria-hidden="true"></div>
+  <div class="wrap hero__grid">
+    <div class="hero__copy">
+      <p class="eyebrow reveal"><span class="dot"></span><span data-i18n="hero.eyebrow">离线优先 · 自建网盘同步 · 开源 AGPL-3.0</span></p>
+      <h1 class="hero__title reveal">
+        <span data-i18n="hero.title1">你的提醒，</span><br>
+        <em data-i18n="hero.title2">只留在你的设备上</em>
+      </h1>
+      <p class="hero__lead reveal" data-i18n="hero.lead">RemindSync 是一个离线优先的待办与提醒应用。断网照常用；多设备同步走你自己的 WebDAV，文件在本地加密后才上传——服务端只看得到密文。作者没有服务器。</p>
+
+      <div class="hero__cta reveal">
+        <a class="btn btn--lg" id="heroApk" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="hero.ctaAndroid">下载 Android 版</span>
+        </a>
+        <a class="btn btn--outline btn--lg" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip.001">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="hero.ctaWin">下载 Windows 版</span>
+        </a>
+      </div>
+
+      <p class="hero__meta reveal" data-i18n="hero.meta">Android 1.86.63 · Windows 1.3.91 · AGPL-3.0</p>
+    </div>
+
+    <div class="hero__visual reveal" id="heroVisual">
+      <div class="phone phone--hero" data-parallax="0.6">
+        <div class="phone__screen">
+          <picture>
+            <img data-shot="today" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409">
+          </picture>
+        </div>
+      </div>
+      <div class="float float--a">
+        <span class="float__k" data-i18n="hero.chip1">识别出的时间</span>
+        <b data-i18n="hero.chip1v">明天 09:00</b>
+      </div>
+      <div class="float float--b">
+        <span class="float__k" data-i18n="hero.chip2">端到端加密</span>
+        <b data-i18n="hero.chip2v">XChaCha20-Poly1305</b>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+
+<!-- ═════════ WHY ═════════ -->
+<section class="section" id="why">
+  <div class="wrap">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="why.kicker">为什么是它</p>
+      <h2 class="sec__title" data-i18n="why.title">三件大多数待办应用做不到的事</h2>
+      <p class="sec__lead" data-i18n="why.lead">不是「多了几个功能」，而是把数据放在哪里这件事重新想了一遍。</p>
+    </header>
+
+    <div class="why__grid">
+      <article class="why__card reveal">
+        <span class="why__ico">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7a8 8 0 1 1-1 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M2 6v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <h3 data-i18n="why.c1t">断网照常用</h3>
+        <p data-i18n="why.c1d">新建、勾选、搜索、日历、提醒、备份全在本地。飞行模式里也一样。</p>
+      </article>
+      <article class="why__card reveal">
+        <span class="why__ico">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </span>
+        <h3 data-i18n="why.c2t">不用注册、不用登录</h3>
+        <p data-i18n="why.c2d">没有账号系统，也就没有「你的清单在别人服务器上」这件事。</p>
+      </article>
+      <article class="why__card reveal">
+        <span class="why__ico">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.3 7.9 8 9 4.7-1.1 8-4.6 8-9V6l-8-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <h3 data-i18n="why.c3t">钥匙在你手上</h3>
+        <p data-i18n="why.c3d">主密钥只存在你的设备里。忘了恢复码又没有已解锁的设备，数据无法找回——没有后门。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ FEATURES ═════════ -->
+<section class="section section--soft" id="features">
+  <div class="wrap">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="feat.kicker">特性</p>
+      <h2 class="sec__title" data-i18n="feat.title">认真做过的地方</h2>
+      <p class="sec__lead" data-i18n="feat.lead">下面每一块都可以当场试：输入一句话、拖一下提醒卡、点开截图看细节。</p>
+    </header>
+
+    <!-- 01 一句话 -->
+    <article class="feat reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f1.tag">01 · 输入</p>
+        <h3 class="feat__title" data-i18n="f1.t">写一句人话，它自己拆成结构化任务</h3>
+        <p class="feat__desc" data-i18n="f1.d">时间、标签、优先级、重复规则、提醒提前量——全部由本机的正则与日期算术读出，没有一次网络请求。认出来的那几段会在原句里高亮，同时从标题里去掉。</p>
+        <p class="feat__hint" data-i18n="f1.hint">试试点一个例子，或者自己敲一句</p>
+        <div class="chips" id="parseSamples"></div>
+      </div>
+
+      <div class="demo demo--parse">
+        <div class="demo__bar">
+          <span class="demo__dots"><i></i><i></i><i></i></span>
+        </div>
+        <div class="demo__body">
+          <div class="parse__field">
+            <input id="parseInput" type="text" autocomplete="off" spellcheck="false" aria-label="sentence">
+            <button class="btn btn--sm" id="parseRun" type="button" data-i18n="f1.run">识别</button>
+          </div>
+          <div class="parse__out" id="parseOut">
+            <p class="parse__empty" data-i18n="f1.empty">在上面写一句，右边就会拆开。</p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 02 重复与逾期 -->
+    <article class="feat feat--rev reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f2.tag">02 · 时间</p>
+        <h3 class="feat__title" data-i18n="f2.t">重复任务按天记，逾期单独一组</h3>
+        <p class="feat__desc" data-i18n="f2.d">每天 / 工作日 / 每周 / 每月 / 每年。重复任务完成的是「这一次」；当天过点没做，会留在「逾期」里，跨天之后才消失——日历里仍然能看到那一天的记录。删一条重复任务时，可以只删这一次，也可以删整个系列。</p>
+      </div>
+
+      <div class="" style="display: flex;align-items: center;justify-content: center;">
+        <div class="phone phone--hero">
+          <div class="phone__screen">
+            <img class="zoom" data-shot="today" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 03 强提醒 -->
+    <article class="feat reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f3.tag">03 · 提醒</p>
+        <h3 class="feat__title" data-i18n="f3.t">错过代价很大的事，用全屏强提醒</h3>
+        <p class="feat__desc" data-i18n="f3.d">到点点亮屏幕、占满整屏，把你从别的应用里拉回来。只有四个出口：右滑完成、上滑关闭、稍后 5 分钟，或者什么都不做——5 分钟后自动收起来，屏幕不会一直亮着。</p>
+        <p class="feat__hint" data-i18n="f3.hint">锁屏上弹的是同一套页面，亮屏即占满整屏</p>
+      </div>
+
+      <div class="demo demo--exits">
+        <ul class="exits">
+          <li><b data-i18n="f3.e1">右滑完成</b><i data-i18n="f3.e1d">滑过屏幕 30%</i></li>
+          <li><b data-i18n="f3.e2">上滑关闭</b><i data-i18n="f3.e2d">只是收掉这一页，任务还在列表里</i></li>
+          <li><b data-i18n="f3.e3">稍后 5 分钟</b><i data-i18n="f3.e3d">点计时器按钮再响一次</i></li>
+          <li><b data-i18n="f3.e4">什么都不做</b><i data-i18n="f3.e4d">5 分钟后自动关闭，屏幕不会一直亮着</i></li>
+        </ul>
+      </div>
+    </article>
+
+    <!-- 04 同步 -->
+    <article class="feat feat--rev reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f4.tag">04 · 同步</p>
+        <h3 class="feat__title" data-i18n="f4.t">同步走你自己的网盘，密文才出门</h3>
+        <p class="feat__desc" data-i18n="f4.d">任何标准 WebDAV 都能用：坚果云、Nextcloud、群晖……地址、账号、应用密码、目录都填你自己的。文件在本地加密后上传，连文件名都是 HMAC 派生的——网盘上看不到明文，也看不到真实名字。</p>
+        <p class="feat__hint" data-i18n="f4.note">别的设备改了数据，你这边最多 8 分钟内自动看到——一轮检查只发 1 个请求。</p>
+      </div>
+
+      <div class="demo demo--flow">
+        <div class="flow">
+          <div class="flow__step">
+            <span class="flow__n">1</span>
+            <b data-i18n="f4.step1">本机写入</b>
+            <i data-i18n="f4.step1d">任务先落本地，界面立刻响应</i>
+          </div>
+          <div class="flow__step">
+            <span class="flow__n">2</span>
+            <b data-i18n="f4.step2">本地加密</b>
+            <i data-i18n="f4.step2d">XChaCha20-Poly1305，文件名用 HMAC 派生</i>
+          </div>
+          <div class="flow__step">
+            <span class="flow__n">3</span>
+            <b data-i18n="f4.step3">上传密文</b>
+            <i data-i18n="f4.step3d">每 8 分钟只查一个索引，没变就结束</i>
+          </div>
+          <div class="flow__line" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 05 多端 -->
+    <article class="feat reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f5.tag">05 · 多端</p>
+        <h3 class="feat__title" data-i18n="f5.t">手机是主力，电脑只填那 12 个词</h3>
+        <p class="feat__desc" data-i18n="f5.d">电脑端不创建、也不保存自己的钥匙：把手机上的 12 词填进来就行。两端用同一把钥匙，任务、清单、优先级颜色、毛玻璃强度全部对齐；背景图各自在本机选。</p>
+        <ul class="ticks">
+          <li data-i18n="f5.p1">手机：创建密钥，展示 12 词</li>
+          <li data-i18n="f5.p2">电脑：填入 12 词，只读不改</li>
+          <li data-i18n="f5.p3">网盘：只存密文</li>
+        </ul>
+      </div>
+
+      <img class="zoom desktopShot" data-shot="desktopToday" style="border-radius: 5px;" src="assets/img/shot-desktop-today.jpg" alt="" width="680" loading="lazy">
+    </article>
+
+    <!-- 06 隐私 -->
+    <article class="feat feat--rev reveal">
+      <div class="feat__text">
+        <p class="feat__tag" data-i18n="f6.tag">06 · 隐私</p>
+        <h3 class="feat__title" data-i18n="f6.t">作者没有服务器，所以看不到你的清单</h3>
+        <p class="feat__desc" data-i18n="f6.d">这不是一句承诺，是结构上的事实：没有后台，就没有可以泄漏的后台。</p>
+      </div>
+
+      <div class="demo demo--privacy">
+        <ul class="checklist">
+          <li><span class="ck"></span><span data-i18n="f6.i1">清单内容不上传，除非你主动填了网盘</span></li>
+          <li><span class="ck"></span><span data-i18n="f6.i2">AI 接口密钥只在这台手机上，不进同步</span></li>
+          <li><span class="ck"></span><span data-i18n="f6.i3">备份导出 JSON，不含任何密钥</span></li>
+          <li><span class="ck"></span><span data-i18n="f6.i4">链接读取、语音识别会在界面上如实标注是否联网</span></li>
+        </ul>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ═════════ SYNC STEPS ═════════ -->
+<section class="section section--soft" id="sync">
+  <div class="wrap">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="sync.kicker">同步怎么走</p>
+      <h2 class="sec__title" data-i18n="sync.title">一台手机创建，其它设备只填 12 词</h2>
+      <p class="sec__lead" data-i18n="sync.lead">只有第一台需要创建。后面每一台都填同一串词即可——手机、电脑都算。</p>
+    </header>
+
+    <ol class="steps reveal">
+      <li>
+        <span class="steps__n">1</span>
+        <b data-i18n="sync.s1">在手机上配好网盘</b>
+        <i data-i18n="sync.s1d">地址 / 账号 / 应用密码 / 目录</i>
+      </li>
+      <li>
+        <span class="steps__n">2</span>
+        <b data-i18n="sync.s2">点一次「立即同步」</b>
+        <i data-i18n="sync.s2d">网盘上才会出现密钥文件，同时弹出 12 词</i>
+      </li>
+      <li>
+        <span class="steps__n">3</span>
+        <b data-i18n="sync.s3">抄下 12 词，离线保存</b>
+        <i data-i18n="sync.s3d">这是唯一能在忘记口令时救回数据的东西</i>
+      </li>
+      <li>
+        <span class="steps__n">4</span>
+        <b data-i18n="sync.s4">其它设备填这 12 词</b>
+        <i data-i18n="sync.s4d">电脑端只输入、不创建；网盘上的密钥文件原样保留</i>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ═════════ PRICING ═════════ -->
+<section class="section" id="pricing">
+  <div class="wrap">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="price.kicker">获取</p>
+      <h2 class="sec__title" data-i18n="price.title">本地功能免费，云同步买断</h2>
+      <p class="sec__lead" data-i18n="price.lead">没有订阅、没有账号、离线校验。同一份许可证可以用在你自己的多台设备上。</p>
+    </header>
+
+    <div class="price">
+      <div class="price__col reveal">
+        <h3 data-i18n="price.freeT">免费就能用</h3>
+        <ul class="ticks ticks--green">
+          <li data-i18n="price.free1">待办、提醒、日历、搜索</li>
+          <li data-i18n="price.free2">重复任务、逾期分组、最近删除</li>
+          <li data-i18n="price.free3">备份导入导出、主题与八种语言</li>
+          <li data-i18n="price.free4">3 天全功能试用</li>
+        </ul>
+      </div>
+
+      <div class="price__col price__col--pro reveal">
+        <h3 data-i18n="price.proT">激活后解锁</h3>
+        <ul class="ticks">
+          <li data-i18n="price.pro1">云同步（你自己的 WebDAV）</li>
+          <li data-i18n="price.pro2">外观自定义：强调色、密度、背景</li>
+          <li data-i18n="price.pro3">强提醒（未激活时按普通通知发出）</li>
+          <li data-i18n="price.pro4">一次买断，永久使用，无订阅</li>
+        </ul>
+      </div>
+
+      <div class="price__cardWrap reveal" style="display: flex;flex-direction: column;justify-content: space-between;">
+        <button class="buyCard tilt" id="buyCard" type="button" aria-label="Afdian">
+          <img id="afdianImg" src="assets/img/afdian-zh.png" alt="Afdian card" width="960" height="540">
+        </button>
+        <a class="btn btn--block btn--lg" href="https://ifdian.net/item/ea21eb62d35711f1a4ce5254001e7c00" target="_blank" rel="noopener" data-i18n="price.buy">去爱发电获取</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ DOWNLOAD ═════════ -->
+<section class="section section--tight" id="download">
+  <div class="wrap">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="dl.kicker">下载</p>
+      <h2 class="sec__title" data-i18n="dl.title">装上就能用</h2>
+      <p class="sec__lead" data-i18n="dl.lead">安装包在 Gitee Releases。手机扫下面这个码也行。</p>
+    </header>
+
+    <div class="dl">
+      <a class="dl__card reveal" id="dlApk" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk">
+        <span class="dl__ico">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="5" y="2.6" width="14" height="18.8" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 5.4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1" fill="currentColor"/></svg>
+        </span>
+        <b data-i18n="dl.android">Android</b>
+        <i data-i18n="dl.androidSub">Android 8.0+ · APK · 64 MB</i>
+        <span class="dl__btn" data-i18n="dl.androidBtn">下载 APK</span>
+      </a>
+
+      <a class="dl__card reveal" id="dlWin" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip.001">
+        <span class="dl__ico">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 20h8M12 17v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </span>
+        <b data-i18n="dl.win">Windows</b>
+        <i data-i18n="dl.winSub">Windows 10 / 11 · 分两卷 · 共 152 MB</i>
+        <span class="dl__btn" data-i18n="dl.winBtn">下载 .001</span>
+      </a>
+
+      <figure class="dl__card dl__card--qr reveal">
+        <img src="assets/img/qq-group.jpg" alt="QQ group" width="560" height="373" loading="lazy">
+        <figcaption data-i18n="dl.qrScan">扫码加群 / 反馈</figcaption>
+      </figure>
+
+    </div>
+
+    <div class="dl__foot reveal">
+      <p class="dl__note" data-i18n="dl.winNote">Gitee 单个附件上限 100 MB，所以安装包分成两卷。把 .001、.002 和 merge-and-extract.bat 下到同一个文件夹，双击 bat 自动合并解压。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ FAQ ═════════ -->
+<section class="section" id="faq">
+  <div class="wrap wrap--narrow">
+    <header class="sec reveal">
+      <p class="sec__kicker" data-i18n="faq.kicker">问答</p>
+      <h2 class="sec__title" data-i18n="faq.title">可能会先问的</h2>
+    </header>
+
+    <div class="faq reveal">
+      <details><summary data-i18n="faq.q1">真的不需要服务器吗？</summary><p data-i18n="faq.a1"></p></details>
+      <details><summary data-i18n="faq.q2">第二台设备怎么开始同步？</summary><p data-i18n="faq.a2"></p></details>
+      <details><summary data-i18n="faq.q3">忘了主口令怎么办？</summary><p data-i18n="faq.a3"></p></details>
+      <details><summary data-i18n="faq.q4">电脑端为什么不要口令？</summary><p data-i18n="faq.a4"></p></details>
+      <details><summary data-i18n="faq.q5">为什么 Android 后台有时候不同步？</summary><p data-i18n="faq.a5"></p></details>
+      <details><summary data-i18n="faq.q6">能自己改吗？</summary><p data-i18n="faq.a6"></p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ CTA ═════════ -->
+<section class="cta">
+  <div class="wrap cta__inner reveal">
+    <div>
+      <h2 class="cta__title" data-i18n="hero.title2">只留在你的设备上</h2>
+      <p class="cta__sub" data-i18n="hero.meta">Android 1.86.63 · Windows 1.3.91 · AGPL-3.0</p>
+    </div>
+    <div class="cta__actions">
+      <a class="btn btn--lg" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk" data-i18n="hero.ctaAndroid">下载 Android 版</a>
+      <a class="btn btn--outline btn--lg" href="#download" data-i18n="nav.download">下载</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__inner">
+    <div class="foot__brand">
+      <img src="assets/img/icon-256.png" alt="" width="26" height="26">
+      <b>RemindSync</b>
+      <span data-i18n="footer.tagline">离线优先的待办与提醒应用</span>
+    </div>
+
+    <div class="foot__cols">
+      <div class="foot__col">
+        <h4 data-i18n="footer.product">产品</h4>
+        <a href="#features" data-i18n="nav.features">特性</a>
+          <a href="#pricing" data-i18n="nav.pricing">获取</a>
+        <a href="#download" data-i18n="nav.download">下载</a>
+      </div>
+      <div class="foot__col">
+        <h4 data-i18n="footer.resource">资源</h4>
+        <a href="https://gitee.com/warisablimit/RemindSync" target="_blank" rel="noopener" data-i18n="footer.repo">源码仓库</a>
+        <a href="https://gitee.com/warisablimit/RemindSync/releases" target="_blank" rel="noopener" data-i18n="footer.releases">版本发布</a>
+        <a href="https://gitee.com/warisablimit/RemindSync/blob/main/README.md" target="_blank" rel="noopener" data-i18n="footer.manual">使用说明</a>
+      </div>
+      <div class="foot__col">
+        <h4 data-i18n="footer.legal">许可</h4>
+        <a href="https://gitee.com/warisablimit/RemindSync/blob/main/LICENSE" target="_blank" rel="noopener" data-i18n="footer.license">AGPL-3.0</a>
+        <a href="https://gitee.com/warisablimit/RemindSync/blob/main/LICENSE.zh.md" target="_blank" rel="noopener" data-i18n="footer.licenseZh">许可证中文摘要</a>
+      </div>
+    </div>
+  </div>
+  <div class="wrap foot__legal">
+    <p data-i18n="footer.disclaimer">本站与 RemindSync 项目由作者独立开发。软件按「现状」提供；数据在你的设备和你的网盘里，忘记同步密钥即失去已同步的数据。</p>
+  </div>
+</footer>
+
+<!-- 移动端底部常驻下载条 -->
+<div class="dockbar" id="dockbar">
+  <a class="btn btn--block" id="dockApk" href="https://gitee.com/warisablimit/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk" data-i18n="hero.ctaAndroid">下载 Android 版</a>
+</div>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox__close" id="lbClose" type="button" aria-label="Close">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="m12 9.879l5.303-5.303c.606-.548 1.522-.6 2.122 0s.548 1.515 0 2.121l-5.304 5.304l5.304 5.303c.548.606.6 1.521 0 2.121s-1.516.548-2.122 0L12 14.122l-5.303 5.303c-.607.549-1.522.6-2.122 0s-.548-1.515 0-2.121l5.304-5.303l-5.304-5.304c-.548-.606-.6-1.521 0-2.121s1.515-.548 2.122 0Z"/></svg>
+  </button>
+  <img id="lbImg" src="" alt="">
+</div>
+
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
