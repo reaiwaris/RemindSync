@@ -1,5 +1,5 @@
 /// 设置页的行尺寸：图标 22、左内边距 16、图标间距 12、行高 56、
-/// 右箭头 18 且距右 16、折叠箭头 13、卡片间距 10、展开内容和图标左边缘对齐。
+/// 箭头统一 18 且距右 16、卡片间距 10、展开内容和图标左边缘对齐。
 ///
 /// 这些断言故意量「渲染出来的像素」，而不是只读常量：以前每个组件各写各的
 /// 数字（18/16/14、5/8/12），常量对得上、界面对不上，用户一眼就看出参差。
@@ -52,13 +52,12 @@ void main() {
       )
       .first;
 
-  test('尺寸常量：22 / 16 / 12 / 56 / 10', () {
+  test('尺寸常量：22 / 16 / 12 / 56 / 10（箭头统一 18）', () {
     expect(SettingsMetrics.iconSize, 22);
     expect(SettingsMetrics.rowPadding, 16);
     expect(SettingsMetrics.iconGap, 12);
     expect(SettingsMetrics.rowHeight, 56);
     expect(SettingsMetrics.trailingIconSize, 18);
-    expect(SettingsMetrics.foldIconSize, 13);
     expect(SettingsMetrics.cardGap, 10);
   });
 
@@ -117,7 +116,7 @@ void main() {
     }
   });
 
-  testWidgets('右箭头 18×18，折叠箭头 13×13，都距卡片右边缘 16',
+  testWidgets('箭头统一 18×18（跳转 / 折叠同款），都距卡片右边缘 16',
       (tester) async {
     await pumpAt(tester, const Size(390, 844));
 
@@ -137,16 +136,16 @@ void main() {
       closeTo(16, 0.01),
     );
 
-    // 「通知」是展开行：右边是下箭头——只是提示，别抢戏，所以 13。
+    // 「通知」是展开行：**同一枚**箭头，展开时旋转 90° 朝下。尺寸与跳转行一致（18）。
     final row = rowOf('通知');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     final group =
         find.ancestor(of: row, matching: find.byType(SettingsGroup)).first;
     final fold = find
-        .descendant(of: row, matching: find.byIcon(Icons.expand_more_rounded))
+        .descendant(of: row, matching: find.byIcon(Icons.arrow_forward_ios_rounded))
         .first;
-    expect(tester.getSize(fold), const Size(13, 13));
+    expect(tester.getSize(fold), const Size(18, 18));
     expect(
       tester.getRect(group).right - tester.getRect(fold).right,
       closeTo(16, 0.01),

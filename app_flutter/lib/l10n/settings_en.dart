@@ -177,6 +177,8 @@ final Map<String, String> settingsEn = {
       'Write them down or copy them. This device will not show them again after you close this.',
   '正在生成…': 'Generating…',
   '正在重建…': 'Rebuilding…',
+  '数据同步状态': 'Sync status',
+  '同步失败': 'Sync failed',
   '确定': 'OK',
   '重建网盘密钥文件': 'Rebuild the sync key file',
   '重建网盘上的密钥文件？': 'Rebuild the key file on the drive?',

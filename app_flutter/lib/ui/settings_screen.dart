@@ -33,6 +33,7 @@ import 'license_screen.dart';
 import 'terms_screen.dart';
 import 'round_back_button.dart';
 import 'settings_metrics.dart';
+import '../sync/sync_scheduler.dart';
 import 'sync_status_dialog.dart';
 
 /// 独立的设置页，从首页右上角的设置入口进入。
@@ -40,6 +41,11 @@ import 'sync_status_dialog.dart';
 /// 页面由六张圆角卡片组成：除「我的数据」只做跳转外，其余卡片都可以展开，
 /// 并且同一时间只展开一张（手风琴）。页面自身只保存展示状态，真实的数据
 /// 读写都通过构造参数里的回调交给外层。
+/// 「数据同步状态」这一行有哪几种状态。
+///
+/// 只有四个词：没配好/还没成功过、正在跑、刚跑成功、跑失败了。用户打开同步页
+/// 想知道的就是这四件事之一，其余细节（上次几点、检查结果）在下面两行。
+enum SyncPageState { idle, syncing, synced, failed }
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -70,6 +76,10 @@ class SettingsScreen extends StatefulWidget {
     this.lastSyncLabel,
     this.syncCooldownLabel,
     this.lastCheckLabel,
+    this.syncState = SyncPageState.idle,
+    this.lastSyncAt,
+    this.lastCheckAt,
+    this.lastCheckResult,
     this.onOpenPermissions,
     this.initialThemeLabel,
     this.initialLanguage,
@@ -232,6 +242,20 @@ class SettingsScreen extends StatefulWidget {
   /// `GET manifest.bin`。这里显示的是**上一次真的检查过没有**（诊断信息），
   /// 让用户和我们都能判断它到底跑没跑。
   final String? lastCheckLabel;
+
+  /// 「数据同步状态」那一行显示什么。
+  ///
+  /// 用枚举而不是一段现成的中文：这页要按状态上色（同步中=橙、失败=红、
+  /// 已同步=绿），靠 `text.contains('失败')` 去猜既脆，又会让中文散在
+  /// `tr()` 之外（i18n 覆盖率测试会当场报出来）。
+  final SyncPageState syncState;
+
+  /// 上一次**成功**同步的时刻，Null = 从没成功过。
+  final DateTime? lastSyncAt;
+
+  /// 上一次轻量检查的时刻与结果；两者都只用于「上次检查」那一行。
+  final DateTime? lastCheckAt;
+  final SyncCheckResult? lastCheckResult;
 
   /// 打开「权限」页。为 null 时这一行不出现（测试里直接 new 设置页时不用管）。
   final VoidCallback? onOpenPermissions;
@@ -846,23 +870,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _aboutSection = _aboutSection == key ? '' : key);
   }
 
-  /// 网盘的基本情况：同步页最上面那块，一眼看清「填的是谁、盘上有没有数据」。
-  List<Widget> _syncInfoRows() {
-    final s = widget.initialSettings;
-    String orFill(String value, String fallback) =>
-        value.trim().isEmpty ? fallback : value.trim();
+  /// 数据同步状态：这一页最上面那块。
+  ///
+  /// 以前这里叫「网盘信息」，列的是服务器地址 / 账号 / 同步目录 / 这台设备——
+  /// 那些在「网盘设置」里已经填过一遍，摆在同步页只是重复。用户打开同步页真正
+  /// 想知道的是：**现在同步到哪一步了、上一次成功是什么时候、有没有在检查**。
+  List<Widget> _syncStatusRows() {
+    final state = widget.syncState;
+    final syncing = state == SyncPageState.syncing;
+    final failed = state == SyncPageState.failed;
+    final Color dotColor = syncing
+        ? AppColors.overdueMark
+        : failed
+            ? AppColors.priorityHigh
+            : state == SyncPageState.synced
+                ? AppColors.priorityLow
+                : AppColors.inkTertiary;
+    final String label = switch (state) {
+      SyncPageState.syncing => tr('正在同步…'),
+      SyncPageState.synced => tr('已同步'),
+      SyncPageState.failed => tr('同步失败'),
+      SyncPageState.idle => tr('未同步'),
+    };
     return [
-      _subInfoRow(tr('服务器地址'), orFill(s.url, tr('未填写'))),
-      _subInfoRow(tr('账号'), orFill(s.username, tr('未填写'))),
-      _subInfoRow(tr('同步目录'), orFill(s.root, tr('自动（remindsync）'))),
-      _subInfoRow(
-        tr('网盘上的数据'),
-        (widget.syncHasVault || _createdHere) ? tr('已创建') : tr('还没有'),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            margin: const EdgeInsets.only(top: 5, right: 8),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+                color: failed ? AppColors.priorityHigh : AppColors.ink,
+              ),
+            ),
+          ),
+        ],
       ),
-      _subInfoRow(tr('这台设备'), orFill(s.deviceName, tr('未命名'))),
-      // 用户打开这一页最常问的就是「上次什么时候同步过、有没有在检查」。
-      _subInfoRow(tr('上次同步'), widget.lastSyncLabel ?? tr('未同步')),
-      _subInfoRow(tr('上次检查'), widget.lastCheckLabel ?? tr('还没检查过')),
+      const SizedBox(height: 10),
+      // 「上次同步」与「上次检查」都给到分钟：只有「3 分钟前」没法对照钟表，
+      // 只有「14:32」又看不出冷热，两个一起才是精确的。
+      _subInfoRow(
+          tr('上次同步'),
+          widget.lastSyncAt == null
+              ? tr('还没同步过')
+              : syncMomentValue(widget.lastSyncAt!)),
+      _subInfoRow(
+          tr('上次检查'), syncCheckValue(widget.lastCheckAt, widget.lastCheckResult)),
     ];
   }
 
@@ -3571,15 +3633,15 @@ class SettingsRow extends StatelessWidget {
     // 用户看着就是「大小不一」。
     if (expandable) {
       return AnimatedRotation(
-        turns: expanded ? 0.5 : 0,
+        turns: expanded ? 0.25 : 0,
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
         child: SizedBox(
-          width: SettingsMetrics.foldIconSize,
-          height: SettingsMetrics.foldIconSize,
+          width: SettingsMetrics.trailingIconSize,
+          height: SettingsMetrics.trailingIconSize,
           child: Icon(
-            Icons.expand_more_rounded,
-            size: SettingsMetrics.foldIconSize,
+            Icons.arrow_forward_ios_rounded,
+            size: SettingsMetrics.trailingIconSize,
             color: AppColors.inkTertiary,
           ),
         ),
@@ -4158,14 +4220,14 @@ class _AboutFold extends StatelessWidget {
                     ),
                   ),
                   AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
+                    turns: expanded ? 0.25 : 0,
                     duration: const Duration(milliseconds: 180),
                     child: SizedBox(
-                      width: SettingsMetrics.foldIconSize,
-                      height: SettingsMetrics.foldIconSize,
+                      width: SettingsMetrics.trailingIconSize,
+                      height: SettingsMetrics.trailingIconSize,
                       child: Icon(
-                        Icons.expand_more_rounded,
-                        size: SettingsMetrics.foldIconSize,
+                        Icons.arrow_forward_ios_rounded,
+                        size: SettingsMetrics.trailingIconSize,
                         color: AppColors.inkTertiary,
                       ),
                     ),
@@ -4528,15 +4590,15 @@ Widget _subFold({
                   ),
                   // 折叠用的小下箭头：展开后翻上去，提示「再点一下收起」。
                   AnimatedRotation(
-                    turns: open ? 0.5 : 0,
+                    turns: open ? 0.25 : 0,
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOut,
                     child: SizedBox(
-                      width: SettingsMetrics.foldIconSize,
-                      height: SettingsMetrics.foldIconSize,
+                      width: SettingsMetrics.trailingIconSize,
+                      height: SettingsMetrics.trailingIconSize,
                       child: Icon(
-                        Icons.expand_more_rounded,
-                        size: SettingsMetrics.foldIconSize,
+                        Icons.arrow_forward_ios_rounded,
+                        size: SettingsMetrics.trailingIconSize,
                         color: AppColors.inkTertiary,
                       ),
                     ),
@@ -4639,7 +4701,7 @@ class _SyncPage extends StatelessWidget {
         // 第一次配置的人（还没保存过网盘）上面三块全是空的：摆在最前面只会
         // 让人以为「出错了」，所以整个不显示，直接给表单。
         if (configured) ...[
-          _subCard(tr('网盘信息'), owner._syncInfoRows()),
+          _subCard(tr('数据同步状态'), owner._syncStatusRows()),
           _subCard(tr('最近遇到的问题'), owner._problemRows()),
           // 设备列表紧跟在「最近遇到的问题」下面：这两件事是用户打开这一页
           // 最想问的——「有没有出错」「还有谁在同步」。

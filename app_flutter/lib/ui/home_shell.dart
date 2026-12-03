@@ -1723,6 +1723,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (mounted) await _reload();
   }
 
+  /// 「数据同步状态」那一行该显示什么——来自**实时状态**，不是上一次的文案缓存。
+  SyncPageState get _syncPageState {
+    if (_syncing) return SyncPageState.syncing;
+    if (_lastSyncFailed) return SyncPageState.failed;
+    if (_settings.canSync && _lastSyncAt != null) return SyncPageState.synced;
+    return SyncPageState.idle;
+  }
+
   /// 「上次检查：3 分钟前（无变化）」；从没查过就是「尚未检查」。
   ///
   /// 设置页的同步卡片和同步面板共用这一句：两处说法不一致，用户就不知道
@@ -1882,6 +1890,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               // 清空也要推：否则另一台设备下次同步又把它们带回来。
               _schedulePush();
             },            lastSyncLabel: _lastSyncLabel,
+            syncState: _syncPageState,
+            lastSyncAt: _lastSyncAt,
+            lastCheckAt: _cadence.lastCheckAt,
+            lastCheckResult: _cadence.lastCheckResult,
             // 冷却期间把「约 X 分钟后再试」也带进设置页：用户是在这里点
             // 「立即同步」的，报 503 原文没有用。
             syncCooldownLabel: _rateLimited ? _cooldownLabel : null,

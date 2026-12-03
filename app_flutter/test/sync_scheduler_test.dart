@@ -270,7 +270,9 @@ void main() {
 
     test('每次检查都记下时间和结果：无变化', () async {
       build(checkInterval: const Duration(milliseconds: 30));
-      await Future<void>.delayed(const Duration(milliseconds: 90));
+      // 等**条件成立**，不要死等固定毫秒：机器忙的时候（例如同时跑别的测试文件）
+      // 90ms 可能刚好卡在检查还没跑完的缝隙里，这条就会假失败。
+      await waitFor(() => scheduler.lastCheckAt != null);
       expect(scheduler.lastCheckAt, isNotNull);
       expect(scheduler.lastCheckResult, SyncCheckResult.unchanged);
       expect(recorded, contains(SyncCheckResult.unchanged));

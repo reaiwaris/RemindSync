@@ -841,6 +841,26 @@ String whenSeen(DateTime? at) {
   return tr('{month}月{day}日', args: {'month': '${at.month}', 'day': '${at.day}'});
 }
 
+/// 「上次同步」那一行的**值**：`3 分钟前 · 14:32`。
+///
+/// 只给相对时间（「3 分钟前」）不够准确：用户对着电脑看时间时没有参照，说不清
+/// 是三点前还是三点半前；只给绝对时间又看不出「刚才那一下到底是不是同步了」。
+/// 两个一起给，且精确到分钟。
+/// 只格式化**已知**的时刻；空值由调用方用自己的那句话处理，避免这里塞一个
+/// 中文默认参数（默认参数不在 `tr()` 里，i18n 覆盖率测试会直接报出来）。
+String syncMomentValue(DateTime at) {
+  final hh = at.hour.toString().padLeft(2, '0');
+  final mm = at.minute.toString().padLeft(2, '0');
+  return '${whenSeen(at)} · $hh:$mm';
+}
+
+/// 「上次检查」那一行的**值**：`3 分钟前 · 14:32（无变化）`。
+String syncCheckValue(DateTime? at, SyncCheckResult? result) {
+  if (at == null) return tr('还没检查过');
+  final base = syncMomentValue(at);
+  if (result == null) return base;
+  return '$base（${_checkResultLabel(result)}）';
+}
 /// The badge in the header: which cloud the sync state is drawn with.
 String syncIconFor({
   required bool configured,
