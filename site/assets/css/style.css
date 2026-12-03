@@ -303,61 +303,18 @@ p { margin: 0; }
 .outChip--low .v { color: var(--green); }
 .outChip--tag .v { color: var(--violet); }
 
-/* 02 列表：照着应用里的待办卡做——左侧优先级色条 / 标题 + 时间 / 右侧勾选圈 */
-.listmock { padding: 18px 18px 12px; }
-.listmock__head {
-  display: flex; justify-content: space-between; align-items: baseline;
-  margin: 0 0 9px; font-size: 12.5px; color: var(--ink-3);
-}
-.listmock__head:not(:first-child) { margin-top: 16px; }
-
-.row {
-  display: grid; grid-template-columns: 3px minmax(0, 1fr) auto;
-  align-items: center; gap: 12px;
-  padding: 12px 14px; margin-bottom: 8px;
-  border-radius: 14px;
+/* 03 强提醒：四个出口 */
+.demo--exits { padding: 24px; }
+.exits { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.exits li {
+  display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 14px; align-items: center;
+  padding: 14px 16px; border-radius: 14px;
   background: var(--surface); border: 1px solid var(--border-soft);
-  transition: transform .18s var(--ease), border-color .18s, background .18s;
+  transition: border-color .2s, transform .2s var(--ease), background .2s;
 }
-.row:hover { transform: translateX(3px); border-color: var(--border); background: var(--raised); }
-.row > i {
-  width: 3px; height: 30px; border-radius: 2px; background: var(--ink-4, #4A4A4E);
-}
-.row__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.row__title {
-  font-size: 14.5px; font-weight: 600; color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.row__meta {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11.5px; color: var(--ink-3);
-}
-.row__check {
-  width: 18px; height: 18px; border-radius: 50%;
-  border: 1.6px solid var(--ink-4, #4A4A4E);
-  background: transparent; flex: none;
-}
-.row__check--on {
-  border-color: var(--green); background: var(--green);
-  position: relative;
-}
-.row__check--on::after {
-  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
-  border-right: 1.6px solid #0A0A0A; border-bottom: 1.6px solid #0A0A0A;
-  transform: rotate(42deg);
-}
-
-.row--overdue > i { background: var(--amber); }
-.row--overdue .row__meta { color: var(--amber); }
-.row--high > i { background: var(--red); }
-.row--high .row__meta { color: var(--red); }
-.row--done { opacity: .55; }
-.row--done .row__title { text-decoration: line-through; }
-/* 03 强提醒：直接放一张锁屏页截图 */
-.demo--shot { padding: 22px; display: grid; place-items: center; background-image: radial-gradient(circle at 50% 40%, rgba(229, 72, 77, .08), transparent 62%); }
-.phone--demo { width: min(252px, 64%); }
-.phone--demo .phone__screen { border-radius: 22px; }
-.demo--shot img { cursor: zoom-in; }
+.exits li:hover { border-color: var(--border); transform: translateX(3px); background: var(--raised); }
+.exits b { font-size: 14px; color: var(--ink); font-weight: 700; }
+.exits i { font-style: normal; font-size: 12.5px; color: var(--ink-3); line-height: 1.55; }
 /* 04 流程 */
 .demo--flow { padding: 28px 24px; }
 .flow { position: relative; display: grid; gap: 14px; }
@@ -398,47 +355,6 @@ p { margin: 0; }
   transform: rotate(42deg);
 }
 
-/* ---------------- 界面图集 ---------------- */
-.gallery {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 22px 20px;
-}
-.shot {
-  margin: 0; display: flex; flex-direction: column; gap: 12px;
-  cursor: zoom-in;
-}
-.shot .phone {
-  width: 100%; border-radius: 24px; padding: 6px;
-  transition: transform .28s var(--ease), border-color .22s, box-shadow .28s;
-}
-.shot .phone__screen { border-radius: 19px; }
-.shot:hover .phone {
-  transform: translateY(-5px);
-  border-color: var(--ink-4, #3A3A3F);
-  box-shadow: 0 22px 46px rgba(0, 0, 0, .55);
-}
-.shot figcaption {
-  text-align: center; font-size: 12.5px; color: var(--ink-3);
-  transition: color .2s;
-}
-.shot:hover figcaption { color: var(--ink-2); }
-
-.shot--wide { grid-column: span 3; }
-.shot__frame {
-  border-radius: var(--radius); overflow: hidden;
-  border: 1px solid var(--border-soft); background: #000;
-  transition: transform .28s var(--ease), border-color .22s, box-shadow .28s;
-}
-.shot__frame img { width: 100%; height: auto; display: block; }
-.shot--wide:hover .shot__frame {
-  transform: translateY(-4px); border-color: var(--ink-4, #3A3A3F);
-  box-shadow: 0 22px 46px rgba(0, 0, 0, .55);
-}
-
-@media (max-width: 900px) {
-  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
-  .shot--wide { grid-column: span 2; }
-}
 /* ---------------- 同步步骤 ---------------- */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: s; }
 .steps li {
@@ -486,6 +402,7 @@ p { margin: 0; }
 /* ---------------- 下载 ---------------- */
 .dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .dl__card {
+  margin: 0;
   display: flex; flex-direction: column; gap: 8px;
   padding: 24px; border-radius: var(--radius);
   background: var(--surface); border: 1px solid var(--border-soft);
@@ -500,9 +417,9 @@ p { margin: 0; }
   margin-top: auto; padding-top: 14px; font-size: 13.5px; font-weight: 700; color: var(--ink);
 }
 .dl__btn::after { content: " →"; color: var(--ink-3); }
-.dl__card--qr { padding: 12px; gap: 0; cursor: zoom-in; align-items: center; justify-content: center; }
-.dl__card--qr img { width: 100%; height: auto; border-radius: 12px; }
-.dl__card--qr figcaption { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+.dl__card--qr { padding: 20px; gap: 12px; cursor: zoom-in; align-items: stretch; justify-content: center; }
+.dl__card--qr img { width: 100%; height: auto; border-radius: 10px; display: block; }
+.dl__card--qr figcaption { font-size: 12.5px; color: var(--ink-3); text-align: center; }
 .dl__btn--ghost { color: var(--ink-2); }
 .dl__foot { display: grid; gap: 12px; margin-top: 20px; }
 .dl__side { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
@@ -689,3 +606,27 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
   .float--b { display: none; }
 }
 /* 宽屏：手机 + 电脑端并排，把这一屏的横向空间用起来 */
+
+/* ---------------- 移动端导航精简 ----------------
+   下面已经有常驻的下载条，顶栏就不再重复一个「下载」；
+   语言切换也收进菜单里，顶栏只留品牌 + 星标 + 汉堡。 */
+.nav__sep { display: none; }
+.nav__item { display: none; }
+
+@media (max-width: 900px) {
+  .nav__actions .btn,
+  .nav__actions .lang { display: none; }
+
+  .nav__sep {
+    display: block; height: 1px; margin: 8px 12px;
+    background: var(--border-soft);
+  }
+  .nav__item {
+    display: block; width: 100%; text-align: left;
+    padding: 12px; border-radius: 9px;
+    background: transparent; border: 0; cursor: pointer;
+    font-size: 15px; color: var(--ink-2); font-family: inherit;
+  }
+  .nav__item:hover { color: var(--ink); background: var(--surface); }
+  .nav__item--cta { color: var(--ink); font-weight: 700; }
+}

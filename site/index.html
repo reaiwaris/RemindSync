@@ -28,14 +28,16 @@
 
     <nav class="nav__links" id="navLinks">
       <a href="#features" data-i18n="nav.features">特性</a>
-      <a href="#screens" data-i18n="nav.screens">界面</a>
       <a href="#sync" data-i18n="nav.sync">同步</a>
       <a href="#pricing" data-i18n="nav.pricing">获取</a>
       <a href="#faq" data-i18n="nav.faq">问答</a>
+      <span class="nav__sep" aria-hidden="true"></span>
+      <button class="nav__item" id="navLangItem" data-lang-btn type="button">English</button>
+      <a class="nav__item nav__item--cta" href="#download" data-i18n="nav.download">下载</a>
     </nav>
 
     <div class="nav__actions">
-      <button class="lang" id="langBtn" type="button" data-i18n="nav.lang" data-i18n-aria="nav.langAria">English</button>
+      <button class="lang" id="langBtn" data-lang-btn type="button" data-i18n="nav.lang" data-i18n-aria="nav.langAria">English</button>
       <a class="stars" id="starsPill" href="https://gitee.com/warisablimit/RemindSync" target="_blank" rel="noopener" data-i18n-aria="stats.stars">
         <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m12 3.2 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.2 6.6 20.1l1-6.1L3.2 9.7l6.1-.9L12 3.2Z" fill="currentColor"/></svg>
         <span data-stat="stars">6</span>
@@ -176,50 +178,10 @@
         <p class="feat__desc" data-i18n="f2.d">每天 / 工作日 / 每周 / 每月 / 每年。重复任务完成的是「这一次」；当天过点没做，会留在「逾期」里，跨天之后才消失——日历里仍然能看到那一天的记录。删一条重复任务时，可以只删这一次，也可以删整个系列。</p>
       </div>
 
-      <div class="demo demo--list">
-        <div class="listmock">
-          <p class="listmock__head"><span data-i18n="f2.p2">逾期 · 3</span></p>
-          <div class="row row--overdue">
-            <i aria-hidden="true"></i>
-            <div class="row__body">
-              <span class="row__title" data-i18n="f2.b1">交房租</span>
-              <span class="row__meta"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>−2d</span>
-            </div>
-            <span class="row__check" aria-hidden="true"></span>
-          </div>
-          <p class="listmock__head"><span data-i18n="f2.p1">今天</span></p>
-          <div class="row">
-            <i aria-hidden="true"></i>
-            <div class="row__body">
-              <span class="row__title" data-i18n="f2.b2">站会</span>
-              <span class="row__meta"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>09:30</span>
-            </div>
-            <span class="row__check" aria-hidden="true"></span>
-          </div>
-          <div class="row row--done">
-            <i aria-hidden="true"></i>
-            <div class="row__body">
-              <span class="row__title" data-i18n="f2.b5">周报</span>
-              <span class="row__meta"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>08:00</span>
-            </div>
-            <span class="row__check row__check--on" aria-hidden="true"></span>
-          </div>
-          <p class="listmock__head"><span data-i18n="f2.p3">近三日</span></p>
-          <div class="row">
-            <i aria-hidden="true"></i>
-            <div class="row__body">
-              <span class="row__title" data-i18n="f2.b3">体检</span>
-              <span class="row__meta"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span data-i18n="f2.d4">周四</span></span>
-            </div>
-            <span class="row__check" aria-hidden="true"></span>
-          </div>
-          <div class="row row--high">
-            <i aria-hidden="true"></i>
-            <div class="row__body">
-              <span class="row__title" data-i18n="f2.b4">给妈妈打电话</span>
-              <span class="row__meta"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.6V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>20:00</span>
-            </div>
-            <span class="row__check" aria-hidden="true"></span>
+      <div class="demo demo--shot">
+        <div class="phone phone--demo">
+          <div class="phone__screen">
+            <img class="zoom" data-shot="today" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409" loading="lazy">
           </div>
         </div>
       </div>
@@ -234,12 +196,13 @@
         <p class="feat__hint" data-i18n="f3.hint">锁屏上弹的是同一套页面，亮屏即占满整屏</p>
       </div>
 
-      <div class="demo demo--shot">
-        <div class="phone phone--demo">
-          <div class="phone__screen">
-            <img data-shot="strong" src="assets/img/shot-strong-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-          </div>
-        </div>
+      <div class="demo demo--exits">
+        <ul class="exits">
+          <li><b data-i18n="f3.e1">右滑完成</b><i data-i18n="f3.e1d">滑过屏幕 30%</i></li>
+          <li><b data-i18n="f3.e2">上滑关闭</b><i data-i18n="f3.e2d">只是收掉这一页，任务还在列表里</i></li>
+          <li><b data-i18n="f3.e3">稍后 5 分钟</b><i data-i18n="f3.e3d">点计时器按钮再响一次</i></li>
+          <li><b data-i18n="f3.e4">什么都不做</b><i data-i18n="f3.e4d">5 分钟后自动关闭，屏幕不会一直亮着</i></li>
+        </ul>
       </div>
     </article>
 
@@ -287,11 +250,7 @@
         </ul>
       </div>
 
-      <div class="demo demo--desktop">
-        <div class="desktop">
-          <img data-shot="desktopToday" src="assets/img/shot-desktop-today.jpg" alt="" width="1400" height="887" loading="lazy">
-        </div>
-      </div>
+      <img class="zoom desktopShot" data-shot="desktopToday" src="assets/img/shot-desktop-today.jpg" alt="" width="1400" height="887" loading="lazy">
     </article>
 
     <!-- 06 隐私 -->
@@ -311,79 +270,6 @@
         </ul>
       </div>
     </article>
-  </div>
-</section>
-
-<!-- ═════════ SCREENS ═════════ -->
-<section class="section" id="screens">
-  <div class="wrap">
-    <header class="sec reveal">
-      <p class="sec__kicker" data-i18n="screens.kicker">界面</p>
-      <h2 class="sec__title" data-i18n="screens.title">实际长这样</h2>
-      <p class="sec__lead" data-i18n="screens.lead">深浅两套、五档强调色、三种密度。点开任意一张可以放大看。</p>
-    </header>
-
-    <div class="gallery reveal" id="gallery">
-      <figure class="shot" data-full="assets/img/shot-today-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="today" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.today">today</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-calendar-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="calendar" src="assets/img/shot-calendar-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.calendar">calendar</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-search-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="search" src="assets/img/shot-search-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.search">search</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-add-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="add" src="assets/img/shot-add-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.add">add</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-sync-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="sync" src="assets/img/shot-sync-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.sync">sync</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-settings-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="settings" src="assets/img/shot-settings-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.settings">settings</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-strong-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="strong" src="assets/img/shot-strong-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.strong">strong</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-perms-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="perms" src="assets/img/shot-perms-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.perms">perms</figcaption>
-      </figure>
-      <figure class="shot" data-full="assets/img/shot-about-zh.jpg">
-        <div class="phone"><div class="phone__screen">
-          <img data-shot="about" src="assets/img/shot-about-zh.jpg" alt="" width="640" height="1409" loading="lazy">
-        </div></div>
-        <figcaption data-i18n="screens.about">about</figcaption>
-      </figure>
-
-      <figure class="shot shot--wide" data-full="assets/img/shot-desktop-today.jpg">
-        <div class="shot__frame"><img data-shot="desktopToday" src="assets/img/shot-desktop-today.jpg" alt="" width="1400" height="887" loading="lazy"></div>
-        <figcaption data-i18n="screens.desktop">电脑端</figcaption>
-      </figure>
-    </div>
   </div>
 </section>
 
@@ -550,8 +436,7 @@
       <div class="foot__col">
         <h4 data-i18n="footer.product">产品</h4>
         <a href="#features" data-i18n="nav.features">特性</a>
-        <a href="#screens" data-i18n="nav.screens">界面</a>
-        <a href="#pricing" data-i18n="nav.pricing">获取</a>
+          <a href="#pricing" data-i18n="nav.pricing">获取</a>
         <a href="#download" data-i18n="nav.download">下载</a>
       </div>
       <div class="foot__col">
@@ -580,10 +465,7 @@
 <!-- 灯箱 -->
 <div class="lightbox" id="lightbox" hidden>
   <button class="lightbox__close" id="lbClose" type="button" aria-label="Close">×</button>
-  <button class="lightbox__nav lightbox__nav--prev" id="lbPrev" type="button" aria-label="Previous" hidden>‹</button>
   <img id="lbImg" src="" alt="">
-  <button class="lightbox__nav lightbox__nav--next" id="lbNext" type="button" aria-label="Next" hidden>›</button>
-  <span class="lightbox__count" id="lbCount"></span>
 </div>
 
 <script src="assets/js/i18n.js"></script>

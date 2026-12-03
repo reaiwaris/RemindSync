@@ -46,8 +46,9 @@
     var afdian = doc.getElementById('afdianImg');
     if (afdian) afdian.src = 'assets/img/afdian-' + lang + '.png';
 
-    var langBtn = doc.getElementById('langBtn');
-    if (langBtn) langBtn.textContent = t('nav.lang');
+    Array.prototype.slice.call(doc.querySelectorAll('[data-lang-btn]')).forEach(function (btn) {
+      btn.textContent = t('nav.lang');
+    });
 
     renderSamples();
     renderParse();
@@ -72,12 +73,12 @@
     applyLocale(fromQuery ? fromQuery[1] : 'zh');
   }
 
-  var langBtnEl = doc.getElementById('langBtn');
-  if (langBtnEl) {
-    langBtnEl.addEventListener('click', function () {
+  // 桌面上是导航栏那颗，手机上是菜单里的那条——两个都绑
+  Array.prototype.slice.call(doc.querySelectorAll('[data-lang-btn]')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
       setLang(currentLang() === 'zh' ? 'en' : 'zh');
     });
-  }
+  });
 
   /* ---------- 顶栏 / 汉堡 ---------- */
   var nav = doc.getElementById('nav');
@@ -105,11 +106,11 @@
       var open = links.classList.toggle('is-open');
       burger.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
+    // 点链接或菜单里的「语言 / 下载」都要把菜单收起来
     links.addEventListener('click', function (e) {
-      if (e.target.tagName === 'A') {
-        links.classList.remove('is-open');
-        burger.setAttribute('aria-expanded', 'false');
-      }
+      if (e.target.tagName !== 'A' && e.target.tagName !== 'BUTTON') return;
+      links.classList.remove('is-open');
+      burger.setAttribute('aria-expanded', 'false');
     });
   }
 
@@ -515,54 +516,22 @@
 
   /* ---------- 强提醒：改成截图，不再有拖拽演示 ---------- */
 
-  /* ---------- 截图画集 ---------- */
-  // 所有格子一起铺开，点任意一张开灯箱；不再有「切换标签换一张图」那套交互。
-  var gallery = doc.getElementById('gallery');
-
-  function galleryShots() {
-    if (!gallery) return [];
-    return Array.prototype.slice.call(gallery.querySelectorAll('.shot img'));
+  /* ---------- 可放大的截图 ---------- */
+  // 每个功能块旁边那张图、二维码卡、电脑端，都走同一个灯箱。
+  function zoomables() {
+    return Array.prototype.slice.call(doc.querySelectorAll('.zoom, .dl__card--qr'));
   }
-  /* ---------- 灯箱（图集用，带上一张 / 下一张） ---------- */
+  /* ---------- 灯箱 ---------- */
   var lightbox = doc.getElementById('lightbox');
   var lbImg = doc.getElementById('lbImg');
   var lbClose = doc.getElementById('lbClose');
-  var lbPrev = doc.getElementById('lbPrev');
-  var lbNext = doc.getElementById('lbNext');
-  var lbCount = doc.getElementById('lbCount');
-  var lbIndex = -1;
-  var lbList = [];
-
-  function showAt(index) {
-    if (!lbList.length || !lbImg) return;
-    lbIndex = (index + lbList.length) % lbList.length;
-    var img = lbList[lbIndex];
-    lbImg.src = img.currentSrc || img.src;
-    lbImg.classList.toggle('is-wide', img.getAttribute('data-shot') === 'desktopToday');
-    if (lbCount) lbCount.textContent = (lbIndex + 1) + ' / ' + lbList.length;
-    var many = lbList.length > 1;
-    if (lbPrev) lbPrev.hidden = !many;
-    if (lbNext) lbNext.hidden = !many;
-  }
 
   function openLightbox(src, wide) {
     if (!lightbox || !lbImg) return;
-    lbList = [];            // 单张图（购买卡）：不要残留上一组，方向键不该翻图
     lbImg.src = src;
     lbImg.classList.toggle('is-wide', !!wide);
-    if (lbCount) lbCount.textContent = '';
-    if (lbPrev) lbPrev.hidden = true;
-    if (lbNext) lbNext.hidden = true;
     lightbox.hidden = false;
     doc.body.style.overflow = 'hidden';
-  }
-
-  function openGallery(index) {
-    if (!lightbox) return;
-    lbList = galleryShots();
-    lightbox.hidden = false;
-    doc.body.style.overflow = 'hidden';
-    showAt(index);
   }
 
   function closeLightbox() {
@@ -572,39 +541,24 @@
   }
 
   if (lbClose) lbClose.addEventListener('click', closeLightbox);
-  if (lbPrev) lbPrev.addEventListener('click', function () { showAt(lbIndex - 1); });
-  if (lbNext) lbNext.addEventListener('click', function () { showAt(lbIndex + 1); });
+
   if (lightbox) {
     lightbox.addEventListener('click', function (e) {
       if (e.target === lightbox) closeLightbox();
     });
   }
   doc.addEventListener('keydown', function (e) {
-    if (lightbox && lightbox.hidden) return;
     if (e.key === 'Escape') closeLightbox();
-    if (e.key === 'ArrowRight' && lbList.length) showAt(lbIndex + 1);
-    if (e.key === 'ArrowLeft' && lbList.length) showAt(lbIndex - 1);
   });
 
-  // 二维码卡也能点开看大图（和界面图集同一个灯箱）
-  var qrCard = doc.querySelector('.dl__card--qr');
-  if (qrCard) {
-    qrCard.addEventListener('click', function () {
-      var img = qrCard.querySelector('img');
-      if (img) openLightbox(img.currentSrc || img.src, false);
-    });
-  }
-
-  if (gallery) {
-    gallery.addEventListener('click', function (e) {
-      var fig = e.target.closest('.shot');
-      if (!fig) return;
-      var shots = galleryShots();
-      var img = fig.querySelector('img');
-      var index = shots.indexOf(img);
-      if (index >= 0) openGallery(index);
-    });
-  }
+  doc.addEventListener('click', function (e) {
+    var target = e.target.closest('.zoom, .dl__card--qr');
+    if (!target) return;
+    var img = target.tagName === 'IMG' ? target : target.querySelector('img');
+    if (!img) return;
+    var wide = img.classList.contains('desktopShot');
+    openLightbox(img.currentSrc || img.src, wide);
+  });
 
   var buyCard = doc.getElementById('buyCard');
   if (buyCard) {
