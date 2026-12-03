@@ -192,7 +192,7 @@ p { margin: 0; }
 .float__k { font-size: 11px; color: var(--ink-3); }
 .float b { font-size: 13.5px; letter-spacing: -.01em; }
 .float--a { left: -8px; top: 17%; }
-.float--b { left: -18px; right: auto; bottom: 13%; top: auto; }
+.float--b { left: -2px; right: auto; bottom: -20px; top: auto; }
 
 /* ---------------- 数字条 ---------------- */
 .stats { border-block: 1px solid var(--border-soft); background: var(--page-2); }
