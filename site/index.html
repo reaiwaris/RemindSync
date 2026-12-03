@@ -300,20 +300,66 @@
       <p class="sec__lead" data-i18n="screens.lead">深浅两套、五档强调色、三种密度。点开任意一张可以放大看。</p>
     </header>
 
-    <div class="tabs reveal" id="screenTabs" role="tablist"></div>
+    <div class="gallery reveal" id="gallery">
+      <figure class="shot" data-full="assets/img/shot-today-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="today" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.today">today</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-calendar-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="calendar" src="assets/img/shot-calendar-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.calendar">calendar</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-search-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="search" src="assets/img/shot-search-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.search">search</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-add-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="add" src="assets/img/shot-add-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.add">add</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-sync-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="sync" src="assets/img/shot-sync-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.sync">sync</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-settings-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="settings" src="assets/img/shot-settings-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.settings">settings</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-strong-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="strong" src="assets/img/shot-strong-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.strong">strong</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-perms-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="perms" src="assets/img/shot-perms-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.perms">perms</figcaption>
+      </figure>
+      <figure class="shot" data-full="assets/img/shot-about-zh.jpg">
+        <div class="phone"><div class="phone__screen">
+          <img data-shot="about" src="assets/img/shot-about-zh.jpg" alt="" width="640" height="1409" loading="lazy">
+        </div></div>
+        <figcaption data-i18n="screens.about">about</figcaption>
+      </figure>
 
-    <div class="stage reveal">
-      <div class="stage__phone">
-        <div class="phone phone--stage">
-          <div class="phone__screen">
-            <img id="stageShot" src="assets/img/shot-today-zh.jpg" alt="" width="640" height="1409">
-          </div>
-        </div>
-        <p class="stage__hint" data-i18n="screens.zoom">点击放大</p>
-      </div>
-      <div class="stage__side">
-        <img id="stageDesktop" src="assets/img/shot-desktop-today.jpg" alt="" width="1400" height="887" loading="lazy">
-      </div>
+      <figure class="shot shot--wide" data-full="assets/img/shot-desktop-today.jpg">
+        <div class="shot__frame"><img data-shot="desktopToday" src="assets/img/shot-desktop-today.jpg" alt="" width="1400" height="887" loading="lazy"></div>
+        <figcaption data-i18n="screens.desktop">电脑端</figcaption>
+      </figure>
     </div>
   </div>
 </section>
@@ -521,7 +567,10 @@
 <!-- 灯箱 -->
 <div class="lightbox" id="lightbox" hidden>
   <button class="lightbox__close" id="lbClose" type="button" aria-label="Close">×</button>
+  <button class="lightbox__nav lightbox__nav--prev" id="lbPrev" type="button" aria-label="Previous" hidden>‹</button>
   <img id="lbImg" src="" alt="">
+  <button class="lightbox__nav lightbox__nav--next" id="lbNext" type="button" aria-label="Next" hidden>›</button>
+  <span class="lightbox__count" id="lbCount"></span>
 </div>
 
 <script src="assets/js/i18n.js"></script>

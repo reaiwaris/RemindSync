@@ -120,8 +120,8 @@ window.SITE_I18N = {
     'screens.settings': '设置',
     'screens.strong': '强提醒',
     'screens.perms': '权限',
+    'screens.about': '关于',
     'screens.desktop': '电脑端',
-    'screens.zoom': '点击放大',
 
     'sync.kicker': '同步怎么走',
     'sync.title': '一台手机创建，其它设备只填 12 词',
@@ -317,8 +317,8 @@ window.SITE_I18N = {
     'screens.settings': 'Settings',
     'screens.strong': 'Full-screen alarm',
     'screens.perms': 'Permissions',
+    'screens.about': 'About',
     'screens.desktop': 'Desktop',
-    'screens.zoom': 'Click to enlarge',
 
     'sync.kicker': 'How sync works',
     'sync.title': 'One phone creates it; everything else just pastes the 12 words',

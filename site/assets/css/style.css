@@ -391,25 +391,47 @@ p { margin: 0; }
   transform: rotate(42deg);
 }
 
-/* ---------------- 截图 ---------------- */
-.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 30px; }
-.tab {
-  padding: 8px 15px; border-radius: 999px; cursor: pointer;
-  background: transparent; border: 1px solid var(--border); color: var(--ink-2);
-  font-size: 13.5px;
-  transition: color .16s, border-color .16s, background .16s;
+/* ---------------- 界面图集 ---------------- */
+.gallery {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px 20px;
 }
-.tab:hover { color: var(--ink); border-color: var(--ink-3); }
-.tab.is-on { background: var(--ink); border-color: var(--ink); color: #0A0A0A; font-weight: 700; }
+.shot {
+  margin: 0; display: flex; flex-direction: column; gap: 12px;
+  cursor: zoom-in;
+}
+.shot .phone {
+  width: 100%; border-radius: 24px; padding: 6px;
+  transition: transform .28s var(--ease), border-color .22s, box-shadow .28s;
+}
+.shot .phone__screen { border-radius: 19px; }
+.shot:hover .phone {
+  transform: translateY(-5px);
+  border-color: var(--ink-4, #3A3A3F);
+  box-shadow: 0 22px 46px rgba(0, 0, 0, .55);
+}
+.shot figcaption {
+  text-align: center; font-size: 12.5px; color: var(--ink-3);
+  transition: color .2s;
+}
+.shot:hover figcaption { color: var(--ink-2); }
 
-.stage { display: flex; justify-content: center; align-items: center; position: relative; padding: 18px 0 6px; }
-.stage::before { content: ''; position: absolute; width: min(560px, 92%); height: 78%; left: 50%; top: 46%; transform: translate(-50%, -50%); pointer-events: none; background: radial-gradient(closest-side, rgba(167, 139, 250, .1), transparent 72%); filter: blur(10px); }
-.stage__phone { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.phone--stage { width: min(320px, 76vw); cursor: zoom-in; }
-.phone--stage .phone__screen img { transition: opacity .22s var(--ease), transform .3s var(--ease); }
-.phone--stage:hover .phone__screen img { transform: scale(1.015); }
-.stage__hint { font-size: 12.5px; color: var(--ink-3); }
+.shot--wide { grid-column: span 3; }
+.shot__frame {
+  border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--border-soft); background: #000;
+  transition: transform .28s var(--ease), border-color .22s, box-shadow .28s;
+}
+.shot__frame img { width: 100%; height: auto; display: block; }
+.shot--wide:hover .shot__frame {
+  transform: translateY(-4px); border-color: var(--ink-4, #3A3A3F);
+  box-shadow: 0 22px 46px rgba(0, 0, 0, .55);
+}
 
+@media (max-width: 900px) {
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+  .shot--wide { grid-column: span 2; }
+}
 /* ---------------- 同步步骤 ---------------- */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: s; }
 .steps li {
@@ -566,6 +588,24 @@ p { margin: 0; }
 }
 .lightbox__close:hover { background: var(--raised-2); }
 
+.lightbox__nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border-radius: 50%;
+  background: color-mix(in srgb, var(--raised) 92%, transparent);
+  border: 1px solid var(--border); color: var(--ink);
+  font-size: 24px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+  transition: background .18s, border-color .18s;
+}
+.lightbox__nav:hover { background: var(--raised-2); border-color: var(--ink-3); }
+.lightbox__nav--prev { left: 20px; }
+.lightbox__nav--next { right: 20px; }
+.lightbox__count {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  font-size: 12.5px; color: var(--ink-2); letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
+
 @keyframes lbIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------------- 进场动画 ----------------
@@ -638,10 +678,6 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
 [hidden] { display: none !important; }
 
 /* 画廊里「电脑端」那一张按宽度铺开，别塞进手机壳 */
-.stage__side { display: none; width: 100%; justify-content: center; align-items: center; }
-.stage.is-desktop .stage__phone { display: none; }
-.stage.is-desktop .stage__side { display: flex; }
-.stage__side img { width: 100%; max-width: 900px; height: auto; border-radius: var(--radius); border: 1px solid var(--border); cursor: zoom-in; }
 @media (max-width: 720px) {
   .dl__foot { grid-template-columns: 1fr; }
   .dl__qr img { max-width: 260px; margin: 0 auto; }
@@ -651,9 +687,3 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
   .float--b { display: none; }
 }
 /* 宽屏：手机 + 电脑端并排，把这一屏的横向空间用起来 */
-@media (min-width: 1100px) {
-  .stage { gap: 38px; }
-  .stage__phone { flex: 0 0 auto; }
-  .stage__side { display: flex; flex: 1 1 auto; max-width: 600px; }
-  .stage.is-desktop .stage__side { max-width: 100%; }
-}

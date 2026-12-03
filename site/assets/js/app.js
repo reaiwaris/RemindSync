@@ -51,7 +51,6 @@
 
     renderSamples();
     renderParse();
-    renderTabs();
   }
 
   function setLang(lang) {
@@ -574,60 +573,56 @@
     }
   }
 
-  /* ---------- 截图画廊 ---------- */
-  var GALLERY = ['today', 'calendar', 'search', 'add', 'sync', 'settings', 'strong', 'perms', 'desktop'];
-  var stageShot = doc.getElementById('stageShot');
-  var stageDesktop = doc.getElementById('stageDesktop');
-  var tabsBox = doc.getElementById('screenTabs');
-  var activeShot = 'today';
+  /* ---------- 截图画集 ---------- */
+  // 所有格子一起铺开，点任意一张开灯箱；不再有「切换标签换一张图」那套交互。
+  var gallery = doc.getElementById('gallery');
 
-  function shotLabel(key) {
-    return t('screens.' + (key === 'desktop' ? 'desktop' : key));
+  function galleryShots() {
+    if (!gallery) return [];
+    return Array.prototype.slice.call(gallery.querySelectorAll('.shot img'));
   }
-
-  function renderTabs() {
-    if (!tabsBox) return;
-    tabsBox.innerHTML = '';
-    GALLERY.forEach(function (key) {
-      var b = doc.createElement('button');
-      b.type = 'button';
-      b.className = 'tab' + (key === activeShot ? ' is-on' : '');
-      b.textContent = shotLabel(key);
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', key === activeShot ? 'true' : 'false');
-      b.addEventListener('click', function () { selectShot(key); });
-      tabsBox.appendChild(b);
-    });
-  }
-
-  function selectShot(key) {
-    activeShot = key;
-    renderTabs();
-    var stage = doc.querySelector('.stage');
-    // 用容器上的类切换：手机壳和电脑截图互斥，别让空容器把手机挤到左边。
-    if (stage) stage.classList.toggle('is-desktop', key === 'desktop');
-    if (key === 'desktop') return;
-    if (stageShot) {
-      stageShot.style.opacity = '0';
-      setTimeout(function () {
-        stageShot.src = 'assets/img/shot-' + key + '-' + currentLang() + '.jpg';
-        stageShot.style.opacity = '1';
-      }, 120);
-    }
-  }
-
-  /* ---------- 灯箱 ---------- */
+  /* ---------- 灯箱（图集用，带上一张 / 下一张） ---------- */
   var lightbox = doc.getElementById('lightbox');
   var lbImg = doc.getElementById('lbImg');
   var lbClose = doc.getElementById('lbClose');
+  var lbPrev = doc.getElementById('lbPrev');
+  var lbNext = doc.getElementById('lbNext');
+  var lbCount = doc.getElementById('lbCount');
+  var lbIndex = -1;
+  var lbList = [];
+
+  function showAt(index) {
+    if (!lbList.length || !lbImg) return;
+    lbIndex = (index + lbList.length) % lbList.length;
+    var img = lbList[lbIndex];
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.classList.toggle('is-wide', img.getAttribute('data-shot') === 'desktopToday');
+    if (lbCount) lbCount.textContent = (lbIndex + 1) + ' / ' + lbList.length;
+    var many = lbList.length > 1;
+    if (lbPrev) lbPrev.hidden = !many;
+    if (lbNext) lbNext.hidden = !many;
+  }
 
   function openLightbox(src, wide) {
     if (!lightbox || !lbImg) return;
+    lbList = [];            // 单张图（购买卡）：不要残留上一组，方向键不该翻图
     lbImg.src = src;
     lbImg.classList.toggle('is-wide', !!wide);
+    if (lbCount) lbCount.textContent = '';
+    if (lbPrev) lbPrev.hidden = true;
+    if (lbNext) lbNext.hidden = true;
     lightbox.hidden = false;
     doc.body.style.overflow = 'hidden';
   }
+
+  function openGallery(index) {
+    if (!lightbox) return;
+    lbList = galleryShots();
+    lightbox.hidden = false;
+    doc.body.style.overflow = 'hidden';
+    showAt(index);
+  }
+
   function closeLightbox() {
     if (!lightbox) return;
     lightbox.hidden = true;
@@ -635,34 +630,38 @@
   }
 
   if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lbPrev) lbPrev.addEventListener('click', function () { showAt(lbIndex - 1); });
+  if (lbNext) lbNext.addEventListener('click', function () { showAt(lbIndex + 1); });
   if (lightbox) {
     lightbox.addEventListener('click', function (e) {
       if (e.target === lightbox) closeLightbox();
     });
   }
   doc.addEventListener('keydown', function (e) {
+    if (lightbox && lightbox.hidden) return;
     if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowRight' && lbList.length) showAt(lbIndex + 1);
+    if (e.key === 'ArrowLeft' && lbList.length) showAt(lbIndex - 1);
   });
 
-  var stagePhoneEl = doc.querySelector('.phone--stage');
-  if (stagePhoneEl) {
-    stagePhoneEl.addEventListener('click', function () {
-      var src = stageShot ? stageShot.src : '';
-      if (src) openLightbox(src, false);
+  if (gallery) {
+    gallery.addEventListener('click', function (e) {
+      var fig = e.target.closest('.shot');
+      if (!fig) return;
+      var shots = galleryShots();
+      var img = fig.querySelector('img');
+      var index = shots.indexOf(img);
+      if (index >= 0) openGallery(index);
     });
-  }
-  if (stageDesktop) {
-    stageDesktop.addEventListener('click', function () { openLightbox(stageDesktop.src, true); });
   }
 
   var buyCard = doc.getElementById('buyCard');
   if (buyCard) {
     buyCard.addEventListener('click', function () {
       var img = doc.getElementById('afdianImg');
-      if (img) openLightbox(img.src, true);
+      if (img) openLightbox(img.currentSrc || img.src, true);
     });
   }
-
   /* ---------- 购买卡：跟随鼠标微微摇摆 ---------- */
   var canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
   if (buyCard && canHover) {
@@ -713,5 +712,4 @@
   /* ---------- 首次进入补一次渲染 ---------- */
   renderSamples();
   renderParse();
-  renderTabs();
 })();
