@@ -76,8 +76,9 @@ class FolderScreen extends StatefulWidget {
 }
 
 class _FolderScreenState extends State<FolderScreen> {
-  /// 当前展开的文件夹；null = 都收起。
-  String? _expanded;
+  /// 当前展开的文件夹。允许多个同时展开：用户在两个文件夹之间对照任务时，
+  /// 不该被迫反复收起 / 展开。文件夹被删除或改名时同步清理。
+  final Set<String> _expanded = <String>{};
 
   /// 正在播「删掉」收拢动画的文件夹：先从列表里收成 0 高，动画完再真删。
   final Set<String> _removing = <String>{};
@@ -125,7 +126,7 @@ class _FolderScreenState extends State<FolderScreen> {
     super.didUpdateWidget(oldWidget);
     // 展开着的文件夹被删掉了（或改名了）：收起状态，别留一个指向旧名字的洞。
     final names = _names();
-    if (_expanded != null && !names.contains(_expanded)) _expanded = null;
+    _expanded.removeWhere((name) => !names.contains(name));
   }
 
   /* ------------------------------------------------------------------ */
@@ -172,7 +173,7 @@ class _FolderScreenState extends State<FolderScreen> {
     }
     if (mounted && draft.name != from) {
       setState(() {
-        if (_expanded == from) _expanded = draft.name;
+        if (_expanded.remove(from)) _expanded.add(draft.name);
       });
     }
   }
@@ -232,7 +233,7 @@ class _FolderScreenState extends State<FolderScreen> {
     if (confirmed != true || !mounted) return;
     // 先收成 0 高（AnimatedSize 播 220ms），收完再删：列表不会「啪」地跳一下。
     setState(() {
-      if (_expanded == name) _expanded = null;
+      _expanded.remove(name);
       _removing.add(name);
     });
     await Future<void>.delayed(kFolderAnim);
@@ -243,7 +244,9 @@ class _FolderScreenState extends State<FolderScreen> {
 
   void _toggle(String name) {
     Haptics.select();
-    setState(() => _expanded = _expanded == name ? null : name);
+    setState(() {
+      if (!_expanded.add(name)) _expanded.remove(name);
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -316,38 +319,69 @@ class _FolderScreenState extends State<FolderScreen> {
     );
   }
 
-  /// 一个文件夹：外层 AnimatedSize 负责「删掉时收起来」。
+  /// 一个文件夹：一张完整的卡片，展开时标题和任务在内部分层显示。
+  ///
+  /// 以前标题卡和展开后的任务卡是两截独立的面：展开后看起来像「标题下面又多
+  /// 了几个盒子」。现在展开的内容长在同一张卡片里，中间只有一条细线；收起时
+  /// 只剩标题。外层 AnimatedSize 负责删除时的收拢，clipBehavior 设为 none，
+  /// 卡片投影和横向滑动的卡片不会被这个盒子裁掉。
   Widget _folderSlot(String name, List<TaskItem> tasks) {
     final hidden = _removing.contains(name);
-    final expanded = _expanded == name;
+    final expanded = _expanded.contains(name);
     return AnimatedSize(
       key: ValueKey<String>('folder_size_$name'),
       duration: kFolderAnim,
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
       child: hidden
           ? const SizedBox(width: double.infinity, height: 0)
           : Padding(
               padding: const EdgeInsets.only(bottom: AppMetrics.rowGap),
               child: _FolderReveal(
                 key: ValueKey<String>('folder_reveal_$name'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _folderHeader(name, tasks, expanded),
-                    AnimatedSize(
-                      key: ValueKey<String>('folder_body_size_$name'),
-                      duration: kFolderAnim,
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: expanded
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: AppGap.gapSm),
-                              child: _folderBody(name, tasks),
-                            )
-                          : const SizedBox(width: double.infinity, height: 0),
-                    ),
-                  ],
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: AppRadius.card,
+                    border: AppColors.showCardBorder
+                        ? Border.all(
+                            color: AppColors.surfaceBorder,
+                            width: AppColors.cardBorderWidth,
+                          )
+                        : null,
+                    boxShadow: AppColors.cardShadow,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _folderHeader(name, tasks, expanded),
+                      AnimatedSize(
+                        key: ValueKey<String>('folder_body_size_$name'),
+                        duration: kFolderAnim,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        clipBehavior: Clip.none,
+                        child: expanded
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: AppColors.divider,
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        12, 10, 12, 12),
+                                    child: _folderBody(name, tasks),
+                                  ),
+                                ],
+                              )
+                            : const SizedBox(width: double.infinity, height: 0),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -367,21 +401,9 @@ class _FolderScreenState extends State<FolderScreen> {
         key: Key('folder_header_$name'),
         borderRadius: AppRadius.card,
         onTap: () => _toggle(name),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: AppRadius.card,
-            border: AppColors.showCardBorder
-                ? Border.all(
-                    color: AppColors.surfaceBorder,
-                    width: AppColors.cardBorderWidth,
-                  )
-                : null,
-            boxShadow: AppColors.cardShadow,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-            child: Row(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Row(
               children: [
                 // 点图标单独换图标，点这一行其余地方是展开/收起。
                 Material(
@@ -500,7 +522,6 @@ class _FolderScreenState extends State<FolderScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 

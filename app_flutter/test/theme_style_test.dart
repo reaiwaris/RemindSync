@@ -58,16 +58,16 @@ void main() {
         const Color(0xFFEDEDEA), // border
       ],
       AppThemeStyle.retro: [
-        const Color(0xFFF3EBDD),
-        const Color(0xFFFBF5E8),
-        const Color(0xFF3A2E25),
-        const Color(0xFFB9A58A),
+        const Color(0xFFF2E7D4),
+        const Color(0xFFFCF4E4),
+        const Color(0xFF33261A),
+        const Color(0xFFAC9472),
       ],
       AppThemeStyle.paper: [
-        const Color(0xFFFAF8F2),
-        const Color(0xFFFFFFFF),
-        const Color(0xFF1F1F1F),
-        const Color(0xFFE2E0DA),
+        const Color(0xFFF8F4EA),
+        const Color(0xFFFFFDF8),
+        const Color(0xFF24211C),
+        const Color(0xFFE3DDD0),
       ],
       AppThemeStyle.minimal: [
         const Color(0xFFFFFFFF),
@@ -125,13 +125,13 @@ void main() {
   test('复古 / 纸张 / 简洁在深色下也有合理的回退，不是白底', () {
     AppColors.applyBrightness(Brightness.dark);
     AppColors.applyThemeStyle(AppThemeStyle.retro);
-    expect(AppColors.page, const Color(0xFF211A14));
-    expect(AppColors.ink, const Color(0xFFEADCC8));
-    expect(AppColors.surface, const Color(0xFF2C231B));
+    expect(AppColors.page, const Color(0xFF1E1711));
+    expect(AppColors.ink, const Color(0xFFF0E2CC));
+    expect(AppColors.surface, const Color(0xFF2B2016));
 
     AppColors.applyThemeStyle(AppThemeStyle.paper);
-    expect(AppColors.page, const Color(0xFF141414));
-    expect(AppColors.ink, const Color(0xFFF0F0F0));
+    expect(AppColors.page, const Color(0xFF171410));
+    expect(AppColors.ink, const Color(0xFFF2EEE6));
 
     AppColors.applyThemeStyle(AppThemeStyle.minimal);
     expect(AppColors.page, const Color(0xFF000000));

@@ -95,47 +95,47 @@ AppThemePreview themeStylePreview(
     case AppThemeStyle.retro:
       return dark
           ? const AppThemePreview(
-              page: Color(0xFF211A14),
-              card: Color(0xFF2C231B),
-              ink: Color(0xFFEADCC8),
-              border: Color(0xFF5A4936),
+              page: Color(0xFF1E1711),
+              card: Color(0xFF2B2016),
+              ink: Color(0xFFF0E2CC),
+              border: Color(0xFF6A543C),
               accent: Color(0xFFE5484D),
             )
           : const AppThemePreview(
-              page: Color(0xFFF3EBDD),
-              card: Color(0xFFFBF5E8),
-              ink: Color(0xFF3A2E25),
-              border: Color(0xFFB9A58A),
+              page: Color(0xFFF2E7D4),
+              card: Color(0xFFFCF4E4),
+              ink: Color(0xFF33261A),
+              border: Color(0xFFAC9472),
               accent: Color(0xFFE5484D),
             );
     case AppThemeStyle.paper:
       return dark
           ? const AppThemePreview(
-              page: Color(0xFF141414),
-              card: Color(0xFF1C1C1C),
-              ink: Color(0xFFF0F0F0),
-              border: Color(0xFF2E2E2E),
+              page: Color(0xFF171410),
+              card: Color(0xFF201C16),
+              ink: Color(0xFFF2EEE6),
+              border: Color(0xFF352F26),
               accent: Color(0xFFE5484D),
             )
           : const AppThemePreview(
-              page: Color(0xFFFAF8F2),
-              card: Color(0xFFFFFFFF),
-              ink: Color(0xFF1F1F1F),
-              border: Color(0xFFE2E0DA),
+              page: Color(0xFFF8F4EA),
+              card: Color(0xFFFFFDF8),
+              ink: Color(0xFF24211C),
+              border: Color(0xFFE3DDD0),
               accent: Color(0xFFE5484D),
             );
     case AppThemeStyle.minimal:
       return dark
           ? const AppThemePreview(
               page: Color(0xFF000000),
-              card: Color(0xFF121212),
+              card: Color(0xFF141414),
               ink: Color(0xFFFFFFFF),
               border: Color(0xFF262626),
               accent: Color(0xFFE5484D),
             )
           : const AppThemePreview(
               page: Color(0xFFFFFFFF),
-              card: Color(0xFFFFFFFF),
+              card: Color(0xFFF5F5F5),
               ink: Color(0xFF000000),
               border: Color(0xFFE5E5E5),
               accent: Color(0xFFE5484D),

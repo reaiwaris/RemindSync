@@ -89,7 +89,7 @@ void main() {
         reason: '6–10 分钟里选 8：请求量比 6 少三成，及时性只差两分钟');
   });
 
-  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台都不发完整同步，但每次都检查',
+  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台不产生请求（间隔内不重复检查）',
       () async {
     final scheduler = build(scheduleFirstCheck: false);
     // 生产里冷启动会把「上次成功同步之后网盘上的指纹」一起灌回调度器
@@ -103,7 +103,9 @@ void main() {
       await scheduler.enterForeground();
     }
     expect(calls, isEmpty, reason: '切出去看一眼消息不该产生完整同步');
-    expect(checks, 5, reason: '每次回到前台都立刻查一次，不再等 8 分钟');
+    // 第一次进前台时从没检查过 → 补一个 GET；之后距上次检查都不到 8 分钟，
+    // 五次切前后台只该有这一个请求。
+    expect(checks, 1, reason: '回到前台要等距上次检查满一个间隔才补查');
   });
 
   test('距上次成功超过 30 分钟：回到前台补一轮', () async {
@@ -255,16 +257,16 @@ void main() {
       expect(calls.every((c) => c == 'poll'), isTrue);
     });
 
-    test('后台 / 锁屏也照查（不依赖 AppLifecycleState == resumed）', () async {
+    test('后台 / 锁屏不轮询：切到后台就停掉计时器，回前台再武装', () async {
       final scheduler = build(checkInterval: const Duration(milliseconds: 30));
       scheduler.enterBackground();
-      // 等两轮真的跑过，而不是赌 110ms 里能挤进两轮：机器一忙就会只跑到一轮。
-      await waitFor(() => checks >= 2);
-      expect(checks, greaterThanOrEqualTo(2),
-          reason: '用户开了自启动 / 后台不限制，锁屏时也要把别的设备的改动拉下来');
-      // 第二轮刚跑完的那一瞬还在「检查中」（计时器还没重新排上）：等它把下一轮
-      // 排好再看，否则负载高的时候这里会假报一次失败。断言的意思没变——后台
-      // 一直在查、查完接着排。
+      await Future<void>.delayed(const Duration(milliseconds: 110));
+      expect(checks, isZero,
+          reason: '后台不再每 8 分钟发一个 GET：这会累积成坚果云的请求数限流');
+      expect(scheduler.isWaitingForCheck, isFalse, reason: '后台不保留检查计时器');
+
+      await scheduler.enterForeground();
+      // 刚查过 / 还没到间隔时不立刻查，但计时器必须重新开始计划下一轮。
       await waitFor(() => scheduler.isWaitingForCheck);
       expect(scheduler.isWaitingForCheck, isTrue);
     });
@@ -306,26 +308,37 @@ void main() {
       expect(calls, isEmpty, reason: '没变化就不用跑完整同步');
     });
 
-    test('刚查过也照样查：进来就查一次，不看 8 分钟间隔', () async {
+    test('刚查过（不到 8 分钟）：回到前台不重复检查', () async {
       build(checkInterval: const Duration(minutes: 8));
       scheduler.noteLastRemoteMark(remote);
       scheduler.noteLastSuccessAt(clock);
       scheduler.noteLastCheck(
           clock.subtract(const Duration(minutes: 1)), SyncCheckResult.unchanged);
       await scheduler.enterForeground();
-      expect(checks, 1,
-          reason: '距上次检查不到 8 分钟、距上次同步不到 30 分钟，进来也要立刻查一次');
+      expect(checks, isZero,
+          reason: '距上次检查不到 8 分钟、距上次同步不到 30 分钟，不额外发请求');
       expect(calls, isEmpty, reason: '索引没变，不跑完整同步');
     });
 
-    test('冷启动完成初始化后立刻检查（不用等 8 分钟）', () async {
+    test('冷启动：距上次检查满一个间隔就补一次检查（不用等 8 分钟）', () async {
       build(checkInterval: const Duration(minutes: 8));
       // 重启后灌回来的三样：上次成功时间、检查时间、manifest 指纹。
       scheduler.noteLastRemoteMark(remote);
       scheduler.noteLastSuccessAt(clock);
+      scheduler.noteLastCheck(
+          clock.subtract(const Duration(minutes: 40)), SyncCheckResult.unchanged);
+      await scheduler.enterForeground(reason: 'startup');
+      expect(checks, 1, reason: '已经过期就该马上补一个 GET');
+      expect(calls, isEmpty);
+    });
+
+    test('冷启动：刚刚检查过就不重复查（重启不额外发请求）', () async {
+      build(checkInterval: const Duration(minutes: 8));
+      scheduler.noteLastRemoteMark(remote);
+      scheduler.noteLastSuccessAt(clock);
       scheduler.noteLastCheck(clock, SyncCheckResult.unchanged);
       await scheduler.enterForeground(reason: 'startup');
-      expect(checks, 1, reason: 'startup 这一下必须马上发一个 GET');
+      expect(checks, isZero);
       expect(calls, isEmpty);
     });
 

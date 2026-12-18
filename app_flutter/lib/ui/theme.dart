@@ -108,9 +108,9 @@ class AppColors {
   /// 各风格的四档底色。名字都带 `Base`：玻璃（自定义背景）叠加由调用方决定。
   static Color get _surfaceBase => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFFBF5E8), const Color(0xFF2C231B)),
+          _pick(const Color(0xFFFCF4E4), const Color(0xFF2B2016)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1C1C1C)),
+          _pick(const Color(0xFFFFFDF8), const Color(0xFF201C16)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF5F5F5), const Color(0xFF141414)),
         AppThemeStyle.classic =>
@@ -119,9 +119,9 @@ class AppColors {
 
   static Color get _raisedBase => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFFBF5E8), const Color(0xFF2C231B)),
+          _pick(const Color(0xFFFCF4E4), const Color(0xFF2B2016)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1C1C1C)),
+          _pick(const Color(0xFFFFFDF8), const Color(0xFF201C16)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF121212)),
         AppThemeStyle.classic =>
@@ -130,9 +130,9 @@ class AppColors {
 
   static Color get _sheetBase => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFEFE4D0), const Color(0xFF241C15)),
+          _pick(const Color(0xFFEFE1CB), const Color(0xFF261C13)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFF0EEE8), const Color(0xFF1A1A1A)),
+          _pick(const Color(0xFFF1ECE1), const Color(0xFF1B1712)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF0F0F0), const Color(0xFF0D0D0D)),
         AppThemeStyle.classic =>
@@ -141,9 +141,9 @@ class AppColors {
 
   static Color get _fieldBase => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFEFE4D0), const Color(0xFF3A2E23)),
+          _pick(const Color(0xFFEADBC2), const Color(0xFF3A2C1F)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFF1EFE9), const Color(0xFF262626)),
+          _pick(const Color(0xFFF0EBE1), const Color(0xFF28231C)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
         AppThemeStyle.classic =>
@@ -152,9 +152,9 @@ class AppColors {
 
   static Color get _controlBase => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFEFE4D0), const Color(0xFF3A2E23)),
+          _pick(const Color(0xFFEADBC2), const Color(0xFF3A2C1F)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFF1EFE9), const Color(0xFF262626)),
+          _pick(const Color(0xFFF0EBE1), const Color(0xFF28231C)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
         AppThemeStyle.classic =>
@@ -165,9 +165,9 @@ class AppColors {
   /// the grey secondary text look broken.
   static Color get ink => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFF3A2E25), const Color(0xFFEADCC8)),
+          _pick(const Color(0xFF33261A), const Color(0xFFF0E2CC)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFF1F1F1F), const Color(0xFFF0F0F0)),
+          _pick(const Color(0xFF24211C), const Color(0xFFF2EEE6)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFF000000), const Color(0xFFFFFFFF)),
         AppThemeStyle.classic =>
@@ -177,9 +177,9 @@ class AppColors {
   // 有壁纸时灰阶要压深一档：淡灰叠在照片上会被洗掉，用户看不清。
   static Color get inkSecondary => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFF6B5A4B), const Color(0xFFC9B8A1)),
+          _pick(const Color(0xFF6A5641), const Color(0xFFCFBC9F)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFF5C5C5C), const Color(0xFFB3B3B3)),
+          _pick(const Color(0xFF5E574B), const Color(0xFFBCB4A5)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFF4D4D4D), const Color(0xFFB3B3B3)),
         AppThemeStyle.classic => glassEnabled
@@ -189,9 +189,9 @@ class AppColors {
 
   static Color get inkTertiary => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFF8C7B6A), const Color(0xFFB09E85)),
+          _pick(const Color(0xFF94816A), const Color(0xFFB29C7E)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFF9A9A9A), const Color(0xFF7A7A7A)),
+          _pick(const Color(0xFF9C9589), const Color(0xFF7E7668)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFF737373), const Color(0xFF8A8A8A)),
         AppThemeStyle.classic => glassEnabled
@@ -264,9 +264,9 @@ class AppColors {
   /// 卡片描边颜色。宽度由 [cardBorderWidth] 给（复古用较粗的一圈）。
   static Color get surfaceBorder => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFB9A58A), const Color(0xFF5A4936)),
+          _pick(const Color(0xFFAC9472), const Color(0xFF6A543C)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFE2E0DA), const Color(0xFF2E2E2E)),
+          _pick(const Color(0xFFE3DDD0), const Color(0xFF352F26)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFE5E5E5), const Color(0xFF262626)),
         AppThemeStyle.classic =>
@@ -323,9 +323,9 @@ class AppColors {
   /// 才真的立得住。
   static Color get floatingBarBorder => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFF8B7355), const Color(0xFF6B5842)),
+          _pick(const Color(0xFF8E7450), const Color(0xFF6B543B)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFDAD8D2), const Color(0xFF3A3A3A)),
+          _pick(const Color(0xFFDAD4C7), const Color(0xFF36312A)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFD9D9D9), const Color(0xFF303030)),
         AppThemeStyle.classic =>
@@ -378,9 +378,9 @@ class AppColors {
 
   static Color get inkMeta => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFF8A7865), const Color(0xFFA8947A)),
+          _pick(const Color(0xFF8C7860), const Color(0xFFAA9479)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFF8A8A8A), const Color(0xFF8F8F8F)),
+          _pick(const Color(0xFF8E877B), const Color(0xFF948B7C)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFF666666), const Color(0xFF999999)),
         AppThemeStyle.classic => glassEnabled
@@ -400,9 +400,9 @@ class AppColors {
   /// 分割线颜色：纸张最细最淡，复古偏暖棕，简洁是高对比的浅灰。
   static Color get divider => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFD9CBB5), const Color(0xFF453829)),
+          _pick(const Color(0xFFDCCBB1), const Color(0xFF463723)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFECEAE4), const Color(0xFF272727)),
+          _pick(const Color(0xFFE9E3D7), const Color(0xFF2B261F)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFE5E5E5), const Color(0xFF1F1F1F)),
         AppThemeStyle.classic =>
@@ -415,9 +415,9 @@ class AppColors {
   /// 「这段是时间/标签，不算进标题」。深色下要比弹窗底略亮一档才看得出是块底。
   static Color get chipFill => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFE8DCC4), const Color(0xFF3A2E23)),
+          _pick(const Color(0xFFEADBC0), const Color(0xFF3A2C1E)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFEFEDE7), const Color(0xFF262626)),
+          _pick(const Color(0xFFEFE9DD), const Color(0xFF27231C)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF0F0F0), const Color(0xFF222222)),
         AppThemeStyle.classic =>
@@ -428,9 +428,9 @@ class AppColors {
   /// 底下的东西，用透明色会出现「字叠在一起」。
   static Color get page => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFF3EBDD), const Color(0xFF211A14)),
+          _pick(const Color(0xFFF2E7D4), const Color(0xFF1E1711)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFFAF8F2), const Color(0xFF141414)),
+          _pick(const Color(0xFFF8F4EA), const Color(0xFF171410)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
         AppThemeStyle.classic =>
@@ -443,9 +443,9 @@ class AppColors {
   /// 压在 [ink] 色块上的文字颜色（选中态胶囊）。
   static Color get onInk => switch (_style) {
         AppThemeStyle.retro =>
-          _pick(const Color(0xFFFBF5E8), const Color(0xFF211A14)),
+          _pick(const Color(0xFFFCF4E4), const Color(0xFF1E1711)),
         AppThemeStyle.paper =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF0F0F0F)),
+          _pick(const Color(0xFFFFFDF8), const Color(0xFF14110D)),
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
         AppThemeStyle.classic =>

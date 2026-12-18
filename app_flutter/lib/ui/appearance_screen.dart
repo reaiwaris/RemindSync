@@ -436,8 +436,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
   /// 顶部四张主题卡：默认 / 复古 / 纸张 / 简洁。
   ///
-  /// 每张卡里的小预览画的就是这套风格的页面底色、卡片、描边和一根优先级条；
-  /// 选中态用墨色粗边框 + 右上角勾。点一下立刻全局生效（不必重启）。
+  /// 手机上排成 2×2，每张卡和预览都大一倍，能看清各自的底色、描边、圆角和
+  /// 字体；平板 / 桌面上才回到一行四张。每张预览都按该主题真实的页面底、
+  /// 卡片、描边、圆角和衬线标题画出来，不是四张一模一样只换颜色的占位图。
   Widget _themeGroup() {
     final dark = AppColors.isDark;
     return _card([
@@ -459,16 +460,24 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < AppThemeStyle.values.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              child: _themeCard(AppThemeStyle.values[i], dark: dark),
-            ),
-          ],
-        ],
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth < 420 ? 2 : 4;
+          const gap = 8.0;
+          final width =
+              (constraints.maxWidth - gap * (columns - 1)) / columns;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final style in AppThemeStyle.values)
+                SizedBox(
+                  width: width,
+                  child: _themeCard(style, dark: dark),
+                ),
+            ],
+          );
+        },
       ),
     ]);
   }
@@ -477,6 +486,30 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   Widget _themeCard(AppThemeStyle style, {required bool dark}) {
     final selected = style == _themeStyle;
     final palette = themeStylePreview(style, dark: dark);
+    final outerRadius = switch (style) {
+      AppThemeStyle.retro => 5.0,
+      AppThemeStyle.paper => 7.0,
+      AppThemeStyle.minimal => 3.0,
+      AppThemeStyle.classic => 8.0,
+    };
+    final cardRadius = switch (style) {
+      AppThemeStyle.retro => 4.0,
+      AppThemeStyle.paper => 6.0,
+      AppThemeStyle.minimal => 2.0,
+      AppThemeStyle.classic => 7.0,
+    };
+    final borderWidth = switch (style) {
+      AppThemeStyle.retro => 1.4,
+      AppThemeStyle.paper => 1.0,
+      AppThemeStyle.classic => 1.0,
+      AppThemeStyle.minimal => 0.0,
+    };
+    final glyphWeight = switch (style) {
+      AppThemeStyle.retro => FontWeight.w700,
+      AppThemeStyle.paper => FontWeight.w500,
+      AppThemeStyle.minimal => FontWeight.w600,
+      AppThemeStyle.classic => FontWeight.w800,
+    };
     return Semantics(
       button: true,
       selected: selected,
@@ -502,30 +535,21 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 小预览：页面底 + 一张卡 + 左侧优先级条 + 两行字。
+              // 小预览：页面底 + 一张卡 + 左侧优先级条 + 标题字形 + 两行字。
               ClipRRect(
-                borderRadius: BorderRadius.circular(
-                    style == AppThemeStyle.retro
-                        ? 4
-                        : style == AppThemeStyle.minimal
-                            ? 3
-                            : 5),
+                borderRadius: BorderRadius.circular(outerRadius),
                 child: Container(
-                  height: 46,
+                  height: 58,
                   color: palette.page,
-                  padding: const EdgeInsets.fromLTRB(6, 7, 6, 7),
+                  padding: const EdgeInsets.all(7),
                   child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
                       color: palette.card,
-                      borderRadius: BorderRadius.circular(
-                          style == AppThemeStyle.retro
-                              ? 4
-                              : style == AppThemeStyle.paper
-                                  ? 5
-                                  : style == AppThemeStyle.minimal
-                                      ? 3
-                                      : 6),
-                      border: Border.all(color: palette.border),
+                      borderRadius: BorderRadius.circular(cardRadius),
+                      border: borderWidth > 0
+                          ? Border.all(color: palette.border, width: borderWidth)
+                          : null,
                       boxShadow: style == AppThemeStyle.retro
                           ? [
                               BoxShadow(
@@ -539,30 +563,37 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     child: Row(
                       children: [
                         Container(
-                          width: 4,
-                          margin: const EdgeInsets.symmetric(vertical: 7),
+                          width: 3.5,
+                          height: 30,
                           decoration: BoxDecoration(
                             color: palette.accent,
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Container(
-                                  height: 3.5,
-                                  width: double.infinity,
-                                  color: palette.ink),
-                              const SizedBox(height: 4),
-                              FractionallySizedBox(
-                                widthFactor: 0.62,
-                                child: Container(
-                                  height: 2.5,
-                                  color: palette.ink.withValues(alpha: 0.45),
+                              Text(
+                                'Aa',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.05,
+                                  fontWeight: glyphWeight,
+                                  fontFamily:
+                                      style == AppThemeStyle.retro
+                                          ? 'serif'
+                                          : null,
+                                  color: palette.ink,
                                 ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                height: 2.5,
+                                width: 30,
+                                color: palette.ink.withValues(alpha: 0.45),
                               ),
                             ],
                           ),
@@ -589,8 +620,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w400,
-                        color: selected ? AppColors.ink : AppColors.inkSecondary,
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: AppColors.ink,
                       ),
                     ),
                   ),

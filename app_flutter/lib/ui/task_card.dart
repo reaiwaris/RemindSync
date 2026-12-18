@@ -574,16 +574,27 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
         // 而转场中的卡片祖先 Transform 可能还没 layout；读它的 size 会抛
         // “RenderBox was not laid out”，把整张卡换成错误框（空盒子）。
         // 位置改在用户动作时记，见 [_captureRect] / [TaskCardFx.rememberRect]。
-        return SizeTransition(
-          sizeFactor: _exitFactor,
-          axisAlignment: -1,
-          child: FadeTransition(
-            opacity: _exitOpacity,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_pos, _pop]),
-              builder: (context, _) => _buildCard(context),
-            ),
+        // 平时不要 SizeTransition：它内部永远是 ClipRect，会把卡片的投影
+        // 和侧滑下露出的操作图标裁掉（用户看到的「盒子超出部分被隐藏」）。
+        // 只有删除 / 完成时的收拢动画期间才需要它，动画结束立即还原成不裁切
+        // 的普通卡片；不能把 clipBehavior 关掉，它没有这个参数。
+        final body = FadeTransition(
+          opacity: _exitOpacity,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_pos, _pop]),
+            builder: (context, _) => _buildCard(context),
           ),
+        );
+        return AnimatedBuilder(
+          animation: _exitFactor,
+          builder: (context, _) {
+            if (_exitFactor.value >= 0.999) return body;
+            return SizeTransition(
+              sizeFactor: _exitFactor,
+              axisAlignment: -1,
+              child: body,
+            );
+          },
         );
       },
     );
@@ -685,7 +696,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                                       decorationColor: AppColors.inkTertiary,
                                     )
                                   : AppText.cardTitle,
-                              maxLines: 1,
+                              // 长标题最多两行；一行时还是原来的紧凑卡片。
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 3),

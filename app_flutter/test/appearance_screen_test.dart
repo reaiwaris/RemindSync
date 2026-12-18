@@ -401,8 +401,8 @@ void main() {
 
       expect(AppThemeStylePreference.selected, AppThemeStyle.retro);
       // 取色口径已经换成复古：暖米色底、深棕墨、复古圆角。
-      expect(AppColors.page, const Color(0xFFF3EBDD));
-      expect(AppColors.ink, const Color(0xFF3A2E25));
+      expect(AppColors.page, const Color(0xFFF2E7D4));
+      expect(AppColors.ink, const Color(0xFF33261A));
       expect(AppRadius.radius, 10);
       // 持久化：存的是英文 id，重启后能原样读回。
       expect(await _storedThemeStyle(), 'retro');

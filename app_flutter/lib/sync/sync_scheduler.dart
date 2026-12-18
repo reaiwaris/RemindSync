@@ -332,23 +332,40 @@ class SyncScheduler {
     if (_canSync() && !(_coolingDown?.call() ?? false)) {
       if (_shouldCatchUp()) {
         await _push(reason);
-      } else {
-        // 即便距上次同步 / 检查都不到一个间隔，也立刻查一次。
+      } else if (_checkOverdue()) {
+        // 距上次检查满一个间隔才补查：切出去看一眼消息再回来，不该多打
+        // 一个请求。上一次检查 / 同步的时间从本机读回来，冷启动也按同一
+        // 门槛判断，不会因为重启就多查一次。
         await _checkNow();
       }
     }
     ensureCheckScheduled();
   }
 
-  /// 切到后台：只停掉本机改动的防抖，把还没发出去的改动记成「待推」。
+  /// 距上次轻量检查已经超过一个检查间隔了吗？
   ///
-  /// **轻量检查不停**：用户开自启动 / 后台不限制，就是为了让锁屏时也把别的
-  /// 设备的改动拉下来。只有 [stop]（未激活 / 清掉同步设置）才停。
+  /// 从没检查过、但曾经成功同步过的设备也算「该查了」（旧版本可能没存
+  /// 检查时间）；从没同步过的情况由 `_shouldCatchUp` 直接跑完整同步。
+  bool _checkOverdue() {
+    final last = _lastCheckAt;
+    if (last == null) return _lastSuccessAt != null;
+    return _now().difference(last) >= checkInterval;
+  }
+
+  /// 切到后台：停掉本机改动的防抖，也停掉轻量检查。
+  ///
+  /// **后台不轮询**（和桌面版一致）：Android 上自启动 / 后台不限制会让进程
+  /// 存活很久，每 8 分钟一个请求累积起来正好撞上坚果云的按请求数限流。
+  /// 后台期间本机改动只记成「待推」，回到前台（且距上次检查满一个间隔）
+  /// 再补查。
   void enterBackground() {
     _foreground = false;
     if (_timer?.isActive == true) _pending = true;
     _timer?.cancel();
     _timer = null;
+    _checkTimer?.cancel();
+    _checkTimer = null;
+    _nextCheckAt = null;
   }
 
   /// 用户主动要的那一下（下拉刷新 / 立即同步）：不等防抖、不看 30 分钟门槛。
@@ -394,6 +411,7 @@ class SyncScheduler {
   /// 幂等：计时器已经在跑就原样返回——重复调用绝不会排出两个一次性计时器
   /// （两个计时器各跑各的，等于把间隔减半、请求翻倍）。
   void ensureCheckScheduled() {
+    if (!_foreground) return;
     if (_checking) return;
     if (isCheckArmed) return;
     if (!_canSync()) return;
@@ -457,7 +475,8 @@ class SyncScheduler {
 
   /// 排下一次轻量检查。任何一条闸门不成立就不排（回到前台 / 同步成功时会再排）。
   ///
-  /// 不看前后台：锁屏 / 后台同样按时检查。
+  /// **后台不排**：切后台时 [enterBackground] 会取消计时器；回到前台后
+  /// [ensureCheckScheduled] 重新武装。
   ///
   /// 内部原语：它会把已有的计时器换掉（同步结束要**重新计时**）。要让「该有
   /// 计时器时一定有」，请用 [ensureCheckScheduled]。
@@ -469,6 +488,7 @@ class SyncScheduler {
     // noteSuccess 也会调到这里，那时计时必须从「这一轮真正结束」重新算，
     // 不能在同步中途就把 8 分钟的计时武装上。
     if (_pushing) return;
+    if (!_foreground) return;
     if (!_canSync()) return;
     if (_checkRemote == null) return;
     // 冷却期不排：每 8 分钟去撞一次 503 只会封得更久。冷却结束之后由回前台 /
@@ -491,6 +511,8 @@ class SyncScheduler {
 
   /// 计时器到点（或刚进来要查）：发**一个** manifest 请求，没变就到此为止。
   Future<void> _checkNow() async {
+    // 后台 / 锁屏不查：见 [enterBackground] 与 [_scheduleCheck]。
+    if (!_foreground) return;
     // 一次轻量检查正在飞：不再发第二个（回前台恰好撞上计时器检查时，以前
     // 会并行两个 GET；检查中的那一轮结束后会自己排下一次）。
     if (_checking) return;

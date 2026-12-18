@@ -385,6 +385,20 @@ class _ComposerSheetState extends State<ComposerSheet> {
       padding: const EdgeInsets.only(top: 12),
       child: Row(
         children: [
+          if (_suggestedFolder != null) ...[
+            Expanded(
+              child: Text(
+                tr('建议文件夹：{name}', args: {'name': _suggestedFolder!}),
+                key: const Key('composer_folder_hint'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: AppColors.inkMeta),
+              ),
+            ),
+            const SizedBox(width: AppGap.gapSm),
+          ] else
+            const Spacer(),
+          // 文件夹选择放在右侧：和左边的时间/优先等操作区分开，一眼能找到。
           Flexible(
             child: InkWell(
               key: const Key('composer_folder'),
@@ -392,7 +406,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
               borderRadius: AppRadius.control,
               child: Container(
                 height: 34,
-                padding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
+                padding: const EdgeInsets.fromLTRB(5, 0, 8, 0),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: AppRadius.control,
@@ -429,18 +443,6 @@ class _ComposerSheetState extends State<ComposerSheet> {
               ),
             ),
           ),
-          if (_suggestedFolder != null) ...[
-            const SizedBox(width: AppGap.gapSm),
-            Flexible(
-              child: Text(
-                tr('建议文件夹：{name}', args: {'name': _suggestedFolder!}),
-                key: const Key('composer_folder_hint'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: AppColors.inkMeta),
-              ),
-            ),
-          ],
         ],
       ),
     );

@@ -511,14 +511,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _cadence.stop();
   }
 
-  /// 回到前台时立即查一次；切到后台时**轻量检查照跑**。
+  /// 回到前台（含冷启动）时：有本机改动或距上次成功同步超过 30 分钟就补
+  /// 一整轮；否则距上次检查满 8 分钟才补一个 `GET manifest.bin`。
   ///
-  /// 以前后台每十分钟跑一轮**完整**同步，是这次被坚果云限流的主因之一：用户
-  /// 把应用切走之后，它仍然整夜地发请求。现在后台只保留每 8 分钟一个
-  /// `GET manifest.bin`，索引没变就结束；锁屏时也能把别的设备的改动拉下来。
-  /// 回到前台（含冷启动）就立刻发一个 GET 检查，不再等满 8 分钟；只有
-  /// 「攒下了本机改动」或「距上次成功同步超过 30 分钟」才会直接补一整轮，
-  /// 不再额外多发一个检查请求（见 [SyncScheduler.enterForeground]）。
+  /// **切到后台就停掉自动检查**（桌面版也是不可见时不轮询）。Android 上
+  /// 自启动 / 后台不限制会让进程活很久，每 8 分钟一个请求累积起来正是
+  /// 坚果云按请求数限流的来源之一。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
