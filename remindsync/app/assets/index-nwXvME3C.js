@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./web-CVVM0yey.js","./index-C4rLCDxi.js","./react-BRfB8fCJ.js","./sodium-B-EdVVNX.js","./index-DfnsrT0S.css"])))=>i.map(i=>d[i]);
+import{i as r,_ as t}from"./index-C4rLCDxi.js";import"./react-BRfB8fCJ.js";import"./sodium-B-EdVVNX.js";const _=r("App",{web:()=>t(()=>import("./web-CVVM0yey.js"),__vite__mapDeps([0,1,2,3,4]),import.meta.url).then(p=>new p.AppWeb)});export{_ as App};
