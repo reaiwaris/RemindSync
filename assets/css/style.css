@@ -632,3 +632,35 @@ html.reveal-on .reveal.is-in { opacity: 1; transform: none; }
   .nav__item:hover { color: var(--ink); background: var(--surface); }
   .nav__item--cta { color: var(--ink); font-weight: 700; }
 }
+/* ---------------- 文档页（快速上手 / 使用说明书） ---------------- */
+.doc { padding-top: 56px; }
+.doc .sec { margin-bottom: 34px; }
+.doc__card {
+  padding: 26px 28px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.doc__card h2 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.doc__card p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  line-height: 1.8;
+}
+.doc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 26px;
+}
+@media (max-width: 720px) {
+  .doc { padding-top: 40px; }
+  .doc__card { padding: 20px; }
+}
