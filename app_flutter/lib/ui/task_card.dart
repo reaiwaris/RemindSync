@@ -34,8 +34,11 @@ import 'theme.dart';
 /// detail sheet a tap used to open. The row always returns to its place — a
 /// left swipe never leaves a card hanging open.
 ///
-/// Tapping the row does nothing on purpose: the list stays a list, and the only
-/// ways into a task are the two deliberate swipes.
+/// Tapping the row **by default does nothing** — the list stays a list, and the
+/// only ways into a task are the two deliberate swipes. If the user turns on
+/// 「点击卡片完成」 (default off, see `AppearanceAccess.tapToComplete`), a tap
+/// completes the task with the same collapse + fade + particle exit as a swipe,
+/// so the row still takes itself out cleanly instead of vanishing.
 ///
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
@@ -54,6 +57,7 @@ class TaskCard extends StatefulWidget {
     this.rightActionIcon,
     this.rightActionLabel,
     this.onRightAction,
+    this.tapToComplete = true,
   });
 
   final TaskItem task;
@@ -102,6 +106,13 @@ class TaskCard extends StatefulWidget {
   /// 右滑滑够了要做的动作。不给就还是改完成状态（未完成 → 完成，已完成 → 捡回来）。
   final VoidCallback? onRightAction;
 
+  /// 允许「点击卡片完成」手势吗？
+  ///
+  /// 默认 true：是否真的响应，由全局偏好 `AppearanceAccess.tapToComplete` 决定。
+  /// 「最近完成」「最近删除」这些页面禁止点击改状态（它们有自己的动作，传 false
+  /// 就不会在点一下时误触完成）。
+  final bool tapToComplete;
+
   @override
   State<TaskCard> createState() => _TaskCardState();
 }
@@ -120,6 +131,8 @@ class TaskCardFx {
   /// 每张卡片最后一次出现的位置。
   ///
   /// 卡片被删掉之后，撤回时还要知道粒子该飞回哪里，所以这里不随卡片一起清掉。
+  /// 位置只在**用户动作发生时**记（删除/完成前，或者删之前由首页显式取一次），
+  /// 不在卡片 build/布局期间取——见 [_TaskCardState._captureRect] 的说明。
   static final Map<String, Rect> _lastRects = {};
 
   /// Dissolve the card showing [taskId]. Returns false when that card is not on
@@ -133,6 +146,18 @@ class TaskCardFx {
 
   /// 卡片最后出现过的位置；从来没出现在屏幕上时是 null。
   static Rect? lastRectOf(String taskId) => _lastRects[taskId];
+
+  /// 删之前把卡片当前的位置记下来（撤回粒子用）。
+  ///
+  /// 只在用户动作里调用，绝不能在 build/布局回调里调：卡片可能正处在页面
+  /// 转场里，祖先的 Transform 这一趟还没 layout，`localToGlobal` 会去读
+  /// 它还没算出来的 size 并抛错。卡片自己在删除/完成前也会记位置；这里给
+  /// 「整串删除」这类不播消散动画的路径补上。
+  static void rememberRect(String taskId) {
+    final card = _cards[taskId];
+    if (card == null || !card.mounted) return;
+    card._captureRect();
+  }
 }
 
 class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
@@ -161,8 +186,30 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   double _width = 0;
   bool _busy = false;
 
-  /// 卡片最后一次在屏幕上的位置（全局坐标）。
-  Rect? _lastRect;
+  /// 把卡片此刻的位置记进 [TaskCardFx._lastRects]，撤回粒子要用。
+  ///
+  /// **只能在用户动作里调用**（删除/完成前、首页删之前），不能在 [build] 或
+  /// LayoutBuilder 的 builder 里调用。后者跑在 layout 当中：如果卡片正处在
+  /// 页面转场里（Android 的预测式返回会把上一页包在 Transform /
+  /// FractionalTranslation 里），这些祖先这一趟还没 layout，`localToGlobal`
+  /// 读它们的 size 会抛 “RenderBox was not laid out”，让整个卡片变成错误框
+  /// （release 下就是一张空盒子）。
+  ///
+  /// 正在播消失/完成动画的卡片不覆盖已经记好的位置——那才是粒子该飞回的
+  /// 地方；首页那边随后调用 [TaskCardFx.rememberRect] 时也一样会跳过。
+  void _captureRect() {
+    if (_busy) return;
+    try {
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize && box.attached) {
+        TaskCardFx._lastRects[widget.task.id] =
+            box.localToGlobal(Offset.zero) & box.size;
+      }
+    } on Object {
+      // 位置只用来放撤回粒子；某个祖先这一趟还没 layout（例如正好在转场里）
+      // 时取不到就算了，绝不能让一次删除被这个副作用打断。
+    }
+  }
 
   bool get _isMine => SwipeCoordinator.active.value == widget.task.id;
 
@@ -173,7 +220,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     _pos = AnimationController.unbounded(vsync: this, value: 0);
     _exit = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      // 收缩 + 淡出约 240ms：和滑走完成 / 删除共用同一个退场节奏。
+      duration: const Duration(milliseconds: 240),
     );
     _pop = AnimationController(
       vsync: this,
@@ -384,6 +432,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     final box = context.findRenderObject() as RenderBox?;
     if (box != null && box.hasSize) {
       final rect = box.localToGlobal(Offset.zero) & box.size;
+      // 用户动作里取位置是安全的（不在 layout/build 中）；顺手记下来。
+      TaskCardFx._lastRects[completingId] = rect;
       showCompletionBurst(
         context,
         rect,
@@ -420,6 +470,59 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     });
   }
 
+  /// 「点击卡片完成」的入口。默认关闭，只有全局开关打开、且这张卡允许时才响应。
+  void _onTap() {
+    if (_busy) return;
+    // 卡片被滑出一半（还没松手到别处）时，点一下先把它收回原位，不误触完成。
+    if (_pos.value.abs() > 0.5) {
+      unawaited(_settleTo(0));
+      return;
+    }
+    if (!widget.tapToComplete) return;
+    if (!AppearanceAccess.tapToComplete) return;
+    unawaited(_completeByTap());
+  }
+
+  /// 点一下卡片：和右滑完成走同一套退场（粒子 + 收缩 + 淡出），但没有横向飞出
+  /// 的动作——手指只是点了一下，卡片应该「收起来」，而不是「被甩出去」。
+  ///
+  /// 动画结束后仍由 [TaskCard.onComplete] 把状态交回外层：非重复任务会被列表
+  /// 移除，重复任务留在原地、下一帧展开回来。
+  Future<void> _completeByTap() async {
+    if (_busy) return;
+    _busy = true;
+    Haptics.medium();
+    SwipeCoordinator.release(widget.task.id);
+
+    final completingId = widget.task.id;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      TaskCardFx._lastRects[completingId] = rect;
+      showCompletionBurst(
+        context,
+        rect,
+        color: widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
+      );
+    }
+    unawaited(_pop.forward(from: 0));
+
+    await _exit.forward(from: 0).orCancel.catchError((_) {});
+    if (!mounted || widget.task.id != completingId) return;
+    widget.onComplete(!widget.effective.done);
+
+    // 列表若仍留着这张卡（重复任务 / 外层没移除），下一帧把它展开回来。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pos.stop();
+      _exit.value = 0;
+      _pop.value = 0;
+      _pos.value = 0;
+      _busy = false;
+      setState(() {});
+    });
+  }
+
   Future<void> _deleteWithParticles() async {
     if (_busy) return;
     _busy = true;
@@ -438,6 +541,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     final box = context.findRenderObject() as RenderBox?;
     if (box != null && box.hasSize) {
       final rect = box.localToGlobal(Offset.zero) & box.size;
+      // 撤回时粒子要从这张卡原来的位置飞回来；在动画开始前记，别等卡片
+      // 已经缩没了再记。
+      TaskCardFx._lastRects[deletingId] = rect;
       showParticleBurst(context, rect, color: AppColors.inkMeta);
     }
 
@@ -464,13 +570,10 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
       builder: (context, constraints) {
         _width = constraints.maxWidth;
 
-        // 记住卡片在屏幕上的位置：撤回时粒子要从这里重新聚拢回来。
-        final box = context.findRenderObject() as RenderBox?;
-        if (box != null && box.hasSize) {
-          _lastRect = box.localToGlobal(Offset.zero) & box.size;
-          TaskCardFx._lastRects[widget.task.id] = _lastRect!;
-        }
-
+        // 这里不要再取卡片位置。LayoutBuilder 的 builder 跑在 layout 里，
+        // 而转场中的卡片祖先 Transform 可能还没 layout；读它的 size 会抛
+        // “RenderBox was not laid out”，把整张卡换成错误框（空盒子）。
+        // 位置改在用户动作时记，见 [_captureRect] / [TaskCardFx.rememberRect]。
         return SizeTransition(
           sizeFactor: _exitFactor,
           axisAlignment: -1,
@@ -542,13 +645,20 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
               if (_busy) return;
               _settleTo(0);
             },
-            // No tap handler on purpose: a tap opens nothing, so the list stays
-            // a list. The two swipes are the only ways into a task.
+            // 默认关闭「点击卡片完成」：不开就什么都不做，列表还是列表。
+            // 和水平拖拽不冲突：真正在拖动时 GestureDetector 会取消 tap。
+            onTap: _onTap,
             child: Container(
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: AppRadius.card,
-                border: Border.all(color: AppColors.surfaceBorder),
+                border: AppColors.showCardBorder
+                    ? Border.all(
+                        color: AppColors.surfaceBorder,
+                        width: AppColors.cardBorderWidth,
+                      )
+                    : null,
+                boxShadow: AppColors.cardShadow,
               ),
               child: IntrinsicHeight(
                 child: Row(
@@ -711,8 +821,9 @@ class PriorityBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 读生效值：用户拖圆角滑块时色条跟着收放，卡片和色条始终是「一体」的。
-    final radius = AppRadius.base;
+    // 读生效值：用户拖圆角滑块 / 换主题风格时色条跟着收放，卡片和色条始终
+    // 是「一体」的。
+    final radius = AppRadius.radius;
     final inset = (_arcInset(radius) + 6).clamp(10.0, 18.0);
     return Container(
       width: _width,

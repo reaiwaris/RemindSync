@@ -850,8 +850,14 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                 },
                 itemBuilder: (context) => [
                   _menuItem('photo', Icons.image_rounded, tr('照片识别')),
-                  _menuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
-                  _menuItem('file', Icons.attach_file_rounded, tr('文件识别')),
+                  // 浏览器里 image_picker 只支持相册选图；相机和任意文件选择
+                  // 都走原生通道，Web 上不画这两个入口。
+                  if (PlatformCaps.supportsCamera)
+                    _menuItem(
+                        'camera', Icons.photo_camera_rounded, tr('拍照识别')),
+                  if (PlatformCaps.supportsFilePicker)
+                    _menuItem(
+                        'file', Icons.attach_file_rounded, tr('文件识别')),
                   _menuItem('link', Icons.link_rounded, tr('复制链接')),
                 ],
               ),

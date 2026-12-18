@@ -18,6 +18,7 @@ import '../data/license.dart';
 import '../data/platform_caps.dart';
 import '../data/update_badge.dart';
 import '../data/reminder_service.dart';
+import '../data/strong_vibration.dart';
 import '../data/theme_preference.dart';
 import '../model/task.dart';
 import '../sync/sync_controller.dart';
@@ -33,6 +34,7 @@ import 'license_screen.dart';
 import 'terms_screen.dart';
 import 'round_back_button.dart';
 import 'settings_metrics.dart';
+import 'spring_sheet.dart';
 import '../sync/sync_scheduler.dart';
 import 'sync_status_dialog.dart';
 
@@ -431,6 +433,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 悬浮窗、电池优化、完全后台行为、后台锁定、无障碍、自启动）全部集中到
   /// 「设置 → 权限」页，一页看全，不再散落在两个地方。
   late bool _notificationsAllowed = widget.notificationsAllowed;
+
+  /// 强提醒当前用的是哪一档震动节奏。
+  ///
+  /// 和强提醒页 / 锁屏页共用 [StrongVibrationPreference.selected] 这一份：在
+  /// 这里改完，锁屏上那一页和通知渠道用的立刻就是新的一档。
+  late StrongVibrationPattern _vibration = StrongVibrationPreference.selected;
 
   /// 保存后的回执，用来在按钮下方显示一行小字。
   String? _savedLabel;
@@ -1402,6 +1410,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
+                // 网页版没有系统通知（浏览器里也没有「杀掉应用还会响」的
+                // 本地通知），整张通知卡片连同权限入口一起隐藏。
+                if (PlatformCaps.supportsNotifications)
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -2003,14 +2014,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// 设置 → 通知：**只有两项**。
-  ///
-  /// 1. 允许通知 —— 点一下去系统通知设置里开；
-  /// 2. 测试通知 —— 发一条，当场验证通道通不通。
+  /// 设置 → 通知：允许通知、强提醒震动频率、测试通知、强提醒测试。
   ///
   /// 这里曾经塞着悬浮窗、全屏提醒、精确闹钟、打开系统通知设置……用户提了两次
   /// 「权限要在权限页集中管」。现在所有权限入口都在「设置 → 权限」，
-  /// 这一页只剩这两个能当场验证的动作。
+  /// 这一页只剩能当场验证的动作和「强提醒响的时候怎么震」这一个偏好。
+  ///
+  /// 震动节奏以前在「外观」页里有一整套四档预览；现在挪到这里，做成一行
+  /// 下拉列表（和允许通知 / 测试通知放在一起，改完立刻生效）。外观页不再
+  /// 重复一份，避免两处都能改。
   Widget _buildNotificationsBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2020,12 +2032,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
           value: _notificationsAllowed ? tr('已允许') : tr('未允许'),
           onTap: _openNotificationSettings,
         ),
+        _VibrationPatternRow(
+          pattern: _vibration,
+          onTap: _pickVibrationPattern,
+        ),
         _TestRow(
           label: tr('测试通知'),
           onTest: () => _runTestNotification(widget.onTestNormal),
         ),
+        _TestRow(
+          label: tr('强提醒测试'),
+          onTest: () => _runTestStrong(),
+        ),
       ],
     );
+  }
+
+  /// 选强提醒的震动节奏：弹出一个底部（平板是右侧）面板，四档挑一个。
+  Future<void> _pickVibrationPattern() async {
+    final picked = await showSpringSheet<StrongVibrationPattern>(
+      context,
+      builder: (_) => _VibrationPatternSheet(selected: _vibration),
+    );
+    if (picked == null || !mounted) return;
+    if (picked.id == _vibration.id) return;
+    await StrongVibrationPreference.save(picked);
+    if (!mounted) return;
+    setState(() => _vibration = picked);
+  }
+
+  /// 立刻弹一条模拟的强提醒页（走 [SettingsScreen.onTestStrong]，由外层接到
+  /// `ReminderService.showTestStrong`）。成功没有多余提示：强提醒页自己会弹
+  /// 出来；失败才把原因说清楚。
+  Future<void> _runTestStrong() async {
+    final callback = widget.onTestStrong;
+    if (callback == null) {
+      if (mounted) showToast(context, tr('这个平台不能发通知'));
+      return;
+    }
+    final error = await callback();
+    if (!mounted) return;
+    if (error != null) {
+      showToast(context, tr('发送失败：{msg}', args: {'msg': error}));
+    }
   }
 
   /// 打开「外观」页。
@@ -3545,6 +3594,17 @@ class SettingsGroup extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.settingsSurface,
         borderRadius: AppRadius.card,
+        // 默认风格原本就是无外框的扁平卡片，保持不变；其余三套按主题的
+        // 描边 / 阴影规则补上（复古粗边 + 硬阴影，纸张细边，简洁无装饰）。
+        border: AppColors.isClassicStyle
+            ? null
+            : (AppColors.showCardBorder
+                ? Border.all(
+                    color: AppColors.surfaceBorder,
+                    width: AppColors.cardBorderWidth,
+                  )
+                : null),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4330,6 +4390,186 @@ class _AboutFold extends StatelessWidget {
   }
 }
 
+/// 「强提醒震动频率」这一行：左边标题，右边当前那一档 + 下拉箭头。
+///
+/// 点一下弹 [_VibrationPatternSheet]。显示当前值很重要：用户不用点开就知道
+/// 强提醒现在按哪一档震。
+class _VibrationPatternRow extends StatelessWidget {
+  const _VibrationPatternRow({required this.pattern, required this.onTap});
+
+  final StrongVibrationPattern pattern;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('strong_vibration_frequency'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Haptics.select();
+        onTap();
+      },
+      child: SizedBox(
+        height: SettingsMetrics.rowHeight,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                tr('强提醒震动频率'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              StrongVibrationPatterns.nameOf(pattern),
+              style: TextStyle(fontSize: 13.5, color: AppColors.inkSecondary),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.expand_more_rounded,
+              size: SettingsMetrics.trailingIconSize,
+              color: AppColors.inkTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 四档震动节奏的选择面板。选完把这一档 pop 回去，由调用方存盘。
+class _VibrationPatternSheet extends StatelessWidget {
+  const _VibrationPatternSheet({required this.selected});
+
+  final StrongVibrationPattern selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: AppColors.sheetCard,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheetRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tr('强提醒震动频率'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tr('强提醒响的时候按这一档震；应用里和锁屏上是同一套'),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final pattern in StrongVibrationPatterns.all)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    button: true,
+                    selected: pattern.id == selected.id,
+                    child: GestureDetector(
+                      key: ValueKey('vibration_option_${pattern.id}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(context).pop(pattern),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        decoration: BoxDecoration(
+                          color: pattern.id == selected.id
+                              ? AppColors.settingsSurfaceRaised
+                              : Colors.transparent,
+                          borderRadius: AppRadius.control,
+                          border: Border.all(
+                            color: pattern.id == selected.id
+                                ? AppColors.ink
+                                : AppColors.surfaceBorder,
+                            width: pattern.id == selected.id ? 1.4 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              pattern.id == selected.id
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 18,
+                              color: pattern.id == selected.id
+                                  ? AppColors.ink
+                                  : AppColors.inkTertiary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    StrongVibrationPatterns.nameOf(pattern),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    StrongVibrationPatterns.descriptionOf(pattern),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.4,
+                                      color: AppColors.inkTertiary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 设置里的一行：左边标题，右边当前值 + 箭头。
 class _ActionRow extends StatelessWidget {
   const _ActionRow({required this.label, this.value, this.onTap});
@@ -4748,7 +4988,7 @@ class _SyncPage extends StatelessWidget {
             disabledBackgroundColor: AppColors.inkSecondary,
             disabledForegroundColor: AppColors.onInk,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.base),
+              borderRadius: BorderRadius.circular(AppRadius.radius),
             ),
             textStyle:
                 const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
@@ -4837,7 +5077,7 @@ class _AboutPage extends StatelessWidget {
                     foregroundColor: AppColors.ink,
                     side: BorderSide(color: AppColors.surfaceBorder),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.base),
+                      borderRadius: BorderRadius.circular(AppRadius.radius),
                     ),
                     textStyle: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w600),

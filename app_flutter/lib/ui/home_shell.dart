@@ -28,12 +28,14 @@ import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_settings.dart';
+import '../model/folders.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
+import 'folder_screen.dart';
 import 'group_header.dart';
 import 'lists_and_calendar.dart';
 import 'license_nudge_button.dart';
@@ -107,6 +109,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 第一次启动库里只有「上手」一个清单，所以这里不能预先塞「收件箱/工作/
   /// 个人/订阅」——那会让用户看到四个从没建过的清单。
   List<String> _lists = [tr('全部')];
+
+  /// 文件夹（清单）手动选过的图标：名字 → 图标 id。没有的就按名字自动识别。
+  ///
+  /// 图标只存在本机，不参与同步；同步里还是只有文件夹名字。
+  Map<String, String> _folderIcons = <String, String>{};
 
   /// 界面上的任务一开始是空的：库里有什么就显示什么。
   ///
@@ -291,6 +298,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final task = TaskItem(
       id: '${now.microsecondsSinceEpoch}',
       title: title,
+      listName: _defaultFolder,
       notes: _clipboardNote.isEmpty ? null : _clipboardNote,
       dueAt: due,
       createdAt: now,
@@ -329,6 +337,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// [readClipboardWhenFocused] 重试到拿到为止（约 1 秒内）。
   Future<void> _checkClipboard() async {
     if (!mounted) return;
+    // 网页版不启用剪贴板监听（浏览器要求用户手势才给读，硬读只会弹权限提示）。
+    if (!PlatformCaps.supportsClipboardQuickAdd) return;
     if (!AppPrefs.clipboardQuickAdd) return;
     final text = await readClipboardWhenFocused();
     if (text == null || !mounted) return;
@@ -398,6 +408,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 授权状态决定同步入口显不显示（见 syncEntryVisible）：读出来 / 激活之后
     // 要让顶栏重画一次，否则「激活成功」之后那朵云要等下一次重建才出现。
     LicenseStore.instance.addListener(_onLicenseChanged);
+    // 背景图换了 / 清掉了：底部栏的遮布、渐变幕布、卡片透光度都要跟着变。
+    // 不监听的话，用户在「外观」里设完背景回到首页，栏还是旧的那一层。
+    AppBackground.instance.addListener(_onBackgroundChanged);
     // 有没有新版本：启动后查一次，有就在设置图标右上角点一颗小红点。
     // 用户点进设置（看到「关于」那一行）之后灭掉。
     hasNewVersion.addListener(_onNewVersionChanged);
@@ -441,6 +454,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     LicenseStore.instance.removeListener(_onLicenseChanged);
+    AppBackground.instance.removeListener(_onBackgroundChanged);
     _cadence.stop();
     _successBannerTimer?.cancel();
     _failureBannerTimer?.cancel();
@@ -450,9 +464,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// 授权变了（读完了 / 激活了 / 退出激活）：重画一次，同步入口跟着出现或消失。
+  /// 有没有新版本变了：重画一次，设置图标上的红点跟着出现 / 消失。
+  ///
+  /// 这个通知可能来自 build 期间：`SettingsScreen.initState` 里同步调
+  /// `markNewVersionSeen()`，这里如果直接 `setState`，Flutter 会在 debug 下报
+  /// 「setState() called during build」。所以延到当前帧结束后再重建。
   void _onNewVersionChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// 背景图 / 透明度变了：重画一次，底部栏遮布与卡片透光度跟着更新。
+  void _onBackgroundChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _onLicenseChanged() {
@@ -484,13 +511,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _cadence.stop();
   }
 
-  /// 回到前台时按需补一轮；切到后台时**轻量检查照跑**。
+  /// 回到前台时立即查一次；切到后台时**轻量检查照跑**。
   ///
   /// 以前后台每十分钟跑一轮**完整**同步，是这次被坚果云限流的主因之一：用户
   /// 把应用切走之后，它仍然整夜地发请求。现在后台只保留每 8 分钟一个
   /// `GET manifest.bin`，索引没变就结束；锁屏时也能把别的设备的改动拉下来。
-  /// 回到前台也**不无条件**补一整轮——没有攒下的改动、距上次成功又不到 30 分钟，
-  /// 就什么都不做（见 [SyncScheduler.enterForeground]）。
+  /// 回到前台（含冷启动）就立刻发一个 GET 检查，不再等满 8 分钟；只有
+  /// 「攒下了本机改动」或「距上次成功同步超过 30 分钟」才会直接补一整轮，
+  /// 不再额外多发一个检查请求（见 [SyncScheduler.enterForeground]）。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -569,6 +597,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _startup() async {
     // 先清掉超过一天的回收站条目：不占空间，也不让同步层反复搬它们。
     await widget.store.purgeTrash();
+    // 默认文件夹：全新安装的库里先把它建出来，新任务才有地方落；
+    // 已有库里它一直在（默认文件夹不允许被删）。
+    try {
+      await widget.store.ensureDefaultFolder();
+    } catch (error) {
+      debugPrint('ensure default folder failed: $error');
+    }
     await _reload();
     unawaited(WidgetBridge.sync(_tasks));
     // 锁屏上那张待办卡片：应用刚启动，这一次推过去会把「用户划掉过」的
@@ -1012,12 +1047,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           if (seen.add(task.id)) task,
       ];
       final lists = await widget.store.loadLists();
+      final icons = await widget.store.loadListIcons();
       if (!mounted) return;
       setState(() {
         if (authoritative || stored.isNotEmpty) _setTasks(stored);
         // 库里有几个清单就显示几个（外面加固定的一档「全部」）。空库时
         // 不能退回四个预置清单——交付版本首次安装只有「上手」这一条。
         _lists = [tr('全部'), ...lists];
+        _folderIcons = icons;
         _loading = false;
       });
     } catch (error) {
@@ -1123,8 +1160,35 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     switch (_tab) {
       case 1:
         return tr('tab.calendar');
+      case 2:
+        return tr('文件夹');
       default:
         return tr('tab.today');
+    }
+  }
+
+  /// 标题下面那行：文件夹页说一句怎么用，其它页是日期。
+  String get _headerSubtitle =>
+      _tab == 2 ? tr('点开文件夹看里面的任务') : _dateLabel;
+
+  /// 新任务默认落到哪个文件夹。库里没有这一行时，保存任务会顺手把它补出来
+  /// （见 [_ensureList]）。
+  String get _defaultFolder => kDefaultFolderName;
+
+  /// 切页。文件夹页第一次打开时再确认一次默认文件夹在（首次安装的库）。
+  void _selectTab(int index) {
+    Haptics.select();
+    setState(() => _tab = index);
+    if (index == 2) unawaited(_ensureDefaultFolder());
+  }
+
+  /// 确保默认文件夹存在；这次如果补了/恢复了，就重新读一次库。
+  Future<void> _ensureDefaultFolder() async {
+    try {
+      final changed = await widget.store.ensureDefaultFolder();
+      if (changed && mounted) await _reload();
+    } catch (error) {
+      debugPrint('ensure default folder failed: $error');
     }
   }
 
@@ -1257,6 +1321,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 以前「删除所有重复」会拿 `listName` 去扫同清单的全部任务，连清单一起删，
   /// 结果删一条重复任务会带走一整张清单——用户看到的「删了别的清单」。
   void _softDeleteTask(TaskItem task) {
+    // 撤回时粒子要飞回这张卡原来的位置。卡片自己播消散动画时会在动画开始前
+    // 记；「删除整串」这类不播动画的路径在这里补记一次。此时不在 layout/build
+    // 里，取位置是安全的（卡片正在播退场动画时会自己跳过，不覆盖原位）。
+    TaskCardFx.rememberRect(task.id);
     // 删除走**和切页回来同一条**路径：先软删除落库，再从库里重新读一遍
     // （`_reload` 会重新去重、重新分组）。
     //
@@ -1393,6 +1461,47 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  /// 文件夹页：展示用的一份壳，增删改都落库后重新读一次。
+  ///
+  /// 图标只存本机，改图标不推同步；建/改/删文件夹仍然走原来的清单同步。
+  Widget _folderPage() {
+    return FolderScreen(
+      tasks: _tasks,
+      folders: _lists.skip(1).toList(),
+      icons: _folderIcons,
+      onAddFolder: (name, iconId) async {
+        final added = await widget.store.addList(name);
+        if (added && iconId != null) {
+          await widget.store.setListIcon(name, iconId);
+        }
+        if (added) {
+          await _reload();
+          _schedulePush();
+        }
+        return added;
+      },
+      onRenameFolder: (from, to) async {
+        await widget.store.renameList(from, to);
+        await _reload();
+        _schedulePush();
+      },
+      onSetFolderIcon: (name, iconId) async {
+        await widget.store.setListIcon(name, iconId);
+        await _reload();
+      },
+      onDeleteFolder: (name) async {
+        await widget.store.deleteList(name);
+        await _reload();
+        _schedulePush();
+      },
+      onAddTask: (folderName) => _openEditor(null, null, folderName),
+      onComplete: _complete,
+      onDeleteTask: _delete,
+      onEditTask: _openEditor,
+      onRefresh: _refreshFromDrive,
+    );
+  }
+
   /// Fire-and-forget a future without tripping the unawaited-future lint.
   void void_apply(Future<void> future) {
     future
@@ -1407,13 +1516,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ///
   /// [day] 是日历上正在看的那一天：从日历里点「添加」时，新任务的默认时间就是
   /// 那天上午 10 点，而不是「现在」。
-  void _openEditor([TaskItem? task, DateTime? day]) {
+  void _openEditor([TaskItem? task, DateTime? day, String? folder]) {
     Haptics.select();
     final isNew = task == null;
     final target = task ??
         TaskItem(
           id: 'new-${DateTime.now().microsecondsSinceEpoch}',
           title: '',
+          // 从某个文件夹里点「添加」：新任务直接落进这个文件夹。
+          listName: folder,
           dueAt: _defaultDueAt(day),
         );
     // 新任务都走**原来那张纸**（「一句话建一条」）：写一句、说一句，或者从
@@ -1423,6 +1534,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         context,
         draft: target,
         lists: _lists.skip(1).toList(),
+        folderIcons: _folderIcons,
         onSave: (saved) => void_apply(_persist(saved)),
         onAiDrafts: _persistAiDrafts,
       );
@@ -1433,6 +1545,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       builder: (context) => TaskDetailSheet(
         task: target,
         lists: _lists.skip(1).toList(),
+        folderIcons: _folderIcons,
         onSave: (saved) => void_apply(_persist(saved)),
         onDelete: (scope) {
           // The confirmation dialog already gave the buzz. Let the card
@@ -1453,7 +1566,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 把验收过的草稿一条条落库，提醒也各自排上。返回真正写进去的那些。
   Future<List<TaskItem>> _persistAiDrafts(List<AiTaskDraft> drafts) async {
     final now = DateTime.now();
-    final defaultList = _lists.length > 1 ? _lists[1] : null;
+    final defaultList = _defaultFolder;
     final created = <TaskItem>[];
     var seq = 0;
     for (final draft in drafts) {
@@ -1982,7 +2095,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           children: [
             _Header(
               title: _title,
-              subtitle: _dateLabel,
+              subtitle: _headerSubtitle,
               onSettings: _openSettings,
               onSearch: _openSearch,
               hasNewVersion: hasNewVersion.value,
@@ -2014,7 +2127,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // 悬浮栏底下那道渐变幕布：内容滚到底时溶进去，不跟胶囊撞在
         // 一起（见 [BottomScrollEdge]）。通栏底部栏自带一条上边线，栏和列表
         // 本来就是分开的两块，不需要这一层。
-        if (AppearanceAccess.floatingTabBar)
+        //
+        // 用户设了自定义背景图之后这层幕布要撤掉：它会用页面底色把照片盖成
+        // 一条渐变白纱，底部栏只要半透明底透出照片就够了（见 TabBarFloating
+        // 的 frost 参数）。
+        if (AppearanceAccess.floatingTabBar &&
+            !AppBackground.instance.effectiveEnabled)
           BottomScrollEdge(barHeight: bottomBarHeight(context)),
         // 「今」浮在日历页的右下角，贴在底部栏的上方。
         //
@@ -2138,10 +2256,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 child: Center(
                   child: TabBarRail(
                     index: _tab,
-                    onSelect: (index) {
-                      Haptics.select();
-                      setState(() => _tab = index);
-                    },
+                    onSelect: _selectTab,
                     onAdd: () => _openEditor(),
                   ),
                 ),
@@ -2184,9 +2299,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  /// 左栏：待办板块。日历 tab 上换成月历（和桌面端一样，点日期看右边）。
+  /// 左栏：待办板块。日历 tab 上换成月历（和桌面端一样，点日期看右边）；
+  /// 文件夹 tab 上换成文件夹页。
   Widget _listsPane() {
     if (_loading) return const _Loading();
+    if (_tab == 2) return _folderPage();
     if (_tab == 1) {
       // 只画月历：当天清单在右栏，两块面板共用一份「看的是哪一天」。
       return CalendarScreen(
@@ -2230,7 +2347,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       children: [
         _Header(
           embedded: true,
-          title: _title,
+          // 文件夹 tab 的左栏是文件夹页，右栏继续给「今天要做的事」。
+          title: _tab == 2 ? tr('tab.today') : _title,
           // 日历的日期在下面那条头条里，这里说的是「怎么用」。
           subtitle: _tab == 1 ? tr('点一天看那天的安排') : _dateLabel,
           onSettings: _openSettings,
@@ -2345,10 +2463,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Widget _bottomBar() {
     return TabBarFloating(
       index: _tab,
-      onSelect: (index) {
-        Haptics.select();
-        setState(() => _tab = index);
-      },
+      onSelect: _selectTab,
       onAdd: () => _openEditor(),
     );
   }
@@ -2365,7 +2480,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 当前 tab 的整页内容。
   ///
-  /// 手机上只有两页：今日（全部待办）和日历。
+  /// 手机上有三页：今日（全部待办）、日历、文件夹。
   Widget _body() {
     switch (_tab) {
       case 1:
@@ -2383,6 +2498,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           // 重复任务「只删这一次」：写库 + 刷新界面（否则看着像没生效）。
           onSaveEdit: _saveFromCalendar,
         );
+      case 2:
+        return _folderPage();
       default:
         // 今日页现在列出**全部**待办：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
         //
@@ -2438,6 +2555,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       context,
       draft: draft,
       lists: _lists.skip(1).toList(),
+      folderIcons: _folderIcons,
       onSave: (saved) => void_apply(_persist(saved)),
       onAiDrafts: _persistAiDrafts,
     );
@@ -2866,6 +2984,8 @@ class TabBarRail extends StatelessWidget {
     return GlassSurface(
       radius: AppearanceAccess.floatingBarRadius,
       border: Border.all(color: AppColors.surfaceBorder),
+      // 平板侧栏和底部栏一样：默认垫一层遮布，有背景图时去掉。
+      frost: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
         child: Column(
@@ -2883,6 +3003,13 @@ class TabBarRail extends StatelessWidget {
               active: index == 1,
               label: tr('tab.calendar'),
               onTap: () => onSelect(1),
+            ),
+            const SizedBox(height: 6),
+            _RailIcon(
+              svg: AppIcons.folder,
+              active: index == 2,
+              label: tr('文件夹'),
+              onTap: () => onSelect(2),
             ),
             const SizedBox(height: 12),
             // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
@@ -2993,6 +3120,13 @@ class TabBarFloating extends StatelessWidget {
             label: tr('tab.calendar'),
             onTap: () => onSelect(1)),
       ),
+      Expanded(
+        child: _TabIcon(
+            svg: AppIcons.folder,
+            active: index == 2,
+            label: tr('文件夹'),
+            onTap: () => onSelect(2)),
+      ),
     ];
 
     if (AppearanceAccess.floatingTabBar) {
@@ -3022,6 +3156,12 @@ class TabBarFloating extends StatelessWidget {
             label: tr('tab.calendar'),
             size: iconSize,
             onTap: () => onSelect(1)),
+        _TabIcon(
+            svg: AppIcons.folder,
+            active: index == 2,
+            label: tr('文件夹'),
+            size: iconSize,
+            onTap: () => onSelect(2)),
       ];
       return Container(
         width: double.infinity,
@@ -3051,6 +3191,8 @@ class TabBarFloating extends StatelessWidget {
                   radius: radius,
                   height: barH,
                   color: AppColors.barGlass,
+                  // 默认（没有背景图）在胶囊后面垫一层遮布；设了背景图就去掉。
+                  frost: true,
                   // 描边比卡片那条更深一档：胶囊是纯白的，页面底色也是纯白，
                   // 只靠 `surfaceBorder` 那道浅线根本分不出边界。
                   border: Border.all(color: AppColors.floatingBarBorder),
@@ -3073,6 +3215,8 @@ class TabBarFloating extends StatelessWidget {
                 radius: radius,
                 height: barH,
                 color: AppColors.barGlass,
+                // 加号钮也是同一块玻璃面：同样默认遮布、有背景图时去掉。
+                frost: true,
                 border: Border.all(color: AppColors.floatingBarBorder),
                 child: SizedBox(
                   // 加号钮跟胶囊一样高，宽度也放大到 60：60×60 是「一颗圆钮」
@@ -3103,6 +3247,8 @@ class TabBarFloating extends StatelessWidget {
       child: GlassSurface(
         radius: 16,
         topOnly: true,
+        // 通栏也是「浮在内容上」的一层：默认用遮布把滚到栏下的内容糊掉。
+        frost: true,
         // 栏比卡片再透一档：不然 0.8 的白几乎看不出磨砂。
         color: AppColors.barGlass,
         // 通栏**留边框，只去掉底边**：左右随手势滑、上边把栏和列表分开，

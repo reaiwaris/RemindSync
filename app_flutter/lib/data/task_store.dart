@@ -5,9 +5,11 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../crdt/hlc.dart';
+import '../model/folders.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
 import '../sync/sync_store.dart';
+import 'database_factory.dart';
 import 'first_run.dart';
 
 /// 任务的本地持久化（SQLite）。
@@ -77,7 +79,11 @@ class TaskStore implements SyncStore, FirstRunSeedStore {
   /// 9：任务删除改成软删除（`deleted_at`），进「最近删除」。
   ///
   /// 10：清单也支持软删除（`lists.deleted_at`），进「最近删除」。
-  static const int schemaVersion = 10;
+  ///
+  /// 11：清单（界面上的「文件夹」）增加 `icon` 列。只存**用户手动挑过**的
+  /// 图标 id；空表示按文件夹名自动识别。同步格式不动（任务文档里的
+  /// `listName`、清单文档里的 `name` 原样不变），所以升级不会影响同步。
+  static const int schemaVersion = 11;
 
   static const String _createTableSql = '''
 CREATE TABLE $tableName (
@@ -107,7 +113,8 @@ CREATE TABLE $tableName (
 CREATE TABLE $listsTable (
   name TEXT PRIMARY KEY,
   position INTEGER NOT NULL DEFAULT 0,
-  deleted_at INTEGER
+  deleted_at INTEGER,
+  icon TEXT
 )
 ''';
 
@@ -167,6 +174,8 @@ CREATE TABLE $appMetaTable (
   }
 
   static Future<TaskStore> _open() async {
+    // Web 上要先换成 SQLite WASM + IndexedDB 的工厂，再取路径、开库。
+    await configureDatabaseFactory();
     final path = p.join(await getDatabasesPath(), databaseName);
     final db = await openDatabase(
       path,
@@ -250,6 +259,16 @@ CREATE TABLE $appMetaTable (
           // 建过 lists 表（带 deleted_at），不能重复 ADD COLUMN。
           await db.execute('ALTER TABLE $listsTable ADD COLUMN deleted_at INTEGER');
         }
+        if (from < 11) {
+          // 10 -> 11：文件夹图标（只存用户手动挑的那一个；空 = 按名字识别）。
+          // 更老的库在 <2 那一步已经用带 icon 的新表结构建过 lists 表，
+          // 这里也要跳过，否则 ADD COLUMN 会报重复列。
+          // 注意：from < 2 时上面刚刚用新结构建过表并把 from 当作旧版本处理，
+          // 所以只有 from >= 2 才需要补列。
+          if (from >= 2) {
+            await db.execute('ALTER TABLE $listsTable ADD COLUMN icon TEXT');
+          }
+        }
       },
     );
     return TaskStore._(db);
@@ -263,6 +282,8 @@ CREATE TABLE $appMetaTable (
   ///
   /// 用的是内存库这件事要告诉用户：界面上的空清单不是用户自己清掉的。
   static Future<TaskStore> openInMemory() async {
+    // 退路也要用同一套工厂：Web 上没有原生 SQLite，不先换工厂连内存库都打不开。
+    await configureDatabaseFactory();
     final db = await openDatabase(
       inMemoryDatabasePath,
       version: schemaVersion,
@@ -321,6 +342,73 @@ CREATE TABLE $appMetaTable (
         .toList(growable: false);
   }
 
+  /// 确保「默认文件夹」存在。
+  ///
+  /// 启动时和第一次打开文件夹页时各调一次：全新安装的库一开始是空的，
+  /// 没有这一行的话界面上虽然仍能靠展示规则兜住（见
+  /// [FolderIcons.folderForTask]），但用户新建的任务就没地方落。
+  ///
+  /// 返回 true 表示这次真的补了/恢复了这一行（调用方需要重新读一次清单）。
+  /// 如果它被人删进了「最近删除」，这里把它恢复回来——默认文件夹不允许被删。
+  Future<bool> ensureDefaultFolder() async {
+    final rows = await _db.query(
+      listsTable,
+      columns: ['name', 'deleted_at'],
+      where: 'name = ?',
+      whereArgs: <Object?>[kDefaultFolderName],
+      limit: 1,
+    );
+    if (rows.isNotEmpty) {
+      final deleted = rows.first['deleted_at'];
+      if (deleted == null) return false;
+      await _db.update(
+        listsTable,
+        {'deleted_at': null},
+        where: 'name = ?',
+        whereArgs: <Object?>[kDefaultFolderName],
+      );
+      return true;
+    }
+    // 排在最前面：position 取当前最小值再减一，用户自己的排序不受影响。
+    final minRows = await _db.rawQuery('SELECT MIN(position) AS p FROM $listsTable');
+    final min = minRows.first['p'] as int?;
+    await _db.insert(
+      listsTable,
+      {'name': kDefaultFolderName, 'position': (min ?? 1) - 1},
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    return true;
+  }
+
+  /// 文件夹（清单）手动挑过的图标：名字 → 图标 id。
+  ///
+  /// 只返回 `icon` 非空的行（空 = 按名字自动识别，不需要存储）。图标只存在
+  /// 本机，不参与同步——同步格式保持「清单只有名字」。
+  Future<Map<String, String>> loadListIcons() async {
+    final rows = await _db.query(
+      listsTable,
+      columns: ['name', 'icon'],
+      where: 'deleted_at IS NULL',
+    );
+    return {
+      for (final row in rows)
+        if ((row['icon'] as String? ?? '').trim().isNotEmpty &&
+            (row['name'] as String? ?? '').isNotEmpty)
+          row['name'] as String: (row['icon'] as String).trim(),
+    };
+  }
+
+  /// 设置文件夹图标。传 null / 空串表示清掉手选图标、回到按名字自动识别。
+  Future<void> setListIcon(String name, String? iconId) async {
+    final trimmed = (iconId ?? '').trim();
+    await _db.update(
+      listsTable,
+      {'icon': trimmed.isEmpty ? null : trimmed},
+      where: 'name = ?',
+      whereArgs: <Object?>[name],
+    );
+  }
+
   /// 新建清单。名字重复或为空时不做任何事（并返回 false，方便界面提示）。
   @override
   Future<bool> addList(String name) async {
@@ -340,9 +428,13 @@ CREATE TABLE $appMetaTable (
   }
 
   /// 改名，并把引用它的任务一起搬过去，否则任务会掉进「无清单」。
+  ///
+  /// 默认文件夹不给改名：任务上没有 `listName` 的老数据都靠这个名字兜底，
+  /// 改了名它们就没有去处了。界面里默认文件夹也不给改名入口。
   Future<void> renameList(String from, String to) async {
     final trimmed = to.trim();
     if (trimmed.isEmpty || trimmed == from) return;
+    if (from == kDefaultFolderName) return;
     await _db.transaction((txn) async {
       await txn.update(
         listsTable,
@@ -366,6 +458,8 @@ CREATE TABLE $appMetaTable (
   /// 归属自动回来。一天后由 [purgeTrash] 真正清掉，那时才把任务的引用摘掉。
   @override
   Future<void> deleteList(String name) async {
+    // 默认文件夹永远留着：没有清单名的任务都显示在它下面。
+    if (name == kDefaultFolderName) return;
     await _db.update(
       listsTable,
       {'deleted_at': DateTime.now().millisecondsSinceEpoch},

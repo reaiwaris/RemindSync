@@ -55,7 +55,7 @@ class LicenseNudgeButton extends StatelessWidget {
             // 和「今」按钮同一个底色：应用是黑字白底，这颗按钮是整页上唯一一块
             // 实心墨色，它得读起来像按钮，而不是像一个标签。
             color: AppColors.ink,
-            borderRadius: BorderRadius.circular(radius ?? AppRadius.base),
+            borderRadius: BorderRadius.circular(radius ?? AppRadius.radius),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x1F000000),

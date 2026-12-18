@@ -67,23 +67,24 @@ void main() {
     expect(glass.radius, 16);
   });
 
-  testWidgets('three evenly spaced glyphs at 32dp: two tabs and the add button',
+  testWidgets(
+      'four evenly spaced glyphs at 32dp: three tabs and the add button',
       (tester) async {
     await pumpBar(tester);
-    // All three glyphs — the two destinations and the add button — are SVG assets
+    // All four glyphs — three destinations and the add button — are SVG assets
     // rendered at 32×32, so one list covers both.
     final icons = tester.widgetList<AppIcon>(find.byType(AppIcon)).toList();
-    expect(icons, hasLength(3));
+    expect(icons, hasLength(4));
     for (final icon in icons) {
       expect(icon.size, 32);
     }
 
-    // Three equal thirds, so the tap targets match what the eye sees.
+    // Four equal quarters, so the tap targets match what the eye sees.
     for (final element in find.byType(Expanded).evaluate()) {
       final flexible = element.widget as Expanded;
       expect(flexible.flex, 1);
     }
-    expect(find.byType(Expanded), findsNWidgets(3));
+    expect(find.byType(Expanded), findsNWidgets(4));
   });
 
   testWidgets('tapping a destination and the add button both fire', (tester) async {
@@ -108,10 +109,23 @@ void main() {
     await tester.tap(icons.at(1)); // 日历
     expect(selected, 1);
 
-    // The plus is the last third of the bar, right of the two glyphs.
+    // 文件夹页签：第三颗图标（新增的 SVG）。
+    await tester.tap(icons.at(2));
+    expect(selected, 2);
+
+    // The plus is the last quarter of the bar, right of the three glyphs.
     final barRect = tester.getRect(find.byType(TabBarFloating));
-    await tester.tapAt(Offset(barRect.right - barRect.width / 6, barRect.top + 36));
+    await tester.tapAt(Offset(barRect.right - barRect.width / 8, barRect.top + 36));
     expect(added, 1);
+  });
+
+  testWidgets('文件夹页签用的是新增的文件夹 SVG', (tester) async {
+    await pumpBar(tester);
+    final icons = tester.widgetList<AppIcon>(find.byType(AppIcon)).toList();
+    // 三颗页签图标：今日 / 日历 / 文件夹（最后一颗是加号）。
+    expect(icons[2].svg, AppIcons.folder);
+    expect(AppIcons.folder.contains('M21.5 16.164'), isTrue,
+        reason: '用户给的那枚双层文件夹');
   });
 
   testWidgets('the add button glyph is also 32x32 like the three tab icons', (tester) async {
@@ -155,19 +169,20 @@ void main() {
     expect(AppMetrics.floatingBarHeight, lessThanOrEqualTo(56));
   });
 
-  testWidgets('悬浮样式：两颗图标分在胶囊两端，不是贴在一起', (tester) async {
+  testWidgets('悬浮样式：三颗图标分在胶囊里，不是贴在一起', (tester) async {
     AppPrefs.floatingTabBar = true;
     await pumpBar(tester);
 
-    // 两颗 tab 图标（加号是 Icon，不是 AppIcon）。
+    // 三颗 tab 图标（加号是 Icon，不是 AppIcon）。
     final icons = find.byType(AppIcon);
-    expect(icons, findsNWidgets(2));
-    final left = tester.getCenter(icons.at(0));
-    final right = tester.getCenter(icons.at(1));
+    expect(icons, findsNWidgets(3));
+    final centers = [for (var i = 0; i < 3; i++) tester.getCenter(icons.at(i))];
 
-    // 中心距至少 54dp：以前胶囊按「tab 数 × 56 + 12」给宽度、又用 Expanded
+    // 相邻中心距至少 54dp：以前胶囊按「tab 数 × 56 + 12」给宽度、又用 Expanded
     // 均分，两颗图标只隔 36dp，看着是贴在一起的。
-    expect(right.dx - left.dx, greaterThan(54));
+    for (var i = 1; i < centers.length; i++) {
+      expect(centers[i].dx - centers[i - 1].dx, greaterThan(54));
+    }
   });
 
   testWidgets('悬浮样式：导航在左、加号在右，中间用 spaceBetween 撑开',

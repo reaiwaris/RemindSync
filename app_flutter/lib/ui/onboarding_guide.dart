@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/onboarding.dart';
+import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'app_icons.dart';
@@ -47,7 +48,8 @@ List<OnboardingGuidePage> onboardingPages() => [
         lines: [
           tr('所有任务先存在这台设备上：没有网络也能新建、勾选和查看。'),
           tr('不需要登录或注册，应用不会把你的清单传到任何服务器。'),
-          tr('桌面小组件和锁屏强提醒都读这份本地数据，只有这一份。'),
+          if (PlatformCaps.supportsLockCard)
+            tr('桌面小组件和锁屏强提醒都读这份本地数据，只有这一份。'),
         ],
       ),
       OnboardingGuidePage(
@@ -68,15 +70,18 @@ List<OnboardingGuidePage> onboardingPages() => [
           tr('逾期任务一直排在最前面，直到你完成它或改一个时间。'),
         ],
       ),
-      OnboardingGuidePage(
-        icon: AppIcons.edit,
-        title: tr('复制一段文字，切回来就能变成任务'),
-        lines: [
-          tr('在微信、浏览器里复制一段带时间的文字，然后切回应用。'),
-          tr('应用会弹一张识别卡，确认后直接加入清单；识别错了可以先改。'),
-          tr('需要开启无障碍权限：设置 → 权限 → 无障碍服务。'),
-        ],
-      ),
+      // 剪贴板识别依赖前台读剪贴板 / 无障碍服务；网页版不启用这一套，
+      // 这一页也不出现（免得教用户一个在浏览器里点不到的功能）。
+      if (PlatformCaps.supportsClipboardQuickAdd)
+        OnboardingGuidePage(
+          icon: AppIcons.edit,
+          title: tr('复制一段文字，切回来就能变成任务'),
+          lines: [
+            tr('在微信、浏览器里复制一段带时间的文字，然后切回应用。'),
+            tr('应用会弹一张识别卡，确认后直接加入清单；识别错了可以先改。'),
+            tr('需要开启无障碍权限：设置 → 权限 → 无障碍服务。'),
+          ],
+        ),
       OnboardingGuidePage(
         icon: AppIcons.cloudCheck,
         title: tr('同步到你自己的网盘，本地加密后才上传'),
@@ -86,16 +91,19 @@ List<OnboardingGuidePage> onboardingPages() => [
           tr('换手机时用 12 词恢复码接回同一份数据；同一 Wi-Fi 下优先直连。'),
         ],
       ),
-      OnboardingGuidePage(
-        icon: AppIcons.bell,
-        title: tr('把权限开齐，提醒才不会被系统掐掉'),
-        lines: [
-          tr('下面每一项点一下，就跳到系统设置里对应的那一档。'),
-          tr('开得越全，提醒越准，也越不容易被系统悄悄拦下。'),
-        ],
-        // 最后一页不只讲道理：把除无障碍外的全部权限列出来，当场就能放开。
-        extra: (context) => const OnboardingPermissionsPanel(),
-      ),
+      // 权限页是 Android 原生能力：网页版 / iOS 没有「逐项权限」这回事，
+      // 最后一页整页不出现（也不会去调权限通道）。
+      if (PlatformCaps.supportsPermissionsPage)
+        OnboardingGuidePage(
+          icon: AppIcons.bell,
+          title: tr('把权限开齐，提醒才不会被系统掐掉'),
+          lines: [
+            tr('下面每一项点一下，就跳到系统设置里对应的那一档。'),
+            tr('开得越全，提醒越准，也越不容易被系统悄悄拦下。'),
+          ],
+          // 最后一页不只讲道理：把除无障碍外的全部权限列出来，当场就能放开。
+          extra: (context) => const OnboardingPermissionsPanel(),
+        ),
     ];
 
 /// 现在该不该自动弹引导：只在「新用户第一次启动」时弹。

@@ -30,6 +30,8 @@ void main() {
     ValueChanged<DeleteScope>? onDelete,
     bool captureActions = false,
     bool asEditor = false,
+    List<String> lists = const ['收件箱'],
+    Map<String, String> folderIcons = const <String, String>{},
   }) async {
     final saved = <TaskItem>[];
     await tester.pumpWidget(MaterialApp(
@@ -45,14 +47,16 @@ void main() {
                     ? TaskEditorSheet(
                         task: task ??
                             const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
-                        lists: const ['收件箱'],
+                        lists: lists,
+                        folderIcons: folderIcons,
                         onSave: saved.add,
                         onDelete: onDelete,
                       )
                     : ComposerSheet(
                         task: task ??
                             const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
-                        lists: const ['收件箱'],
+                        lists: lists,
+                        folderIcons: folderIcons,
                         onSave: saved.add,
                         onDelete: onDelete,
                         showTagChips: true,
@@ -253,5 +257,143 @@ void main() {
     );
 
     expect(find.byKey(const Key('composer_notes')), findsOneWidget);
+  });
+
+  group('文件夹（清单）选择与智能推荐', () {
+    const folders = ['默认文件夹', '工作', '购物', '健身'];
+
+    testWidgets('新建任务没选文件夹：默认落到「默认文件夹」', (tester) async {
+      usePhoneViewport(tester);
+      final saved = await open(
+        tester,
+        task: const TaskItem(id: 'n1', title: ''),
+        lists: folders,
+      );
+
+      final folder = find.byKey(const Key('composer_folder'));
+      expect(folder, findsOneWidget);
+      expect(
+        find.descendant(of: folder, matching: find.text('默认文件夹')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '写点东西');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+
+      expect(saved.single.listName, '默认文件夹');
+    });
+
+    testWidgets('标题含「开会」：推荐并预选「工作」', (tester) async {
+      usePhoneViewport(tester);
+      final saved = await open(
+        tester,
+        task: const TaskItem(id: 'n2', title: ''),
+        lists: folders,
+      );
+
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '下午开会');
+      await tester.pumpAndSettle();
+
+      expect(find.text('建议文件夹：工作'), findsOneWidget);
+      final folder = find.byKey(const Key('composer_folder'));
+      expect(
+        find.descendant(of: folder, matching: find.text('工作')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.listName, '工作');
+    });
+
+    testWidgets('标题认不出：不预选，还是默认文件夹', (tester) async {
+      usePhoneViewport(tester);
+      final saved = await open(
+        tester,
+        task: const TaskItem(id: 'n3', title: ''),
+        lists: folders,
+      );
+
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '随便一件事');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('composer_folder_hint')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('composer_folder')),
+          matching: find.text('默认文件夹'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.listName, '默认文件夹');
+    });
+
+    testWidgets('打开文件夹选择器：推荐项带「推荐」标；手选后标题不再改它',
+        (tester) async {
+      usePhoneViewport(tester);
+      final saved = await open(
+        tester,
+        task: const TaskItem(id: 'n4', title: ''),
+        lists: folders,
+        folderIcons: const {'购物': 'pet'},
+      );
+
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '下午开会');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_folder')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('选择文件夹'), findsOneWidget);
+      expect(find.byKey(const Key('folder_pick_recommended_工作')),
+          findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('folder_pick_购物')));
+      await tester.pumpAndSettle();
+
+      // 用户自己选了「购物」：标题再怎么变都不替他换。
+      await tester.enterText(
+          find.byKey(const Key('composer_title')), '下午开会写报告');
+      await tester.pumpAndSettle();
+      expect(find.text('建议文件夹：工作'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('composer_folder')),
+          matching: find.text('购物'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.listName, '购物');
+    });
+
+    testWidgets('编辑已有任务：保留原来的文件夹，不按标题乱改', (tester) async {
+      usePhoneViewport(tester);
+      final saved = await open(
+        tester,
+        task: const TaskItem(id: 'e1', title: '下午开会', listName: '购物'),
+        lists: folders,
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('composer_folder')),
+          matching: find.text('购物'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved.single.listName, '购物');
+    });
   });
 }

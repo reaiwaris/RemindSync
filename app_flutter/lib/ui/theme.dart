@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
 
 /// The palette and type scale.
@@ -27,6 +28,17 @@ class AppColors {
   static void applyBrightness(Brightness brightness) {
     _dark = brightness == Brightness.dark;
   }
+
+  /// 当前生效的整体风格。由 [AppearanceAccess.apply] 推进来——和明暗一样，
+  /// 换风格时 `MaterialApp` 会整棵重建，所以没有组件会握着上一套颜色。
+  static AppThemeStyle _style = AppThemeStyle.classic;
+
+  /// 设置当前风格。只改取色口径，不触发重建；重建由 [appThemeStyle] 驱动。
+  static void applyThemeStyle(AppThemeStyle style) {
+    _style = style;
+  }
+
+  static AppThemeStyle get themeStyle => _style;
 
   static bool get isDark => _dark;
 
@@ -93,16 +105,99 @@ class AppColors {
     return base.withValues(alpha: value);
   }
 
+  /// 各风格的四档底色。名字都带 `Base`：玻璃（自定义背景）叠加由调用方决定。
+  static Color get _surfaceBase => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFFBF5E8), const Color(0xFF2C231B)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1C1C1C)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFF5F5F5), const Color(0xFF141414)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
+      };
+
+  static Color get _raisedBase => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFFBF5E8), const Color(0xFF2C231B)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1C1C1C)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF121212)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
+      };
+
+  static Color get _sheetBase => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFEFE4D0), const Color(0xFF241C15)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFF0EEE8), const Color(0xFF1A1A1A)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFF0F0F0), const Color(0xFF0D0D0D)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFEDEDED), const Color(0xFF141417)),
+      };
+
+  static Color get _fieldBase => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFEFE4D0), const Color(0xFF3A2E23)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFF1EFE9), const Color(0xFF262626)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFDEDEDE), const Color(0xFF141417)),
+      };
+
+  static Color get _controlBase => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFEFE4D0), const Color(0xFF3A2E23)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFF1EFE9), const Color(0xFF262626)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
+      };
+
   /// Near-black rather than pure black: pure black on white is harsh, and it makes
   /// the grey secondary text look broken.
-  static Color get ink => _pick(const Color(0xFF0A0A0A), const Color(0xFFF2F2F2));
+  static Color get ink => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFF3A2E25), const Color(0xFFEADCC8)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFF1F1F1F), const Color(0xFFF0F0F0)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFF000000), const Color(0xFFFFFFFF)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFF0A0A0A), const Color(0xFFF2F2F2)),
+      };
+
   // 有壁纸时灰阶要压深一档：淡灰叠在照片上会被洗掉，用户看不清。
-  static Color get inkSecondary => glassEnabled
-      ? _pick(const Color(0xFF5E5E5E), const Color(0xFFC9C9C9))
-      : _pick(const Color(0xFF8A8A8A), const Color(0xFFA6A6A6));
-  static Color get inkTertiary => glassEnabled
-      ? _pick(const Color(0xFF7A7A7A), const Color(0xFFAFAFAF))
-      : _pick(const Color(0xFFB0B0B0), const Color(0xFF6E6E6E));
+  static Color get inkSecondary => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFF6B5A4B), const Color(0xFFC9B8A1)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFF5C5C5C), const Color(0xFFB3B3B3)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFF4D4D4D), const Color(0xFFB3B3B3)),
+        AppThemeStyle.classic => glassEnabled
+            ? _pick(const Color(0xFF5E5E5E), const Color(0xFFC9C9C9))
+            : _pick(const Color(0xFF8A8A8A), const Color(0xFFA6A6A6)),
+      };
+
+  static Color get inkTertiary => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFF8C7B6A), const Color(0xFFB09E85)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFF9A9A9A), const Color(0xFF7A7A7A)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFF737373), const Color(0xFF8A8A8A)),
+        AppThemeStyle.classic => glassEnabled
+            ? _pick(const Color(0xFF7A7A7A), const Color(0xFFAFAFAF))
+            : _pick(const Color(0xFFB0B0B0), const Color(0xFF6E6E6E)),
+      };
 
   /// The card fill is a very slightly warm grey, not a neutral one; at this size a
   /// pure grey reads as a disabled area.
@@ -135,35 +230,23 @@ class AppColors {
   static const double settingsRaisedMinAlpha = 0.92;
 
   static Color get surface => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
-          glassCardAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+      ? glassFill(_surfaceBase, glassCardAlpha, minAlpha: glassMinAlpha)
+      : _surfaceBase;
 
   /// 设置页卡片的底色：跟随「背景透明度」设置，但有 [settingsMinAlpha] 的地板。
   ///
   /// 以前这里写死成不透明，用户调完背景透明度进设置页发现「设置页不遵循
   /// 设置」；现在和 [surface] 走同一个 [glassFill]，只是下限不同。
   static Color get settingsSurface => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
-          glassCardAlpha,
-          minAlpha: settingsMinAlpha,
-        )
-      : _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A));
+      ? glassFill(_surfaceBase, glassCardAlpha, minAlpha: settingsMinAlpha)
+      : _surfaceBase;
 
   /// 设置页顶部返回键那种圆形按钮的底色（比卡片亮一档，浅色下能看出圆）。
   ///
   /// 同样跟随背景透明度，但下限更高，保证按钮压在照片上也还是一个实心圆。
   static Color get settingsSurfaceRaised => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
-          glassLargeAlpha,
-          minAlpha: settingsRaisedMinAlpha,
-        )
-      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+      ? glassFill(_raisedBase, glassLargeAlpha, minAlpha: settingsRaisedMinAlpha)
+      : _raisedBase;
 
   /// 设置页卡片上的文字颜色。
   ///
@@ -178,7 +261,59 @@ class AppColors {
       ? _pick(const Color(0xFF3D3D3D), const Color(0xFFE6E6E6))
       : inkSecondary;
 
-  static Color get surfaceBorder => _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E));
+  /// 卡片描边颜色。宽度由 [cardBorderWidth] 给（复古用较粗的一圈）。
+  static Color get surfaceBorder => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFB9A58A), const Color(0xFF5A4936)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFE2E0DA), const Color(0xFF2E2E2E)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFE5E5E5), const Color(0xFF262626)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E)),
+      };
+
+  /// 是否仍是出厂默认风格（默认风格不加额外的卡片外框，保持原来的扁平样）。
+  static bool get isClassicStyle => _style == AppThemeStyle.classic;
+
+  /// 卡片描边宽度：复古 1.5，纸张 1，简洁 0（无描边、只靠表面灰分家）。
+  static double get cardBorderWidth => switch (_style) {
+        AppThemeStyle.retro => 1.5,
+        AppThemeStyle.paper => 1.0,
+        AppThemeStyle.classic => 1.0,
+        AppThemeStyle.minimal => 0.0,
+      };
+
+  /// 卡片画不画那圈描边：简洁主题不画（无装饰）。
+  static bool get showCardBorder => _style != AppThemeStyle.minimal;
+
+  /// 卡片外框的阴影：只有复古有（硬阴影，offset 2,2，无模糊）。
+  ///
+  /// 纸张 / 简洁都明确「无阴影」；默认保持原来的无阴影扁平。
+  static List<BoxShadow> get cardShadow {
+    switch (_style) {
+      case AppThemeStyle.retro:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x99000000),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x553A2E25),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ];
+      case AppThemeStyle.classic:
+      case AppThemeStyle.paper:
+      case AppThemeStyle.minimal:
+        return const <BoxShadow>[];
+    }
+  }
 
   /// 悬浮胶囊的描边：比 [surfaceBorder] 再明显一档。
   ///
@@ -186,87 +321,151 @@ class AppColors {
   /// 纯白——两者只靠一条 `0xEDEDEA` 的细线分家，那道线浅到几乎看不见，
   /// 用户就说「分不清哪个是悬浮栏的边界」。这里把它压深一档，胶囊的轮廓
   /// 才真的立得住。
-  static Color get floatingBarBorder =>
-      _pick(const Color(0xFFDDDCD7), const Color(0xFF3A3A40));
+  static Color get floatingBarBorder => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFF8B7355), const Color(0xFF6B5842)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFDAD8D2), const Color(0xFF3A3A3A)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFD9D9D9), const Color(0xFF303030)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFDDDCD7), const Color(0xFF3A3A40)),
+      };
 
   /// 悬浮胶囊的投影：让它真的「浮」在内容上面，而不是一块贴上去的白板。
   ///
   /// 深色下要更重一点才看得出（深色页面上淡影等于没有），浅色下保持轻，
   /// 免得胶囊看着脏。
-  static List<BoxShadow> get floatingBarShadow => _dark
-      ? const [
-          BoxShadow(
-            color: Color(0x59000000),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ]
-      : const [
-          BoxShadow(
-            color: Color(0x1F000000),
-            blurRadius: 22,
-            offset: Offset(0, 8),
-          ),
-        ];
-  static Color get inkMeta => glassEnabled
-      ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))
-      : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93));
+  static List<BoxShadow> get floatingBarShadow {
+    switch (_style) {
+      case AppThemeStyle.retro:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x99000000),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x553A2E25),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ];
+      case AppThemeStyle.paper:
+      case AppThemeStyle.minimal:
+        return const <BoxShadow>[];
+      case AppThemeStyle.classic:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x59000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 22,
+                  offset: Offset(0, 8),
+                ),
+              ];
+    }
+  }
+
+  static Color get inkMeta => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFF8A7865), const Color(0xFFA8947A)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFF8A8A8A), const Color(0xFF8F8F8F)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFF666666), const Color(0xFF999999)),
+        AppThemeStyle.classic => glassEnabled
+            ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))
+            : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93)),
+      };
+
   /// 底部栏/侧栏的底色：比卡片再透一档，磨砂才看得出来。
   static Color get barGlass => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+      ? glassFill(_raisedBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _raisedBase;
 
   static Color get surfaceRaised => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
-  static Color get divider => _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30));
+      ? glassFill(_raisedBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _raisedBase;
+
+  /// 分割线颜色：纸张最细最淡，复古偏暖棕，简洁是高对比的浅灰。
+  static Color get divider => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFD9CBB5), const Color(0xFF453829)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFECEAE4), const Color(0xFF272727)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFE5E5E5), const Color(0xFF1F1F1F)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30)),
+      };
 
   /// 标题里「认出来的那几段」的灰底。
   ///
   /// 它画在文字**背后**（见 `smart_composer.dart` 里的下衬画笔），明说
   /// 「这段是时间/标签，不算进标题」。深色下要比弹窗底略亮一档才看得出是块底。
-  static Color get chipFill => _pick(const Color(0xFFEDEDED), const Color(0xFF32323A));
+  static Color get chipFill => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFE8DCC4), const Color(0xFF3A2E23)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFEFEDE7), const Color(0xFF262626)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFF0F0F0), const Color(0xFF222222)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFEDEDED), const Color(0xFF32323A)),
+      };
+
   /// 页面底色。**始终不透明**：对话框、全屏页这些压在内容上的面必须能挡住
   /// 底下的东西，用透明色会出现「字叠在一起」。
-  static Color get page => _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A));
+  static Color get page => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFF3EBDD), const Color(0xFF211A14)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFFAF8F2), const Color(0xFF141414)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A)),
+      };
 
   /// 主界面的画布：开了自定义背景就透明，让背景图透上来。
   static Color get canvas => glassEnabled ? Colors.transparent : page;
 
   /// 压在 [ink] 色块上的文字颜色（选中态胶囊）。
-  static Color get onInk =>
-      _pick(const Color(0xFFF7F7F5), const Color(0xFF0A0A0A));
+  static Color get onInk => switch (_style) {
+        AppThemeStyle.retro =>
+          _pick(const Color(0xFFFBF5E8), const Color(0xFF211A14)),
+        AppThemeStyle.paper =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF0F0F0F)),
+        AppThemeStyle.minimal =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        AppThemeStyle.classic =>
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF0A0A0A)),
+      };
 
   /// The grey a bottom sheet sits on, slightly darker than the page in light mode.
-  static Color get sheet => _pick(const Color(0xFFEDEDED), const Color(0xFF141417));
+  static Color get sheet => _sheetBase;
 
   /// 弹窗内部的小块（输入框、下拉）底色：比弹窗本身深（深色）/浅（浅色）一档，
   /// 这样标题、备注、时间看起来是同一套控件。
   static Color get fieldFill => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFDEDEDE), const Color(0xFF141417)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFDEDEDE), const Color(0xFF141417));
+      ? glassFill(_fieldBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _fieldBase;
 
   /// 弹窗内部「板块」的底色：比弹窗本身明显一档，
   /// 用来区分「基本信息 / 最近的问题 / 设备列表」这些区块。
   static Color get insetCard => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
+      ? glassFill(_controlBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _controlBase;
 
   /// 弹窗里**所有能输入 / 能点开选择**的控件底：标题、备注、自定义分钟数这些
   /// 输入框，和「时间 / 重复 / 优先级 / 提醒」这些选择器，都用这一块颜色。
@@ -278,24 +477,16 @@ class AppColors {
   /// 现在只在这里定义一次，深色统一到 2A2A30（比弹窗底色亮一档，看起来是
   /// 「能操作的区域」）；浅色沿用输入框原来那块 E4E4E4，不改变已经统一过的观感。
   static Color get controlFill => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30));
+      ? glassFill(_controlBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _controlBase;
 
   /// 弹窗/大卡片的统一底色。
   ///
   /// 之前弹窗里同时出现近黑和深灰两种底（页面色 + 面板色），看起来像拼起来的。
   /// 现在所有弹窗都用这一种：浅色 = 白，深色 = 深灰。
   static Color get sheetCard => glassEnabled
-      ? glassFill(
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
-          glassLargeAlpha,
-          minAlpha: glassMinAlpha,
-        )
-      : _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22));
+      ? glassFill(_raisedBase, glassLargeAlpha, minAlpha: glassMinAlpha)
+      : _raisedBase;
 
   /// Priority bars. The one place colour appears.
   /// 用户自定义的优先级颜色。为空时用默认色。
@@ -315,9 +506,9 @@ class AppColors {
   static Color priorityHighFor(Brightness brightness) =>
       priorityHighOverride ?? pickFor(brightness, const Color(0xFFE5484D), const Color(0xFFE5484D));
   static Color priorityMediumFor(Brightness brightness) =>
-      priorityMediumOverride ?? pickFor(brightness, const Color(0xFF6B6B6B), const Color(0xFF9A9A9A));
+      priorityMediumOverride ?? pickFor(brightness, const Color(0xFFF0A020), const Color(0xFFF0A020));
   static Color priorityLowFor(Brightness brightness) =>
-      priorityLowOverride ?? pickFor(brightness, const Color(0xFF5FB865), const Color(0xFF5FB865));
+      priorityLowOverride ?? pickFor(brightness, const Color(0xFF6B9BE5), const Color(0xFF6B9BE5));
   static Color priorityNoneFor(Brightness brightness) =>
       priorityNoneOverride ?? pickFor(brightness, const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
 
@@ -331,41 +522,69 @@ class AppColors {
 /// Getters for the same reason as the colours: each style ends up holding a
 /// palette-dependent colour, so it cannot be a `const` value.
 class AppText {
+  /// 复古主题的「衬线标题」：只给标题 / 分组标题用，正文仍是系统无衬线。
+  static String? get _titleFamily =>
+      AppColors.themeStyle == AppThemeStyle.retro ? 'serif' : null;
+
   /// 20dp, heavy. The header is two short lines ("清单" over the date), not a
   /// billboard: 30dp overflowed the design and the date line had to be shrunk to match.
   static TextStyle get pageTitle => TextStyle(
         fontSize: 20,
-        fontWeight: FontWeight.w800,
+        fontWeight: switch (AppColors.themeStyle) {
+          AppThemeStyle.retro => FontWeight.w700,
+          AppThemeStyle.paper => FontWeight.w500,
+          AppThemeStyle.minimal => FontWeight.w700,
+          AppThemeStyle.classic => FontWeight.w800,
+        },
         height: 1.2,
         letterSpacing: -0.2,
+        fontFamily: _titleFamily,
         color: AppColors.ink,
       );
 
   /// The date line under the title: 14dp and as heavy as the title, per the design.
   static TextStyle get pageSubtitle => TextStyle(
         fontSize: 14,
-        fontWeight: FontWeight.w800,
+        fontWeight: switch (AppColors.themeStyle) {
+          AppThemeStyle.retro => FontWeight.w600,
+          AppThemeStyle.paper => FontWeight.w400,
+          AppThemeStyle.minimal => FontWeight.w400,
+          AppThemeStyle.classic => FontWeight.w800,
+        },
         height: 1.35,
+        fontFamily: _titleFamily,
         color: AppColors.ink,
       );
 
   static TextStyle get groupHeader => TextStyle(
         fontSize: 16,
-        fontWeight: FontWeight.w400,
+        fontWeight: switch (AppColors.themeStyle) {
+          AppThemeStyle.retro => FontWeight.w600,
+          AppThemeStyle.paper => FontWeight.w400,
+          AppThemeStyle.minimal => FontWeight.w500,
+          AppThemeStyle.classic => FontWeight.w400,
+        },
+        fontFamily: _titleFamily,
         color: AppColors.inkMeta,
       );
 
   /// A card is 345×66, so the title has to fit in a ~20dp line: 17/w600, with a
   /// 13dp meta line underneath.
   static TextStyle get cardTitle => TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
+        fontSize: AppColors.themeStyle == AppThemeStyle.classic ? 17 : 16,
+        fontWeight: switch (AppColors.themeStyle) {
+          AppThemeStyle.retro => FontWeight.w600,
+          AppThemeStyle.paper => FontWeight.w500,
+          AppThemeStyle.minimal => FontWeight.w600,
+          AppThemeStyle.classic => FontWeight.w600,
+        },
         height: 1.2,
+        fontFamily: _titleFamily,
         color: AppColors.ink,
       );
 
   static TextStyle get cardMeta => TextStyle(
-        fontSize: 13,
+        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 12 : 13,
         fontWeight: FontWeight.w400,
         height: 1.3,
         color: AppColors.inkMeta,
@@ -373,7 +592,7 @@ class AppText {
 
   /// Body copy in sheets and settings: 14, with 16 for section leads.
   static TextStyle get body => TextStyle(
-        fontSize: 14,
+        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 13 : 14,
         fontWeight: FontWeight.w400,
         height: 1.45,
         color: AppColors.ink,
@@ -381,13 +600,17 @@ class AppText {
 
   static TextStyle get bodyStrong => TextStyle(
         fontSize: 16,
-        fontWeight: FontWeight.w600,
+        fontWeight: switch (AppColors.themeStyle) {
+          AppThemeStyle.paper => FontWeight.w500,
+          _ => FontWeight.w600,
+        },
+        fontFamily: _titleFamily,
         color: AppColors.ink,
       );
 
   /// Field text inside white (raised) inputs.
   static TextStyle get field => TextStyle(
-        fontSize: 15,
+        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 14 : 15,
         fontWeight: FontWeight.w400,
         color: AppColors.ink,
       );
@@ -468,9 +691,20 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
             BorderRadius.vertical(top: Radius.circular(AppRadius.sheetRadius)),
       ),
     ),
-    textTheme: base.textTheme.apply(
+    // 复古：整套文字默认走衬线（和 AppText 的标题衬线保持一致）。另外三套
+    // 保持系统无衬线，避免「换个主题字都变了」的轻浮感。
+    textTheme: (AppColors.themeStyle == AppThemeStyle.retro
+            ? base.textTheme.apply(fontFamily: 'serif')
+            : base.textTheme)
+        .apply(
       bodyColor: AppColors.ink,
       displayColor: AppColors.ink,
+    ),
+    // 输入框的底色 / 提示色也跟随整体风格；自定义的 `_WhiteField` 等仍然自己
+    // 画底，系统日期选择器里的输入框则吃这一份。
+    inputDecorationTheme: InputDecorationTheme(
+      fillColor: AppColors.controlFill,
+      hintStyle: TextStyle(color: AppColors.inkTertiary),
     ),
   );
 }
@@ -547,18 +781,29 @@ class AppGap {
 ///
 /// 全应用的盒子（清单卡片、搜索框、快捷添加、选中日程、按钮、弹窗）都从这里取，
 /// 保证同一个屏幕上不会出现 8、12、18 三种弧度。用户可以在设置里调 [base]，
-/// 默认 8——比 18 更"卡片"，也更贴近系统控件的观感。
+/// 默认 16——比 18 更"卡片"，也更贴近系统控件的观感。
+///
+/// 四套整体主题各有自己的弧度：默认跟随用户设置；复古约 10、纸张约 12、
+/// 简洁约 6。用户设置的值原样保留在 [base] 里，换回默认主题就恢复。
 class AppRadius {
   AppRadius._();
 
-  /// 基准弧度，用户可调（设置 → 圆角）。
-  static double base = 8;
+  /// 基准弧度（默认主题下用户可调，设置 → 圆角）。默认 16。
+  static double base = 16;
+
+  /// 当前风格实际生效的圆角。
+  static double get radius => switch (AppColors.themeStyle) {
+        AppThemeStyle.retro => 10,
+        AppThemeStyle.paper => 12,
+        AppThemeStyle.minimal => 6,
+        AppThemeStyle.classic => base,
+      };
 
   /// 大块：卡片、面板、弹窗。
-  static BorderRadius get card => BorderRadius.circular(base);
+  static BorderRadius get card => BorderRadius.circular(radius);
 
   /// 控件：输入框、按钮、标签页。
-  static BorderRadius get control => BorderRadius.circular(base);
+  static BorderRadius get control => BorderRadius.circular(radius);
 
   /// 小到不需要跟着变的东西：圆形头像、徽标。
   static BorderRadius get pill => BorderRadius.circular(999);
@@ -572,7 +817,7 @@ class AppRadius {
   static BorderRadius get sheet => BorderRadius.circular(sheetRadius);
 
   /// [sheet] 的数值形式：给只吃数字的地方用（`GlassSurface`、Material 边框）。
-  static double get sheetRadius => base;
+  static double get sheetRadius => radius;
 }
 
 /// 卡片上那几个「必须一致」的尺寸。
@@ -674,7 +919,7 @@ class AppMetrics {
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.system);
 
 /// 圆角变了要重建整棵树，颜色/边框才会跟着换。
-final ValueNotifier<double> appRadius = ValueNotifier(8);
+final ValueNotifier<double> appRadius = ValueNotifier(16);
 
 /// 本地存的字符串 → 主题模式。读不到就当跟随系统。
 ThemeMode themeModeFromPrefs(String? value) => switch (value) {

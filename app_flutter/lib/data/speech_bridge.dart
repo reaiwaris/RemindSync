@@ -30,6 +30,8 @@ class SpeechBridge {
 
   /// 挂一个监听。返回的函数用来取消挂载。
   static void Function() listen(void Function(SpeechEvent) onEvent) {
+    // 没有原生识别器（Web / iOS）：不挂通道，返回一个空的取消函数。
+    if (!PlatformCaps.supportsSpeechRecognition) return () {};
     _listener = onEvent;
     channel.setMethodCallHandler(_handle);
     return () {
@@ -100,6 +102,7 @@ class SpeechBridge {
 
   /// 停止识别，但保留已经听到的内容（会推一条 `final`）。
   static Future<void> stop() async {
+    if (!PlatformCaps.supportsSpeechRecognition) return;
     try {
       await channel.invokeMethod<void>('stop');
     } on Object catch (error) {
@@ -109,6 +112,7 @@ class SpeechBridge {
 
   /// 取消识别，已听到的内容作废（不会推 `final`）。
   static Future<void> cancel() async {
+    if (!PlatformCaps.supportsSpeechRecognition) return;
     try {
       await channel.invokeMethod<void>('cancel');
     } on Object catch (error) {

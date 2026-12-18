@@ -4,11 +4,15 @@ import 'package:image_picker/image_picker.dart';
 import '../data/ai_client.dart';
 import '../data/ai_config.dart';
 import '../data/file_bridge.dart';
+import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
+import '../model/folders.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'adaptive.dart';
+import 'app_icons.dart';
 import 'background.dart';
+import 'folder_picker.dart';
 import 'haptics.dart';
 import 'reminder_picker.dart';
 import 'ai_review_sheet.dart';
@@ -31,6 +35,7 @@ class ComposerSheet extends StatefulWidget {
     super.key,
     required this.task,
     required this.lists,
+    this.folderIcons = const <String, String>{},
     this.onSave,
     this.onDelete,
     this.autofocus = false,
@@ -45,6 +50,9 @@ class ComposerSheet extends StatefulWidget {
   final TaskItem task;
 
   final List<String> lists;
+
+  /// 文件夹名 → 手动选的图标 id（给文件夹选择器画图标用；没有就按名字识别）。
+  final Map<String, String> folderIcons;
 
   /// 保存。传进来的就是准备落库的那一条。
   final ValueChanged<TaskItem>? onSave;
@@ -115,8 +123,32 @@ class _ComposerSheetState extends State<ComposerSheet> {
   };
   late bool _strong = widget.task.strongReminder;
 
-  late final String _list = widget.task.listName ??
-      (widget.lists.isNotEmpty ? widget.lists.first : tr('收件箱'));
+  /// 任务的文件夹（界面上叫「文件夹」，数据层还是 `listName`）。
+  ///
+  /// 新任务默认落到「默认文件夹」；用户没手选时，标题能认出类目就预选到
+  /// 同类的文件夹（识别不到就还是默认文件夹）。
+  late String _list;
+
+  /// 用户自己手动选过文件夹：之后标题怎么改都不再替他换。
+  bool _folderTouched = false;
+
+  /// 按标题识别出来的推荐文件夹；null = 没有推荐。
+  String? _suggestedFolder;
+
+  /// 「默认文件夹」；如果清单里暂时没有它，就退回第一个/常量。
+  String get _fallbackFolder {
+    if (widget.lists.contains(kDefaultFolderName)) return kDefaultFolderName;
+    if (widget.lists.isNotEmpty) return widget.lists.first;
+    return kDefaultFolderName;
+  }
+
+  /// 这是一个**新建**、且还没有文件夹的任务吗？
+  ///
+  /// 只有这种才按标题智能推荐：编辑一条已经没有 folder 的老任务时，不能因为
+  /// 它标题里有「开会」就自动把它搬去「工作」——用户只是点开看一眼。
+  /// 新建弹层没有删除按钮（`onDelete == null`），编辑弹层才有。
+  bool get _canRecommend =>
+      widget.onDelete == null && (widget.task.listName?.trim() ?? '').isEmpty;
 
   /// 认完之后剩下的标题、备注。
   String _title = '';
@@ -140,6 +172,19 @@ class _ComposerSheetState extends State<ComposerSheet> {
     _title = widget.task.title;
     _notes = widget.task.notes ?? '';
     _tags = [...widget.task.tags];
+    // 新建任务（没有 listName）：默认落默认文件夹；标题能认出类目就预选到
+    // 同类文件夹。编辑已有任务时保持它原来的文件夹不动。
+    final preset = widget.task.listName?.trim() ?? '';
+    if (preset.isNotEmpty) {
+      _list = preset;
+    } else {
+      _list = _fallbackFolder;
+      if (_canRecommend) {
+        _suggestedFolder =
+            FolderIcons.suggestFolder(widget.task.title, widget.lists);
+        if (_suggestedFolder != null) _list = _suggestedFolder!;
+      }
+    }
     final initial = widget.task.title.trim();
     if (initial.isNotEmpty) {
       // 标题里本来就带着时间的话，先认一遍，时间按钮一打开就是对的。
@@ -216,6 +261,13 @@ class _ComposerSheetState extends State<ComposerSheet> {
       // 是标题里那几个井号。两边都要留着：原有的 + 刚认出来的。
       final fromTitle = parsed.tags.where((t) => !_removedTags.contains(t));
       _tags = _merge(widget.task.tags, fromTitle.toList());
+      // 新任务、用户还没手动选过文件夹：标题能认出类目就预选到同类文件夹，
+      // 认不出就回到默认文件夹（不瞎猜）。
+      if (!_folderTouched && _canRecommend) {
+        final suggestion = FolderIcons.suggestFolder(value.title, widget.lists);
+        _suggestedFolder = suggestion;
+        _list = suggestion ?? _fallbackFolder;
+      }
     });
   }
 
@@ -305,6 +357,94 @@ class _ComposerSheetState extends State<ComposerSheet> {
 
   static String _priorityKeyOf(Priority priority) =>
       kPriorityLabels.entries.firstWhere((e) => e.value == priority).key;
+
+  /// 选文件夹：一列可选，推荐的那一项带一颗「推荐」小标。
+  Future<void> _pickFolder() async {
+    Haptics.select();
+    final picked = await showFolderPickerSheet(
+      context,
+      folders: widget.lists,
+      current: _list,
+      recommended: _suggestedFolder,
+      icons: widget.folderIcons,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _folderTouched = true;
+      _list = picked;
+      // 用户自己定了，就不再挂着「建议」的提示。
+      _suggestedFolder = null;
+    });
+  }
+
+  /// 文件夹那一行：当前文件夹的胶囊 + （识别出时）「建议文件夹：…」。
+  Widget _folderRow() {
+    if (widget.lists.isEmpty) return const SizedBox.shrink();
+    final display = _list == kDefaultFolderName ? tr(kDefaultFolderName) : _list;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Flexible(
+            child: InkWell(
+              key: const Key('composer_folder'),
+              onTap: _pickFolder,
+              borderRadius: AppRadius.control,
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: AppRadius.control,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(
+                      AppIcons.folder,
+                      size: 15,
+                      color: AppColors.inkSecondary,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        display,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 16,
+                      color: AppColors.inkTertiary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_suggestedFolder != null) ...[
+            const SizedBox(width: AppGap.gapSm),
+            Flexible(
+              child: Text(
+                tr('建议文件夹：{name}', args: {'name': _suggestedFolder!}),
+                key: const Key('composer_folder_hint'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: AppColors.inkMeta),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   /* ---------------------------------------------------------------- */
   /* 存下来                                                              */
@@ -533,6 +673,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
                           : null,
                     ),
                     if (widget.showTagChips) _tagChips(),
+                    _folderRow(),
                   ],
                 ),
               ),
@@ -693,8 +834,11 @@ class _ComposerSheetState extends State<ComposerSheet> {
       },
       itemBuilder: (context) => [
         _aiMenuItem('photo', Icons.image_rounded, tr('照片识别')),
-        _aiMenuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
-        _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
+        // 浏览器里 image_picker 只支持相册选图；任意文件选择走的是原生桥。
+        if (PlatformCaps.supportsCamera)
+          _aiMenuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
+        if (PlatformCaps.supportsFilePicker)
+          _aiMenuItem('file', Icons.attach_file_rounded, tr('文件识别')),
       ],
     );
   }

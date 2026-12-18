@@ -1,12 +1,12 @@
 import 'dart:convert';
 import '../data/appearance_sync.dart';
 import '../l10n/app_locale.dart';
-import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart' show Sha256;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show parseHttpDate;
 
 import '../crdt/hlc.dart';
 import '../crdt/merge.dart';
@@ -58,12 +58,31 @@ class SyncDevice {
 /// The desktop client reads the user agent; a phone knows its own platform
 /// without asking anybody.
 String detectPlatform() {
-  if (Platform.isAndroid) return 'android';
-  if (Platform.isIOS) return 'ios';
-  if (Platform.isMacOS) return 'macos';
-  if (Platform.isWindows) return 'windows';
-  if (Platform.isLinux) return 'linux';
+  // Web 上 defaultTargetPlatform 跟着宿主系统走（Android Chrome 会报 Android），
+  // 这里要写的是「客户端是什么平台」，所以先判 kIsWeb。
+  if (kIsWeb) return 'web';
+  if (defaultTargetPlatform == TargetPlatform.android) return 'android';
+  if (defaultTargetPlatform == TargetPlatform.iOS) return 'ios';
+  if (defaultTargetPlatform == TargetPlatform.macOS) return 'macos';
+  if (defaultTargetPlatform == TargetPlatform.windows) return 'windows';
+  if (defaultTargetPlatform == TargetPlatform.linux) return 'linux';
   return 'unknown';
+}
+
+/// 浏览器里的请求被跨域策略拦下了吗。
+///
+/// 浏览器 XHR / fetch 在服务端没给 `Access-Control-Allow-Origin` 时不会告诉
+/// 我们「状态码 0」以外的任何东西，Dart 侧只能看到这些英文串。手机端不存在
+/// 这个问题，所以单独认出来，给用户一句能看懂的提示，而不是一串网络错误。
+bool isBrowserCorsFailure(Object error) {
+  final text = error.toString();
+  return text.contains('XMLHttpRequest error') ||
+      text.contains('Failed to fetch') ||
+      text.contains('Cross-Origin') ||
+      text.contains('CORS') ||
+      text.contains('FetchError') ||
+      text.contains('NetworkError when attempting to fetch') ||
+      text.contains('Load failed');
 }
 
 /// The file names in a WebDAV `207 Multistatus` body.
@@ -110,6 +129,9 @@ List<String> parseDavNames(String xml, String folderName) {
 /// Naming the real cause saves a round trip.
 String describeNetworkError(Object error) {
   final text = error.toString();
+  if (isBrowserCorsFailure(error)) {
+    return tr('浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步');
+  }
   if (text.contains('Failed host lookup') || text.contains('errno = 7')) {
     return tr('域名解析失败。这台设备可能没联网，或系统没给这个应用联网权限。');
   }
@@ -203,6 +225,25 @@ class ManifestConflict implements Exception {
   String toString() => message;
 }
 
+/// 网盘在限流（429 / 503）。
+///
+/// 以前这些状态码只被翻成一句 `StateError('...HTTP 503')`，上层靠字符串里的
+/// 「503」认出来，于是服务器给的 `Retry-After` 被整个丢掉，只能一律等 30 分钟。
+/// 把状态码和 `Retry-After` 一起带上来：冷却可以按服务器说的时长来，而不是拍脑袋。
+class SyncThrottled implements Exception {
+  const SyncThrottled(this.statusCode, {this.retryAfter, this.message});
+
+  final int statusCode;
+
+  /// 服务器在 `Retry-After` 里要求等多久（秒数或 HTTP 日期）。没有就是 null。
+  final Duration? retryAfter;
+
+  final String? message;
+
+  @override
+  String toString() => message ?? 'HTTP $statusCode';
+}
+
 /// Build one line of the self-check.
 SyncProbeStep _step(String label, bool ok, String detail) =>
     (label: label, ok: ok, detail: detail);
@@ -292,14 +333,44 @@ class SyncEngine {
   /// Reset at the start of every pass; the UI shows it next to the counts.
   String? lastWarning;
 
-  /// 这一轮同步最后写下去的那份 `manifest.bin` 的指纹。
+  /// 这一轮同步结束时，网盘上那份 `manifest.bin` 的指纹。
   ///
   /// 「轻量检查」拿它当基线：下一次 `GET manifest.bin` 得到同样的指纹，就说明
-  /// 这一轮之后没人动过索引，不需要再同步。同步没有真正写过 manifest（例如
-  /// 配置不全提前返回）时保持 null。
+  /// 这一轮之后没人动过索引，不需要再同步。这一轮什么都没推时不会重写
+  /// manifest（省一个 PUT），这时它就是这一轮**读回来**的那份的指纹；
+  /// 只有配置不全提前返回 / 中途抛错时保持 null。
   ManifestMark? lastWrittenManifestMark;
 
-  http.Client get _http => client ?? http.Client();
+  /// 默认客户端只建一次并在整个引擎里复用。
+  ///
+  /// 以前 `client ?? http.Client()` 每发一个请求就新建一个客户端：一次完整
+  /// 同步的六七次请求就是六七条 TCP/TLS 连接，连接复用没了，网盘看到的还是
+  /// 一串陌生的短连接，更容易被当成异常流量。连接复用本身不省请求数，但省
+  /// 握手，也让「轻量检查」真的只有一个请求的开销。
+  late final http.Client _ownedClient = http.Client();
+  http.Client get _http => client ?? _ownedClient;
+
+  /// 从响应头里读 `Retry-After`（秒数或 HTTP 日期），读不出来就是 null。
+  static Duration? retryAfterOf(Map<String, String> headers) {
+    final raw = headers['retry-after']?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final seconds = int.tryParse(raw);
+    if (seconds != null) {
+      return seconds > 0 ? Duration(seconds: seconds) : null;
+    }
+    try {
+      final at = parseHttpDate(raw);
+      final wait = at.toUtc().difference(DateTime.now().toUtc());
+      return wait > Duration.zero ? wait : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  SyncThrottled _throttled(
+          int code, Map<String, String> headers, String message) =>
+      SyncThrottled(code,
+          retryAfter: retryAfterOf(headers), message: message);
 
   Map<String, String> get _auth {
     final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
@@ -632,6 +703,13 @@ class SyncEngine {
     if (response.statusCode == 401) {
       throw StateError(tr('网盘账号或应用密码不正确（401）'));
     }
+    if (response.statusCode == 429 || response.statusCode == 503) {
+      throw _throttled(
+          response.statusCode,
+          response.headers,
+          tr('读取 manifest 失败：HTTP {code}',
+              args: {'code': '${response.statusCode}'}));
+    }
     if (response.statusCode != 200) {
       throw StateError(tr('读取 manifest 失败：HTTP {code}',
           args: {'code': '${response.statusCode}'}));
@@ -645,11 +723,32 @@ class SyncEngine {
     return base64Url.encode(hash.bytes);
   }
 
+  /// 读回来的那份 manifest 的指纹。
+  ///
+  /// 一轮什么都没变的同步不会再写 manifest（省掉一个 PUT），这时它拿这份读回
+  /// 来的指纹当基线交给轻量检查，和「写下去之后算一遍」是同一个值。
+  ManifestMark? _readMark;
+
+  /// 推送阶段撞上的第一个限流（429 / 503）。
+  ///
+  /// `_publish` 要返回「这条推没推上去」，以前 429/503 也只是 `false`，于是
+  /// 循环继续把剩下的任务一条条 PUT 一遍——限流的时候最不该做的就是接着敲。
+  /// 记在这里，循环看到它就停，等 manifest 处理完再把它抛给上层冷却。
+  SyncThrottled? _pushThrottle;
+
   Future<Map<String, dynamic>?> _readManifest() async {
     final response = await _http.get(_uri(manifestPath), headers: _auth);
     if (response.statusCode == 404) {
       _manifest = (manifest: null, etag: null);
+      _readMark = null;
       return null;
+    }
+    if (response.statusCode == 429 || response.statusCode == 503) {
+      throw _throttled(
+          response.statusCode,
+          response.headers,
+          tr('读取 manifest 失败：HTTP {code}',
+              args: {'code': '${response.statusCode}'}));
     }
     if (response.statusCode != 200) {
       throw StateError(tr('读取 manifest 失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
@@ -668,8 +767,10 @@ class SyncEngine {
           await Envelope.open(key: contentKey, envelope: response.bodyBytes);
       parsed = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
       _manifest = (manifest: parsed, etag: response.headers['etag']);
+      _readMark = ManifestMark(await manifestDigest(response.bodyBytes));
     } on Object {
       _manifest = (manifest: null, etag: null);
+      _readMark = null;
       lastWarning = tr('网盘上有一份别的同步密钥写的索引，已当作空的，并重新上传');
       return null;
     }
@@ -694,6 +795,13 @@ class SyncEngine {
     );
     if (response.statusCode == 412) {
       throw ManifestConflict(tr('另一个设备刚改过 manifest'));
+    }
+    if (response.statusCode == 429 || response.statusCode == 503) {
+      throw _throttled(
+          response.statusCode,
+          response.headers,
+          tr('写入 manifest 失败：HTTP {code}',
+              args: {'code': '${response.statusCode}'}));
     }
     if (response.statusCode >= 300) {
       throw StateError(tr('写入 manifest 失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
@@ -764,6 +872,15 @@ class SyncEngine {
       }
       if (code == 403) {
         throw StateError(tr('服务器拒绝了这个账号（403）：应用密码要在网盘的「安全选项」里打开 WebDAV 权限'));
+      }
+      if (code == 429 || code == 503) {
+        throw _throttled(
+            code,
+            response.headers,
+            path.isEmpty
+                ? tr('创建同步目录失败：HTTP {code}', args: {'code': '$code'})
+                : tr('创建同步目录失败（{path}）：HTTP {code}',
+                    args: {'path': path, 'code': '$code'}));
       }
       if (code >= 300) {
         throw StateError(path.isEmpty
@@ -846,13 +963,18 @@ class SyncEngine {
       return SyncOutcome(pulled: 0, pushed: 0, message: tr('请先在设置里填写网盘信息'));
     }
     lastWarning = null;
-
-    // Before anything else: a fresh account has no folder yet, and a PUT into one
-    // would be rejected.
-    await ensureFolders();
+    lastWrittenManifestMark = null;
+    _pushThrottle = null;
 
     // 1. The remote manifest says which operations live on the drive.
     final remote = await _readManifest();
+    // 目录只在「连 manifest 都还没有」时才去建（MKCOL × 3）。
+    //
+    // 以前每一轮完整同步都先发 3 个 MKCOL：目录早就在了，服务器只会回 405，
+    // 却仍然是 3 个计入限额的请求。现在 manifest 能读到，说明目录早就在；
+    // 读不到（首次 / 目录被删）才建，建完再继续。这样一轮「什么都没变」
+    // 的同步只剩一个 GET。
+    if (remote == null) await ensureFolders();
     _index.clear();
     if (remote != null) {
       final remoteIndex = remote['oplogIndex'];
@@ -931,14 +1053,18 @@ class SyncEngine {
       // 会进入 30 分钟冷却，而不是继续在这里敲。
       if (response.statusCode == 429 || response.statusCode == 503) {
         await _saveAppliedOps(_applied);
-        throw StateError(tr(
-          'HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）',
-          args: {
-            'code': '${response.statusCode}',
-            'got': '${_applied.length}',
-            'total': '${_index.length}',
-          },
-        ));
+        throw _throttled(
+          response.statusCode,
+          response.headers,
+          tr(
+            'HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）',
+            args: {
+              'code': '${response.statusCode}',
+              'got': '${_applied.length}',
+              'total': '${_index.length}',
+            },
+          ),
+        );
       }
       if (response.statusCode != 200) {
         missingFiles += 1;
@@ -1041,43 +1167,57 @@ class SyncEngine {
           }
         }
       }
+      // 这个 PUT 撞上限流：别再对剩下的任务一个个敲门了，收手去冷却。
+      if (_pushThrottle != null) break;
     }
 
     // 3b. Tasks deleted here: the row is gone but the document is still there.
     //     A `deleted` patch tells the other devices to delete it as well.
-    final knownIds = tasks.map((task) => task.id).toSet();
-    for (final docId in await store.loadDocumentIds()) {
-      final taskId = docId.replaceFirst(RegExp(r'^t:'), '');
-      if (knownIds.contains(taskId)) continue;
-      final doc = await _loadDoc(docId);
-      if (doc == null || doc.values['deleted'] == true) continue;
-      final stamp = clock.tick();
-      if (await _publish(
-        docId: docId,
-        patches: [FieldPatch(key: 'deleted', value: true, hlc: stamp)],
-        stamp: stamp,
-      )) {
-        pushed += 1;
-      }
-    }
-    // 3c. 外观偏好：一条 `s:prefs` 文档，只装颜色/毛玻璃/圆角这些数字。
-    //     照片不进去（几 MB 的 JPEG 会把网盘额度吃光）。
-    try {
-      final docId = AppearanceSync.docId;
-      final doc = await _loadDoc(docId);
-      final json = AppearanceSync.fingerprint();
-      if (doc?.values['json'] != json) {
+    if (_pushThrottle == null) {
+      final knownIds = tasks.map((task) => task.id).toSet();
+      for (final docId in await store.loadDocumentIds()) {
+        // 只处理任务的文档。以前这里把 `s:prefs`（外观偏好）也当成「任务被删了」：
+        // 它不在 tasks 里，于是每台设备第一次同步后都会多推一条
+        // `deleted: true` 到偏好文档上——多一个 PUT oplog、多一次 manifest 重写，
+        // 偏好文档还平白多出一个墓碑字段。
+        if (!docId.startsWith('t:')) continue;
+        final taskId = docId.substring(2);
+        if (knownIds.contains(taskId)) continue;
+        final doc = await _loadDoc(docId);
+        if (doc == null || doc.values['deleted'] == true) continue;
         final stamp = clock.tick();
         if (await _publish(
           docId: docId,
-          patches: [FieldPatch(key: 'json', value: json, hlc: stamp)],
+          patches: [FieldPatch(key: 'deleted', value: true, hlc: stamp)],
           stamp: stamp,
         )) {
           pushed += 1;
         }
+        if (_pushThrottle != null) break;
       }
-    } catch (error) {
-      debugPrint('prefs push failed: $error');
+    }
+    // 3c. 外观偏好：一条 `s:prefs` 文档，只装颜色/毛玻璃/圆角这些数字。
+    //     照片不进去（几 MB 的 JPEG 会把网盘额度吃光）。
+    if (_pushThrottle == null) {
+      try {
+        final docId = AppearanceSync.docId;
+        final doc = await _loadDoc(docId);
+        final json = AppearanceSync.fingerprint();
+        if (doc?.values['json'] != json) {
+          final stamp = clock.tick();
+          if (await _publish(
+            docId: docId,
+            patches: [FieldPatch(key: 'json', value: json, hlc: stamp)],
+            stamp: stamp,
+          )) {
+            pushed += 1;
+          }
+        }
+      } catch (error) {
+        // 限流要交给上层去冷却，不能当「外观没推上去」吞掉。
+        if (_pushThrottle != null) rethrow;
+        debugPrint('prefs push failed: $error');
+      }
     }
 
     await _saveAppliedOps(_applied);
@@ -1101,7 +1241,22 @@ class SyncEngine {
     // 清单文档（l:）不再推送：清单已经从应用里移除，继续同步它们只会
     // 多出若干次 PROPFIND/PUT，让坚果云更容易回 503。
 
-    await _writeManifestMerged(manifest);
+    // 4. 只有「这一轮确实多了操作」或「网盘上还没有 manifest」才写。
+    //
+    // 以前无条件 PUT 一次：什么都没变的一轮也要 GET manifest + PUT manifest，
+    // 服务器上的 version/updatedAt 每次都被 refreshed。现在没有本机推送就
+    // 跳过 PUT，把读回来的那份指纹直接当作下一轮轻量检查的基线——内容没变，
+    // 基线本来就是它。省下的这个 PUT 是「小数据也很快限流」的主要来源之一。
+    final needsManifest = remote == null || pushed > 0;
+    if (needsManifest) {
+      await _writeManifestMerged(manifest);
+    } else {
+      final read = _readMark;
+      if (read != null) lastWrittenManifestMark = read;
+    }
+    // 推的时候撞了限流：本轮能做的已经做完（成功的那些已经落盘、manifest
+    // 也尽量补齐），现在把限流抛给上层去冷却，而不是继续敲别的任务。
+    if (_pushThrottle != null) throw _pushThrottle!;
 
     final warning = lastWarning;
     return SyncOutcome(
@@ -1152,6 +1307,15 @@ class SyncEngine {
       headers: {..._auth, 'content-type': 'application/octet-stream'},
       body: sealed,
     );
+    if (response.statusCode == 429 || response.statusCode == 503) {
+      _pushThrottle ??= _throttled(
+          response.statusCode,
+          response.headers,
+          // 这个异常由 `SyncController` 翻成「限流中，稍后再试」；这里只保留
+          // 协议信号（状态码 / Retry-After），不放中文文案。
+          'HTTP ${response.statusCode}');
+      return false;
+    }
     if (response.statusCode >= 300) return false;
 
     _index[op.id] = {

@@ -656,4 +656,16 @@ final Map<String, String> settingsEn = {
   // —— 限流时的提示 ——
   'HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）':
       'HTTP {code} (the drive is rate-limiting; {got}/{total} pulled, will resume later)',
+  // —— 整体主题 / 点击卡片完成 ——
+  '主题样式': 'Theme style',
+  '换一套整体样式：底色、卡片、字体、描边和圆角一起变':
+      'Change the whole look: page, cards, type, borders and corners together',
+  '默认': 'Default',
+  '复古': 'Retro',
+  '纸张': 'Paper',
+  '简洁': 'Minimal',
+  '点击卡片完成': 'Tap a card to complete',
+  '打开后点一下任务卡就能完成；关闭时只能用左右滑动':
+      'When on, tapping a task card completes it; when off, only swiping does',
+  '强提醒震动频率': 'Strong reminder vibration pattern',
 };

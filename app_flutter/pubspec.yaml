@@ -1,7 +1,7 @@
 name: remindsync
 description: RemindSync 鈥?encrypted reminders, mirrored to your own WebDAV drive.
 publish_to: 'none'
-version: 1.86.63+1947
+version: 1.86.64+1948
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -37,6 +37,18 @@ dependencies:
   pointycastle: ^3.9.1
   image_picker: ^1.2.4
   path_provider: ^2.1.6
+  # Web: SQLite compiled to WebAssembly, databases stored in IndexedDB.
+  # TaskStore switches the sqflite factory to this on the web (database_factory_web.dart);
+  # web/sqlite3.wasm and web/sqflite_sw.js come from `dart run sqflite_common_ffi_web:setup`.
+  sqflite_common_ffi_web: ^1.3.2
+  # Web cannot import dart:io: parse Retry-After HTTP dates (was HttpDate.parse)
+  # with the pure-Dart parser already used by package:http.
+  http_parser: ^4.1.3
+  # Web: pure-Dart GZip decoder for incoming gzip-compressed envelopes
+  # (phones/desktop keep using dart:io's gzip).
+  archive: ^4.7.1
+  # Web: browser APIs without dart:html (opening links in a new tab).
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4

@@ -1,17 +1,18 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../data/appearance_sync.dart';
 import '../data/license.dart';
+import '../data/platform_caps.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
+import 'background_image.dart';
+import 'background_storage.dart';
 import 'theme.dart';
 
 /// 自定义背景：用户从相册选一张图，自己缩放/挪位置，整个应用垫在它上面。
@@ -87,13 +88,19 @@ class AppBackground extends ChangeNotifier {
   double get imageLuminance => _imageLuminance;
 
   Future<void> load() async {
+    // 网页版没有可写的应用目录：不读本地路径，也不把旧值当背景。
+    if (!PlatformCaps.supportsCustomBackground || !supportsBackgroundStorage) {
+      _path = null;
+      notifyListeners();
+      return;
+    }
     try {
       _path = await PrefsBackend.read(_pathKey);
       if (!enabled) {
         notifyListeners();
         return;
       }
-      if (!File(_path!).existsSync()) {
+      if (!await backgroundFileExists(_path!)) {
         // 文件被系统清掉了：当作没有背景，不留半张黑图。
         _path = null;
         await PrefsBackend.write(_pathKey, '');
@@ -126,10 +133,9 @@ class AppBackground extends ChangeNotifier {
 
   /// 把图片缩成 1×1 读一个像素，就知道整体亮不亮——比逐像素扫快得多。
   Future<void> _measureLuminance() async {
-    final file = File(_path ?? '');
-    if (!file.existsSync()) return;
+    final bytes = await backgroundReadBytes(_path ?? '');
+    if (bytes == null) return;
     try {
-      final bytes = await file.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1, targetHeight: 1);
       final frame = await codec.getNextFrame();
       final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -146,6 +152,10 @@ class AppBackground extends ChangeNotifier {
 
   /// 从相册选一张，拷贝进应用目录并立刻生效。
   Future<bool> pickFromGallery() async {
+    // Web 上背景功能整体隐藏；这里再兜一道，避免任何调用路径去碰文件系统。
+    if (!PlatformCaps.supportsCustomBackground || !supportsBackgroundStorage) {
+      return false;
+    }
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       // 4K 以内足够铺满手机屏，再大只是白占内存。
@@ -154,28 +164,19 @@ class AppBackground extends ChangeNotifier {
       imageQuality: 88,
     );
     if (picked == null) return false;
-    final dir = await getApplicationDocumentsDirectory();
     // 每次换图都写一个新文件名：`Image.file` 按路径缓存，路径不变就会一直
     // 显示上一张（用户「换了一张还是旧图」就是这个原因）。
-    final target = File(
-      '${dir.path}/background-${DateTime.now().millisecondsSinceEpoch}.jpg',
-    );
+    final target = await backgroundSaveImage(await picked.readAsBytes());
     final previous = _path;
-    await target.writeAsBytes(await picked.readAsBytes(), flush: true);
-    _path = target.path;
+    _path = target;
     await _measureLuminance();
     if (previous != null && previous.isNotEmpty) {
-      try {
-        await FileImage(File(previous)).evict();
-        final old = File(previous);
-        if (old.existsSync()) await old.delete();
-      } on Object {
-        // 旧文件删不掉就算了，不影响新图。
-      }
+      await backgroundEvict(previous);
+      await backgroundDelete(previous);
     }
     _scale = 1;
     _offset = Offset.zero;
-    await PrefsBackend.write(_pathKey, target.path);
+    await PrefsBackend.write(_pathKey, target);
     await _saveTransform();
     notifyListeners();
     return true;
@@ -276,8 +277,8 @@ class BackgroundLayer extends StatelessWidget {
                   scale: bg.scale,
                   child: Transform.translate(
                     offset: bg.offset,
-                    child: Image.file(
-                      File(bg.effectivePath!),
+                    child: backgroundImage(
+                      bg.effectivePath!,
                       fit: BoxFit.cover,
                       width: size.width,
                       height: size.height,
@@ -285,7 +286,6 @@ class BackgroundLayer extends StatelessWidget {
                           (size.width * MediaQuery.devicePixelRatioOf(context))
                               .round(),
                       gaplessPlayback: true,
-                      filterQuality: FilterQuality.low,
                       errorBuilder: (context, _, __) =>
                           ColoredBox(color: AppColors.page),
                     ),
@@ -344,6 +344,7 @@ class GlassSurface extends StatelessWidget {
     this.showBorder = true,
     this.elevation = 0,
     this.shadowColor,
+    this.frost = false,
   });
 
   final Widget child;
@@ -374,10 +375,24 @@ class GlassSurface extends StatelessWidget {
   /// 投影颜色（默认用 Material 的那一档）。
   final Color? shadowColor;
 
+  /// 「遮布」磨砂：**没有自定义背景图时**，在底栏后面垫一层模糊 + 半透明底，
+  /// 列表滚到栏底下会被糊掉，而不是硬生生撞在栏上。
+  ///
+  /// 用户一旦设置了背景图，这层遮布就要去掉——底栏只留半透明底，让照片透出来
+  /// （那时再叠模糊会把用户挑的图糊成一块，也白白多一层图层）。
+  ///
+  /// 这个开关只给底部栏 / 侧栏用；卡片和弹窗的磨砂逻辑不变。
+  final bool frost;
+
   @override
   Widget build(BuildContext context) {
     final bg = AppBackground.instance;
-    final fill = color ?? AppColors.surfaceRaised;
+    final baseFill = color ?? AppColors.surfaceRaised;
+    // 默认状态下栏底是放在列表上面的「白板」：变成半透明，后面的模糊才看得见。
+    // 有背景图时不走这一支（那时底色本来就带透明度）。
+    final fill = frost && !bg.effectiveEnabled && baseFill.a >= 1
+        ? baseFill.withValues(alpha: 0.72)
+        : baseFill;
     final shape = topOnly
         ? BorderRadius.vertical(top: Radius.circular(radius))
         : BorderRadius.circular(radius);
@@ -416,8 +431,13 @@ class GlassSurface extends StatelessWidget {
       );
     }
 
-    // 读生效值：降级后没有背景图，也就不需要这层磨砂。
-    if (!bg.effectiveEnabled) {
+    // 什么时候要叠模糊：
+    //  * 普通卡片 / 弹窗（frost=false）：只有在自定义背景图生效时才磨砂，
+    //    否则本来就是不透明的面，不需要；
+    //  * 底部栏 / 侧栏（frost=true）：反过来——默认没有背景图时有「遮布」，
+    //    用户设了背景图就去掉，只留半透明底透出照片。
+    final useBlur = frost ? !bg.effectiveEnabled : bg.effectiveEnabled;
+    if (!useBlur) {
       return SizedBox(height: height, child: ClipRRect(
         borderRadius: shape,
         child: inner,
@@ -430,9 +450,10 @@ class GlassSurface extends StatelessWidget {
         borderRadius: shape,
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(
-            // 栏/卡片的磨砂固定 8：它由「不透明度」决定强弱，跟背景模糊无关。
-            sigmaX: 8,
-            sigmaY: 8,
+            // 卡片的磨砂固定 8：它由「不透明度」决定强弱，跟背景模糊无关。
+            // 底栏的遮布略重一点（18），滚动的内容在栏后面才会真正化开。
+            sigmaX: frost ? 18 : 8,
+            sigmaY: frost ? 18 : 8,
             tileMode: TileMode.clamp,
           ),
           child: inner,
@@ -659,7 +680,7 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
                                   sigmaY: _blur,
                                   tileMode: TileMode.decal,
                                 ),
-                                child: Image.file(File(bg.path!),
+                                child: backgroundImage(bg.path!,
                                     fit: BoxFit.cover),
                               ),
                             ),
@@ -746,7 +767,5 @@ Future<Uint8List?> readBackgroundBytes() async {
   // 降级时没有生效的背景，小组件也不该继续画用户那张图。
   final path = AppBackground.instance.effectivePath;
   if (path == null || path.isEmpty) return null;
-  final file = File(path);
-  if (!file.existsSync()) return null;
-  return file.readAsBytes();
+  return backgroundReadBytes(path);
 }

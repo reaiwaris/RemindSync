@@ -438,4 +438,6 @@ const Map<String, String> syncEn = {
   '读不到其他设备：{error}': 'Could not read other devices: {error}',
   '删除「{name}」？': 'Delete “{name}”?',
   '删除失败：{error}': 'Delete failed: {error}',
+  '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
+      'Browser CORS restriction: this drive does not allow access from a web page. Pick a drive that allows cross-origin requests, or sync from the phone / desktop app.',
 };

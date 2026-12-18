@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
 
 /// 选文件在原生侧的桥（MethodChannel `app.remindsync/file`）。
@@ -17,6 +17,8 @@ class FileBridge {
   ///
   /// 返回 null 表示用户取消了、或者这台设备上打不开选择器。
   static Future<PickedFile?> pick() async {
+    // Web 上没有这条原生桥；相关入口在界面里隐藏，这里再兜一道。
+    if (kIsWeb) return null;
     try {
       final raw = await channel.invokeMethod<Map<Object?, Object?>>('pick');
       if (raw == null) return null;

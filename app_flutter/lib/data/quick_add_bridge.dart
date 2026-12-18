@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../model/task.dart';
@@ -19,6 +20,7 @@ class QuickAddBridge {
 
   /// 取回悬浮卡里添加的任务（并清空队列）。
   static Future<List<TaskItem>> popPending() async {
+    if (kIsWeb) return const [];
     try {
       final raw = await _channel.invokeMethod<String>('popPending');
       if (raw == null || raw.trim().isEmpty || raw.trim() == '[]') {
@@ -53,6 +55,7 @@ class QuickAddBridge {
 
   /// 把「从剪贴板快速添加」开关同步给原生（悬浮卡据此决定要不要弹）。
   static Future<void> setEnabled(bool value) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<bool>('setEnabled', value);
     } catch (_) {}
@@ -63,6 +66,7 @@ class QuickAddBridge {
   /// 以前这里是三个参数（`src_input` / `src_copy` / `src_screen`）。输入框和
   /// 屏幕那两条已经删掉——原生侧不再读那两个 key，这里也就不再传。
   static Future<void> setSources({required bool copy}) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<bool>('setSources', {
         'src_copy': copy,
@@ -72,6 +76,7 @@ class QuickAddBridge {
 
   /// 把悬浮卡上的固定文案按当前语言推给原生（原生没有 i18n）。
   static Future<void> syncLabels(Map<String, String> labels) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<bool>('setLabels', labels);
     } catch (_) {}
@@ -79,6 +84,7 @@ class QuickAddBridge {
 
   /// 用一条示例任务弹出悬浮卡，验证权限链路（设置里有个「试一下」）。
   static Future<void> testOverlay() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<bool>('testOverlay');
     } catch (_) {}
@@ -86,6 +92,7 @@ class QuickAddBridge {
 
   /// 打开系统的无障碍设置页。
   static Future<void> openAccessibilitySettings() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<bool>('openAccessibility');
     } catch (_) {}
@@ -93,6 +100,7 @@ class QuickAddBridge {
 
   /// 无障碍服务是否已授权。
   static Future<bool> accessibilityEnabled() async {
+    if (kIsWeb) return false;
     try {
       return await _channel.invokeMethod<bool>('accessibilityEnabled') ?? false;
     } catch (_) {
@@ -102,6 +110,7 @@ class QuickAddBridge {
 
   /// 有没有悬浮窗权限。
   static Future<bool> canOverlay() async {
+    if (kIsWeb) return false;
     try {
       return await _channel.invokeMethod<bool>('canOverlay') ?? false;
     } catch (_) {

@@ -3,6 +3,8 @@ import '../../l10n/app_locale.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'platform_caps.dart';
+
 /// 后台保活与通知权限的中文使用手册。
 ///
 /// 这里只有文案和两个系统设置入口，真正的开关必须由用户在系统设置里打开。
@@ -22,8 +24,7 @@ class BackgroundGuide {
     '5': tr('验证：回到应用点「测试提醒」→ 按 Home 回桌面 → 锁屏 → 等 1 分钟。通知到达即表示配置成功；没到请重复第 1–4 步，并确认「闹钟和提醒」已经允许。'),
   };
 
-  static bool get _isAndroid =>
-      defaultTargetPlatform == TargetPlatform.android;
+  static bool get _isAndroid => PlatformCaps.isAndroid;
 
   /// 打开本应用在系统设置里的详情页（通知、权限、电池等入口都在里面）。
   static Future<void> openAppSettings() async {

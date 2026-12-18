@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../l10n/app_locale.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,6 +27,8 @@ class WidgetBridge {
   ///
   /// [tasks] 是应用里的全部任务；这里自己筛出「今天还没做」的那些，调用方不用管。
   static Future<void> sync(List<TaskItem> tasks) async {
+    // 网页版没有桌面小组件，也不往原生通道送快照。
+    if (kIsWeb) return;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = today.add(const Duration(days: 1));
@@ -231,6 +234,7 @@ class WidgetBridge {
 
   /// 把快照交给原生，并让它重画。
   static Future<void> push(String payload) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('update', payload);
     } on MissingPluginException {
@@ -242,6 +246,7 @@ class WidgetBridge {
 
   /// 让桌面上所有小组件重画（不改数据）。
   static Future<void> refresh() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('refresh');
     } on MissingPluginException {

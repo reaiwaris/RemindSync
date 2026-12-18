@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import '../data/license.dart';
 import '../data/media_bridge.dart';
+import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'haptics.dart';
@@ -459,28 +460,31 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
                               side: const BorderSide(color: Color(0x33FFFFFF)),
                               shape: RoundedRectangleBorder(
                                 borderRadius:
-                                    BorderRadius.circular(AppRadius.base),
+                                    BorderRadius.circular(AppRadius.radius),
                               ),
                             ),
                             child: Text(tr('关闭')),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _saving ? null : _download,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.onInk,
-                            foregroundColor: AppColors.ink,
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.base),
+                        // 存相册走的是原生通道；网页版没有这个能力，按钮隐藏。
+                        if (PlatformCaps.supportsMediaSave) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _saving ? null : _download,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.onInk,
+                                foregroundColor: AppColors.ink,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.radius),
+                                ),
+                              ),
+                              child:
+                                  Text(_saving ? tr('保存中…') : tr('下载图片')),
                             ),
                           ),
-                          child:
-                              Text(_saving ? tr('保存中…') : tr('下载图片')),
-                        ),
-                      ),
+                        ],
                     ],
                   ),
                 ],
@@ -877,7 +881,7 @@ class _ActivateButton extends StatelessWidget {
           backgroundColor: AppColors.ink,
           foregroundColor: AppColors.onInk,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.base),
+            borderRadius: BorderRadius.circular(AppRadius.radius),
           ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),

@@ -161,6 +161,7 @@ class _PreviewScreen extends StatelessWidget {
                 onComplete: (_) {},
                 onDelete: () {},
                 onEdit: () {},
+                tapToComplete: false,
               ),
             ),
         ],

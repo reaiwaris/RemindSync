@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/reminder_service.dart';
+import 'package:remindsync/data/strong_vibration.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 
 void main() {
@@ -32,6 +33,7 @@ void main() {
     bool notificationsAllowed = true,
     bool exactAlarmAllowed = true,
     Future<String?> Function()? onTestNormal,
+    Future<String?> Function()? onTestStrong,
     VoidCallback? onOpenNotificationSettings,
     Future<bool> Function()? onRequestNotifications,
   }) {
@@ -43,6 +45,7 @@ void main() {
       notificationsAllowed: notificationsAllowed,
       exactAlarmAllowed: exactAlarmAllowed,
       onTestNormal: onTestNormal,
+      onTestStrong: onTestStrong,
       onOpenNotificationSettings: onOpenNotificationSettings,
       onRequestNotifications: onRequestNotifications,
     );
@@ -66,14 +69,17 @@ void main() {
     expect(ReminderService.channels.first.id, ReminderService.channelId);
   });
 
-  testWidgets('通知卡片只有两项：允许通知 + 测试通知', (tester) async {
+  testWidgets('通知卡片：允许通知、震动频率、测试通知、强提醒测试', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(wrap(buildScreen()));
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
     expect(find.text('允许通知'), findsOneWidget);
+    // 震动节奏从「外观」挪到这里，做成一行下拉列表。
+    expect(find.text('强提醒震动频率'), findsOneWidget);
     expect(find.text('测试通知'), findsOneWidget);
+    expect(find.text('强提醒测试'), findsOneWidget);
 
     // 权限入口全部搬走：一个都不许留。
     for (final gone in [
@@ -140,6 +146,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(requested, 1);
     expect(opened, 1);
+  });
+
+  testWidgets('强提醒震动频率：显示当前档，选一档后立刻持久化', (tester) async {
+    usePhoneViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
+    await tester.pumpWidget(wrap(buildScreen()));
+    await tester.pumpAndSettle();
+    await openNotificationCard(tester);
+
+    // 当前选中的那一档显示在这一行上。
+    expect(find.text('渐强'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('strong_vibration_frequency')));
+    await tester.pumpAndSettle();
+    // 四档都能看到，并且有一句说明。
+    for (final name in ['渐强', '心跳', '急促', '闹钟']) {
+      expect(find.text(name), findsWidgets, reason: '缺少「$name」这一档');
+    }
+
+    await tester.tap(find.byKey(const ValueKey('vibration_option_heartbeat')));
+    await tester.pumpAndSettle();
+
+    expect(StrongVibrationPreference.selected.id, 'heartbeat');
+    // 和强提醒页共用同一份偏好：内存 + 本地存储都已更新。
+    expect(find.text('心跳'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(StrongVibrationPreference.key), 'heartbeat');
+    expect(
+      prefs.getString(StrongVibrationPreference.channelKey),
+      '0,140,110,90,660',
+      reason: '原生建通知渠道时要读这一串',
+    );
+  });
+
+  testWidgets('强提醒测试：右侧的测试按钮调用 onTestStrong', (tester) async {
+    usePhoneViewport(tester);
+    var calls = 0;
+    await tester.pumpWidget(wrap(buildScreen(
+      onTestStrong: () async {
+        calls += 1;
+        return null;
+      },
+    )));
+    await tester.pumpAndSettle();
+    await openNotificationCard(tester);
+
+    await tester.tap(find.text('强提醒测试'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 1, reason: '点「强提醒测试」要立刻弹出模拟强提醒页');
   });
 
   testWidgets('a failed test notification says so', (tester) async {

@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:remindsync/data/app_theme_style.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/lock_card.dart';
 import 'package:remindsync/data/preferences.dart';
@@ -22,7 +23,6 @@ import 'package:remindsync/ui/appearance_screen.dart';
 import 'package:remindsync/ui/background.dart';
 import 'package:remindsync/ui/settings_screen.dart';
 import 'package:remindsync/ui/theme.dart';
-import 'package:remindsync/ui/vibration_waveform.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +42,10 @@ void main() {
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
+    AppPrefs.tapToComplete = false;
+    // 整体风格也是全局静态值：上一组用例选过「复古」会漏进来。
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
     // 震动节奏也是全局静态值，别的测试改过会漏进来。
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
     // 锁屏卡片的两项设置同样是全局静态值。
@@ -67,6 +71,9 @@ void main() {
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
+    AppPrefs.tapToComplete = false;
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
     // 锁屏待办默认关；这一页的用例要看到开关下面的细项，所以显式打开。
     LockCardPreference.enabled = true;
@@ -119,11 +126,13 @@ void main() {
 
     // 每一块盒子自己的标题。
     for (final title in [
+      // 顶部四套整体主题。
+      '主题样式',
       '样式',
       '背景',
       '圆角',
       '优先级颜色',
-      '震动节奏',
+      // 震动节奏已经挪到「设置 → 通知」，这里不再有一份。
       '锁屏待办',
       '每周从哪天开始',
     ]) {
@@ -365,84 +374,84 @@ void main() {
     });
   });
 
-  group('强提醒 · 震动节奏', () {
-    testWidgets('四档都在，每一档都有说明和波形预览', (tester) async {
+  group('整体主题', () {
+    testWidgets('顶部四张主题卡：默认 / 复古 / 纸张 / 简洁', (tester) async {
       usePhoneViewport(tester);
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      expect(find.text('震动节奏'), findsOneWidget);
-      for (final name in ['渐强', '心跳', '急促', '闹钟']) {
-        expect(find.text(name), findsOneWidget, reason: '缺少「$name」这一档');
+      expect(find.text('主题样式'), findsOneWidget);
+      for (final style in AppThemeStyle.values) {
+        expect(find.byKey(ValueKey('theme_style_${style.name}')), findsOneWidget,
+            reason: '缺少主题卡「${style.name}」');
+        expect(find.text(themeStyleLabel(style)), findsOneWidget);
       }
-      // 每一档都要有一句人话说明。
-      for (final hint in [
-        '由弱到强三段递进，最容易把人叫醒',
-        '一重一轻两下，像心跳一下一下地敲',
-        '密集的短脉冲，马达弱的机型也听得见',
-        '两下一组、一组比一组响，像闹钟一样',
-      ]) {
-        expect(find.text(hint), findsOneWidget, reason: '缺少说明「$hint」');
-      }
-      // 波形预览：四档各一段。
-      expect(find.byType(VibrationWaveform), findsNWidgets(4));
     });
 
-    testWidgets('选一档：存储值跟着变，重启后还是那一档', (tester) async {
+    testWidgets('选「复古」：立刻全局生效并持久化', (tester) async {
       usePhoneViewport(tester);
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      expect(StrongVibrationPreference.selected.id, 'escalating');
+      expect(AppThemeStylePreference.selected, AppThemeStyle.classic);
+      expect(AppColors.page, const Color(0xFFFFFFFF));
 
-      await tester.tap(find.text('心跳'));
+      await tester.tap(find.byKey(const ValueKey('theme_style_retro')));
       await tester.pumpAndSettle();
 
-      expect(StrongVibrationPreference.selected.id, 'heartbeat');
-      // 存进本地了：shared_preferences 与数据库各一份。
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(StrongVibrationPreference.key), 'heartbeat');
-      expect(
-        prefs.getString(StrongVibrationPreference.channelKey),
-        '0,140,110,90,660',
-        reason: '原生建通知渠道时要读这一串',
-      );
+      expect(AppThemeStylePreference.selected, AppThemeStyle.retro);
+      // 取色口径已经换成复古：暖米色底、深棕墨、复古圆角。
+      expect(AppColors.page, const Color(0xFFF3EBDD));
+      expect(AppColors.ink, const Color(0xFF3A2E25));
+      expect(AppRadius.radius, 10);
+      // 持久化：存的是英文 id，重启后能原样读回。
+      expect(await _storedThemeStyle(), 'retro');
     });
 
-    testWidgets('「试听」会请原生播一遍那一档', (tester) async {
+    testWidgets('四套主题都能选中并记录', (tester) async {
       usePhoneViewport(tester);
-      final calls = <MethodCall>[];
-      const channel = MethodChannel('app.remindsync/reminder');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(channel, null);
-      });
-
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      // 四个「试听」按顺序对应渐强 / 心跳 / 急促 / 闹钟，点第二个（心跳）。
-      expect(find.text('试听'), findsNWidgets(4));
-      await tester.tap(find.text('试听').at(1));
-      await tester.pumpAndSettle();
-
-      final preview = calls.where((c) => c.method == 'previewVibration');
-      expect(preview, hasLength(1));
-      // 试听的是被点的那一档：心跳 = 140/110/90，力度 235/0/175。
-      final args = preview.first.arguments as Map<Object?, Object?>;
-      final steps = args['steps'] as List<Object?>;
-      expect(steps, hasLength(1));
-      final first = steps.first as Map<Object?, Object?>;
-      expect(first['timings'], <int>[0, 140, 110, 90]);
-      expect(first['amplitudes'], <int>[0, 235, 0, 175]);
-      expect(first['gap'], 660);
+      for (final style in AppThemeStyle.values) {
+        await tester.tap(find.byKey(ValueKey('theme_style_${style.name}')));
+        await tester.pumpAndSettle();
+        expect(AppThemeStylePreference.selected, style);
+        expect(await _storedThemeStyle(), style.name);
+      }
     });
   });
+
+  testWidgets('「点击卡片完成」默认关，打开后存储值跟着变', (tester) async {
+    usePhoneViewport(tester);
+    await tester.pumpWidget(buildAppearancePage());
+    await tester.pumpAndSettle();
+
+    expect(AppPrefs.tapToComplete, isFalse);
+    final row = find.text('点击卡片完成');
+    expect(row, findsOneWidget);
+    final toggle = find.descendant(
+      of: find.ancestor(of: row, matching: find.byType(Row)).first,
+      matching: find.byType(Switch),
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(AppPrefs.tapToComplete, isTrue);
+    expect(await _storedTapToComplete(), '1');
+
+    // 复原，免得影响别的测试。
+    await AppPrefs.setTapToComplete(false);
+  });
 }
+
+/// 从存储里读回主题风格（模拟重启后 [AppThemeStylePreference.load] 拿到的值）。
+Future<String?> _storedThemeStyle() async {
+  final raw = await PrefsBackend.read(AppThemeStylePreference.key);
+  return raw;
+}
+
+/// 从存储里读回「点击卡片完成」。
+Future<String?> _storedTapToComplete() => PrefsBackend.read('tap_to_complete');
 
 void _noop() {}

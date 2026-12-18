@@ -176,10 +176,14 @@ class ReminderService {
     }
   }
 
-  static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+  /// Web 上 `defaultTargetPlatform` 跟着宿主系统走（Android Chrome 会报 Android），
+  /// 所以必须显式排除：浏览器里没有任何原生通知通道。
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// iOS 端：通知权限问 `UNUserNotificationCenter`，强提醒没有等价物。
-  static bool get _isIOS => defaultTargetPlatform == TargetPlatform.iOS;
+  static bool get _isIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Android 端的具体实现。
   ///
@@ -301,6 +305,13 @@ class ReminderService {
 
   /// 初始化插件、时区数据并创建通知渠道。重复调用是安全的。
   static Future<void> initialize() async {
+    // Web 上没有 flutter_local_notifications 的实现：初始化、建渠道、排程
+    // 全部跳过，一次平台通道都不碰。
+    if (kIsWeb) {
+      _initialized = true;
+      _pluginReady = false;
+      return;
+    }
     if (_initialized) {
       return;
     }
@@ -556,6 +567,7 @@ class ReminderService {
     String? body,
     bool other = false,
   }) async {
+    if (kIsWeb) return tr('这个平台不能发通知');
     title ??= tr('通知已开启');
     body ??= tr('这条通知说明提醒通道已经打通，任务到期时你会收到同样的提醒。');
     try {
@@ -722,6 +734,8 @@ class ReminderService {
   ///
   /// 排不上时返回一句给用户看的话；排上了返回 null。
   static Future<String?> schedule(TaskItem task) async {
+    // 网页版没有系统通知：安静跳过，不要把「排不上」当成错误反复提示用户。
+    if (kIsWeb) return null;
     await initialize();
 
     final dueAt = task.dueAt;
@@ -839,6 +853,7 @@ class ReminderService {
   static Future<({int armed, int failed, String? error})> rescheduleAll(
     List<TaskItem> tasks,
   ) async {
+    if (kIsWeb) return (armed: 0, failed: 0, error: null);
     await initialize();
     final now = DateTime.now();
     var armed = 0;
@@ -951,6 +966,7 @@ class ReminderService {
   /// 撤不掉的就先留着——比起在这里把整个排程打断，闹钟还在系统里已经是更好的
   /// 结果了。
   static Future<void> cancel(String taskId) async {
+    if (kIsWeb) return;
     await initialize();
     // 8 条普通提醒**并行**撤：以前是一条一条 await，8 次平台通道往返串起来。
     // 撤通知这一步在「强提醒页点了完成」那条路上，串行的话用户按下去要等
@@ -1108,6 +1124,7 @@ class ReminderService {
   /// 普通提醒走通知插件；强提醒走原生全屏通知（和正点那一条同一条路），
   /// 否则「稍后」只会躺在通知栏里，不会亮屏。
   static Future<void> snooze(TaskItem task, int minutes) async {
+    if (kIsWeb) return;
     await initialize();
     final when = DateTime.now().add(Duration(minutes: minutes));
     final title = task.title.trim().isEmpty ? tr('未命名任务') : task.title.trim();
@@ -1141,6 +1158,7 @@ class ReminderService {
   /// 和强提醒分开测是故意的：普通通知只走通知栏，强提醒会亮屏、全屏弹出。
   /// 两个都试一遍，才知道问题出在渠道、权限还是锁屏策略上。
   static Future<String?> showTestNormal() async {
+    if (kIsWeb) return tr('这个平台不能发通知');
     await initialize();
     return _showNow(
       id: testNotificationId,
@@ -1156,6 +1174,7 @@ class ReminderService {
   /// [StrongReminderFlutterActivity] 里的应用提醒页；这样「测试强提醒」验证的
   /// 就是锁屏上真正会看到的那一个页面，而不是应用主界面。
   static Future<String?> showTestStrong() async {
+    if (kIsWeb) return tr('这个平台不能发通知');
     await initialize();
     final title = tr('强提醒测试');
     final body = tr('这条会亮屏并全屏弹出。没弹出来多半是全屏通知权限或电池优化在拦。');
@@ -1192,6 +1211,7 @@ class ReminderService {
     required String body,
     required bool strong,
   }) async {
+    if (kIsWeb) return tr('这个平台不能发通知');
     if (_isAndroid) {
       await _createChannels();
     }
@@ -1217,6 +1237,8 @@ class ReminderService {
     required String payload,
     fln.NotificationDetails? details,
   }) async {
+    // 兜底：Web 上任何路径都不该走到插件排程。
+    if (kIsWeb) return;
     // 排程之前再登记一次渠道：应用升级后系统里可能还没有这些分类。
     if (_isAndroid) {
       await _createChannels();

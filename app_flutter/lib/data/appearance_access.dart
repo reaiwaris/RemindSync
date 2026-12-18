@@ -12,6 +12,7 @@
 library;
 
 import '../ui/theme.dart';
+import 'app_theme_style.dart';
 import 'license.dart';
 import 'preferences.dart';
 
@@ -28,6 +29,8 @@ class AppearanceAccess {
   static const bool defaultFloatingTabBar = AppPrefs.defaultFloatingTabBar;
   static const double defaultFloatingBarRadius =
       AppPrefs.defaultFloatingBarRadius;
+  static const bool defaultTapToComplete = AppPrefs.defaultTapToComplete;
+  static const AppThemeStyle defaultThemeStyle = defaultAppThemeStyle;
 
   /// 生效值：动画。
   static bool get motionEnabled =>
@@ -47,11 +50,23 @@ class AppearanceAccess {
   static double get floatingBarRadius =>
       allowed ? AppPrefs.floatingBarRadius : defaultFloatingBarRadius;
 
+  /// 生效值：点击任务卡完成。
+  static bool get tapToComplete =>
+      allowed ? AppPrefs.tapToComplete : defaultTapToComplete;
+
+  /// 生效值：整体视觉风格（默认 / 复古 / 纸张 / 简洁）。
+  ///
+  /// 试用到期后回到出厂默认「默认」主题，用户选的那一套原样留在本地，
+  /// 激活以后自动恢复。
+  static AppThemeStyle get themeStyle =>
+      allowed ? AppThemeStylePreference.selected : defaultThemeStyle;
+
   /// 把生效值写进渲染层读的全局变量。
   ///
   /// 启动读完偏好之后、授权状态变化（激活 / 退出）之后各调用一次。
-  /// 它会处理三件事：圆角（[AppRadius.base]）、优先级颜色、以及通知界面重建
-  /// （[appRadius] 变了会重建整棵树）。
+  /// 它会处理四件事：圆角（[AppRadius.base]）、优先级颜色、整体风格
+  /// （[AppColors.applyThemeStyle] + [appThemeStyle]）、以及通知界面重建
+  /// （[appRadius] / [appThemeStyle] 变了会重建整棵树）。
   static void apply() {
     final active = allowed;
     AppRadius.base = active ? AppPrefs.radius : defaultRadius;
@@ -59,5 +74,10 @@ class AppearanceAccess {
       appRadius.value = AppRadius.base;
     }
     PriorityColors.apply(customEnabled: active);
+    final style = active ? AppThemeStylePreference.selected : defaultThemeStyle;
+    AppColors.applyThemeStyle(style);
+    if (appThemeStyle.value != style) {
+      appThemeStyle.value = style;
+    }
   }
 }

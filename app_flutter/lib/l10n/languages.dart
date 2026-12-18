@@ -943,6 +943,34 @@ const Map<String, String> ja = {
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "リモート索引は {total} 件。うち {missing} 件はファイルを取得できず、{bad} 件は開けませんでした{sample}",
   "（第一条：{e}）": "（1 件目：{e}）",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code}（クラウドが制限中。{got}/{total} 件取得済み、後で続きから再開します）",
+  '主题样式': 'テーマのスタイル',
+  '换一套整体样式：底色、卡片、字体、描边和圆角一起变': '背景・カード・文字・枠線・角丸をまとめて切り替えます',
+  '默认': 'デフォルト', '复古': 'レトロ', '纸张': '紙', '简洁': 'シンプル',
+  '点击卡片完成': 'タップで完了',
+  '打开后点一下任务卡就能完成；关闭时只能用左右滑动': 'オンにするとタスクをタップで完了できます。オフのときは左右スワイプのみ',
+  '强提醒震动频率': '強いリマインダーの振動パターン',
+  // フォルダー
+  '文件夹': 'フォルダー',
+  '新建文件夹': '新しいフォルダー',
+  '编辑文件夹': 'フォルダーを編集',
+  '文件夹名称': 'フォルダー名',
+  '图标': 'アイコン',
+  '选择图标': 'アイコンを選択',
+  '自动识别': '自動認識',
+  '换一个': '別のもの',
+  '重命名': '名前を変更',
+  '删除文件夹': 'フォルダーを削除',
+  '默认文件夹': 'デフォルト',
+  '已经有同名文件夹': '同じ名前のフォルダーが既にあります',
+  '删除文件夹「{name}」？里面的任务会显示在默认文件夹，之后可在「最近删除」恢复。':
+      '「{name}」を削除しますか？中のタスクはデフォルトフォルダーに表示され、後で「最近削除」から復元できます。',
+  '建议文件夹：{name}': 'おすすめのフォルダー：{name}',
+  '推荐': 'おすすめ',
+  '选择文件夹': 'フォルダーを選択',
+  '逾期 {n}': '期限切れ {n}',
+  '点开文件夹看里面的任务': 'フォルダーをタップするとタスクが見られます',
+  '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
+      'ブラウザーのクロスオリジン制限：このクラウドはウェブページからの直接アクセスを許可していません。クロスオリジンを許可するクラウドを使うか、スマホ / デスクトップ版で同期してください',
 };
 
 /// Español
@@ -1840,6 +1868,34 @@ const Map<String, String> es = {
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "El índice remoto tiene {total} entradas: {missing} sin archivo y {bad} que no se pudieron abrir{sample}",
   "（第一条：{e}）": " (primera: {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (la nube está limitando; {got}/{total} descargados, se reanudará luego)",
+  '主题样式': 'Estilo del tema',
+  '换一套整体样式：底色、卡片、字体、描边和圆角一起变': 'Cambia todo el aspecto: fondo, tarjetas, tipografía, bordes y esquinas',
+  '默认': 'Predeterminado', '复古': 'Retro', '纸张': 'Papel', '简洁': 'Minimalista',
+  '点击卡片完成': 'Tocar una tarjeta para completar',
+  '打开后点一下任务卡就能完成；关闭时只能用左右滑动': 'Activado, toca una tarea para completarla; desactivado, solo desliza',
+  '强提醒震动频率': 'Patrón de vibración del recordatorio intenso',
+  // Carpetas
+  '文件夹': 'Carpetas',
+  '新建文件夹': 'Nueva carpeta',
+  '编辑文件夹': 'Editar carpeta',
+  '文件夹名称': 'Nombre de la carpeta',
+  '图标': 'Icono',
+  '选择图标': 'Elegir icono',
+  '自动识别': 'Automático',
+  '换一个': 'Otro',
+  '重命名': 'Renombrar',
+  '删除文件夹': 'Eliminar carpeta',
+  '默认文件夹': 'Predeterminada',
+  '已经有同名文件夹': 'Ya existe una carpeta con ese nombre',
+  '删除文件夹「{name}」？里面的任务会显示在默认文件夹，之后可在「最近删除」恢复。':
+      '¿Eliminar la carpeta «{name}»? Sus tareas se verán en la carpeta predeterminada; luego podrás restaurarla desde «Eliminados recientemente».',
+  '建议文件夹：{name}': 'Carpeta sugerida: {name}',
+  '推荐': 'Recomendada',
+  '选择文件夹': 'Elegir carpeta',
+  '逾期 {n}': 'Vencidas {n}',
+  '点开文件夹看里面的任务': 'Toca una carpeta para ver sus tareas',
+  '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
+      'Restricción de origen cruzado del navegador: este disco no permite el acceso directo desde una página web. Usa un disco que permita solicitudes de origen cruzado o sincroniza desde la app de móvil / escritorio.',
 };
 
 /// Français
@@ -2747,6 +2803,34 @@ const Map<String, String> fr = {
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "L’index distant compte {total} entrées : {missing} sans fichier et {bad} illisibles{sample}",
   "（第一条：{e}）": " (premier : {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (le nuage limite les requêtes ; {got}/{total} récupérés, reprise plus tard)",
+  '主题样式': 'Style du thème',
+  '换一套整体样式：底色、卡片、字体、描边和圆角一起变': 'Change tout l’aspect : fond, cartes, police, bordures et coins',
+  '默认': 'Par défaut', '复古': 'Rétro', '纸张': 'Papier', '简洁': 'Minimal',
+  '点击卡片完成': 'Toucher une carte pour terminer',
+  '打开后点一下任务卡就能完成；关闭时只能用左右滑动': 'Activé, touchez une tâche pour la terminer ; désactivé, glissez seulement',
+  '强提醒震动频率': 'Rythme de vibration du rappel fort',
+  // Dossiers
+  '文件夹': 'Dossiers',
+  '新建文件夹': 'Nouveau dossier',
+  '编辑文件夹': 'Modifier le dossier',
+  '文件夹名称': 'Nom du dossier',
+  '图标': 'Icône',
+  '选择图标': 'Choisir une icône',
+  '自动识别': 'Automatique',
+  '换一个': 'Un autre',
+  '重命名': 'Renommer',
+  '删除文件夹': 'Supprimer le dossier',
+  '默认文件夹': 'Par défaut',
+  '已经有同名文件夹': 'Un dossier de ce nom existe déjà',
+  '删除文件夹「{name}」？里面的任务会显示在默认文件夹，之后可在「最近删除」恢复。':
+      'Supprimer le dossier « {name} » ? Ses tâches apparaîtront dans le dossier par défaut ; vous pourrez ensuite le restaurer depuis « Supprimés récemment ».',
+  '建议文件夹：{name}': 'Dossier suggéré : {name}',
+  '推荐': 'Recommandé',
+  '选择文件夹': 'Choisir un dossier',
+  '逾期 {n}': 'En retard {n}',
+  '点开文件夹看里面的任务': 'Touchez un dossier pour voir ses tâches',
+  '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
+      'Restriction CORS du navigateur : ce disque n’autorise pas l’accès direct depuis une page web. Choisissez un disque qui autorise les requêtes cross-origin, ou synchronisez depuis l’application mobile / bureau.',
 };
 
 /// Deutsch
@@ -3643,6 +3727,34 @@ const Map<String, String> de = {
   "远端索引里 {total} 条，其中 {missing} 条取不到文件、{bad} 条解不开{sample}": "Der entfernte Index hat {total} Einträge: {missing} ohne Datei, {bad} nicht lesbar{sample}",
   "（第一条：{e}）": " (erste: {e})",
   "HTTP {code}（网盘限流；已拉 {got}/{total} 条，稍后接着来）": "HTTP {code} (die Cloud drosselt; {got}/{total} geholt, geht später weiter)",
+  '主题样式': 'Themenstil',
+  '换一套整体样式：底色、卡片、字体、描边和圆角一起变': 'Ändert das ganze Erscheinungsbild: Hintergrund, Karten, Schrift, Rahmen und Ecken',
+  '默认': 'Standard', '复古': 'Retro', '纸张': 'Papier', '简洁': 'Minimal',
+  '点击卡片完成': 'Karte antippen zum Abschließen',
+  '打开后点一下任务卡就能完成；关闭时只能用左右滑动': 'Aktiv: Tippen auf eine Aufgabe erledigt sie; aus: nur Wischen',
+  '强提醒震动频率': 'Vibrationsmuster starker Erinnerungen',
+  // Ordner
+  '文件夹': 'Ordner',
+  '新建文件夹': 'Neuer Ordner',
+  '编辑文件夹': 'Ordner bearbeiten',
+  '文件夹名称': 'Ordnername',
+  '图标': 'Symbol',
+  '选择图标': 'Symbol wählen',
+  '自动识别': 'Automatisch',
+  '换一个': 'Anderes',
+  '重命名': 'Umbenennen',
+  '删除文件夹': 'Ordner löschen',
+  '默认文件夹': 'Standard',
+  '已经有同名文件夹': 'Ein Ordner mit diesem Namen existiert bereits',
+  '删除文件夹「{name}」？里面的任务会显示在默认文件夹，之后可在「最近删除」恢复。':
+      'Ordner „{name}“ löschen? Seine Aufgaben erscheinen im Standardordner; später kannst du ihn unter „Zuletzt gelöscht“ wiederherstellen.',
+  '建议文件夹：{name}': 'Vorgeschlagener Ordner: {name}',
+  '推荐': 'Empfohlen',
+  '选择文件夹': 'Ordner wählen',
+  '逾期 {n}': 'Überfällig {n}',
+  '点开文件夹看里面的任务': 'Tippe auf einen Ordner, um seine Aufgaben zu sehen',
+  '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
+      'CORS-Beschränkung des Browsers: Dieser Speicher erlaubt keinen direkten Zugriff von einer Webseite. Wähle einen Speicher, der Cross-Origin-Anfragen erlaubt, oder synchronisiere über die Handy-/Desktop-App.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

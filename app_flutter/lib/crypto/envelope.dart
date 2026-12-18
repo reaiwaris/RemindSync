@@ -22,16 +22,17 @@
 ///
 /// Deviations / implementation notes:
 ///  * No compression is performed (`flags` is always 0), as required for this
-///    client. Incoming files with the gzip bit are still decrypted: the frame is
-///    gunzipped with `dart:io`'s gzip codec. This means the library targets
-///    Android/iOS/desktop rather than Flutter web.
+///    client. Incoming files with the gzip bit are still decrypted and
+///    gunzipped — with `dart:io`'s codec on phones / desktop and
+///    `package:archive` on the web (see `gzip_codec.dart`).
 library;
 
-import 'dart:io' show gzip;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+
+import 'gzip_codec.dart';
 
 /// Seals and opens RemindSync envelopes.
 ///
@@ -155,9 +156,11 @@ class Envelope {
       return payload;
     }
     try {
-      return Uint8List.fromList(gzip.decode(payload));
+      return gunzipBytes(payload);
     } on FormatException catch (error) {
       throw FormatException('gunzip failed: ${error.message}');
+    } on Object catch (error) {
+      throw FormatException('gunzip failed: $error');
     }
   }
 

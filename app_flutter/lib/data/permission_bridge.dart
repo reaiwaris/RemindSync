@@ -97,6 +97,10 @@ class PermissionBridge {
   /// 现在：任何异常都收口成 [PermissionSnapshot.failed] = true，页面据此
   /// 显示「无法读取」，不猜任何一项的状态。
   static Future<PermissionSnapshot> snapshot() async {
+    // Web：没有原生的权限清单；页面入口本身不显示。
+    if (kIsWeb) {
+      return const PermissionSnapshot(statuses: <String, bool?>{}, failed: true);
+    }
     try {
       final raw = await channel.invokeMethod<Map<Object?, Object?>>('statuses');
       if (raw == null) {
@@ -124,6 +128,7 @@ class PermissionBridge {
   /// 返回 false 表示这一页没打开（或者这一项根本没有统一的页面，例如自启动、
   /// 后台锁定），调用方要给一句 toast 兜底——点了没反应比跳不过去更让人困惑。
   static Future<bool> open(String key) async {
+    if (kIsWeb) return false;
     try {
       return await channel.invokeMethod<bool>('open', key) ?? false;
     } on Object catch (error) {

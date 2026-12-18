@@ -1,0 +1,227 @@
+/// 四套整体主题：取色、圆角、深浅色、持久化和同步。
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:remindsync/data/app_theme_style.dart';
+import 'package:remindsync/data/appearance_access.dart';
+import 'package:remindsync/data/appearance_sync.dart';
+import 'package:remindsync/data/license.dart';
+import 'package:remindsync/data/preferences.dart';
+import 'package:remindsync/ui/theme.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Map<String, String> memory;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    memory = <String, String>{};
+    PrefsBackend.useDatabase(
+      read: (key) async => memory[key],
+      write: (key, value) async => memory[key] = value,
+    );
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
+    AppColors.applyBrightness(Brightness.light);
+    AppPrefs.tapToComplete = AppPrefs.defaultTapToComplete;
+    AppPrefs.radius = AppPrefs.defaultRadius;
+    AppRadius.base = AppPrefs.defaultRadius;
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+    AppearanceAccess.apply();
+  });
+
+  tearDown(() {
+    LicenseStore.instance.debugClearAccess();
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
+    AppColors.applyBrightness(Brightness.light);
+    AppPrefs.tapToComplete = AppPrefs.defaultTapToComplete;
+    AppPrefs.radius = AppPrefs.defaultRadius;
+    AppRadius.base = AppPrefs.defaultRadius;
+  });
+
+  test('四套风格各自有明确的页面 / 卡片 / 文字 / 描边颜色（浅色）', () {
+    final expected = <AppThemeStyle, List<Color>>{
+      AppThemeStyle.classic: [
+        const Color(0xFFFFFFFF), // page
+        const Color(0xFFF7F7F5), // surface
+        const Color(0xFF0A0A0A), // ink
+        const Color(0xFFEDEDEA), // border
+      ],
+      AppThemeStyle.retro: [
+        const Color(0xFFF3EBDD),
+        const Color(0xFFFBF5E8),
+        const Color(0xFF3A2E25),
+        const Color(0xFFB9A58A),
+      ],
+      AppThemeStyle.paper: [
+        const Color(0xFFFAF8F2),
+        const Color(0xFFFFFFFF),
+        const Color(0xFF1F1F1F),
+        const Color(0xFFE2E0DA),
+      ],
+      AppThemeStyle.minimal: [
+        const Color(0xFFFFFFFF),
+        const Color(0xFFF5F5F5),
+        const Color(0xFF000000),
+        const Color(0xFFE5E5E5),
+      ],
+    };
+    for (final entry in expected.entries) {
+      AppColors.applyThemeStyle(entry.key);
+      expect(AppColors.page, entry.value[0], reason: '${entry.key.name} 页面底色');
+      expect(AppColors.surface, entry.value[1],
+          reason: '${entry.key.name} 卡片底色');
+      expect(AppColors.ink, entry.value[2], reason: '${entry.key.name} 文字色');
+      expect(AppColors.surfaceBorder, entry.value[3],
+          reason: '${entry.key.name} 卡片描边');
+    }
+  });
+
+  test('优先级默认颜色：高红、中橘、低蓝、无灰', () {
+    expect(PriorityColors.defaults['high'], 'E5484D');
+    expect(PriorityColors.defaults['medium'], 'F0A020');
+    expect(PriorityColors.defaults['low'], '6B9BE5');
+    expect(PriorityColors.defaults['none'], 'C9C9C9');
+    // 渲染层在没有任何覆盖时也必须给出同一套默认色。
+    AppColors.priorityHighOverride = null;
+    AppColors.priorityMediumOverride = null;
+    AppColors.priorityLowOverride = null;
+    AppColors.priorityNoneOverride = null;
+    AppColors.applyBrightness(Brightness.light);
+    expect(AppColors.priorityHigh, const Color(0xFFE5484D));
+    expect(AppColors.priorityMedium, const Color(0xFFF0A020));
+    expect(AppColors.priorityLow, const Color(0xFF6B9BE5));
+    expect(AppColors.priorityNone, const Color(0xFFC9C9C9));
+    PriorityColors.apply();
+  });
+
+  test('切换风格会推 notifier，主应用据此重建整棵树', () {
+    var notified = 0;
+    void listener() => notified += 1;
+    appThemeStyle.addListener(listener);
+    addTearDown(() => appThemeStyle.removeListener(listener));
+
+    AppThemeStylePreference.selected = AppThemeStyle.retro;
+    AppearanceAccess.apply();
+    expect(notified, 1);
+    expect(appThemeStyle.value, AppThemeStyle.retro);
+    expect(AppColors.themeStyle, AppThemeStyle.retro);
+
+    // 同一套再推一次不会重复通知（不白白重建）。
+    AppearanceAccess.apply();
+    expect(notified, 1);
+  });
+
+  test('复古 / 纸张 / 简洁在深色下也有合理的回退，不是白底', () {
+    AppColors.applyBrightness(Brightness.dark);
+    AppColors.applyThemeStyle(AppThemeStyle.retro);
+    expect(AppColors.page, const Color(0xFF211A14));
+    expect(AppColors.ink, const Color(0xFFEADCC8));
+    expect(AppColors.surface, const Color(0xFF2C231B));
+
+    AppColors.applyThemeStyle(AppThemeStyle.paper);
+    expect(AppColors.page, const Color(0xFF141414));
+    expect(AppColors.ink, const Color(0xFFF0F0F0));
+
+    AppColors.applyThemeStyle(AppThemeStyle.minimal);
+    expect(AppColors.page, const Color(0xFF000000));
+    expect(AppColors.ink, const Color(0xFFFFFFFF));
+  });
+
+  test('圆角跟随风格：默认跟设置，复古 10、纸张 12、简洁 6', () {
+    AppRadius.base = 18;
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
+    expect(AppRadius.radius, 18, reason: '默认主题跟随用户在设置里调的圆角');
+    AppColors.applyThemeStyle(AppThemeStyle.retro);
+    expect(AppRadius.radius, 10);
+    expect(AppRadius.card, BorderRadius.circular(10));
+    AppColors.applyThemeStyle(AppThemeStyle.paper);
+    expect(AppRadius.radius, 12);
+    AppColors.applyThemeStyle(AppThemeStyle.minimal);
+    expect(AppRadius.radius, 6);
+  });
+
+  test('复古标题是衬线；简洁正文小一号；纸张标题常规字重', () {
+    AppColors.applyThemeStyle(AppThemeStyle.retro);
+    expect(AppText.pageTitle.fontFamily, 'serif');
+    expect(AppText.cardTitle.fontFamily, 'serif');
+    AppColors.applyThemeStyle(AppThemeStyle.paper);
+    expect(AppText.pageTitle.fontWeight, FontWeight.w500);
+    expect(AppText.pageTitle.fontFamily, isNull);
+    AppColors.applyThemeStyle(AppThemeStyle.minimal);
+    expect(AppText.cardMeta.fontSize, 12);
+    expect(AppText.body.fontSize, 13);
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
+    expect(AppText.cardMeta.fontSize, 13);
+    expect(AppText.body.fontSize, 14);
+  });
+
+  test('风格存的是英文 id，读回能还原；坏值回默认', () async {
+    expect(AppThemeStylePreference.fromId('retro'), AppThemeStyle.retro);
+    expect(AppThemeStylePreference.fromId('paper'), AppThemeStyle.paper);
+    expect(AppThemeStylePreference.fromId('minimal'), AppThemeStyle.minimal);
+    expect(AppThemeStylePreference.fromId(null), AppThemeStyle.classic);
+    expect(AppThemeStylePreference.fromId('乱码'), AppThemeStyle.classic);
+
+    await AppThemeStylePreference.save(AppThemeStyle.paper);
+    expect(memory[AppThemeStylePreference.key], 'paper');
+    // 模拟重启：内存值清掉，再走启动时的读取。
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    await AppThemeStylePreference.load();
+    expect(AppThemeStylePreference.selected, AppThemeStyle.paper);
+  });
+
+  test('外观同步：风格与「点击卡片完成」都会随快照往返', () async {
+    AppThemeStylePreference.selected = AppThemeStyle.retro;
+    AppPrefs.tapToComplete = true;
+    final snapshot = AppearanceSync.snapshot();
+    expect(snapshot['themeStyle'], 'retro');
+    expect(snapshot['tapToComplete'], true);
+
+    AppThemeStylePreference.selected = AppThemeStyle.classic;
+    AppPrefs.tapToComplete = false;
+    final changed = await AppearanceSync.applyJson(jsonEncode({
+      'themeStyle': 'minimal',
+      'tapToComplete': true,
+    }));
+    expect(changed, isTrue);
+    expect(AppThemeStylePreference.selected, AppThemeStyle.minimal);
+    expect(AppPrefs.tapToComplete, isTrue);
+    expect(memory[AppThemeStylePreference.key], 'minimal');
+    expect(memory['tap_to_complete'], '1');
+    // 同步完立刻生效（激活状态下）：取色口径和通知器都换到新风格。
+    expect(AppColors.themeStyle, AppThemeStyle.minimal);
+    expect(appThemeStyle.value, AppThemeStyle.minimal);
+  });
+
+  test('整体风格在没激活时降级回「默认」，激活后自动恢复', () {
+    AppThemeStylePreference.selected = AppThemeStyle.retro;
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.free,
+      enforced: true,
+    );
+    AppearanceAccess.apply();
+    expect(AppearanceAccess.themeStyle, AppThemeStyle.classic);
+    expect(AppColors.themeStyle, AppThemeStyle.classic);
+
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+    AppearanceAccess.apply();
+    expect(AppearanceAccess.themeStyle, AppThemeStyle.retro);
+    expect(AppColors.themeStyle, AppThemeStyle.retro);
+    // 存储值一直没丢。
+    expect(AppThemeStylePreference.selected, AppThemeStyle.retro);
+  });
+}

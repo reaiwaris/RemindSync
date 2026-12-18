@@ -167,6 +167,9 @@ class _TrashScreenState extends State<TrashScreen> {
                                 onComplete: (_) {},
                                 onDelete: () {},
                                 onEdit: () {},
+                                // 最近删除里的卡只能恢复 / 查看，点一下不能
+                                // 触发完成（这里的任务本来就不该被改状态）。
+                                tapToComplete: false,
                               ),
                           ],
                         );

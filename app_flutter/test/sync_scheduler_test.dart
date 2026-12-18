@@ -6,6 +6,7 @@
 /// 就到此为止。规则都在 [SyncScheduler] 里，这组测试逐条钉住它。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -88,12 +89,12 @@ void main() {
         reason: '6–10 分钟里选 8：请求量比 6 少三成，及时性只差两分钟');
   });
 
-  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台都不发同步', () async {
+  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台都不发完整同步，但每次都检查',
+      () async {
     final scheduler = build(scheduleFirstCheck: false);
     // 生产里冷启动会把「上次成功同步之后网盘上的指纹」一起灌回调度器
-    // （`noteLastRemoteMark`）。不灌的话，冷启动那次补查不知道基线，必然当成
-    // 「变了」→ 跑一轮完整同步——这是 `_checkOverdue` 新加的「从没检查过就补
-    // 一次」的既定行为，不是回归。这里按生产的样子把基线也给它。
+    // （`noteLastRemoteMark`）。不灌的话，冷启动那次检查不知道基线，必然当成
+    // 「变了」→ 跑一轮完整同步。这里按生产的样子把基线也给它。
     scheduler.noteLastRemoteMark(remote);
     scheduler.noteLastSuccessAt(clock);
     for (var i = 0; i < 5; i++) {
@@ -102,6 +103,7 @@ void main() {
       await scheduler.enterForeground();
     }
     expect(calls, isEmpty, reason: '切出去看一眼消息不该产生完整同步');
+    expect(checks, 5, reason: '每次回到前台都立刻查一次，不再等 8 分钟');
   });
 
   test('距上次成功超过 30 分钟：回到前台补一轮', () async {
@@ -152,6 +154,46 @@ void main() {
     scheduler.noteLastSuccessAt(clock);
     await scheduler.refreshNow();
     expect(calls, ['pull']);
+  });
+
+  test('严格单飞：同步在跑时又触发，合并成「跑完再补一轮」，不并发两套请求', () async {
+    final gate = Completer<void>();
+    var active = 0;
+    var maxActive = 0;
+    var runs = 0;
+    final scheduler = SyncScheduler(
+      onSync: (reason) async {
+        runs += 1;
+        active += 1;
+        if (active > maxActive) maxActive = active;
+        if (runs == 1) await gate.future;
+        active -= 1;
+        return true;
+      },
+      canSync: () => true,
+      now: () => clock,
+      debounce: const Duration(milliseconds: 20),
+      checkInterval: const Duration(minutes: 8),
+    );
+    addTearDown(scheduler.stop);
+    scheduler.noteSuccess(clock, const ManifestMark('m'));
+
+    final first = scheduler.refreshNow();
+    final second = scheduler.refreshNow();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(runs, 1, reason: '第一轮还没回来，不能并发第二轮');
+    expect(maxActive, 1);
+
+    gate.complete();
+    await first;
+    await second;
+    // 排队的触发补跑一次，但只有一次（多次触发合并）。
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while (runs < 2 && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(runs, 2, reason: '跑完要补上排队的那一次，而且只补一次');
+    expect(maxActive, 1, reason: '任何时刻都只有一轮完整同步在碰网盘');
   });
 
   test('冷却期内不请求；改动留着，冷却结束再补', () async {
@@ -220,6 +262,10 @@ void main() {
       await waitFor(() => checks >= 2);
       expect(checks, greaterThanOrEqualTo(2),
           reason: '用户开了自启动 / 后台不限制，锁屏时也要把别的设备的改动拉下来');
+      // 第二轮刚跑完的那一瞬还在「检查中」（计时器还没重新排上）：等它把下一轮
+      // 排好再看，否则负载高的时候这里会假报一次失败。断言的意思没变——后台
+      // 一直在查、查完接着排。
+      await waitFor(() => scheduler.isWaitingForCheck);
       expect(scheduler.isWaitingForCheck, isTrue);
     });
 
@@ -260,12 +306,56 @@ void main() {
       expect(calls, isEmpty, reason: '没变化就不用跑完整同步');
     });
 
-    test('刚查过就回前台：不重复查', () async {
+    test('刚查过也照样查：进来就查一次，不看 8 分钟间隔', () async {
       build(checkInterval: const Duration(minutes: 8));
+      scheduler.noteLastRemoteMark(remote);
+      scheduler.noteLastSuccessAt(clock);
       scheduler.noteLastCheck(
           clock.subtract(const Duration(minutes: 1)), SyncCheckResult.unchanged);
       await scheduler.enterForeground();
-      expect(checks, isZero);
+      expect(checks, 1,
+          reason: '距上次检查不到 8 分钟、距上次同步不到 30 分钟，进来也要立刻查一次');
+      expect(calls, isEmpty, reason: '索引没变，不跑完整同步');
+    });
+
+    test('冷启动完成初始化后立刻检查（不用等 8 分钟）', () async {
+      build(checkInterval: const Duration(minutes: 8));
+      // 重启后灌回来的三样：上次成功时间、检查时间、manifest 指纹。
+      scheduler.noteLastRemoteMark(remote);
+      scheduler.noteLastSuccessAt(clock);
+      scheduler.noteLastCheck(clock, SyncCheckResult.unchanged);
+      await scheduler.enterForeground(reason: 'startup');
+      expect(checks, 1, reason: 'startup 这一下必须马上发一个 GET');
+      expect(calls, isEmpty);
+    });
+
+    test('正在检查时不重复发第二个 GET', () async {
+      final gate = Completer<ManifestMark?>();
+      var reads = 0;
+      final slow = SyncScheduler(
+        onSync: (reason) async => true,
+        canSync: () => true,
+        checkRemote: () async {
+          reads += 1;
+          return gate.future;
+        },
+        now: () => clock,
+        checkInterval: const Duration(minutes: 8),
+      );
+      addTearDown(slow.stop);
+      slow.noteLastRemoteMark(remote);
+      slow.noteLastSuccessAt(clock);
+
+      final first = slow.enterForeground();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      // 前一个检查还没回来，用户又切了一次前台。
+      final second = slow.enterForeground();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(reads, 1, reason: '检查在飞时不能再发一个请求');
+
+      gate.complete(remote);
+      await first;
+      await second;
     });
 
     test('每次检查都记下时间和结果：无变化', () async {

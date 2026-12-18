@@ -1,11 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
-
 import '../l10n/app_locale.dart';
+import 'sync_settings_storage.dart';
 
 /// The WebDAV endpoint plus the passphrase that produces this device's keys.
 ///
@@ -103,7 +100,8 @@ class SyncSettings {
       );
 }
 
-/// Persists [SyncSettings] next to the task database.
+/// Persists [SyncSettings] next to the task database on phones / desktop, and in
+/// `shared_preferences` (browser-local) on the web.
 ///
 /// ## What this costs
 ///
@@ -118,20 +116,18 @@ class SyncSettings {
 /// already keeps in plain text, so the code sits next to the data it opens rather than
 /// away from it. It never leaves the device and never goes into a synced file.
 class SyncSettingsStore {
-  SyncSettingsStore._(this._file);
+  SyncSettingsStore._(this._storage);
 
-  final File _file;
+  final SyncSettingsStorage _storage;
 
-  static Future<SyncSettingsStore> open() async {
-    final directory = await getDatabasesPath();
-    return SyncSettingsStore._(File(p.join(directory, 'sync-settings.json')));
-  }
+  static Future<SyncSettingsStore> open() async =>
+      SyncSettingsStore._(await openSyncSettingsStorage());
 
   Future<SyncSettings> load() async {
     try {
-      final file = _file;
-      if (!await file.exists()) return const SyncSettings();
-      final decoded = jsonDecode(await file.readAsString());
+      final raw = await _storage.read();
+      if (raw == null || raw.isEmpty) return const SyncSettings();
+      final decoded = jsonDecode(raw);
       if (decoded is! Map) return const SyncSettings();
       return SyncSettings.fromJson(Map<String, Object?>.from(decoded));
     } on Object {
@@ -143,8 +139,7 @@ class SyncSettingsStore {
 
   Future<void> save(SyncSettings settings) async {
     try {
-      await _file.writeAsString(jsonEncode(settings.toJson()),
-          mode: FileMode.writeOnly);
+      await _storage.write(jsonEncode(settings.toJson()));
     } on Object catch (error) {
       throw SyncSettingsError(
           tr('无法保存同步设置：{error}', args: {'error': '$error'}));

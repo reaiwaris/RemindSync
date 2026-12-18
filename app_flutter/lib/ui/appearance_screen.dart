@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
+import '../data/platform_caps.dart';
 import '../data/preferences.dart';
-import '../data/strong_vibration.dart';
 import '../l10n/app_locale.dart';
 import 'adaptive.dart';
 import 'background.dart';
@@ -13,7 +14,6 @@ import 'haptics.dart';
 import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
-import 'vibration_waveform.dart';
 
 /// 「外观」独立页。
 ///
@@ -22,16 +22,16 @@ import 'vibration_waveform.dart';
 /// 文字加滑杆，用户要上下翻很久才找得到自己那一条，而且没有一句说明告诉她
 /// 「这一条改的是什么」。
 ///
-/// 现在它是**一页**，按 **「外观 / 提醒 / 系统」三大区** 排：
+/// 现在它是**一页**：顶部四张整体主题卡（默认 / 复古 / 纸张 / 简洁），下面按
+/// 盒子分组：
 ///
-///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈）、颜色——
-///     都是每天抬头就能看见的那些；
-///  2. **提醒**：强提醒的震动节奏、锁屏上那张常驻的待办卡片；
+///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈 / 点击卡片完成）、
+///     优先级颜色；
+///  2. **提醒**：锁屏上那张常驻的待办卡片；
 ///  3. **系统**：和日期有关的全局习惯（每周从哪天开始）。
 ///
-/// 三大区是页面上的**第一层**，每区下面再分子项（子项还是一张卡片）。
-/// 以前六组平铺在同一层，用户看不出「底栏」和「圆角」是一类、「震动节奏」和
-/// 「锁屏卡片」又是一类。
+/// 「强提醒震动频率」已经挪到「设置 → 通知」里，和允许通知 / 测试通知放在
+/// 一起——同一个偏好只保留一处入口，避免两处都能改。
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key});
 
@@ -58,11 +58,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   late bool _motionEnabled = AppearanceAccess.motionEnabled;
   late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
   late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
+  late bool _tapToComplete = AppearanceAccess.tapToComplete;
 
-  /// 强提醒当前用的是哪一档震动节奏。
-  ///
-  /// 读的是 [StrongVibrationPreference.selected]（启动时读好的），写的是存储值。
-  late StrongVibrationPattern _vibration = StrongVibrationPreference.selected;
+  /// 当前整体风格（默认 / 复古 / 纸张 / 简洁）。
+  late AppThemeStyle _themeStyle = AppearanceAccess.themeStyle;
 
   /// 「显示在其他应用上层」有没有给。
   ///
@@ -77,6 +76,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   }
 
   Future<void> _refreshOverlay() async {
+    // 锁屏待办只在 Android 上有；Web / iOS 不问这条原生通道。
+    if (!PlatformCaps.supportsLockCard) return;
     try {
       final allowed =
           await _reminderChannel.invokeMethod<bool>('canOverlay') ?? false;
@@ -92,6 +93,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 跳系统设置让用户开「显示在其他应用上层」，回来之后再问一次。
   Future<void> _requestOverlay() async {
     Haptics.select();
+    if (!PlatformCaps.supportsLockCard) return;
     try {
       await _reminderChannel.invokeMethod<void>('requestOverlay');
     } on Object {
@@ -112,7 +114,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     // 己知道主题变了，得靠这个 key 换掉整棵子树。
     final brightness = Theme.of(context).brightness;
     return KeyedSubtree(
-      key: ValueKey<String>('appearance-${brightness.name}'),
+      // key 里带上明暗与整体风格：改风格时整页子树重建，静态取色的组件
+      // （卡片、文字、预览）都换成新的一套。
+      key: ValueKey<String>(
+          'appearance-${brightness.name}-${AppearanceAccess.themeStyle.name}'),
       child: Scaffold(
         backgroundColor: AppColors.canvas,
         body: SafeArea(
@@ -131,6 +136,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   if (!allowed)
                     _licenseNotice()
                   else ...[
+                    // 整页最上面：四套整体主题，点一下整个应用换个样子。
+                    _themeGroup(),
+                    const SizedBox(height: _gap),
                     // 一层盒子，不再用文字分组。
                     //
                     // 以前这里是「外观 / 提醒 / 系统」三大区，每个大区带一句
@@ -142,16 +150,22 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     // 底栏、背景、界面、颜色，然后是提醒相关的两块，最后日历。
                     _barGroup(),
                     const SizedBox(height: _gap),
-                    const BackgroundSection(),
-                    const SizedBox(height: _gap),
+                    // 背景图要写应用私有目录：网页版没有，整块隐藏。
+                    if (PlatformCaps.supportsCustomBackground) ...[
+                      const BackgroundSection(),
+                      const SizedBox(height: _gap),
+                    ],
                     _interfaceGroup(),
                     const SizedBox(height: _gap),
                     _colorGroup(),
                     const SizedBox(height: _gap),
-                    _strongGroup(),
-                    const SizedBox(height: _gap),
-                    _lockCardGroup(),
-                    const SizedBox(height: _gap),
+                    // 震动节奏已经挪到「设置 → 通知」里（和允许通知 / 测试通知
+                    // 放在一起，一处就能改完），这一页不再重复一份。
+                    // 锁屏待办是 Android 原生能力：网页版 / iOS 不画。
+                    if (PlatformCaps.supportsLockCard) ...[
+                      _lockCardGroup(),
+                      const SizedBox(height: _gap),
+                    ],
                     _calendarGroup(),
                   ],
                 ],
@@ -170,7 +184,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
+        border: AppColors.showCardBorder
+            ? Border.all(
+                color: AppColors.surfaceBorder,
+                width: AppColors.cardBorderWidth,
+              )
+            : null,
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -387,33 +407,42 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         },
       ),
       const SizedBox(height: _gap),
+      // 网页版没有系统触感反馈：这一项不画，免得点了没反应。
+      if (PlatformCaps.supportsHaptics) ...[
+        _switchRow(
+          title: tr('震动反馈'),
+          description: tr('按钮、下拉、滑动这些操作要不要震一下'),
+          value: _hapticsEnabled,
+          onChanged: (value) async {
+            await AppPrefs.setHapticsEnabled(value);
+            if (!mounted) return;
+            setState(() => _hapticsEnabled = value);
+          },
+        ),
+        const SizedBox(height: _gap),
+      ],
       _switchRow(
-        title: tr('震动反馈'),
-        description: tr('按钮、下拉、滑动这些操作要不要震一下'),
-        value: _hapticsEnabled,
+        title: tr('点击卡片完成'),
+        description: tr('打开后点一下任务卡就能完成；关闭时只能用左右滑动'),
+        value: _tapToComplete,
         onChanged: (value) async {
-          await AppPrefs.setHapticsEnabled(value);
+          await AppPrefs.setTapToComplete(value);
           if (!mounted) return;
-          setState(() => _hapticsEnabled = value);
+          setState(() => _tapToComplete = AppearanceAccess.tapToComplete);
         },
       ),
     ]);
   }
 
-  /// 「强提醒」组：震动节奏。
+  /// 顶部四张主题卡：默认 / 复古 / 纸张 / 简洁。
   ///
-  /// 这一组和上面那个「界面」组里的**「震动反馈」开关**不是一回事：
-  ///
-  ///  * 「震动反馈」管的是**按钮、下拉、滑动**这些操作要不要轻轻震一下；
-  ///  * 「震动节奏」管的是**强提醒响的时候**按什么节奏震——那一段是连着
-  ///    循环播、要把人叫醒的，节奏不对就「响了但没醒」。
-  ///
-  /// 所以名字一个叫「震动反馈」、一个叫「震动节奏」，说明里也各说各的。
-  Widget _strongGroup() {
-    const patterns = StrongVibrationPatterns.all;
+  /// 每张卡里的小预览画的就是这套风格的页面底色、卡片、描边和一根优先级条；
+  /// 选中态用墨色粗边框 + 右上角勾。点一下立刻全局生效（不必重启）。
+  Widget _themeGroup() {
+    final dark = AppColors.isDark;
     return _card([
       Text(
-        tr('震动节奏'),
+        tr('主题样式'),
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,
@@ -422,7 +451,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       ),
       const SizedBox(height: 2),
       Text(
-        tr('强提醒响的时候按这一档震；应用里和锁屏上是同一套'),
+        tr('换一套整体样式：底色、卡片、字体、描边和圆角一起变'),
         style: TextStyle(
           fontSize: 12,
           height: 1.4,
@@ -430,124 +459,160 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      for (var i = 0; i < patterns.length; i++) ...[
-        _patternRow(patterns[i]),
-        if (i < patterns.length - 1) const SizedBox(height: 8),
-      ],
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < AppThemeStyle.values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: _themeCard(AppThemeStyle.values[i], dark: dark),
+            ),
+          ],
+        ],
+      ),
     ]);
   }
 
-  /// 一档节奏：名字 + 一句说明 + 波形预览 + 试听。
-  Widget _patternRow(StrongVibrationPattern pattern) {
-    final selected = pattern.id == _vibration.id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _selectPattern(pattern),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.settingsSurfaceRaised
-              : Colors.transparent,
-          borderRadius: AppRadius.control,
-          border: Border.all(
-            color: selected ? AppColors.ink : AppColors.surfaceBorder,
-            width: selected ? 1.4 : 1,
+  /// 一张主题选择卡。
+  Widget _themeCard(AppThemeStyle style, {required bool dark}) {
+    final selected = style == _themeStyle;
+    final palette = themeStylePreview(style, dark: dark);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: themeStyleLabel(style),
+      child: GestureDetector(
+        key: ValueKey('theme_style_${style.name}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _selectThemeStyle(style),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.settingsSurfaceRaised
+                : Colors.transparent,
+            borderRadius: AppRadius.control,
+            border: Border.all(
+              color: selected ? AppColors.ink : AppColors.surfaceBorder,
+              width: selected ? 1.6 : 1,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  selected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 17,
-                  color: selected ? AppColors.ink : AppColors.inkTertiary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    StrongVibrationPatterns.nameOf(pattern),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 小预览：页面底 + 一张卡 + 左侧优先级条 + 两行字。
+              ClipRRect(
+                borderRadius: BorderRadius.circular(
+                    style == AppThemeStyle.retro
+                        ? 4
+                        : style == AppThemeStyle.minimal
+                            ? 3
+                            : 5),
+                child: Container(
+                  height: 46,
+                  color: palette.page,
+                  padding: const EdgeInsets.fromLTRB(6, 7, 6, 7),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.card,
+                      borderRadius: BorderRadius.circular(
+                          style == AppThemeStyle.retro
+                              ? 4
+                              : style == AppThemeStyle.paper
+                                  ? 5
+                                  : style == AppThemeStyle.minimal
+                                      ? 3
+                                      : 6),
+                      border: Border.all(color: palette.border),
+                      boxShadow: style == AppThemeStyle.retro
+                          ? [
+                              BoxShadow(
+                                color: palette.ink.withValues(alpha: 0.35),
+                                offset: const Offset(1.5, 1.5),
+                                blurRadius: 0,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          margin: const EdgeInsets.symmetric(vertical: 7),
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                  height: 3.5,
+                                  width: double.infinity,
+                                  color: palette.ink),
+                              const SizedBox(height: 4),
+                              FractionallySizedBox(
+                                widthFactor: 0.62,
+                                child: Container(
+                                  height: 2.5,
+                                  color: palette.ink.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                _previewButton(pattern),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Padding(
-              // 让说明跟名字左边对齐（避开那个选中标记）。
-              padding: const EdgeInsets.only(left: 25),
-              child: Text(
-                StrongVibrationPatterns.descriptionOf(pattern),
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: AppColors.inkTertiary,
-                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            VibrationWaveform(
-              pattern: pattern,
-              color: selected ? AppColors.ink : AppColors.inkSecondary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 「试听」：播一遍这一档，让用户先听个响再决定。
-  Widget _previewButton(StrongVibrationPattern pattern) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _previewPattern(pattern),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppColors.settingsSurfaceRaised,
-          borderRadius: AppRadius.control,
-        ),
-        child: Text(
-          tr('试听'),
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppColors.inkSecondary,
+              const SizedBox(height: 7),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (selected) ...[
+                    Icon(Icons.check_rounded,
+                        size: 13, color: AppColors.ink),
+                    const SizedBox(width: 2),
+                  ],
+                  Flexible(
+                    child: Text(
+                      themeStyleLabel(style),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
+                        color: selected ? AppColors.ink : AppColors.inkSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  /// 选一档节奏：存下来（重启还在），并且立刻生效。
-  Future<void> _selectPattern(StrongVibrationPattern pattern) async {
-    if (pattern.id == _vibration.id) return;
+  /// 选一套整体风格：存下来 + 立刻全局生效（外观页自己也立刻换）。
+  ///
+  /// 再点一次当前这一套也照样写一次盘：用户点了就应该记住，哪怕上次写盘
+  /// 因为崩溃/杀进程没落下来。
+  Future<void> _selectThemeStyle(AppThemeStyle style) async {
     Haptics.select();
-    await StrongVibrationPreference.save(pattern);
+    await AppThemeStylePreference.save(style);
+    AppearanceAccess.apply();
     if (!mounted) return;
-    setState(() => _vibration = pattern);
-  }
-
-  /// 试听：只播一遍，不循环（用户正在挑节奏，不能一直响）。
-  Future<void> _previewPattern(StrongVibrationPattern pattern) async {
-    Haptics.select();
-    try {
-      await _reminderChannel.invokeMethod<void>(
-        'previewVibration',
-        pattern.toChannelArguments(),
-      );
-    } catch (error) {
-      debugPrint('preview vibration failed: $error');
-    }
+    setState(() => _themeStyle = AppearanceAccess.themeStyle);
   }
 
   /// 「锁屏待办」组：锁屏上那张待办卡片。
@@ -924,7 +989,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
+        border: AppColors.showCardBorder
+            ? Border.all(
+                color: AppColors.surfaceBorder,
+                width: AppColors.cardBorderWidth,
+              )
+            : null,
+        boxShadow: AppColors.cardShadow,
       ),
       child: Text(
         tr('已停用：外观自定义（颜色 / 圆角 / 底部栏 / 背景）、强提醒、多设备同步。'),
@@ -1219,9 +1290,9 @@ class AppearanceMiniButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.settingsSurfaceRaised,
-      borderRadius: BorderRadius.circular(AppRadius.base),
+      borderRadius: BorderRadius.circular(AppRadius.radius),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.base),
+        borderRadius: BorderRadius.circular(AppRadius.radius),
         onTap: busy ? null : onTap,
         child: SizedBox(
           height: 38,
@@ -1289,7 +1360,13 @@ class _BackgroundSectionState extends State<BackgroundSection> {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: AppRadius.card,
-            border: Border.all(color: AppColors.surfaceBorder),
+            border: AppColors.showCardBorder
+                ? Border.all(
+                    color: AppColors.surfaceBorder,
+                    width: AppColors.cardBorderWidth,
+                  )
+                : null,
+            boxShadow: AppColors.cardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

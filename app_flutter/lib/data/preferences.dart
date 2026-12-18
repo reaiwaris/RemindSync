@@ -61,10 +61,23 @@ class AppPrefs {
   /// **存储值**；生效值见 `AppearanceAccess.compact`。
   static bool compact = defaultCompact;
 
-  /// 圆角基准值（dp）。默认 8，用户可以在设置里调。
+  /// 圆角基准值（dp）。默认 16，用户可以在设置里调。
   ///
   /// **存储值**；生效值见 `AppearanceAccess.radius` / [AppRadius.base]。
   static double radius = defaultRadius;
+
+  /// 「点击卡片完成」：默认**关**，关着的时候只有左右滑动能改完成状态。
+  ///
+  /// **存储值**；生效值见 `AppearanceAccess.tapToComplete`（试用到期回默认关）。
+  /// 会随 `appearance_sync` 一起同步。
+  static const bool defaultTapToComplete = false;
+  static bool tapToComplete = defaultTapToComplete;
+
+  /// 保存「点击卡片完成」开关。
+  static Future<void> setTapToComplete(bool value) async {
+    tapToComplete = value;
+    await _save('tap_to_complete', value);
+  }
 
   /// 允许横屏。默认关（竖屏阅读更顺），开了之后应用会跟随手机方向转动。
   static bool allowLandscape = false;
@@ -221,6 +234,7 @@ class AppPrefs {
       weekStartsOnMonday =
           await readBool('week_starts_monday') ?? weekStartsOnMonday;
       compact = await readBool('compact') ?? compact;
+      tapToComplete = await readBool('tap_to_complete') ?? tapToComplete;
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
@@ -401,7 +415,7 @@ class PrefsBackend {
 
 /// 优先级颜色。
 ///
-/// 默认四档是设计稿定的（红 / 深灰 / 绿 / 浅灰）；用户可以在外观里换。
+/// 默认四档是设计稿定的（红 / 橘 / 蓝 / 灰）；用户可以在外观里换。
 /// 存成 8 位十六进制字符串，读不到就用默认。
 class PriorityColors {
   PriorityColors._();
@@ -418,10 +432,10 @@ class PriorityColors {
   ];
 
   static Map<String, String> defaults = const {
-    'high': 'E5484D',
-    'medium': '6B6B6B',
-    'low': '5FB865',
-    'none': 'C9C9C9',
+    'high': 'E5484D', // 红
+    'medium': 'F0A020', // 橘
+    'low': '6B9BE5', // 蓝
+    'none': 'C9C9C9', // 灰
   };
 
   /// 当前值（十六进制，不带 #）。

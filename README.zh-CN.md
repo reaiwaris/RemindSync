@@ -27,7 +27,7 @@
 | 平台 | 技术栈 | 源码目录 | 当前版本 |
 |---|---|---|---|
 | Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.91 |
-| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.63 |
+| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.64 |
 | iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | 与安卓共用同一套代码，需在 macOS 上构建 |
 
 ---
@@ -38,7 +38,9 @@
 
 | 平台 | 文件 |
 |---|---|
-| Android | [`RemindSync-1.86.63-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.63/RemindSync-1.86.63-android.apk) |
+| Android | [`RemindSync-1.86.64-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.64/RemindSync-1.86.64-android.apk) |
+
+**浏览器体验版**（数据只存在你的浏览器本地）：<https://reaiwaris.github.io/RemindSync/remindsync/app/>
 | Windows | [`RemindSync-1.3.91-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip) |
 
 **Windows**：解压到任意目录，双击里面的 `RemindSync.exe` 即可。没有安装程序、不要管理员权限、不写注册表 —— 不要了就整个文件夹删掉。

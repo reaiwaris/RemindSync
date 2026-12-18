@@ -25,6 +25,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../l10n/app_locale.dart';
@@ -162,6 +163,8 @@ class LockCardBridge {
     List<TaskItem> tasks, {
     bool resetDismissal = false,
   }) async {
+    // 网页版没有锁屏卡片：不整理快照、也不碰原生通道。
+    if (kIsWeb) return;
     if (!LockCardPreference.enabled || !AppearanceAccess.allowed) {
       await cancel();
       return;
@@ -208,6 +211,7 @@ class LockCardBridge {
 
   /// 只改了提前小时数：不用重推任务列表，原生那边改个数字自己重算。
   static Future<void> setHours(int hours) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('setHours', hours);
     } on MissingPluginException {
@@ -219,6 +223,7 @@ class LockCardBridge {
 
   /// 只改了样式（背景档位 / 明暗）：不用重推任务列表。
   static Future<void> setStyle() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>('setStyle', <String, Object?>{
         'bg': LockCardPreference.background.id,
@@ -237,6 +242,7 @@ class LockCardBridge {
   }
 
   static Future<void> _push(String method, String? payload) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod<void>(method, payload);
     } on MissingPluginException {

@@ -65,8 +65,9 @@ enum SyncCheckBlock {
 ///  * [noteLocalChange]：本机增删改任务/清单之后，[debounce] 内的多次改动合并成
 ///    一轮（一次编辑会连着改标题、时间、标签，不能每改一个字段就同步一次）；
 ///  * [refreshNow]：用户下拉刷新或点「立即同步」，马上跑，不等防抖；
-///  * [enterForeground]：回到前台（冷启动也算），只有「攒着没推的改动」或者
-///    「距上次成功同步超过 30 分钟」才补一轮；
+///  * [enterForeground]：回到前台（冷启动也算），只要同步条件成立就**立刻查
+///    一次**（不等 8 分钟）；只有「攒着没推的改动」或者「距上次成功同步超过
+///    30 分钟」才直接补一整轮完整同步；
 ///  * **轻量检查**：每 [checkInterval]（8 分钟）只发**一个**请求
 ///    `GET manifest.bin`。索引没变就到此为止；变了才跑一轮完整同步。别的设备
 ///    改了数据，这台设备最多 8 分钟就能看到，而网盘每 8 分钟只多一个 GET。
@@ -88,8 +89,8 @@ enum SyncCheckBlock {
 /// 计时器是一次性的：每次检查结束后再排下一次。系统把进程挂起（Doze / 电池
 /// 优化）再恢复时，过期的那一次只会触发**一次**，然后重新排下一轮——不会把
 /// 错过的几轮一口气补出来。锁屏太久、进程被冻结时计时器根本不会走，所以回到
-/// 前台时如果发现「距上次检查已经超过一个间隔」，会**立刻补查一次**
-/// （见 [enterForeground]），而不是再等满 8 分钟。
+/// 前台时不论距上次检查多久都会**立刻查一次**（见 [enterForeground]），
+/// 而不是再等满 8 分钟。
 ///
 /// 限流冷却不在这里实现：503 之后 [SyncController] 自己进入 30 分钟冷却，
 /// [coolingDown] 只是把这段时间里的自动同步挡掉。冷却期间攒下的改动留在
@@ -253,6 +254,8 @@ class SyncScheduler {
     if (_coolingDown?.call() ?? false) return SyncCheckBlock.coolingDown;
     if (_checkRemote == null) return SyncCheckBlock.waitingForUnlock;
     if (_checking) return null;
+    // 完整同步在跑：这一轮结束之后才会重新排检查，不是「该排没排」。
+    if (_pushing) return null;
     if (isCheckArmed) return null;
     // 条件都成立却没有计时器：这就是「该排没排」的状态，要说出来。
     return SyncCheckBlock.notScheduled;
@@ -310,11 +313,15 @@ class SyncScheduler {
 
   /// 回到前台（冷启动也算一次）。
   ///
-  /// 没有本地改动、又刚同步过（不到 [resumeCatchUpAfter]）就什么都不做——
-  /// 用户只是切出去看了一眼消息，不该因此多打一轮。但**检查**该做还是要做：
-  /// 锁屏 / Doze 期间计时器是被冻住的，回到前台先看一眼「距上次检查多久了」，
-  /// 超过一个间隔就立刻补查，而不是再等满 8 分钟。这一步是「半小时没同步」
-  /// 最直接的止血点：用户一解锁，最多一个 GET 就知道有没有变化。
+  /// **进来就查一次**：只要同步条件成立、不在冷却期；不再看「距上次成功同步
+  /// 是否满 30 分钟」，也不看「距上次检查是否满 8 分钟」——用户切回应用（或
+  /// 冷启动、解锁）时正是最希望看到最新数据的时候，这是「同步不及时」最直接的
+  /// 止血点：进来立刻一个 `GET manifest.bin`，变了才跑完整同步。
+  ///
+  /// 唯一不走轻量检查的是「攒着本机改动」或「已经太久没成功同步」：那本来就要
+  /// 跑一轮完整同步（[resumeCatchUpAfter]），检查这一步就包含在里面了，不再
+  /// 额外发一个 GET。完整同步结束时 [_push] 会重新起 8 分钟计时，不会和
+  /// 「进来这一次」叠加成两个请求。
   ///
   /// 无论走哪条分支，最后都 [ensureCheckScheduled]：这就是「冷启动之后一定
   /// 有个计时器在跑」的保证。以前只有最后那条 `else` 分支才排计时器，前面两条
@@ -322,10 +329,13 @@ class SyncScheduler {
   /// 计时器就再也没人排了。
   Future<void> enterForeground({String reason = 'resume'}) async {
     _foreground = true;
-    if (_shouldCatchUp()) {
-      await _push(reason);
-    } else if (_checkOverdue()) {
-      await _checkNow();
+    if (_canSync() && !(_coolingDown?.call() ?? false)) {
+      if (_shouldCatchUp()) {
+        await _push(reason);
+      } else {
+        // 即便距上次同步 / 检查都不到一个间隔，也立刻查一次。
+        await _checkNow();
+      }
     }
     ensureCheckScheduled();
   }
@@ -400,22 +410,11 @@ class SyncScheduler {
     return _now().difference(last) > resumeCatchUpAfter;
   }
 
-  /// 距上次检查已经超过一个间隔了吗。
-  ///
-  /// 从没检查过、但**已经成功同步过**时也算「该查了」：一次性计时器是从应用
-  /// 进程启动那一刻算的 8 分钟。一台设备如果每次都在 8 分钟到点之前被系统
-  /// 杀掉 / 冻结（realme 这类 ROM 的省电策略就会这么干），计时器永远等不到
-  /// 触发时刻，`lastCheckAt` 就永远是 null——同步面板上并排显示「上次成功同步：
-  /// 刚刚」和「上次检查：尚未检查」，用户看到的就是这台设备从来没查过。
-  ///
-  /// 把这种情况当成逾期，冷启动时补**一个** GET 就能堵住这个洞：一辈子只补
-  /// 一次（查到结果之后 `lastCheckAt` 就不再是 null），之后回到正常的 8 分钟节奏。
-  /// 从没同步过的新设备不补：第一次同步成功之后计时器自然会起来。
-  bool _checkOverdue() {
-    final last = _lastCheckAt;
-    if (last == null) return _lastSuccessAt != null;
-    return _now().difference(last) >= checkInterval;
-  }
+  /// 一轮完整同步正在跑（严格单飞）。
+  bool _pushing = false;
+
+  /// 同步在跑的时候又有人要同步：合并成「跑完再补一轮」，不再并发发一套请求。
+  bool _queuedPush = false;
 
   Future<bool> _push(String reason) async {
     if (!_canSync()) return false;
@@ -426,14 +425,34 @@ class SyncScheduler {
       _scheduleCheck();
       return false;
     }
+    if (_pushing) {
+      // 严格单飞：同一时刻只有一轮完整同步在碰网盘。后到的触发（切前台 /
+      // 保存设置 / 检查发现变化）合并成一次「跑完再补一轮」——以前这些可以
+      // 各发一套请求，请求数直接翻倍，正是限流的主要来源之一。
+      _queuedPush = true;
+      return false;
+    }
+    _pushing = true;
     // 一轮完整同步会改写网盘上的 manifest：旧计时作废，等它结束再重新开始。
     _checkTimer?.cancel();
     _checkTimer = null;
+    _nextCheckAt = null;
+    var current = reason;
+    var result = false;
     try {
-      return await _onSync(reason);
+      do {
+        _queuedPush = false;
+        result = await _onSync(current);
+        // 排队的那一轮用 poll：它往往来自后台的轻量检查，不要求窗口可见。
+        current = 'poll';
+      } while (_queuedPush &&
+          _canSync() &&
+          !(_coolingDown?.call() ?? false));
     } finally {
+      _pushing = false;
       _scheduleCheck();
     }
+    return result;
   }
 
   /// 排下一次轻量检查。任何一条闸门不成立就不排（回到前台 / 同步成功时会再排）。
@@ -446,6 +465,10 @@ class SyncScheduler {
     _checkTimer?.cancel();
     _checkTimer = null;
     _nextCheckAt = null;
+    // 完整同步在跑：等 [SyncScheduler._push] 的 finally 里再排——同步成功时
+    // noteSuccess 也会调到这里，那时计时必须从「这一轮真正结束」重新算，
+    // 不能在同步中途就把 8 分钟的计时武装上。
+    if (_pushing) return;
     if (!_canSync()) return;
     if (_checkRemote == null) return;
     // 冷却期不排：每 8 分钟去撞一次 503 只会封得更久。冷却结束之后由回前台 /
@@ -466,8 +489,14 @@ class SyncScheduler {
     _onCheck?.call(when, result);
   }
 
-  /// 计时器到点：发**一个** manifest 请求，没变就到此为止。
+  /// 计时器到点（或刚进来要查）：发**一个** manifest 请求，没变就到此为止。
   Future<void> _checkNow() async {
+    // 一次轻量检查正在飞：不再发第二个（回前台恰好撞上计时器检查时，以前
+    // 会并行两个 GET；检查中的那一轮结束后会自己排下一次）。
+    if (_checking) return;
+    // 把已经排着的计时器取消掉再立即检查：否则这一轮查完、新计时器排上，
+    // 旧计时器到点还会再查一次——同一段窗口里多出一个请求。
+    _checkTimer?.cancel();
     _checkTimer = null;
     _nextCheckAt = null;
     if (!_canSync()) return;
@@ -478,6 +507,11 @@ class SyncScheduler {
     }
     // 正在同步：跳过本轮，这一轮结束之后会重新计时。
     if (_isSyncing?.call() ?? false) {
+      _scheduleCheck();
+      return;
+    }
+    // 调度器自己有一轮完整同步在跑（哪怕 HomeShell 还没把 syncing 置上）。
+    if (_pushing) {
       _scheduleCheck();
       return;
     }
@@ -511,6 +545,14 @@ class SyncScheduler {
       // 变了（或者这一轮还不知道远端长什么样）：跑一轮完整同步。指纹留给
       // [noteSuccess] 更新——同步失败时它还是旧的，下一轮会再试一次。
       final checkAt = _now();
+      // 检查请求在飞的这段时间里，已经有人启动了一轮完整同步（本机改动 /
+      // 回前台 / 保存设置）：它会读同一份 manifest 并把变化拉下来，不再叠
+      // 第二轮完整同步。等那一轮结束 [noteSuccess] 会更新基线并重新排计时。
+      if (_pushing || (_isSyncing?.call() ?? false)) {
+        _noteCheck(SyncCheckResult.changed, at: checkAt);
+        _scheduleCheck();
+        return;
+      }
       final ok = await _push('poll');
       _noteCheck(ok ? SyncCheckResult.changed : SyncCheckResult.changedFailed,
           at: checkAt);

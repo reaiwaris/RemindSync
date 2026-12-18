@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+
+import 'apk_file.dart';
 
 /// 应用内更新：下载 APK → 交给系统安装器。
 ///
@@ -127,9 +128,10 @@ class ApkDownloader {
     required void Function(int percent) onProgress,
     required DownloadCancellation cancellation,
   }) async {
+    // 浏览器里没有可写的应用目录，也没有安装 APK 的能力：不发起下载。
+    if (kIsWeb) return const ApkDownloadResult.failed(ApkDownloadFailure.storage);
     final client = _client ?? http.Client();
-    final file = File(targetPath);
-    IOSink? sink;
+    ApkFileWriter? sink;
     StreamSubscription<List<int>>? subscription;
     var received = 0;
     var lastPercent = 0;
@@ -160,8 +162,7 @@ class ApkDownloader {
         return const ApkDownloadResult.cancelled();
       }
 
-      await file.parent.create(recursive: true);
-      sink = file.openWrite();
+      sink = await openApkFileWriter(targetPath);
       onProgress(0);
 
       final total = response.contentLength ?? -1;
@@ -200,15 +201,17 @@ class ApkDownloader {
       }));
 
       await finished.future;
+      // 关掉写入器后还要能删掉半截文件，所以先把句柄留一份再清空 sink。
+      final writer = sink;
       await _closeQuietly(sink);
       sink = null;
 
       if (cancellation.isCancelled) {
-        await _deleteQuietly(file);
+        await _deleteQuietly(writer);
         return const ApkDownloadResult.cancelled();
       }
       if (streamError != null) {
-        await _deleteQuietly(file);
+        await _deleteQuietly(writer);
         debugPrint('apk download stream failed: $streamError\n$streamStack');
         return ApkDownloadResult.failed(
           streamError is TimeoutException
@@ -217,7 +220,7 @@ class ApkDownloader {
         );
       }
       if (received <= 0) {
-        await _deleteQuietly(file);
+        await _deleteQuietly(writer);
         return const ApkDownloadResult.failed(ApkDownloadFailure.empty);
       }
 
@@ -225,19 +228,19 @@ class ApkDownloader {
       return ApkDownloadResult.completed(targetPath, received);
     } on TimeoutException {
       await _closeQuietly(sink);
+      await _deleteQuietly(sink);
       sink = null;
-      await _deleteQuietly(file);
       return const ApkDownloadResult.failed(ApkDownloadFailure.timeout);
-    } on FileSystemException catch (error) {
+    } on ApkStorageFailure catch (error) {
       await _closeQuietly(sink);
+      await _deleteQuietly(sink);
       sink = null;
-      await _deleteQuietly(file);
       debugPrint('apk download write failed: $error');
       return const ApkDownloadResult.failed(ApkDownloadFailure.storage);
     } on Object catch (error) {
       await _closeQuietly(sink);
+      await _deleteQuietly(sink);
       sink = null;
-      await _deleteQuietly(file);
       debugPrint('apk download failed: $error');
       return const ApkDownloadResult.failed(ApkDownloadFailure.network);
     } finally {
@@ -247,7 +250,7 @@ class ApkDownloader {
   }
 }
 
-Future<void> _closeQuietly(IOSink? sink) async {
+Future<void> _closeQuietly(ApkFileWriter? sink) async {
   if (sink == null) return;
   try {
     await sink.close();
@@ -256,9 +259,10 @@ Future<void> _closeQuietly(IOSink? sink) async {
   }
 }
 
-Future<void> _deleteQuietly(File file) async {
+Future<void> _deleteQuietly(ApkFileWriter? sink) async {
+  if (sink == null) return;
   try {
-    if (await file.exists()) await file.delete();
+    await sink.delete();
   } on Object {
     // 删不掉就留给系统清理缓存目录，不能因此让下载流程变成异常。
   }
@@ -286,6 +290,7 @@ class ApkBridge {
   String fileNameFor(String version) => 'RemindSync-$version.apk';
 
   Future<String?> downloadPath(String fileName) async {
+    if (kIsWeb) return null;
     try {
       return await channel.invokeMethod<String>(
         'downloadPath',
@@ -303,6 +308,7 @@ class ApkBridge {
   }
 
   Future<ApkInstallOutcome> install(String path) async {
+    if (kIsWeb) return ApkInstallOutcome.unavailable;
     try {
       final outcome = await channel.invokeMethod<String>(
         'install',

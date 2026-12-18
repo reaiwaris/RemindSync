@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 /// 把图片存到手机上的原生桥。
@@ -25,6 +26,8 @@ class MediaBridge {
     String assetPath, {
     String displayName = 'RemindSync-image.png',
   }) async {
+    // 浏览器不能写系统相册；下载图片的入口在 Web 上隐藏。
+    if (kIsWeb) return 'unavailable';
     try {
       final result = await channel.invokeMethod<String>(
         'saveImage',
@@ -52,6 +55,7 @@ class MediaBridge {
     Uint8List bytes, {
     String displayName = 'RemindSync-image.png',
   }) async {
+    if (kIsWeb) return 'unavailable';
     try {
       final result = await channel.invokeMethod<String>(
         'saveBytes',

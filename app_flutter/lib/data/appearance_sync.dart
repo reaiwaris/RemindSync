@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 
 import '../ui/theme.dart';
+import 'app_theme_style.dart';
 import 'appearance_access.dart';
 import 'preferences.dart';
 
@@ -31,6 +32,8 @@ class AppearanceSync {
         'largeAlpha': AppBackgroundSync.largeAlpha,
         'blur': AppBackgroundSync.blur,
         'radius': AppPrefs.radius,
+        'themeStyle': AppThemeStylePreference.selected.name,
+        'tapToComplete': AppPrefs.tapToComplete,
       };
 
   /// 快照的指纹：和上一次同步过去的比，一样就不推。
@@ -90,6 +93,23 @@ class AppearanceSync {
     final radius = (incoming['radius'] as num?)?.toDouble();
     if (radius != null && radius != AppPrefs.radius) {
       AppPrefs.radius = radius;
+      changed = true;
+    }
+    // 整体风格：只认四个英文 id；不认识的忽略（不要让一个坏值把界面换成别的）。
+    final styleId = incoming['themeStyle'];
+    if (styleId is String) {
+      final style = AppThemeStylePreference.fromId(styleId);
+      if (style != AppThemeStylePreference.selected) {
+        AppThemeStylePreference.selected = style;
+        await PrefsBackend.write(AppThemeStylePreference.key, style.name);
+        changed = true;
+      }
+    }
+    // 「点击卡片完成」：默认关。
+    final tapToComplete = incoming['tapToComplete'];
+    if (tapToComplete is bool && tapToComplete != AppPrefs.tapToComplete) {
+      AppPrefs.tapToComplete = tapToComplete;
+      await PrefsBackend.write('tap_to_complete', tapToComplete ? '1' : '0');
       changed = true;
     }
     // 存进来的永远是「存储值」。要不要按它渲染，由授权状态决定：试用到期时

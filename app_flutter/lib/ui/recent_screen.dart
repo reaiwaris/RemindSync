@@ -160,6 +160,9 @@ class _RecentScreenState extends State<RecentScreen> {
           onComplete: (_) {},
           onDelete: () {},
           onEdit: () => _open(task),
+          // 这张页面里的「已完成」不该被点一下又变回未完成：点它应该什么也
+          // 不发生，右滑才是查看详情。
+          tapToComplete: false,
         );
       },
     );

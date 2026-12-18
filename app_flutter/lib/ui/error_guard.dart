@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 
+import 'error_log_store.dart';
 import 'theme.dart';
 
 /// release 模式下把 Flutter 的错误框换成一张空卡片，并把异常记下来。
@@ -61,16 +60,12 @@ class ErrorLog {
   /// 最多留这么多字，超了从最老的开始丢。
   static const int _maxChars = 64 * 1024;
 
-  static Future<File> _file() async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/$fileName');
-  }
-
   /// 记一条。写不进去就算了——记日志本身失败不能把 App 再弄崩一次。
+  ///
+  /// 手机 / 桌面写应用私有目录的 `error.log`；Web 没有可写目录，只留在内存里。
   static Future<void> record(Object error, StackTrace? stack) async {
     try {
-      final file = await _file();
-      final old = await file.exists() ? await file.readAsString() : '';
+      final old = await readErrorLog();
       final entry = '[${DateTime.now().toIso8601String()}]\n'
           '$error\n'
           '$stack\n\n';
@@ -78,7 +73,7 @@ class ErrorLog {
       if (text.length > _maxChars) {
         text = text.substring(text.length - _maxChars);
       }
-      await file.writeAsString(text, flush: true);
+      await writeErrorLog(text);
     } on Object {
       // 记不上就算了。
     }
@@ -87,9 +82,7 @@ class ErrorLog {
   /// 读回日志（给「导出/查看」用）。
   static Future<String> read() async {
     try {
-      final file = await _file();
-      if (!await file.exists()) return '';
-      return await file.readAsString();
+      return await readErrorLog();
     } on Object {
       return '';
     }

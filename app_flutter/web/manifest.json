@@ -1,11 +1,11 @@
 {
-    "name": "remindsync",
-    "short_name": "remindsync",
+    "name": "RemindSync",
+    "short_name": "RemindSync",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#FFFFFF",
+    "description": "离线优先的提醒应用：任务只保存在浏览器本地，可同步到你自己的 WebDAV 网盘。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

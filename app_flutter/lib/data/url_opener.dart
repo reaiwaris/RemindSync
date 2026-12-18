@@ -1,11 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'url_opener_platform_io.dart'
+    if (dart.library.js_interop) 'url_opener_platform_web.dart';
+
 /// 用系统浏览器打开外部链接。
 ///
-/// 项目里没有 `url_launcher`，所以走一条自己的 MethodChannel：原生侧用
-/// `Intent.ACTION_VIEW` 拉起默认浏览器。只接受 http/https——别让一个接口
-/// 返回值把用户带进 `intent://`、`file://` 之类的地址。
+/// 项目里没有 `url_launcher`，所以手机 / 桌面走一条自己的 MethodChannel：原生侧
+/// 用 `Intent.ACTION_VIEW` 拉起默认浏览器。Web 上改用 `window.open` 在新标签页
+/// 打开。只接受 http/https——别让一个接口返回值把用户带进 `intent://`、
+/// `file://` 之类的地址。
 class UrlOpener {
   UrlOpener._();
 
@@ -22,6 +26,7 @@ class UrlOpener {
         uri.host.isEmpty) {
       return false;
     }
+    if (kIsWeb) return openInBrowser(trimmed);
     try {
       return await channel.invokeMethod<bool>('open', trimmed) ?? false;
     } on MissingPluginException {

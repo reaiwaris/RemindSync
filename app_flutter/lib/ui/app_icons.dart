@@ -220,6 +220,14 @@ class AppIcons {
   static const String check = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m4.5 11.795l4.221 4.221a1.596 1.596 0 0 0 2.272 0L19.5 7.51"/></svg>
   ''';
+
+  /// 文件夹页签 / 文件夹入口：用户提供的那枚双层文件夹（描边 2，24 网格）。
+  ///
+  /// 底部栏和工具栏都用它——和 `listCheck` / `calendar` 摆在一起时是一套
+  /// 线稿，不引入另一套视觉。
+  static const String folder = '''
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M21.5 16.164c.313-.386.5-.878.5-1.414V9.6c0-1.26 0-1.89-.245-2.371a2.25 2.25 0 0 0-.983-.984C20.29 6 19.66 6 18.4 6h-3.612c-2.402 0-3.15-3-5.46-3H8.25c-.617 0-1.176.248-1.582.65"/><path d="M2 10.328V17.4c0 1.26 0 1.89.245 2.372a2.25 2.25 0 0 0 .983.983C3.71 21 4.34 21 5.6 21h8.8c1.26 0 1.89 0 2.371-.245a2.25 2.25 0 0 0 .984-.983C18 19.29 18 18.66 18 17.4v-3.8c0-1.26 0-1.89-.245-2.371a2.25 2.25 0 0 0-.983-.984C16.29 10 15.66 10 14.4 10h-3.612c-2.402 0-3.15-3-5.46-3c-1.004 0-1.506 0-1.905.157a2.25 2.25 0 0 0-1.266 1.266C2 8.822 2 9.323 2 10.328"/></g></svg>
+  ''';
 }
 
 /// Renders one of the design icons at a given size and colour.

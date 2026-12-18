@@ -1,16 +1,18 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/ai_config.dart';
+import 'data/app_theme_style.dart';
 import 'data/appearance_access.dart';
 import 'data/license.dart';
 import 'data/lock_card.dart';
 import 'data/onboarding.dart';
+import 'data/platform_caps.dart';
 import 'data/preferences.dart';
 import 'data/quick_add_bridge.dart';
 import 'data/strong_vibration.dart';
@@ -55,11 +57,14 @@ Future<void> main() async {
   // **同步调用**：它要抢在第一帧之前装上，又不能把首帧往后推。
   installErrorGuard();
 
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    systemNavigationBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-  ));
+  // Web 上这些系统栏设置没有意义（也没有原生侧），直接跳过。
+  if (!kIsWeb) {
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+    ));
+  }
 
   // 第一帧先出来。
   //
@@ -91,7 +96,7 @@ class _BootstrapState extends State<_Bootstrap> {
   /// 但要在应用构建之前拿到值，否则第一帧用默认值、之后才纠正，用户看到
   /// 的是「主题没记住」。
   ThemeMode _themeMode = ThemeMode.system;
-  double _radius = 8;
+  double _radius = AppPrefs.defaultRadius;
 
   /// 数据库打开后把偏好后端换过去，再读回主题与圆角。
   ///
@@ -113,6 +118,9 @@ class _BootstrapState extends State<_Bootstrap> {
     await LicenseStore.instance.load();
     await AppBackground.instance.load();
     await PriorityColors.load();
+    // 整体视觉风格（默认 / 复古 / 纸张 / 简洁）。和圆角、颜色一样必须在建首页
+    // 之前读好，否则第一帧会用默认风格画一遍再跳成用户选的那套。
+    await AppThemeStylePreference.load();
     await loadLocale();
     // 「+」的两种走法（手动输入 / AI 智能录入）和 AI 接口配置，都要在首页建起来
     // 之前读好：晚一步，用户点「+」时走的还是默认值，界面和设置页也对不上。
@@ -129,6 +137,9 @@ class _BootstrapState extends State<_Bootstrap> {
     // 这几项以前只在设置页写、启动时不读，所以「信息密度 / 动画 / 震动」
     // 重启就回到默认值。这里统一读回来。
     AppPrefs.compact = await PrefsBackend.read('compact') == '1';
+    // 「点击卡片完成」默认关：没存过就是关。
+    AppPrefs.tapToComplete =
+        (await PrefsBackend.read('tap_to_complete')) == '1';
     AppPrefs.clipboardQuickAdd =
         (await PrefsBackend.read('clipboard_quick_add')) != '0';
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);
@@ -161,8 +172,9 @@ class _BootstrapState extends State<_Bootstrap> {
     // 主题走唯一口径：ThemePreference 先读 shared_preferences、再读数据库，
     // 写的时候两边都写。锁屏那个独立引擎读的是同一份（见 strong_reminder_main.dart）。
     final mode = await ThemePreference.load();
-    final value = double.tryParse(radius ?? '') ?? 8;
-    // 存的是用户选的值；界面用哪个由授权状态决定（降级 → 默认 8）。
+    // 全新安装没有这个 key：走 AppPrefs 的默认值（16），不是老代码里写死的 8。
+    final value = double.tryParse(radius ?? '') ?? AppearanceAccess.defaultRadius;
+    // 存的是用户选的值；界面用哪个由授权状态决定（降级 → 默认 16）。
     AppPrefs.radius = value;
     // 关键：同时推给全局 notifier。
     //
@@ -246,6 +258,8 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final logical = view.physicalSize / view.devicePixelRatio;
     final isTablet = logical.shortestSide >= 600;
+    // 浏览器里不能锁方向；SystemChrome 那套在 Web 上没有对应实现。
+    if (!kIsWeb)
     SystemChrome.setPreferredOrientations(
       isTablet
           ? const [
@@ -262,6 +276,9 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     appThemeMode.value = widget.initialThemeMode;
     appThemeMode.addListener(_onThemeChanged);
     appRadius.addListener(_onRadiusChanged);
+    // 整体风格（默认 / 复古 / 纸张 / 简洁）：外观页一改，整棵树立刻换一套
+    // 颜色、字体和圆角，不用重启。
+    appThemeStyle.addListener(_onThemeStyleChanged);
     // 激活 / 退出激活之后：外观的生效值要跟着换，整棵树重画一次。
     LicenseStore.instance.addListener(_onLicenseChanged);
     SharedPreferences.getInstance().then((prefs) {
@@ -285,6 +302,7 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   void dispose() {
     appThemeMode.removeListener(_onThemeChanged);
     appRadius.removeListener(_onRadiusChanged);
+    appThemeStyle.removeListener(_onThemeStyleChanged);
     LicenseStore.instance.removeListener(_onLicenseChanged);
     super.dispose();
   }
@@ -314,6 +332,7 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   ///
   /// 只是重贴样式，不动窗口、不动闹钟，所以随便调。
   void _refreshLockCardStyle() {
+    if (!PlatformCaps.supportsLockCard) return;
     if (!AppearanceAccess.allowed) return;
     if (!LockCardPreference.enabled) return;
     unawaited(LockCardBridge.setStyle());
@@ -322,6 +341,12 @@ class _RemindSyncAppState extends State<RemindSyncApp>
   void _onRadiusChanged() {
     if (!mounted) return;
     setState(() => AppRadius.base = appRadius.value);
+  }
+
+  /// 整体风格变了：整棵 MaterialApp 重建，`buildTheme` 也按新风格重算。
+  void _onThemeStyleChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   /// 授权状态变了（读完了 / 激活了 / 退出了）：外观回到用户那一套，或退回默认。
@@ -419,7 +444,7 @@ class _RemindSyncAppState extends State<RemindSyncApp>
           // key 绑在生效的明暗上：切换主题时整棵树重建一次，所有读 AppColors 的
           // 组件都会用新颜色重画。没有这一步，MaterialApp 变了、子树里那些静态
           // 取色的组件却可能不重建，看起来就是「点了没反应」。
-          key: ValueKey(effective.name),
+          key: ValueKey('${effective.name}-${appThemeStyle.value.name}'),
           store: widget.store,
           themeMode: _mode,
           onThemeMode: _setThemeMode,

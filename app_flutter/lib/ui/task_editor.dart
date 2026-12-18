@@ -19,12 +19,16 @@ class TaskEditorSheet extends StatelessWidget {
     super.key,
     required this.task,
     required this.lists,
+    this.folderIcons = const <String, String>{},
     this.onSave,
     this.onDelete,
   });
 
   final TaskItem task;
   final List<String> lists;
+
+  /// 文件夹名 → 手动选的图标 id（文件夹选择器里画图标用）。
+  final Map<String, String> folderIcons;
   final ValueChanged<TaskItem>? onSave;
 
   /// 编辑已有任务时传进来：会出现「删除任务」。新建任务时为 null。
@@ -36,6 +40,7 @@ class TaskEditorSheet extends StatelessWidget {
       key: ValueKey<String>('edit-${task.id}'),
       task: task,
       lists: lists,
+      folderIcons: folderIcons,
       onSave: onSave,
       onDelete: onDelete,
       // 备注一直摆着：这张纸现在有固定高度了，空出来的那一截正好是备注

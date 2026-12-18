@@ -1951,7 +1951,7 @@ class TodayButton extends StatelessWidget {
             // The app is black on white, so the floating button is the one piece of
             // solid ink on the page: it has to read as a button, not as a label.
             color: AppColors.ink,
-            borderRadius: BorderRadius.circular(radius ?? AppRadius.base),
+            borderRadius: BorderRadius.circular(radius ?? AppRadius.radius),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x1F000000),

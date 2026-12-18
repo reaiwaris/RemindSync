@@ -25,11 +25,12 @@ void main() {
     expect(themeModeFromPrefs('乱码'), ThemeMode.system);
   });
 
-  test('圆角默认 8，且能被设置改动', () {
-    expect(AppRadius.base, 8);
+  test('圆角默认 16，且能被设置改动', () {
+    // 全新安装的默认圆角是 16（需求：圆角默认 16）。
+    expect(AppRadius.base, 16);
     final before = AppRadius.card;
-    AppRadius.base = 16;
-    expect(AppRadius.card, isNot(before));
     AppRadius.base = 8;
+    expect(AppRadius.card, isNot(before));
+    AppRadius.base = 16;
   });
 }

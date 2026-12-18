@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 /// 录音（只有 Android 有）。
@@ -17,6 +18,7 @@ class AudioRecorder {
 
   /// 开始录。返回 false 表示没权限 / 设备不给录。
   static Future<bool> start() async {
+    if (kIsWeb) return false;
     try {
       return await channel.invokeMethod<bool>('start') ?? false;
     } on PlatformException {
@@ -28,6 +30,7 @@ class AudioRecorder {
 
   /// 停止并交出音频。没有内容（按错了一下）时返回 null。
   static Future<RecordedAudio?> stop() async {
+    if (kIsWeb) return null;
     try {
       final raw = await channel.invokeMethod<Map<Object?, Object?>>('stop');
       if (raw == null) return null;
@@ -46,6 +49,7 @@ class AudioRecorder {
 
   /// 放弃这次录音：停掉并删文件，不上传。
   static Future<void> cancel() async {
+    if (kIsWeb) return;
     try {
       await channel.invokeMethod<void>('cancel');
     } on PlatformException {
