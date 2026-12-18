@@ -569,6 +569,23 @@
   }
   /* ---------- 购买卡：跟随鼠标微微摇摆 ---------- */
   var canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+  /* ---------- 功能截图卡：跟随鼠标轻微倾斜 ---------- */
+  if (canHover) {
+    var shotCards = Array.prototype.slice.call(doc.querySelectorAll('.shotcard'));
+    shotCards.forEach(function (card) {
+      card.addEventListener('pointermove', function (e) {
+        var r = card.getBoundingClientRect();
+        var px = (e.clientX - r.left) / r.width - 0.5;
+        var py = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform =
+          'perspective(900px) rotateY(' + (px * 4).toFixed(2) + 'deg) rotateX(' +
+          (-py * 4).toFixed(2) + 'deg) translateY(-6px)';
+      });
+      card.addEventListener('pointerleave', function () {
+        card.style.transform = '';
+      });
+    });
+  }
   if (buyCard && canHover) {
     var MAX = 7;
     buyCard.addEventListener('pointermove', function (e) {
