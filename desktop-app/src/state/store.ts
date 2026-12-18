@@ -2059,7 +2059,17 @@ export class AppStore {
   /* ---------------------------------------------------------------- */
 
   async requestNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
-    const permission = (await this.scheduler?.requestPermission()) ?? notificationPermission();
+    let permission: NotificationPermission | 'unsupported';
+    if (this.scheduler) {
+      permission = await this.scheduler.requestPermission();
+    } else if (notificationSupported()) {
+      // The first-run screen has no scheduler yet. Still honour the browser
+      // permission request when the page is opened, so reminders can ring as
+      // soon as the user starts using the app.
+      permission = await Notification.requestPermission();
+    } else {
+      permission = 'unsupported';
+    }
     this.emit({ notifications: { supported: notificationSupported(), permission } });
     return permission;
   }
