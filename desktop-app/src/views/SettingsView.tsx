@@ -46,6 +46,7 @@ import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
 import { ACCENT_OPTIONS, readAccent, setAccent, type AccentId } from '../core/accent';
 import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
 import { isNativeApp } from '../native';
+import { defaultDavMode, isStaticSite } from '../site';
 import { CryptoError, isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
@@ -722,7 +723,7 @@ function SyncSection() {
       username: '',
       password: '',
       root: 'remindsync',
-      mode: isNativeApp() ? 'direct' : 'relay',
+      mode: defaultDavMode(),
     },
   );
   const [testing, setTesting] = useState(false);
@@ -1049,12 +1050,14 @@ function SyncSection() {
           </div>
         ) : null}
 
-        <div className="settingrow">
-          <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
-          <span className="settingrow__control">
-            <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
-          </span>
-        </div>
+        {isStaticSite ? null : (
+          <div className="settingrow">
+            <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
+            <span className="settingrow__control">
+              <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
+            </span>
+          </div>
+        )}
         <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
           {form.mode === 'relay' ? t('sync.relay_hint') : t('sync.cors_hint')}
         </div>

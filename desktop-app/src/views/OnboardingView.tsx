@@ -17,6 +17,7 @@ import { downloadText } from '../core/backup';
 import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import { isNativeApp } from '../native';
+import { defaultDavMode, isStaticSite } from '../site';
 import type { Vault, WebdavConfig } from '../core/types';
 
 const DEFAULT_DAV: WebdavConfig = {
@@ -25,9 +26,9 @@ const DEFAULT_DAV: WebdavConfig = {
   username: '',
   password: '',
   root: 'remindsync',
-  // A phone talks to the drive through the native HTTP stack; a browser needs the
-  // local relay to get past CORS.
-  mode: isNativeApp() ? 'direct' : 'relay',
+  // A phone (and the public static build) talks to the drive directly; a locally
+  // served browser build uses the local relay to get past CORS.
+  mode: defaultDavMode(),
 };
 
 /**
@@ -394,7 +395,7 @@ function DavFields({
         </Field>
         {/* The phone talks to the drive through the native HTTP stack; there is no
             relay for it to use, so the switch would be a misleading choice. */}
-        {isNativeApp() ? null : (
+        {isNativeApp() || isStaticSite ? null : (
           <div className="settingrow" style={{ paddingBottom: 'var(--space-2)' }}>
             <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
             <span className="settingrow__control">

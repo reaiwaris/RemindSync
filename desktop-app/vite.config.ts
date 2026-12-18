@@ -11,7 +11,14 @@ const sodiumCjs = require.resolve('libsodium-wrappers-sumo');
 // The app is served by server/relay.mjs (static dist + /dav relay).
 // In dev, Vite serves the app and proxies /dav to the relay so the same
 // code path is exercised in both modes.
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // `--mode site` is the public static build (GitHub Pages). It has no local
+  // relay, so the page talks to the user's own WebDAV directly — that needs the
+  // connect-src policy opened up just like the mobile build.
+  const isMobile = process.env.RS_TARGET === 'mobile';
+  const isSite = mode === 'site';
+  const relaxCsp = isMobile || isSite;
+  return {
   base: './',
   plugins: [
     react(),
@@ -24,7 +31,13 @@ export default defineConfig({
        * native HTTP, so the policy has to allow those origins.
        */
       transformIndexHtml(html) {
-        if (process.env.RS_TARGET !== 'mobile') return html;
+        if (!relaxCsp) return html;
+        if (isSite) {
+          return html.replace(
+            "connect-src 'self'",
+            "connect-src 'self' https: http:",
+          );
+        }
         return html.replace(
           "connect-src 'self'",
           "connect-src 'self' https: http://localhost:* capacitor://localhost",
@@ -50,7 +63,7 @@ export default defineConfig({
   build: {
     // The mobile build needs a relaxed CSP, so it must not overwrite the web /
     // desktop bundle: two outputs, one source tree.
-    outDir: process.env.RS_TARGET === 'mobile' ? 'dist-mobile' : 'dist',
+    outDir: isMobile ? 'dist-mobile' : isSite ? 'dist-site' : 'dist',
     target: 'es2022',
     chunkSizeWarningLimit: 900,
     rollupOptions: {
@@ -73,4 +86,5 @@ export default defineConfig({
     globals: true,
     testTimeout: 60000,
   },
+  };
 });

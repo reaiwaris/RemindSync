@@ -40,7 +40,7 @@
 |---|---|
 | Android | [`RemindSync-1.86.64-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.64/RemindSync-1.86.64-android.apk) |
 
-**浏览器体验版**（数据只存在你的浏览器本地）：<https://reaiwaris.github.io/RemindSync/remindsync/app/>
+**浏览器体验版**（与桌面端同一套界面；数据只存在你的浏览器本地，提醒走浏览器通知）：<https://reaiwaris.github.io/RemindSync/remindsync/app/>
 | Windows | [`RemindSync-1.3.91-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip) |
 
 **Windows**：解压到任意目录，双击里面的 `RemindSync.exe` 即可。没有安装程序、不要管理员权限、不写注册表 —— 不要了就整个文件夹删掉。

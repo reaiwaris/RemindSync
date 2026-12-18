@@ -40,7 +40,7 @@ All installers are on the [Releases](https://github.com/reaiwaris/RemindSync/rel
 |---|---|
 | Android | [`RemindSync-1.86.64-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.64/RemindSync-1.86.64-android.apk) |
 
-**In-browser demo** (data stays in your browser only): <https://reaiwaris.github.io/RemindSync/remindsync/app/>
+**In-browser demo** (the desktop interface, data stays in your browser only; reminders use browser notifications): <https://reaiwaris.github.io/RemindSync/remindsync/app/>
 | Windows | [`RemindSync-1.3.91-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip) |
 
 **Windows**: unzip anywhere, then run `RemindSync.exe` inside the folder. No installer, no admin rights, no registry entries — delete the folder to uninstall.
