@@ -25,20 +25,8 @@ describe('应用外壳', () => {
     render(<App />);
 
     // 走一遍引导，落到主界面。
-    fireEvent.click(await screen.findByRole('button', { name: 'Start setup' }, { timeout: 20_000 }));
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Generate key and continue' }, { timeout: 20_000 }),
-    );
-    await waitFor(
-      () => expect(document.querySelectorAll('.recovery-grid > span').length).toBe(12),
-      { timeout: 30_000 },
-    );
-    fireEvent.click(document.querySelector('input[type="checkbox"]') as HTMLInputElement);
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
-    await waitFor(() => expect(document.getElementById('dav-url')).toBeNull());
-    fireEvent.click(await screen.findByRole('button', { name: 'Start using it' }));
-    await waitFor(() => expect(appStore.getState().onboarded).toBe(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use now' }, { timeout: 20_000 }));
+    await waitFor(() => expect(appStore.getState().onboarded).toBe(true), { timeout: 30_000 });
 
     // 1. 今日：侧栏 + 主区域，导航项都在。
     await waitFor(() => expect(document.querySelector('.app')).toBeTruthy(), { timeout: 20_000 });

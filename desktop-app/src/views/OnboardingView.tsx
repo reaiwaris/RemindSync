@@ -9,11 +9,10 @@
  */
 
 import { useCallback, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Check, Cloud, Copy, Download, Key, Power, Shield, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Cloud, Power } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { Button, Field, Segmented, Switch } from '../components/primitives';
-import { downloadText } from '../core/backup';
 import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import { isNativeApp } from '../native';
@@ -71,15 +70,13 @@ function clearDraft(): void {
   }
 }
 
-type Mode = 'setup' | 'restore';
+type Mode = 'choice' | 'restore';
 export function OnboardingView() {
   const t = useT();
-  const [mode, setMode] = useState<Mode>('setup');
-  const [step, setStep] = useState(0);
+  const hasVault = useApp((s) => s.hasVault);
+  const [mode, setMode] = useState<Mode>('choice');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [recoveryWords, setRecoveryWords] = useState<string[]>([]);
-  const [ack, setAck] = useState(false);
   /**
    * The draft survives this component being unmounted and rebuilt — which happens
    * whenever the store re-emits while the user is testing their credentials.
@@ -96,20 +93,17 @@ export function OnboardingView() {
   const [newPass, setNewPass] = useState('');
 
   /**
-   * Create the vault without a passphrase.
+   * 「立即使用」：不展示任何引导/密钥/恢复码页面，直接进应用。
    *
-   * The user asked for it plainly: no unlock screen, no passphrase to remember
-   * (and forget). A random secret is generated behind the scenes, the recovery
-   * code is shown once — that code is the only thing a *new* device needs — and
-   * this device is remembered immediately.
+   * 本机仍然需要一把加密密钥（端到端同步要靠它），只是悄悄生成并存在本机，
+   * 用户之后可以在设置里查看恢复码。恢复了旧数据的人走「已恢复」那条路。
    */
-  async function createVault(): Promise<void> {
+  async function useNow(): Promise<void> {
     setError(null);
     setBusy(true);
     try {
-      const words = await appStore.createVaultAutomatically();
-      setRecoveryWords(words);
-      setStep(2);
+      if (!hasVault) await appStore.createVaultAutomatically();
+      await appStore.completeOnboarding({ backgroundSync: true });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('common.error'));
     } finally {
@@ -123,19 +117,6 @@ export function OnboardingView() {
       setTestResult(await appStore.testConnection(dav));
     } finally {
       setTesting(false);
-    }
-  }
-
-  async function finishSetup(): Promise<void> {
-    setBusy(true);
-    try {
-      await appStore.saveWebdav(dav);
-      // Saved for real, so the draft is no longer needed.
-      clearDraft();
-      await appStore.ensureDefaultLists();
-      setStep(4);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -168,6 +149,7 @@ export function OnboardingView() {
       // 应用，数据在后台慢慢拉——以前这里要等整轮同步跑完，界面一直卡在
       // 「开始恢复」那一步，看起来像卡死。
       await appStore.saveWebdav(dav, { sync: false });
+      clearDraft();
       await appStore.completeOnboarding({ backgroundSync: true });
       appStore.toast({ messageKey: 'onboarding.restore.done', args: { count: 0 } });
     } catch (caught) {
@@ -181,7 +163,7 @@ export function OnboardingView() {
     return (
       <div className="onboard">
         <div className="onboard__card">
-          <button type="button" className="row" style={{ border: 0, background: 'transparent', cursor: 'pointer', marginBottom: 'var(--space-4)' }} onClick={() => setMode('setup')}>
+          <button type="button" className="row" style={{ border: 0, background: 'transparent', cursor: 'pointer', marginBottom: 'var(--space-4)' }} onClick={() => setMode('choice')}>
             <ArrowLeft size={16} /> {t('common.back')}
           </button>
           <h1 className="onboard__title">{t('onboarding.restore.title')}</h1>
@@ -215,142 +197,17 @@ export function OnboardingView() {
 
   return (
     <div className="onboard">
-      <div className="onboard__card">
-        <div className="onboard__steps" aria-hidden>
-          {[0, 1, 2, 3].map((index) => (
-            <span className="onboard__pip" key={index} data-active={index <= step} />
-          ))}
+      <div className="onboard__card" style={{ textAlign: 'center' }}>
+        <h1 className="onboard__title">{t('app.name')}</h1>
+        {error ? <div className="notice" style={{ marginBottom: 'var(--space-3)' }}><AlertTriangle size={14} aria-hidden /> {error}</div> : null}
+        <Button variant="primary" block loading={busy} onClick={() => void useNow()}>
+          {t('onboarding.instant')}
+        </Button>
+        <div style={{ marginTop: 'var(--space-3)', textAlign: 'center' }}>
+          <Button variant="text" small onClick={() => setMode('restore')}>
+            {t('onboarding.restore_choice')}
+          </Button>
         </div>
-
-        {step === 0 ? (
-          <>
-            <h1 className="onboard__title">{t('onboarding.welcome.title')}</h1>
-            <ul className="checklist">
-              <li>
-                <Check size={18} /> {t('onboarding.welcome.p1')}
-              </li>
-              <li>
-                <Check size={18} /> {t('onboarding.welcome.p2')}
-              </li>
-              <li>
-                <Check size={18} /> {t('onboarding.welcome.p3')}
-              </li>
-            </ul>
-            <Button variant="primary" block onClick={() => setStep(1)}>
-              {t('onboarding.welcome.cta')}
-            </Button>
-            <div style={{ marginTop: 'var(--space-3)', textAlign: 'center' }}>
-              <Button variant="text" small onClick={() => setMode('restore')}>
-                {t('onboarding.restore_link')}
-              </Button>
-            </div>
-          </>
-        ) : null}
-
-        {step === 1 ? (
-          <>
-            <h1 className="onboard__title">{t('onboarding.auto.title')}</h1>
-            <p className="onboard__desc">{t('onboarding.auto.desc')}</p>
-            <div className="notice" style={{ marginBottom: 'var(--space-3)' }}>
-              <Shield size={14} aria-hidden />
-              <span>{t('onboarding.auto.explain')}</span>
-            </div>
-            <div className="notice" style={{ marginBottom: 'var(--space-4)' }}>
-              <AlertTriangle size={14} aria-hidden />
-              <span>{t('onboarding.auto.recovery_note')}</span>
-            </div>
-            {error ? <div className="notice" style={{ marginBottom: 'var(--space-3)' }}><AlertTriangle size={14} aria-hidden /> {error}</div> : null}
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <Button variant="text" onClick={() => setStep(0)}>
-                {t('onboarding.back')}
-              </Button>
-              <Button variant="primary" loading={busy} onClick={() => void createVault()}>
-                {busy ? t('onboarding.auto.working') : t('onboarding.auto.cta')}
-              </Button>
-            </div>
-          </>
-        ) : null}
-
-        {step === 2 ? (
-          <>
-            <h1 className="onboard__title">{t('onboarding.recovery.title')}</h1>
-            <p className="onboard__desc">{t('onboarding.recovery.desc')}</p>
-            <div className="recovery-grid">
-              {recoveryWords.map((word, index) => (
-                <span key={`${word}-${index}`}>
-                  <span className="dim">{index + 1}. </span>
-                  {word}
-                </span>
-              ))}
-            </div>
-            <div className="row" style={{ margin: 'var(--space-3) 0 var(--space-4)', gap: 'var(--space-2)' }}>
-              <Button
-                small
-                onClick={() => {
-                  void navigator.clipboard.writeText(recoveryWords.join(' ')).then(() => appStore.toast({ messageKey: 'onboarding.recovery.copied' }));
-                }}
-              >
-                <Copy size={14} /> {t('onboarding.recovery.copy')}
-              </Button>
-              <Button
-                small
-                onClick={() => {
-                  downloadText(recoveryWords.map((word, index) => `${index + 1}. ${word}`).join('\n'), 'remindsync-recovery.txt', 'text/plain');
-                }}
-              >
-                <Download size={14} /> {t('onboarding.recovery.download')}
-              </Button>
-            </div>
-            <div className="notice" style={{ marginBottom: 'var(--space-4)' }}>
-              <Key size={14} aria-hidden />
-              <span>{t('onboarding.recovery.warning')}</span>
-            </div>
-            <label className="check-row">
-              <input type="checkbox" checked={ack} onChange={(event) => setAck(event.target.checked)} />
-              <span>{t('onboarding.recovery.ack')}</span>
-            </label>
-            <Button variant="primary" block disabled={!ack} onClick={() => setStep(3)}>
-              {t('onboarding.next')}
-            </Button>
-          </>
-        ) : null}
-
-        {step === 3 ? (
-          <>
-            <h1 className="onboard__title">{t('onboarding.dav.title')}</h1>
-            <p className="onboard__desc">{t('onboarding.dav.desc')}</p>
-            <DavFields dav={dav} setDav={setDav} onTest={testConnection} testing={testing} result={testResult} />
-            {error ? <div className="notice" style={{ marginBottom: 'var(--space-3)' }}><AlertTriangle size={14} aria-hidden /> {error}</div> : null}
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <Button variant="text" onClick={() => void appStore.saveWebdav({ ...dav, url: '', username: '', password: '' }, { sync: false }).then(() => setStep(4))}>
-                {t('onboarding.skip')}
-              </Button>
-              <Button variant="primary" block={false} loading={busy} onClick={() => void finishSetup()}>
-                {t('onboarding.finish')}
-              </Button>
-            </div>
-          </>
-        ) : null}
-
-        {step === 4 ? (
-          <>
-            <h1 className="onboard__title">
-              <ShieldCheck size={22} aria-hidden /> {t('app.name')}
-            </h1>
-            <p className="onboard__desc">{t('app.tagline')}</p>
-            <ul className="checklist">
-              <li>
-                <Check size={18} /> {t('sync.encryption_on')}
-              </li>
-              <li>
-                <Check size={18} /> {dav.url ? t('sync.relay_hint') : t('sync.webdav_hint')}
-              </li>
-            </ul>
-            <Button variant="primary" block onClick={() => void appStore.completeOnboarding()}>
-              {t('onboarding.finish')}
-            </Button>
-          </>
-        ) : null}
       </div>
     </div>
   );

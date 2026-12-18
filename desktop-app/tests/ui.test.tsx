@@ -24,28 +24,9 @@ describe('RemindSync walkthrough', () => {
   it('onboards a new user, then parses a sentence into a task', async () => {
     render(<App />);
 
-    // 1. Welcome
-    const start = await screen.findByRole('button', { name: 'Start setup' }, { timeout: 20_000 });
-    fireEvent.click(start);
-
-    // 2. Key generation — no passphrase any more: the app mints the key itself
-    //    and remembers this device, so the only human credential is the recovery
-    //    code shown next.
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate key and continue' }, { timeout: 20_000 }));
-
-    // 3. Recovery code: twelve words, acknowledgement required.
-    //    (assertions must live inside waitFor — it only retries when it throws)
-    await waitFor(() => expect(document.querySelectorAll('.recovery-grid > span').length).toBe(12), { timeout: 30_000 });
-    const ack = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    fireEvent.click(ack);
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-
-    // 4. WebDAV step: skip it for now (the config can be added later), which
-    //    moves to the summary step; then finish for real.
-    fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
-    await waitFor(() => expect(document.getElementById('dav-url')).toBeNull());
-    fireEvent.click(await screen.findByRole('button', { name: 'Start using it' }));
-    await waitFor(() => expect(appStore.getState().onboarded).toBe(true));
+    // 1. First run is a two-choice screen now: use it now, or restore existing data.
+    fireEvent.click(await screen.findByRole('button', { name: 'Use now' }, { timeout: 20_000 }));
+    await waitFor(() => expect(appStore.getState().onboarded).toBe(true), { timeout: 30_000 });
 
     // 5. Main app: the quick-add bar is the entry point.
     const quickAdd = await screen.findByPlaceholderText(/Say something/i, {}, { timeout: 15_000 });

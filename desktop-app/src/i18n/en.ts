@@ -494,6 +494,8 @@ export const en: Record<LocaleKey, string> = {
   'onboarding.back': 'Back',
   'onboarding.finish': 'Start using it',
   'onboarding.skip': 'Later',
+  'onboarding.instant': 'Use now',
+  'onboarding.restore_choice': 'Restore',
   'onboarding.restore_link': 'Already have data? Restore from a recovery code or backup',
 
   'onboarding.welcome.title': 'RemindSync',
