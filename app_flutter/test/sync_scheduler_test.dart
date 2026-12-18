@@ -89,8 +89,7 @@ void main() {
         reason: '6–10 分钟里选 8：请求量比 6 少三成，及时性只差两分钟');
   });
 
-  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台不产生请求（间隔内不重复检查）',
-      () async {
+  test('没有本地改动、距上次成功不到 30 分钟：反复切前后台不产生请求', () async {
     final scheduler = build(scheduleFirstCheck: false);
     // 生产里冷启动会把「上次成功同步之后网盘上的指纹」一起灌回调度器
     // （`noteLastRemoteMark`）。不灌的话，冷启动那次检查不知道基线，必然当成
@@ -103,9 +102,21 @@ void main() {
       await scheduler.enterForeground();
     }
     expect(calls, isEmpty, reason: '切出去看一眼消息不该产生完整同步');
-    // 第一次进前台时从没检查过 → 补一个 GET；之后距上次检查都不到 8 分钟，
-    // 五次切前后台只该有这一个请求。
-    expect(checks, 1, reason: '回到前台要等距上次检查满一个间隔才补查');
+    // 完整同步刚成功过也算「刚查过」：五次切前后台，一次请求都不该有。
+    expect(checks, isZero, reason: '回到前台要等距上次检查 / 同步满一个间隔才补查');
+  });
+
+  test('距上次成功同步超过 8 分钟：回到前台补一个轻量检查', () async {
+    final scheduler = build(
+      checkInterval: const Duration(minutes: 8),
+      scheduleFirstCheck: false,
+    );
+    scheduler.noteLastRemoteMark(remote);
+    scheduler.noteLastSuccessAt(clock);
+    clock = clock.add(const Duration(minutes: 9));
+    await scheduler.enterForeground();
+    expect(checks, 1, reason: '超过一个检查间隔就该补一个 GET');
+    expect(calls, isEmpty, reason: '索引没变，不跑完整同步');
   });
 
   test('距上次成功超过 30 分钟：回到前台补一轮', () async {
@@ -298,8 +309,8 @@ void main() {
     test('锁屏太久之后回到前台：立刻补一次检查，不再等满 8 分钟', () async {
       build(checkInterval: const Duration(minutes: 8));
       clock = clock.add(const Duration(minutes: 40));
-      // 刚刚同步过（不补完整同步），但上次检查已经是 40 分钟前了。
-      scheduler.noteLastSuccessAt(clock);
+      // 20 分钟前同步过（不到 30 分钟，不补完整同步），上次检查是 40 分钟前。
+      scheduler.noteLastSuccessAt(clock.subtract(const Duration(minutes: 20)));
       scheduler.noteLastCheck(clock.subtract(const Duration(minutes: 40)),
           SyncCheckResult.unchanged);
 
@@ -324,7 +335,7 @@ void main() {
       build(checkInterval: const Duration(minutes: 8));
       // 重启后灌回来的三样：上次成功时间、检查时间、manifest 指纹。
       scheduler.noteLastRemoteMark(remote);
-      scheduler.noteLastSuccessAt(clock);
+      scheduler.noteLastSuccessAt(clock.subtract(const Duration(minutes: 20)));
       scheduler.noteLastCheck(
           clock.subtract(const Duration(minutes: 40)), SyncCheckResult.unchanged);
       await scheduler.enterForeground(reason: 'startup');
@@ -357,7 +368,7 @@ void main() {
       );
       addTearDown(slow.stop);
       slow.noteLastRemoteMark(remote);
-      slow.noteLastSuccessAt(clock);
+      slow.noteLastSuccessAt(clock.subtract(const Duration(minutes: 10)));
 
       final first = slow.enterForeground();
       await Future<void>.delayed(const Duration(milliseconds: 10));

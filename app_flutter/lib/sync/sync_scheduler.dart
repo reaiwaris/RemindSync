@@ -342,13 +342,16 @@ class SyncScheduler {
     ensureCheckScheduled();
   }
 
-  /// 距上次轻量检查已经超过一个检查间隔了吗？
+  /// 距上一次跟网盘打过交道（轻量检查或完整同步成功）超过一个检查间隔了吗？
   ///
-  /// 从没检查过、但曾经成功同步过的设备也算「该查了」（旧版本可能没存
-  /// 检查时间）；从没同步过的情况由 `_shouldCatchUp` 直接跑完整同步。
+  /// 完整同步成功之后也算「刚查过」：[noteSuccess] 只记了同步时间，如果这里
+  /// 只看轻量检查时间，一次完整同步之后切回前台还会马上多查一个 GET。取两者
+  /// 里更晚的那个，同步刚结束的 8 分钟内不重复检查。
   bool _checkOverdue() {
-    final last = _lastCheckAt;
-    if (last == null) return _lastSuccessAt != null;
+    DateTime? last = _lastCheckAt;
+    final success = _lastSuccessAt;
+    if (success != null && (last == null || success.isAfter(last))) last = success;
+    if (last == null) return false;
     return _now().difference(last) >= checkInterval;
   }
 
