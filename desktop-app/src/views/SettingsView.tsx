@@ -46,8 +46,8 @@ import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
 import { ACCENT_OPTIONS, readAccent, setAccent, type AccentId } from '../core/accent';
 import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
 import { isNativeApp } from '../native';
-import { defaultDavMode, isStaticSite } from '../site';
-import { CryptoError, isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
+import { defaultDavMode } from '../site';
+import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
 import { APP_VERSION } from '../version';
@@ -183,19 +183,8 @@ export function SettingsView() {
   const entitlement = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt, now]);
   const appearanceLocked = !entitlement.canCustomizeAppearance;
 
-  /**
-   * 「查看恢复码」优先显示本机保存的那一组；只有旧版本没留下词时才生成新的，
-   * 并且先确认——否则用户抄在纸上的旧码会被悄悄作废。
-   */
-  async function openRecoveryCode(): Promise<void> {
-    const stored = await appStore.syncKeyWords();
-    if (stored) {
-      setRecoveryWords(stored.split(' '));
-      return;
-    }
-    if (!window.confirm(t('settings.recovery_regenerate_confirm'))) return;
-    setRecoveryWords(await appStore.regenerateRecoveryCode());
-  }
+  // 「查看恢复码」的逻辑整块移除：12 词只在手机上生成，电脑端只负责输入。
+  // 留一个空壳会让人以为这里还能拿到原码。
 
   return (
     <div className="content__inner">
@@ -631,21 +620,12 @@ export function SettingsView() {
             </span>
           </div>
           {/**
-           * 恢复码入口：安全模块被隐藏时，用户仍然需要在这里拿到那 12 个词。
-           * 走的是同一个 SyncKeyModal；本机存着就展示原码，没有才生成新的。
+           * 「查看恢复码」入口已移除。
+           *
+           * 12 词只从手机端生成：电脑只负责把那串东西**输入**进来（见同步设置里
+           * 的「同步密钥」一栏）。桌面端再摆一个「查看 / 重新生成」的入口，等于
+           * 给了第二条钥匙来源，用户会以为电脑也能建钥匙。
            */}
-          <div className="settingrow" id="about-recovery">
-            <span className="settingrow__label" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-              <span>{t('settings.view_recovery')}</span>
-              <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('settings.view_recovery_hint')}</span>
-            </span>
-            <span className="settingrow__control">
-              <Button small onClick={() => void openRecoveryCode()}>
-                <Key size={14} />
-                {t('settings.view_recovery')}
-              </Button>
-            </span>
-          </div>
           <div className="settingrow">
             <span className="muted">{t('app.tagline')}</span>
             <span>{t('sync.encryption_on')}</span>
@@ -729,10 +709,27 @@ function SyncSection() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; messageKey: string; detail?: string } | null>(null);
   const [syncKey, setSyncKey] = useState('');
-  const [computerPass, setComputerPass] = useState('');
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
   const looksLikeWords = isRecoveryWellFormed(normalizeRecovery(syncKey));
+
+  /**
+   * 把上次用过的那 12 个词填回来。
+   *
+   * 以前填完之后就把输入框清空、词也不留，重启后这一栏空空如也。用户看到的
+   * 是「我填的密钥被删了」，于是反复重填、重新生成，反而把网盘上的密钥搅乱。
+   * 词现在存在本机密钥库里（和主密钥同等保护），这里只是把它显示出来。
+   */
+  useEffect(() => {
+    let alive = true;
+    void appStore.syncKeyWords().then((value) => {
+      if (!alive || !value) return;
+      setSyncKey((current) => (current.trim().length === 0 ? value : current));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /**
    * 网盘上有没有同步密钥（`vault.bin`）：null = 还没探测过。
@@ -742,59 +739,12 @@ function SyncSection() {
    * 空网盘上填什么都会失败，用户不知道第一步该干什么。
    */
   const [driveVault, setDriveVault] = useState<boolean | null>(null);
-  const [checkingDrive, setCheckingDrive] = useState(false);
-  const [createPass, setCreatePass] = useState('');
-  const [createBusy, setCreateBusy] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createdWords, setCreatedWords] = useState<string[] | null>(null);
-
-  /** 探测一次网盘（GET vault.bin），只在用户展开连接设置或保存之后调用。 */
-  async function probeDrive(): Promise<void> {
-    if (!form.url.trim()) {
-      setDriveVault(null);
-      return;
-    }
-    setCheckingDrive(true);
-    try {
-      setDriveVault(await appStore.remoteVaultExists());
-    } finally {
-      setCheckingDrive(false);
-    }
-  }
 
   /**
-   * 第一台设备：输入口令（≥8 位）→ 创建同步密钥 → 弹出 12 个词（打码 + 复制）。
+   * 用手机端生成的 12 个词连上网盘上那份 vault。
    *
-   * 口令只是打开 vault 的一把钥匙：主密钥是随机生成的，所以口令忘了还有
-   * 12 个词，词丢了还能用口令。创建成功后网盘上就有了第一个 vault.bin。
-   */
-  async function createKey(): Promise<void> {
-    setCreateError(null);
-    if (createPass.trim().length < 8) {
-      setCreateError(t('onboarding.pass.too_short'));
-      return;
-    }
-    setCreateBusy(true);
-    try {
-      const words = await appStore.createSyncKey(createPass);
-      setCreatedWords(words);
-      setCreatePass('');
-      setDriveVault(true);
-      setJoinMsg(t('vault.create.done'));
-    } catch (caught) {
-      setCreateError(
-        caught instanceof CryptoError ? t(caught.messageKey) : caught instanceof Error ? caught.message : t('error.unknown'),
-      );
-    } finally {
-      setCreateBusy(false);
-    }
-  }
-
-  /**
-   * 用手机端生成的 12 个词（或一个密码）连上网盘上那份 vault。
-   *
-   * 十二个词是「恢复码」：它只解主密钥，不负责这台电脑自己的密码，所以还要
-   * 一个至少 8 位的密码给本机用。填的是密码时直接用它解。
+   * **电脑端不需要自己的密码**：那 12 个词就是全部。填进来 → 解开 → 保存 →
+   * 主密钥留在本机，之后照常同步。网盘上的 vault 原样保留，手机那份照旧有效。
    */
   async function joinWithKey(): Promise<void> {
     setJoinBusy(true);
@@ -802,17 +752,18 @@ function SyncSection() {
     try {
       const vault = await fetchRemoteVault(form);
       if (!vault) throw new Error(t('vault.join.nothing'));
+      // 电脑端**只认手机给的那 12 个词**。
+      //
+      // 以前这里还有一个「填的是当初设的密码就直接用它解」的分支：那是手机端的
+      // 主口令概念，拿到桌面端就变成了第二条钥匙——用户会以为自己在这台电脑上
+      // 设过什么密码，其实是远端那份口令。现在一律按 12 词处理，填错就说填错了。
       const words = normalizeRecovery(syncKey);
-      if (words.length > 0 && isRecoveryWellFormed(words)) {
-        if (computerPass.length < 8) throw new Error(t('onboarding.pass.too_short'));
-        await appStore.unlockWithRecoveryWordsAndRepass(vault, words, computerPass);
-      } else {
-        if (syncKey.trim().length === 0) throw new Error(t('auth.wrong_pass'));
-        await appStore.adoptVault(vault, syncKey);
+      if (!isRecoveryWellFormed(words)) {
+        throw new Error(t('vault.words_only'));
       }
+      await appStore.unlockWithRecoveryWords(vault, words);
       await appStore.saveWebdav(form);
-      setSyncKey('');
-      setComputerPass('');
+      // 不清空：这 12 个词已经存进本机密钥库，留在框里用户才相信「它记住了」。
       setJoinMsg(t('vault.join_done'));
     } catch (caught) {
       setJoinMsg(caught instanceof Error ? caught.message : t('error.unknown'));
@@ -821,7 +772,29 @@ function SyncSection() {
     }
   }
 
-  const [showLog, setShowLog] = useState(false);
+  /**
+   * 「保存」：需要的时候顺手把这串钥匙用起来，再写本地配置。
+   *
+   * 这一步取代了原来单独的「用这个密钥连上」按钮——两个按钮问的是同一件事
+   * （把这串钥匙用起来），用户还得先猜该点哪一个。
+   *
+   *  * 同步密钥那一栏空着 → 只保存地址 / 账号 / 密码；
+   *  * 填了 12 个词 → 解出网盘上的主密钥，这台电脑就用同一把钥匙了。
+   *
+   * 电脑端**不要**再让用户设一个本地口令：那 12 个词已经够了。
+   */
+  async function saveAndJoin(): Promise<void> {
+    if (syncKey.trim().length > 0 && driveVault === true) {
+      await joinWithKey();
+      return;
+    }
+    await appStore.saveWebdav(form);
+    appStore.toast({ messageKey: 'common.save' });
+  }
+
+  // 同步诊断的日志面板已经去掉（它只是排障用，日常没有价值）。
+  // 状态还留着，方便以后要恢复时直接接回来。
+  const [showLog] = useState(false);
   // Configured connection first, details on demand: the device list is what most
   // visits are about, so it stays visible while the form folds away.
   const [showConnection, setShowConnection] = useState(false);
@@ -854,14 +827,12 @@ function SyncSection() {
       return undefined;
     }
     let alive = true;
-    setCheckingDrive(true);
     void appStore
       .remoteVaultExists()
       .then((exists) => {
         if (alive) setDriveVault(exists);
       })
       .finally(() => {
-        if (alive) setCheckingDrive(false);
       });
     return () => {
       alive = false;
@@ -964,49 +935,25 @@ function SyncSection() {
           </Field>
         </div>
 
-        {/* 空网盘：这台电脑可以当第一台。口令 ≥8 位 → 创建 → 12 个词（打码+复制）。 */}
+        {/*
+         * 电脑端**不再创建**同步密钥。
+         *
+         * 手机是主力设备：12 词和主口令都只在手机上生成，电脑只负责把那串东西
+         * 填进下面的「同步密钥」一栏。桌面端再留一个「创建」入口，等于给了第二
+         * 条钥匙来源，用户会以为两边各有一把，最后谁都记不清哪把是真的。
+         */}
         {driveVault === false ? (
-          <div className="stack" style={{ gap: 'var(--space-2)' }}>
-            <div className="notice" style={{ alignItems: 'flex-start' }}>
-              <Cloud size={14} aria-hidden />
-              <span className="notice__body">
-                <span className="notice__title">{t('vault.create.title')}</span>
-                <span className="dim notice__hint">{t('vault.create.desc')}</span>
-              </span>
-            </div>
-            <Field label={t('vault.create.pass')} htmlFor="dav-create-pass" hint={t('vault.create.pass_hint')}>
-              <input
-                id="dav-create-pass"
-                className="input"
-                type="password"
-                value={createPass}
-                onChange={(event) => setCreatePass(event.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-            <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-              <Button small variant="primary" loading={createBusy} onClick={() => void createKey()}>
-                <Key size={14} />
-                {createBusy ? t('vault.create.working') : t('vault.create.run')}
-              </Button>
-              <Button small variant="text" loading={checkingDrive} onClick={() => void probeDrive()}>
-                {t('vault.create.check')}
-              </Button>
-            </div>
-            {createError ? (
-              <div className="notice">
-                <AlertTriangle size={14} aria-hidden />
-                <span>{createError}</span>
-              </div>
-            ) : null}
-            <div className="divider" />
-            <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.create.or_join')}</div>
+          <div className="notice" style={{ alignItems: 'flex-start' }}>
+            <Cloud size={14} aria-hidden />
+            <span className="notice__body">
+              <span className="notice__title">{t('vault.create.desktop_only_title')}</span>
+              <span className="dim notice__hint">{t('vault.create.desktop_only_desc')}</span>
+            </span>
           </div>
-        ) : driveVault === true ? (
-          <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.create.existing')}</div>
         ) : null}
 
-        {/* 手机端生成的 12 个词填在这里：填完这台电脑就和手机用同一把钥匙了。 */}
+        {/* 手机端生成的 12 个词填在这里：填完这台电脑就和手机用同一把钥匙了。
+            电脑端**不再**要「这台电脑的密码」——那 12 个词就是全部，填完保存即可。 */}
         <Field label={t('vault.credential')} htmlFor="dav-synckey">
           <input
             id="dav-synckey"
@@ -1019,29 +966,16 @@ function SyncSection() {
           />
         </Field>
         {looksLikeWords ? (
-          <Field label={t('vault.new_pass')} htmlFor="dav-newpass">
-            <input
-              id="dav-newpass"
-              className="input"
-              type="password"
-              value={computerPass}
-              onChange={(event) => setComputerPass(event.target.value)}
-              placeholder={t('vault.new_pass_hint')}
-              autoComplete="new-password"
-            />
-          </Field>
+          <div className="notice" style={{ alignItems: 'flex-start' }}>
+            <Check size={14} aria-hidden />
+            <span className="notice__body">
+              <span className="notice__title">{t('vault.words_ready')}</span>
+              <span className="dim notice__hint">{t('vault.words_ready_hint')}</span>
+            </span>
+          </div>
         ) : null}
-        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-          <Button
-            small
-            loading={joinBusy}
-            onClick={() => void joinWithKey()}
-            disabled={syncKey.trim().length === 0}
-          >
-            <Key size={14} />
-            {t('vault.join_confirm')}
-          </Button>
-        </div>
+        {/* 「用这个密钥连上」按钮已移除：连上这件事并进这一行最右边的「保存」。
+            两个按钮问的是同一件事（把这串钥匙用起来），用户还得先猜点哪个。 */}
         <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.join_hint')}</div>
         {joinMsg ? (
           <div className="notice">
@@ -1050,59 +984,42 @@ function SyncSection() {
           </div>
         ) : null}
 
-        {isStaticSite ? null : (
-          <div className="settingrow">
-            <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
-            <span className="settingrow__control">
-              <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
-            </span>
-          </div>
-        )}
+        <div className="settingrow">
+          <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
+          <span className="settingrow__control">
+            <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
+          </span>
+        </div>
         <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
           {form.mode === 'relay' ? t('sync.relay_hint') : t('sync.cors_hint')}
         </div>
           </>
         ) : null}
 
-        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+        <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
           <Button small onClick={() => void appStore.syncNow()}>
             <RefreshCw size={14} />
             {t('sync.sync_now')}
           </Button>
-          <Button small loading={testing} onClick={() => setShowConnection(true)}>
-            {t('sync.connection_settings')}
+          <Button
+            small
+            loading={testing}
+            onClick={() => {
+              setTesting(true);
+              void appStore
+                .testConnection(form)
+                .then(setTestResult)
+                .finally(() => setTesting(false));
+            }}
+          >
+            {testing ? t('sync.testing') : t('sync.test_connection')}
           </Button>
-          <Button small variant="text" onClick={() => setShowLog(!showLog)}>
-            {t('sync.diagnostics')}
+          {/* 「保存」贴在行的最右：它是这一行唯一的「完成」动作。 */}
+          <span style={{ flex: 1 }} />
+          <Button small variant="primary" loading={joinBusy} onClick={() => void saveAndJoin()}>
+            {t('common.save')}
           </Button>
         </div>
-
-        {showConnection ? (
-          <div className="row" style={{ gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-            <Button
-              small
-              loading={testing}
-              onClick={() => {
-                setTesting(true);
-                void appStore
-                  .testConnection(form)
-                  .then(setTestResult)
-                  .finally(() => setTesting(false));
-              }}
-            >
-              {testing ? t('sync.testing') : t('sync.test_connection')}
-            </Button>
-            <Button
-              small
-              variant="primary"
-              onClick={() => {
-                void appStore.saveWebdav(form).then(() => appStore.toast({ messageKey: 'common.save' }));
-              }}
-            >
-              {t('common.save')}
-            </Button>
-          </div>
-        ) : null}
 
         {testResult ? (
           <div className="notice">
@@ -1189,15 +1106,6 @@ function SyncSection() {
           </div>
         ) : null}
       </div>
-      {/* 创建成功：12 个词打码显示 + 一个复制按钮（复制的才是原文）。 */}
-      {createdWords ? (
-        <SyncKeyModal
-          words={createdWords}
-          title={t('vault.create.words_title')}
-          warningKey="vault.create.warning"
-          onClose={() => setCreatedWords(null)}
-        />
-      ) : null}
     </section>
   );
 }
@@ -1861,15 +1769,11 @@ function VaultSection() {
   const webdav = useApp((s) => s.webdav);
   const [open, setOpen] = useState(false);
   const [credential, setCredential] = useState('');
-  const [newPass, setNewPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   /** 刚重新生成过：下面显示一句「已生成」，不用弹窗。 */
   const [regenerated, setRegenerated] = useState(false);
-  const [passOpen, setPassOpen] = useState(false);
-  const [passValue, setPassValue] = useState('');
-  const [passError, setPassError] = useState<string | null>(null);
   const [keyWords, setKeyWords] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -1899,21 +1803,6 @@ function VaultSection() {
   const state = !hasVault ? t('vault.state.none') : locked ? t('vault.state.locked') : t('vault.state.unlocked');
 
 
-  async function savePassphrase(): Promise<void> {
-    setBusy(true);
-    setPassError(null);
-    try {
-      await appStore.setPassphrase(passValue);
-      setPassValue('');
-      setPassOpen(false);
-      appStore.toast({ messageKey: 'vault.passphrase_done' });
-    } catch (caught) {
-      setPassError(caught instanceof Error ? caught.message : t('error.unknown'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function regen(): Promise<void> {
     setBusy(true);
     setError(null);
@@ -1942,18 +1831,12 @@ function VaultSection() {
       if (!webdav) throw new Error(t('vault.join.needs_dav'));
       const vault = await fetchRemoteVault(webdav);
       if (!vault) throw new Error(t('vault.join.nothing'));
+      // 电脑端只认手机上的 12 个词：填别的（主口令、旧恢复码）一律拒绝。
       const words = normalizeRecovery(credential);
-      if (words.length > 0) {
-        if (!isRecoveryWellFormed(words)) throw new Error(t('auth.wrong_pass'));
-        if (newPass.length < 8) throw new Error(t('onboarding.pass.too_short'));
-        await appStore.unlockWithRecoveryWordsAndRepass(vault, words, newPass);
-      } else {
-        if (credential.length === 0) throw new Error(t('auth.wrong_pass'));
-        await appStore.adoptVault(vault, credential);
-      }
+      if (!isRecoveryWellFormed(words)) throw new Error(t('vault.words_only'));
+      await appStore.unlockWithRecoveryWords(vault, words);
       setDone(true);
       setCredential('');
-      setNewPass('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('error.unknown'));
     } finally {
@@ -2036,49 +1919,6 @@ function VaultSection() {
         ) : null}
         <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>{t('vault.regen_hint')}</div>
 
-        {/* 主口令：创建时不需要设，想设随时在设置里设。 */}
-        <div className="settingrow">
-          <span
-            className="settingrow__label"
-            style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
-          >
-            <span>{t('vault.passphrase')}</span>
-            <span className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
-              {t('vault.passphrase_hint')}
-            </span>
-          </span>
-          <span className="settingrow__control" style={{ gap: 'var(--space-2)', display: 'flex' }}>
-            <Button small onClick={() => setPassOpen((value) => !value)} disabled={busy || !hasVault}>
-              {passOpen ? t('common.cancel') : t('vault.passphrase_set')}
-            </Button>
-          </span>
-        </div>
-        {passOpen ? (
-          <div className="stack" style={{ gap: 'var(--space-2)' }}>
-            <Field label={t('vault.passphrase')} htmlFor="vault-pass">
-              <input
-                id="vault-pass"
-                className="input"
-                type="password"
-                value={passValue}
-                placeholder={t('vault.passphrase_hint2')}
-                onChange={(event) => setPassValue(event.target.value)}
-              />
-            </Field>
-            <div className="row" style={{ gap: 'var(--space-2)' }}>
-              <Button
-                small
-                variant="primary"
-                disabled={busy || passValue.trim().length < 8}
-                onClick={() => void savePassphrase()}
-              >
-                {t('common.save')}
-              </Button>
-            </div>
-            {passError ? <div className="notice">{passError}</div> : null}
-          </div>
-        ) : null}
-
         {open ? (
           <div className="stack" style={{ gap: 'var(--space-2)' }}>
             <Field label={t('vault.credential')} htmlFor="vault-credential">
@@ -2089,16 +1929,6 @@ function VaultSection() {
                 value={credential}
                 placeholder={t('vault.credential_hint')}
                 onChange={(event) => setCredential(event.target.value)}
-              />
-            </Field>
-            <Field label={t('vault.new_pass')} htmlFor="vault-new-pass">
-              <input
-                id="vault-new-pass"
-                className="input"
-                type="password"
-                value={newPass}
-                placeholder={t('vault.new_pass_hint')}
-                onChange={(event) => setNewPass(event.target.value)}
               />
             </Field>
             <div className="row" style={{ gap: 'var(--space-2)' }}>

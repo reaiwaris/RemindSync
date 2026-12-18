@@ -24,7 +24,7 @@ describe('RemindSync walkthrough', () => {
   it('onboards a new user, then parses a sentence into a task', async () => {
     render(<App />);
 
-    // 1. First run is a two-choice screen now: use it now, or restore existing data.
+    // 1. First run: the shared two-choice card (Use now / Restore existing data).
     fireEvent.click(await screen.findByRole('button', { name: 'Use now' }, { timeout: 20_000 }));
     await waitFor(() => expect(appStore.getState().onboarded).toBe(true), { timeout: 30_000 });
 

@@ -212,7 +212,8 @@ describe('试用到期后的降级', () => {
 
     // 设置页：没有同步卡片，许可证区块给出「停用了什么 / 仍可用什么 / 数据没丢」。
     const settings = render(<SettingsView />);
-    expect(settings.container.querySelector('#about-recovery')).toBeTruthy();
+    // 「查看恢复码」入口已经从电脑端移除：12 词只在手机上生成，电脑只负责输入。
+    expect(settings.container.querySelector('#about-recovery')).toBeNull();
     expect(settings.container.querySelector('[data-license-free="true"]')).toBeTruthy();
     expect(settings.container.textContent).toContain('Turned off');
     expect(settings.container.textContent).toContain('Nothing is lost');

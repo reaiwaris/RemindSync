@@ -21,10 +21,10 @@ beforeAll(() => {
 });
 
 describe('应用外壳', () => {
-  it('引导完成后有侧栏和主区域，日历/设置都能切换', async () => {
+  it('打开就有侧栏和主区域，日历/设置都能切换', async () => {
     render(<App />);
 
-    // 走一遍引导，落到主界面。
+    // First run: the shared two-choice card (Use now / Restore existing data).
     fireEvent.click(await screen.findByRole('button', { name: 'Use now' }, { timeout: 20_000 }));
     await waitFor(() => expect(appStore.getState().onboarded).toBe(true), { timeout: 30_000 });
 

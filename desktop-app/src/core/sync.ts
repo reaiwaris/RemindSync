@@ -26,7 +26,8 @@ import type { DataStore } from './db';
 import { MetaKey } from './db';
 import { mergeDoc, emptyDoc, materializeTask } from './crdt';
 import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncState, Vault, WebdavConfig } from './types';
-import { compareHlc } from './hlc';
+// compareHlc 随快照流程一起退场：oplog 只增不删之后，这里不再需要按 HLC 比较
+// 来挑「哪些 op 可以被快照覆盖」。
 import { WebdavClient, WebdavError } from './webdav';
 
 export const SNAPSHOT_OP_THRESHOLD = 500;
@@ -138,6 +139,35 @@ export function describeError(error: unknown): string {
   if (error instanceof CryptoError) return error.message;
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   return String(error);
+}
+
+/**
+ * 网盘上的 `vault.bin` 和这台电脑手上的不是同一份。
+ *
+ * 唯一正确的处理是**停下并让人介入**：要么这台电脑填手机端那 12 个词（改用
+ * 网盘那份），要么用户自己决定怎么办。绝不会由本机把网盘覆盖掉——那正是
+ * 1.3.88 及以前「一连网盘就把手机 12 词作废」的原因。
+ */
+export class VaultMismatchError extends Error {
+  readonly messageKey = 'sync.vault_mismatch';
+  constructor() {
+    super('the drive holds a different vault');
+    this.name = 'VaultMismatchError';
+  }
+}
+
+/**
+ * 网盘上还没有 `vault.bin`：电脑端不替用户创建。
+ *
+ * 创建密钥是手机的职责——只有手机那条路会把这 12 个词显示给人抄下来。
+ * 电脑端悄悄建一份，等于给账号塞了一把谁也拿不到的钥匙。
+ */
+export class VaultMissingError extends Error {
+  readonly messageKey = 'sync.vault_missing';
+  constructor() {
+    super('the drive has no vault yet');
+    this.name = 'VaultMissingError';
+  }
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {  const out: R[] = new Array(items.length);
@@ -552,7 +582,12 @@ export class SyncEngine {
       this.channel?.postMessage({ type: 'sync-completed' });
       void startedAt;
     } catch (error) {
-      const key = error instanceof WebdavError ? error.messageKey : error instanceof CryptoError ? error.messageKey : 'error.unknown';
+      const key =
+        error instanceof WebdavError ? error.messageKey
+        : error instanceof VaultMismatchError ? error.messageKey
+        : error instanceof VaultMissingError ? error.messageKey
+        : error instanceof CryptoError ? error.messageKey
+        : 'error.unknown';
       const detail = describeError(error);
       this.setState({
         status: 'error',
@@ -817,66 +852,68 @@ export class SyncEngine {
   /* Maintenance: snapshot, GC, presence, vault guard                  */
   /* ---------------------------------------------------------------- */
 
-  /** Collapse the oplog into a snapshot once it grows, then GC old ops. */
+  /**
+   * 快照维护：**已停用**。
+   *
+   * 原来这里会「攒够就把 oplog 压成一份快照，然后把被快照覆盖、超过 7 天的
+   * oplog 文件从网盘删掉」（见下面的 GC）。问题在于：
+   *
+   * **手机端只读 oplog，不读快照。** 手机端的同步引擎里连 `snapshotId` 这个
+   * 字段都没有处理（`lib/sync/sync_engine.dart` 只在注释里提过它）。所以那些
+   * 被收进快照、文件又被删掉的操作，手机端永远拿不到——manifest 的
+   * `oplogIndex` 里还留着这些 id，手机会去 GET 一个已经不存在的文件，失败后
+   * 静默跳过，于是 outbox 一直是空的、状态显示「已同步」，而数据其实从未到达。
+   *
+   * 表现就是**单向**不通：手机推上去的东西电脑读得懂（都是 oplog），电脑推上去
+   * 的东西一旦进了快照、过了宽限期，手机就再也读不到。
+   *
+   * 现在直接不做维护：oplog 只增不删。代价是网盘上的小文件会慢慢变多，
+   * 换来的是「两边看到的永远是同一份历史」。这条比省空间重要得多。
+   *
+   * 如果哪天手机端也实现了快照读取，再把这里打开——**同时**得把下面的
+   * GC 改成「保留 oplog 文件」，否则老问题会原样回来。
+   */
   async maybeMaintain(manifest: Manifest, keys: Subkeys): Promise<boolean> {
-    const client = this.client;
-    if (!client) return false;
-    const stale = await this.shouldSnapshot(manifest);
-    if (!stale) return false;
-    try {
-      return await this.snapshot(manifest, keys);
-    } catch (error) {
-      // 快照失败（限流、网络、权限）之后**必须**把时间戳写掉再抛：
-      // 否则 lastSnapshotAt 永远停在上次成功那一刻，shouldSnapshot 每轮都返回
-      // true，于是每一轮同步都要重新传一遍快照——几次就能把网盘刷到限流，
-      // 而限流又让快照继续失败，形成自己喂自己的死循环。
-      await this.opts.store.setMeta('lastSnapshotAt', Date.now());
-      this.log('sync.log.snapshot', { count: -1 });
-      throw error;
-    }
+    void manifest;
+    void keys;
+    return false;
   }
 
-  private async shouldSnapshot(manifest: Manifest): Promise<boolean> {
-    const entries = Object.values(manifest.oplogIndex);
-    if (entries.length === 0) return false;
-    if (entries.length > SNAPSHOT_OP_THRESHOLD) return true;
-    const oldest = entries.reduce((min, meta) => Math.min(min, meta.hlc.wallMs), Number.POSITIVE_INFINITY);
-    const lastSnapshotAt = (await this.opts.store.getMeta<number>('lastSnapshotAt')) ?? 0;
-    return Date.now() - oldest > SNAPSHOT_AGE_MS && Date.now() - lastSnapshotAt > SNAPSHOT_AGE_MS / 4;
-  }
-
+  /**
+   * 快照：**已停用**（不再上传快照，也不删 oplog）。
+   *
+   * 只保留原来附在快照流程里的两件本地维护工作——它们跟快照本身无关，
+   * 只是当年顺手写在这里：
+   *
+   *  1. 手机推来的外观偏好文档（`s:prefs`）落进 meta，交给界面读；
+   *  2. 删掉 90 天前标记删除的任务文档（墓碑清理）。
+   *
+   * ## 为什么停用快照
+   *
+   * 手机端只读 oplog，**不读快照**（`lib/sync/sync_engine.dart` 里连
+   * `snapshotId` 都没处理）。而旧流程会在生成快照之后，把「被快照覆盖、
+   * 超过 7 天」的 oplog 文件从网盘删掉。那些操作在手机那边就是永久缺失：
+   * manifest 里还留着 id，手机去 GET 一个不存在的文件，失败后静默跳过，
+   * 于是 outbox 一直是空的、界面显示「已同步」，数据其实从没到过手机。
+   *
+   * 表现是**单向**不同步：手机推上去的电脑读得懂，电脑推上去的一旦进过
+   * 快照、过了宽限期，手机就再也读不到。
+   *
+   * 现在：oplog 只增不删。代价是网盘上的小文件会慢慢变多——这条可以接受，
+   * 「两边看到的是同一份历史」比省空间要紧。将来手机端实现了快照读取，
+   * 才能重新打开这里，**并且**必须先确认不再删 oplog。
+   */
   async snapshot(manifest: Manifest, keys: Subkeys): Promise<boolean> {
-    const client = this.client;
-    if (!client) return false;
+    void manifest;
+    void keys;
+    await this.maintainLocal();
+    return false;
+  }
+
+  /** 快照流程里那两件与快照无关的本地维护。 */
+  private async maintainLocal(): Promise<void> {
     const store = this.opts.store;
     const docs = await store.allDocs();
-    const hlcMax: Hlc | null = Object.values(manifest.oplogIndex).reduce<Hlc | null>(
-      (max, meta) => (!max || compareHlc(meta.hlc, max) > 0 ? meta.hlc : max),
-      null,
-    );
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    const sealed = await sealJson(keys.content, { docs, manifestVersion: manifest.version, hlcMax });
-    await client.ensureCollection(PATHS.snapshotDir);
-    await client.put(`${PATHS.snapshotDir}/${id}`, buf(sealed), { ifNoneMatch: true });
-
-    const next: Manifest = { ...manifest, version: manifest.version + 1, snapshotId: id, snapshotHlc: hlcMax, updatedAt: Date.now() };
-    await client.put(PATHS.manifest, buf(await sealJson(keys.content, next)));
-    await store.setMeta(MetaKey.manifest, next);
-    await store.setMeta('lastSnapshotAt', Date.now());
-    const appliedSnapshots = (await store.getMeta<string[]>('appliedSnapshots')) ?? [];
-    await store.setMeta('appliedSnapshots', [...appliedSnapshots, id]);
-    this.log('sync.log.snapshot', { count: docs.length });
-
-    // GC: ops covered by the snapshot, older than the grace period.
-    if (hlcMax) {
-      const removable = Object.entries(next.oplogIndex).filter(
-        ([, meta]) => compareHlc(meta.hlc, hlcMax) <= 0 && Date.now() - meta.hlc.wallMs > OPLOG_GRACE_MS,
-      );
-      for (const [opId] of removable.slice(0, 200)) {
-        const name = await fileNameFor(keys.name, opPath(opId));
-        await client.delete(`${PATHS.oplogDir}/${name}`).catch(() => undefined);
-      }
-    }
 
     // 手机推来的外观偏好文档（`s:prefs`）：存进 meta，交给界面读，
     // 不能被 materialize 成一条任务。
@@ -896,7 +933,6 @@ export class SyncEngine {
         await store.deleteDoc(doc.id);
       }
     }
-    return true;
   }
 
   private async maybePresence(): Promise<void> {
@@ -987,15 +1023,22 @@ export class SyncEngine {
   }
 
   /**
-   * A host that swaps vault.bin could hand the user a vault under the attacker's
-   * key, which would silently re-encrypt everything to a key they know. We keep
-   * our own vault and re-publish it whenever the drive holds something else.
+   * Compare the drive's `vault.bin` with the one this machine holds.
    *
-   * Re-publishing on *every* difference matters: the old version only did it when
-   * the remote had changed since we last looked, so a drive that was left holding
-   * one stale foreign vault stayed wrong forever. The desktop went on syncing with
-   * its own key, and every other device — the phone — fetched that stale file and
-   * reported "同步密钥不正确，或数据已损坏", because in fact no key opens it.
+   * **This method never writes `vault.bin` unless the drive has none at all.**
+   *
+   * History: it used to treat the local vault as authoritative and re-publish it
+   * whenever the remote differed, on the theory that a hostile host might swap in
+   * a vault under a key it knows. The theory is fine; the conclusion was not.
+   * Combined with the first-run path that silently generates a brand-new vault,
+   * any fresh desktop install would overwrite the phone's `vault.bin` the moment
+   * it connected — and the 12 words the user had written down on paper stopped
+   * opening the drive. That is data loss caused by us, not by the host.
+   *
+   * So the rule is now: the drive is the source of truth. If it already holds a
+   * vault we do not recognise, we stop and say so. The user fixes it by entering
+   * the phone's 12 words, which adopts that vault and keeps every device on one
+   * key. We never decide on our own which key the account should have.
    */
   private async checkVault(): Promise<void> {
     const client = this.client;
@@ -1004,19 +1047,22 @@ export class SyncEngine {
     const localJson = JSON.stringify(vault);
     const raw = await client.get(PATHS.vault).catch(() => null);
     if (!raw || raw.length === 0) {
-      await client.put(PATHS.vault, localJson, { ifNoneMatch: true }).catch(() => undefined);
-      await this.opts.store.setMeta('vaultFingerprint', localJson);
-      return;
+      // 网盘上还没有密钥文件。**电脑端不创建。**
+      //
+      // 谁先创建 vault.bin，谁就决定了这个账号的主密钥。手机端那条路自带
+      // 「创建第一份」的流程和 12 词展示；电脑端没有这个流程，它一手建出来的
+      // 是一把用户从没见过、也抄不下来的钥匙——接着手机端再想创建就会被
+      // 「网盘上已经有别人的密钥」挡住。所以这里只报告，不写。
+      throw new VaultMissingError();
     }
     const remoteJson = new TextDecoder().decode(raw);
     if (remoteJson === localJson) {
       await this.opts.store.setMeta('vaultFingerprint', localJson);
       return;
     }
+    // 网盘上那份不是本机的。**不写、不覆盖**，停下来让人处理。
     this.log('sync.log.conflict', { reason: 'vault' }, 'warn');
-    // Our own vault is authoritative; re-publish it so the host cannot pin a foreign one.
-    await client.put(PATHS.vault, localJson).catch(() => undefined);
-    await this.opts.store.setMeta('vaultFingerprint', localJson);
+    throw new VaultMismatchError();
   }
 
   /* ---------------------------------------------------------------- */

@@ -255,9 +255,11 @@ export function App() {
     );
   }
 
-  // Order matters: an existing vault must reach the unlock screen (or the app)
-  // even if the guided setup never reached its last step.
+  // First run: the shared two-choice card (use now / restore existing data).
+  // It replaces the old four-step wizard; the key itself is still generated
+  // locally so end-to-end sync keeps working.
   if (!hasVault) return <OnboardingView />;
+  // 本机钥匙丢了（例如清过数据、网盘上还有）才需要解锁；正常情况自动解锁。
   if (locked) return <UnlockView />;
   if (!onboarded) return <OnboardingView />;
 

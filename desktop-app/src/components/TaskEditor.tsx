@@ -26,6 +26,9 @@ const REMINDER_PRESETS: Array<{ seconds: number; key: string }> = [
   { seconds: 86400, key: '1440' },
 ];
 
+/** 新建任务的默认提醒：提前 5 分钟（和手机端一致）。 */
+const DEFAULT_REMINDER_SECS = 300;
+
 export function TaskEditor({ inline = false }: { inline?: boolean } = {}) {
   const editingId = useApp((s) => s.editingTaskId);
   const editingDayAt = useApp((s) => s.editingTaskDayAt);
@@ -80,7 +83,36 @@ function EditorSheet({
   };
   const removeTag = (name: string) =>
     setTags(tagList.filter((tag) => tag !== name).join(', '));
-  const [reminders, setReminders] = useState<Reminder[]>(task.reminders);
+  /**
+   * 新任务的默认提醒：**提前 5 分钟**。
+   *
+   * 以前新建出来的任务是 `reminders: []`，下拉却写着「准时」——看着像已经设好，
+   * 实际一条提醒都没有，同步到手机上自然也不响。有到期时间就先把这条加进去，
+   * 用户想改再改。
+   */
+  const [reminders, setReminders] = useState<Reminder[]>(() => {
+    if (task.reminders.length > 0) return task.reminders;
+    if (!task.due) return [];
+    return [{ id: uuid(), offsetSecs: DEFAULT_REMINDER_SECS, absolute: null, firedAt: null }];
+  });
+
+  /**
+   * 下拉当前该显示什么：**由 reminders 反推**，而不是单独存一个 state。
+   *
+   * 以前 `reminderChoice` 每次选完都被写回 'due'，于是「提前 5 分钟」选完立刻
+   * 跳回「准时」；而且选「准时」时 `Number('due')` 是 NaN，会把一条 offsetSecs
+   * 为 NaN 的提醒塞进任务里。
+   */
+  const reminderSelected = useMemo(() => {
+    const offsets = reminders
+      .map((r) => r.offsetSecs)
+      .filter((value): value is number => value != null && Number.isFinite(value));
+    if (offsets.length === 0) return '';
+    const first = offsets[0];
+    if (first === 0) return 'due';
+    if (REMINDER_PRESETS.some((preset) => preset.seconds === first)) return String(first);
+    return 'custom';
+  }, [reminders]);
   const [strongReminder, setStrongReminder] = useState(task.strongReminder === true);
   /**
    * 强提醒是付费功能。降级时不是把开关灰掉（那会让人以为坏了），而是
@@ -93,7 +125,6 @@ function EditorSheet({
     () => appStore.entitlementStatus.canStrongReminder,
     [license, trialStartedAt, now],
   );
-  const [reminderChoice, setReminderChoice] = useState<string>('due');
   const listId = task.listId;
   const [customReminder, setCustomReminder] = useState('');
   const [saving, setSaving] = useState(false);
@@ -198,7 +229,19 @@ function EditorSheet({
               className="input"
               type={allDay ? 'date' : 'datetime-local'}
               value={allDay ? dateValue.slice(0, 10) : dateValue}
-              onChange={(event) => setDateValue(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDateValue(next);
+                // 从「没有时间」变成「有时间」：顺手补上默认提醒。
+                // 只在 reminders 还空着的时候补，用户删掉的不会被强行加回来。
+                if (next.trim().length > 0 && dateValue.trim().length === 0) {
+                  setReminders((current) =>
+                    current.length > 0
+                      ? current
+                      : [{ id: uuid(), offsetSecs: DEFAULT_REMINDER_SECS, absolute: null, firedAt: null }],
+                  );
+                }
+              }}
             />
           </Field>
         </div>
@@ -246,18 +289,17 @@ function EditorSheet({
         <div className="reminderrow">
           <div className="reminderrow__picker">
             <Picker
-              value={reminderChoice}
+              value={reminderSelected}
               label={t('task.field.reminders')}
               onChange={(next) => {
-                if (next === 'custom') {
-                  setReminderChoice('custom');
-                  return;
-                }
-                setReminderChoice('due');
-                const seconds = Number(next);
-                if (!reminders.some((r) => r.offsetSecs === seconds)) {
-                  setReminders([...reminders, { id: uuid(), offsetSecs: seconds, absolute: null, firedAt: null }]);
-                }
+                if (next === 'custom') return; // 提醒由右边那个输入框加
+                const seconds = next === 'due' ? 0 : Number(next);
+                if (!Number.isFinite(seconds) || seconds < 0) return;
+                setReminders((current) =>
+                  current.some((r) => r.offsetSecs === seconds)
+                    ? current
+                    : [...current, { id: uuid(), offsetSecs: seconds, absolute: null, firedAt: null }],
+                );
               }}
               options={[
                 { value: 'due', label: t('task.reminder.at_due') },

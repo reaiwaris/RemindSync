@@ -255,6 +255,8 @@ export const en: Record<LocaleKey, string> = {
   'sync.key_ready': 'Ready',
   'sync.key_missing': 'No sync key yet',
   'sync.on_change_hint': 'Goes online only when data changes, when you press "Sync now", or after 30 quiet minutes when the window regains focus — no background polling.',
+  // "Re-upload everything": for when the desktop's data never reaches the phone.
+  'sync.reupload_all': 'Re-upload all',
   'sync.pending': 'Pending',
   'sync.problems': 'Recent problems',
   'sync.no_devices': 'No other devices yet',
@@ -358,12 +360,18 @@ export const en: Record<LocaleKey, string> = {
   'vault.state_hint': 'The phone and the computer share one sync key: type the same one on both and they sync.',
   'vault.join': 'Connect with a sync key',
   'vault.credential': 'Sync key',
-  'vault.credential_hint': 'The twelve words from the other device, or the passphrase set at the start',
-  'vault.new_pass': 'A passphrase for this computer',
-  'vault.new_pass_hint': 'At least 8 characters; used after the sync key connects it',
+  'vault.credential_hint': 'The twelve words from your phone',
+  'vault.key_saved_title': 'This computer has the key saved',
+  'vault.key_saved_hint': 'The twelve words were entered once, so it unlocks on start — that is why sync works with this field empty.',
+  'vault.key_clear': 'Forget this key',
+  'vault.key_cleared': 'Saved key cleared — next sync needs the twelve words again',  'vault.words_only': 'Only the twelve words from your phone go here (space-separated). The desktop does not accept a passphrase.',
+  'vault.words_ready': 'Twelve words recognised',
+  'vault.words_ready_hint': 'Press Save and this computer uses the same key as your phone.',
   'vault.join_confirm': 'Connect with this key',
-  'vault.join_hint': 'The drive needs a key file: create one on another device and sync it once.',
+  'vault.join_hint': 'Create the sync key on your phone and press Sync now once, then paste those twelve words here. Leaving this field empty and pressing Save forgets the key stored on this computer. The desktop does not accept a passphrase.',
   'vault.join_done': 'Sync key connected, pulling your tasks…',
+  'sync.vault_mismatch': 'The drive already holds a different sync key (probably the one your phone created). Nothing was changed on the drive. Enter the twelve words from your phone here, then Save — this computer will switch to that key.',
+  'sync.vault_missing': 'The drive has no sync key yet. Create it on your phone first (Settings → Sync → create, then Sync now), then paste those twelve words here. This computer does not create the key.',
   'vault.join.needs_dav': 'Fill in the drive address under Sync first',
   'vault.join.nothing': 'No sync key found on the drive',
   // The "this computer is the first device" path on an empty drive.
@@ -380,7 +388,9 @@ export const en: Record<LocaleKey, string> = {
   'vault.create.words_title': 'Sync key created',
   'vault.create.warning': 'Enter these 12 words as the sync key on your phone to connect. They are the whole data key — never screenshot them.',
   'vault.create.or_join': 'Another device already set it up? Enter its 12 words or master passphrase below, then press "Connect with this key".',
-  'vault.create.existing': 'The drive already holds a sync key. Enter its 12 words below to use the same key here; to create a new one, point this at an empty sync folder first.',
+  'vault.create.desktop_only_title': 'No sync data on the drive yet',
+  'vault.create.desktop_only_desc':
+    'Create the sync key on your phone first (Settings → Sync), then paste those 12 words or your passphrase into “Sync key” below and press Save. The desktop app no longer creates new keys.',  'vault.create.existing': 'The drive already holds a sync key. Enter its 12 words below to use the same key here; to create a new one, point this at an empty sync folder first.',
   // The code the phone has may simply not open this computer's vault: the
   // recovery words were shown once and cannot be recovered afterwards.
   'vault.regen': 'New 12-word sync key',
@@ -388,11 +398,6 @@ export const en: Record<LocaleKey, string> = {
   'vault.current_hint': 'Hidden as dots; Copy puts it on the clipboard for the phone.',
   'vault.current_none': 'not generated yet',
   
-  'vault.passphrase': 'Master passphrase',
-  'vault.passphrase_hint': 'Not required at setup — set one here whenever you like',
-  'vault.passphrase_hint2': 'At least 8 characters',
-  'vault.passphrase_set': 'Set passphrase',
-  'vault.passphrase_done': 'Passphrase set',
   'vault.regen_done': 'Key generated — copy it to your phone',
   'vault.regen_hint':
     'The new key is uploaded straight away. Type its twelve words into the phone’s “Sync key” field and the two can open each other.',

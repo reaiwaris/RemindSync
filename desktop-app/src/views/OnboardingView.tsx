@@ -96,7 +96,7 @@ export function OnboardingView() {
    * 「立即使用」：不展示任何引导/密钥/恢复码页面，直接进应用。
    *
    * 本机仍然需要一把加密密钥（端到端同步要靠它），只是悄悄生成并存在本机，
-   * 用户之后可以在设置里查看恢复码。恢复了旧数据的人走「已恢复」那条路。
+   * 用户之后可以在设置里查看恢复码。恢复了旧数据的人走「恢复已有的数据」那条路。
    */
   async function useNow(): Promise<void> {
     setError(null);
@@ -256,7 +256,7 @@ function DavFields({
         </Field>
         {/* The phone talks to the drive through the native HTTP stack; there is no
             relay for it to use, so the switch would be a misleading choice. */}
-        {isNativeApp() || isStaticSite ? null : (
+        {isNativeApp() ? null : (
           <div className="settingrow" style={{ paddingBottom: 'var(--space-2)' }}>
             <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
             <span className="settingrow__control">

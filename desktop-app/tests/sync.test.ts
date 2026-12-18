@@ -30,7 +30,6 @@ beforeAll(async () => {
   const created = await createVault('passphrase-for-sync-tests', 'test', KDF_TEST);
   vault = created.vault;
   keys = await deriveSubkeys(created.masterKey);
-  await pushVault(config(mock.url, nextRoot()), vault);
 });
 
 afterAll(async () => {
@@ -44,6 +43,19 @@ function nextRoot(): string {
 
 function config(url: string, root: string): WebdavConfig {
   return { url, username: '', password: '', root, mode: 'direct' };
+}
+
+/**
+ * 一块**已经存在密钥**的网盘目录。
+ *
+ * 电脑端从 1.3.89 起不再自己创建 `vault.bin`：创建密钥、展示那 12 个词都是
+ * 手机的职责。所以每个用新目录的用例都要先模拟「手机已经建好并同步过一次」，
+ * 否则引擎会正确地报 `sync.vault_missing`。
+ */
+async function seededConfig(url = mock.url, root = nextRoot()): Promise<WebdavConfig> {
+  const cfg = config(url, root);
+  await pushVault(cfg, vault);
+  return cfg;
 }
 
 interface Device {
@@ -102,7 +114,7 @@ async function titleOf(device: Device, id: string): Promise<string> {
 
 describe('two-device sync', () => {
   it('propagates a new task from A to B, and is idempotent on repeat syncs', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const b = makeDevice('bbbbbbbbbbbbbbbb', cfg);
 
@@ -127,7 +139,7 @@ describe('two-device sync', () => {
   });
 
   it('converges when both devices edit the same field while offline', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const b = makeDevice('bbbbbbbbbbbbbbbb', cfg);
 
@@ -146,7 +158,7 @@ describe('two-device sync', () => {
   });
 
   it('merges concurrent edits to different fields (no lost update)', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const b = makeDevice('bbbbbbbbbbbbbbbb', cfg);
 
@@ -170,7 +182,7 @@ describe('two-device sync', () => {
   });
 
   it('keeps deletes deleted via tombstones', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const b = makeDevice('bbbbbbbbbbbbbbbb', cfg);
 
@@ -189,7 +201,7 @@ describe('two-device sync', () => {
   });
 
   it('survives a rate-limited host and pushes the queue afterwards', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     await a.engine.syncNow('test');
 
@@ -226,6 +238,8 @@ describe('two-device sync', () => {
       expect((await a.store.outboxAll()).length).toBe(1);
 
       const good: WebdavConfig = { ...cfg, password: 'p' };
+      // 这块网盘也得先有「手机建好的」密钥文件：电脑端不再自己创建。
+      await pushVault(good, vault);
       const b = makeDevice('bbbbbbbbbbbbbbbb', good);
       await b.engine.syncNow('test');
       expect(b.engine.getState().status).toBe('synced');
@@ -234,32 +248,46 @@ describe('two-device sync', () => {
     }
   });
 
-  it('bootstraps a fresh device from a snapshot only', async () => {
-    const cfg = config(mock.url, nextRoot());
+  /**
+   * 新设备冷启动：**不再走快照**，而是把 oplog 全量拉一遍。
+   *
+   * 原来这条叫「bootstraps a fresh device from a snapshot only」：先拍快照、
+   * 把 oplog 文件全删掉，再让新设备只靠快照起来。快照流程已停用（手机端不读
+   * 快照，而删 oplog 会让手机永久缺失数据——见 `core/sync.ts` 的 snapshot
+   * 注释），所以这里改验等价能力：**oplog 不删时，新设备照样能拿全量**。
+   *
+   * 同时钉住两件事：
+   *  1. `snapshot()` 现在返回 false（不再上传快照），也不写 `snapshotId`；
+   *  2. 它仍然保留那两件本地维护（外观偏好落 meta / 墓碑清理）而不报错。
+   */
+  it('bootstraps a fresh device from the oplog, and snapshot() no longer uploads', async () => {
+    const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     for (let i = 0; i < 5; i += 1) await createTask(a, `snapshot task ${i}`);
     await a.engine.syncNow('test');
 
     const manifest = (await a.store.getMeta<Manifest>(MetaKey.manifest)) as Manifest;
-    expect(await a.engine.snapshot(manifest, keys)).toBe(true);
-
+    // 快照流程已停用：返回 false，也不该写出 snapshotId。
+    expect(await a.engine.snapshot(manifest, keys)).toBe(false);
     const stored = (await a.store.getMeta<Manifest>(MetaKey.manifest)) as Manifest;
-    expect(stored.snapshotId).toBeTruthy();
+    expect(stored.snapshotId).toBeFalsy();
 
-    // Delete every oplog file: only the snapshot may remain.
-    for (const path of [...mock.files.keys()]) {
-      if (path.includes('/oplog/')) mock.files.delete(path);
-    }
+    // 关键：oplog 一条都不能被删。手机端只读 oplog，删了就是永久丢数据。
+    const oplogBefore = [...mock.files.keys()].filter((path) => path.includes('/oplog/'));
+    expect(oplogBefore.length).toBeGreaterThan(0);
 
     const fresh = makeDevice('cccccccccccccccc', cfg);
     await fresh.engine.syncNow('test');
     const doc = await fresh.store.getDoc(taskDocId('task-snapshot-task-0-aa'));
     expect(doc).toBeTruthy();
     expect(materializeTask(doc as NonNullable<typeof doc>).title).toBe('snapshot task 0');
+    // 5 条任务都要到齐（不是只到一条）。
+    const docs = await fresh.store.allDocs();
+    expect(docs.filter((d) => d.id.startsWith('t:')).length).toBe(5);
   });
 
   it('falls back to PUT+DELETE when the host has no MOVE support', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const client = new WebdavClient(cfg, { fetchImpl: fetch });
     await client.ensureCollection('');
     await client.put('a.bin', new Blob(['data']));
@@ -276,7 +304,7 @@ describe('two-device sync', () => {
 
   it('stores only ciphertext: the host cannot read a title or a file name', async () => {
     const root = nextRoot();
-    const cfg = config(mock.url, root);
+    const cfg = await seededConfig(mock.url, root);
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const id = await createTask(a, 'TOP-SECRET-TITLE');
     await a.engine.syncNow('test');
@@ -301,14 +329,14 @@ describe('two-device sync', () => {
   });
 
   it('creates every parent collection by walking the path', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const client = new WebdavClient(cfg, { fetchImpl: fetch });
     await client.ensureCollection('a/b/c');
     expect(mock.files.has(`/${cfg.root}/a/b/c`)).toBe(true);
   });
 
   it('reports connection problems with translated error keys', async () => {
-    const good = new WebdavClient(config(mock.url, nextRoot()), { fetchImpl: fetch });
+    const good = new WebdavClient(await seededConfig(), { fetchImpl: fetch });
     expect((await good.testConnection()).ok).toBe(true);
 
     const bad = new WebdavClient({ url: 'http://127.0.0.1:1/dav', username: '', password: '', root: 'x', mode: 'direct' }, { fetchImpl: fetch });
@@ -372,7 +400,7 @@ describe('device presence', () => {
   });
 
   it('shows every device that has synced, including this one', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const deviceA = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     const deviceB = makeDevice('bbbbbbbbbbbbbbbb', cfg);
 
@@ -415,7 +443,7 @@ describe('device presence', () => {
   });
 
   it('keeps the record free of task content and unreadable without the key', async () => {
-    const cfg = config(mock.url, nextRoot());
+    const cfg = await seededConfig();
     const device = makeDevice('cccccccccccccccc', cfg);
     const engine = new SyncEngine({
       store: device.store,
@@ -453,30 +481,44 @@ function applyOpToDoc(op: Op) {
 }
 
 /**
- * 网盘上那份 vault.bin 必须是本机自己的那一把钥匙。
+ * 网盘上那份 `vault.bin` 永远是**用户**的，不是电脑端自己编的。
  *
- * 线上真实出过的事：网盘上被一份别人的、早已没用的 vault 占住，而电脑端只在
- * 「远端和上次发布的不一样」时才重发——远端一直没变，于是永远不重发。电脑端
- * 自己拿着本地钥匙照常同步，手机端去网盘上读，读到的是一份谁也打不开的文件，
- * 报「同步密钥不正确，或数据已损坏」。
+ * 1.3.88 及以前：网盘上那份和本机不一致时，电脑端会把自己的重发上去。配合
+ * 「首次启动悄悄新建一份随机 vault」，任何一台新装的电脑只要连上网盘，就会
+ * 把手机上创建的那份覆盖掉——用户抄在纸上的 12 词当场作废。这一组用例钉住
+ * 新的规则：**电脑端永不写 `vault.bin`**，不一致就停下来说清楚。
  */
 describe('vault publishing', () => {
-  it('replaces a stale vault the drive is holding', async () => {
-    const cfg = config(mock.url, nextRoot());
+  it('refuses a foreign vault instead of overwriting it', async () => {
+    const cfg = await seededConfig();
     const a = makeDevice('dddddddddddddddd', cfg);
     await a.engine.syncNow('test');
 
-    // 网盘上换成一份不是我们的旧 vault……
+    // 网盘上换成一份不是我们的 vault……
     const stale: Vault = { ...vault, label: 'stale', wraps: [] };
     const client = new WebdavClient(cfg, { fetchImpl: fetch });
     await client.put(PATHS.vault, JSON.stringify(stale));
-    // ……并且本机记录的「上次发布」也正是它（否则旧逻辑本来就会重发）。
     await a.store.setMeta('vaultFingerprint', JSON.stringify(stale));
 
-    await a.engine.syncNow('test');
+    const state = await a.engine.syncNow('test');
 
+    // ……同步必须失败，而且**网盘一个字节都没变**。
+    expect(state.status).toBe('error');
+    expect(state.lastError).toBe('sync.vault_mismatch');
     const onDrive = await fetchRemoteVault(cfg, fetch);
-    expect(onDrive?.label).toBe(vault.label);
-    expect(onDrive?.wraps.length).toBeGreaterThan(0);
+    expect(onDrive?.label).toBe('stale');
+    expect(onDrive?.wraps.length).toBe(0);
+  });
+
+  it('refuses to create a vault when the drive has none', async () => {
+    const cfg = config(mock.url, nextRoot());
+    const a = makeDevice('eeeeeeeeeeeeeeee', cfg);
+
+    const state = await a.engine.syncNow('test');
+
+    expect(state.status).toBe('error');
+    expect(state.lastError).toBe('sync.vault_missing');
+    // 电脑端不能替用户建密钥文件——那份钥匙用户从没见过，也抄不下来。
+    expect(await fetchRemoteVault(cfg, fetch)).toBeNull();
   });
 });

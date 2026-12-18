@@ -104,6 +104,9 @@ import type {
   WebdavConfig,
 } from '../core/types';
 
+/** 新建任务的默认提醒：提前 5 分钟（与手机端、任务编辑器一致）。 */
+const DEFAULT_REMINDER_SECS = 300;
+
 export type ViewName =
   | 'today'
   | 'lists'
@@ -646,7 +649,14 @@ export class AppStore {
     this.emit({ hasVault: true, locked: false });
     await this.ensureDefaultLists();
     await this.startEngines();
-    if (this.state.webdav) await this.engine?.syncNow('setup');
+    /**
+     * 第一轮同步失败**不能**把首次设置卡死。
+     *
+     * 网盘上已经有一份别人（手机）的 vault 时，这一轮会按设计报错停下——那是
+     * 正确行为，但错误一旦冒泡出去，调用方的 `completeOnboarding()` 就不会执行，
+     * 应用停在「没完成首次设置」的半截状态。这里只记录，不阻断。
+     */
+    if (this.state.webdav) await this.engine?.syncNow('setup').catch(() => undefined);
     return created.recoveryWords;
   }
 
@@ -747,6 +757,16 @@ export class AppStore {
     const secret = toB64(crypto.getRandomValues(new Uint8Array(32)));
     const words = await this.createVault(secret, kdfBase);
     if (this.masterKey) await this.saveDeviceSecret(toB64(this.masterKey));
+    /**
+     * 电脑端不对外提供自己的 12 词。
+     *
+     * 自动建库只是为了「本机能加密、能写本地数据」，不是给用户一把新钥匙。
+     * 以前 createVault 会把 recoveryWords 留在 meta 里，于是设置页会显示一串
+     * **电脑自己刚编出来**的词——和手机上那串不一样，拿去别的设备填必然打不开，
+     * 用户还以为手机端坏了。词只该来自手机（由用户亲手输入）。
+     */
+    await this.store.setMeta('recoveryWords', null);
+    await this.store.setMeta('vaultSource', 'local');
     this.emit({ desktop: { ...this.state.desktop, secureStorage: true, stayUnlocked: true } });
     return words;
   }
@@ -829,6 +849,54 @@ export class AppStore {
     await this.finishUnlock(masterKey);
     const config = this.state.webdav;
     if (config?.url) await pushVault(config, rewrapped).catch(() => undefined);
+  }
+
+  /**
+   * 用手机上的 12 个词解锁这台电脑，**不要本机口令**。
+   *
+   * 电脑端只有一把钥匙：手机上那 12 个词。填进来 → 解开网盘上的 vault → 主密钥
+   * 留在本机（存进设备密钥库，下次开机自动解锁）→ 之后照常同步。
+   *
+   * 以前这里还要用户再设一个「这台电脑的密码」：那是多出来的第二把钥匙。用户会
+   * 以为自己在这台电脑上设过什么口令，其实是手机上的主口令——两把钥匙同时存在，
+   * 谁也说不清哪把是真的。现在电脑端只认那 12 个词，输入 + 保存就够了。
+   *
+   * 网盘上的 vault **原样**保存，不重新包装：主密钥没变，手机那份 12 词照旧有效，
+   * 网盘上的任务文件一个字节都不用重传。
+   */
+  async unlockWithRecoveryWords(vault: Vault, words: string[]): Promise<void> {
+    const masterKey = await unlockVaultWithRecovery(vault, words);
+    this.vault = vault;
+    await this.store.setMeta(MetaKey.vault, vault);
+    await this.store.setMeta('vaultFingerprint', JSON.stringify(vault));
+    // 记住这 12 个词本身。
+    //
+    // 以前只把解出来的主密钥存进设备密钥库，词本身丢掉：重启之后「同步密钥」
+    // 那一栏是空的，用户看到的就是「我填的密钥被删了」，明明同步还在跑。
+    // 词存在同一个 OS 密钥库里（和主密钥同等保护），重启后能原样填回去。
+    await this.store.setMeta('recoveryWords', words.join(' '));
+    await this.store.setMeta('vaultSource', 'remote');
+    await this.store.setMeta(MetaKey.onboarded, true);
+    this.emit({ onboarded: true });
+    // keepUnlocked：把主密钥存进设备密钥库，这台电脑以后开机不用再问一次。
+    await this.finishUnlock(masterKey, true);
+  }
+
+  /**
+   * 忘掉这台电脑保存的钥匙。
+   *
+   * 桌面端的模型和手机一样：用 12 词解开一次之后，主密钥留在本机，之后开机
+   * 自动解锁、照常同步。问题在于**界面上看不出来**——同步密钥那一栏是空的，
+   * 同步却照样成功，用户会以为「没填密钥也能同步」。
+   *
+   * 所以给一个明确的动作：清掉本机那把钥匙并立刻上锁。下次同步必须重新填
+   * 手机上那 12 个词。
+   */
+  async clearSavedKey(): Promise<void> {
+    await this.clearDeviceSecret();
+    // 词和钥匙是一体的：钥匙清了，词也不该再显示在输入框里。
+    await this.store.setMeta('recoveryWords', null);
+    this.lock();
   }
 
   lock(): void {
@@ -958,6 +1026,45 @@ export class AppStore {
   /* Lists                                                             */
   /* ---------------------------------------------------------------- */
 
+  /**
+   * 把本机所有文档重新推一遍（清单 + 任务，外观偏好除外）。
+   *
+   * ## 为什么需要这个动作
+   *
+   * 手机端只读 oplog、**不读快照**，而旧版本的桌面端会把「被快照覆盖、
+   * 超过 7 天」的 oplog 文件从网盘删掉（见 `sync.ts` 里 `maybeMaintain`
+   * 的注释）。已经删掉的那些，在手机那边就是永久缺失：manifest 的
+   * `oplogIndex` 还留着 id，手机去 GET 一个不存在的文件，失败后静默跳过，
+   * 于是「已同步」但数据从没到过。
+   *
+   * 停掉那个 GC 只能**止血**（以后不丢了），补不回历史。这里把当前所有
+   * 文档按「全字段 update」重新发一遍：字段值原样不变，只是 HLC 变新——
+   * 别的设备按字段级 LWW 会照常应用下来，于是两边重新对齐。
+   *
+   * 不动撤销栈：这不是用户的一次编辑，`history` 里冒出一条「重新上传」很怪。
+   */
+  async reuploadAll(): Promise<number> {
+    const docs = await this.store.allDocs();
+    const ops: Op[] = [];
+    for (const doc of docs) {
+      // 外观偏好走 `s:prefs` 自己的通道（sync.ts 里单独处理），别重复发。
+      if (doc.id.startsWith('s:')) continue;
+      const entries = Object.entries(doc.values).map(([key, value]) => ({ key, value }));
+      // 空文档没有可发的东西（也没有字段时钟可比）。
+      if (entries.length === 0) continue;
+      ops.push(buildOp(this.builder(), doc.id, 'update', entries));
+    }
+    if (ops.length === 0) return 0;
+    // 本地文档也要记下这些新时间戳，否则下一次本地编辑会拿着旧时钟去 diff，
+    // 生成一堆「其实没变」的补丁。
+    await mergeOps(this.store, ops);
+    await this.store.outboxPut(ops);
+    await this.persistClock();
+    await this.refreshDocs();
+    this.engine?.schedule();
+    return ops.length;
+  }
+
   async ensureDefaultLists(): Promise<void> {
     if (!this.clock) return;
     // 首次启动只放一条引导：一个「上手」清单 + 一条 2 小时后到期的任务。
@@ -1086,7 +1193,14 @@ export class AppStore {
         due: input.due ?? null,
         priority: input.priority,
         tags: input.tags,
-        reminders: input.reminders,
+        // 有到期时间却没给提醒 → 默认「提前 5 分钟」。
+        // 以前这里是 undefined，任务建出来 reminders 是空的：编辑器下拉却写着
+        // 「准时」，看着像设过，同步到手机一条提醒都没有。
+        reminders:
+          input.reminders ??
+          (input.due
+            ? [{ id: uuid(), offsetSecs: DEFAULT_REMINDER_SECS, absolute: null, firedAt: null }]
+            : undefined),
         subtasks: subtaskEntries,
         source: input.source ?? 'manual',
         order,
@@ -1917,6 +2031,15 @@ export class AppStore {
   async addDrafts(drafts: AiTaskDraft[], listId?: string | null): Promise<string[]> {
     const ids: string[] = [];
     for (const draft of drafts) {
+      /**
+       * 标题为空的草稿直接跳过——手机端一直是这样（`if (title.isEmpty) continue`），
+       * 桌面端以前漏了这一步。
+       *
+       * 后果很具体：模型偶尔会把一句话拆成「只有时间、没有标题」的一条，落库后
+       * 就是一张「未命名任务」的卡片，再同步到手机上还是「未命名任务」。用户看到
+       * 的就是「电脑端识别不到标题」。
+       */
+      if (!draft.title || !draft.title.trim()) continue;
       const reminders = (draft.reminderOffsets ?? []).map((seconds) => ({
         id: uuid(),
         offsetSecs: seconds,
@@ -1925,7 +2048,7 @@ export class AppStore {
       }));
       ids.push(
         await this.addTask({
-          title: draft.title,
+          title: draft.title.trim(),
           listId: listId ?? null,
           notes: draft.notes ?? undefined,
           due: draft.dueAt

@@ -253,6 +253,8 @@ export const zhHans = {
   'sync.key_ready': '已就绪',
   'sync.key_missing': '还没有同步密钥',
   'sync.on_change_hint': '只在数据有改动、你点「立即同步」、或很久没同步后切回窗口时联网；后台不再定时轮询。',
+  // 「重新上传全部」：电脑端的东西手机上一直看不到时点一次（把本机全部文档重发）。
+  'sync.reupload_all': '重新上传全部',
   'sync.pending': '待上传',
   'sync.problems': '最近问题',
   'sync.no_devices': '还没有其他设备',
@@ -356,12 +358,18 @@ export const zhHans = {
   'vault.state_hint': '手机和电脑用同一个同步密钥：两边填一样的，就能互相同步。',
   'vault.join': '用同步密钥连上',
   'vault.credential': '同步密钥',
-  'vault.credential_hint': '手机上的那串 12 个单词，或当初设的密码',
-  'vault.new_pass': '这台电脑的密码',
-  'vault.new_pass_hint': '至少 8 位；用同步密钥连上之后就改用这个密码',
+  'vault.credential_hint': '手机上那串 12 个单词',
+  'vault.key_saved_title': '这台电脑已保存密钥',
+  'vault.key_saved_hint': '上次输入过 12 词，之后开机自动解锁——所以这一栏空着也能同步。',
+  'vault.key_clear': '清除本机密钥',
+  'vault.key_cleared': '已清除本机密钥：下次同步要重新填手机上的 12 词',  'vault.words_only': '这里只能填手机上那 12 个单词（英文单词，空格分隔）。电脑端不接受口令。',
+  'vault.words_ready': '认出了这 12 个词',
+  'vault.words_ready_hint': '点「保存」，这台电脑就和手机用同一把钥匙了。',
   'vault.join_confirm': '用这个密钥连上',
-  'vault.join_hint': '网盘上要有密钥文件：先在另一台设备上创建并同步一次。',
+  'vault.join_hint': '先在手机上创建同步密钥并点一次「立即同步」，再把那 12 个词填到这里。这一栏留空再点保存，就是清除这台电脑上保存的钥匙。电脑端不接受口令，只认这 12 个词。',
   'vault.join_done': '同步密钥已连上，正在拉取任务…',
+  'sync.vault_mismatch': '网盘上已经有一份别的同步密钥（多半是手机创建的那份）。网盘没有被改动。把手机上的那 12 个词填进来再点「保存」，这台电脑就改用那把钥匙。',
+  'sync.vault_missing': '网盘上还没有同步密钥。请先在手机上创建（设置 → 同步 → 创建，再点一次「立即同步」），然后把那 12 个词填到这里。电脑端不负责创建密钥。',
   'vault.join.needs_dav': '先在同步里填好网盘地址',
   'vault.join.nothing': '网盘上没有找到同步密钥',
   // 空网盘上「这台当第一台」的那条路：输入口令 → 创建 → 12 个词。
@@ -378,7 +386,10 @@ export const zhHans = {
   'vault.create.words_title': '同步密钥已创建',
   'vault.create.warning': '把这 12 个词填到手机的「同步密钥」里就能连上。它等同于全部数据，别截图发到网上。',
   'vault.create.or_join': '已经有别的设备在用了？下面填那台设备的 12 个词或主口令，再点「用这个密钥连上」。',
-  'vault.create.existing': '网盘上已有同步密钥。要在这台电脑上用同一把钥匙，填下面的 12 个词；要创建新的，请先换一个空的同步目录。',
+  // 电脑端不再创建同步密钥：12 词只在手机上生成，这里只负责输入。
+  'vault.create.desktop_only_title': '网盘里还没有同步数据',
+  'vault.create.desktop_only_desc':
+    '请先在手机上创建同步密钥（设置 → 同步），再把那 12 个词或主口令填到下面的「同步密钥」里，然后点保存。电脑端不再创建新的密钥。',  'vault.create.existing': '网盘上已有同步密钥。要在这台电脑上用同一把钥匙，填下面的 12 个词；要创建新的，请先换一个空的同步目录。',
   // 手机端填的那串打不开这台电脑的 vault 时，唯一的出路是重新生成一份新的：
   // 恢复码只在创建时显示过一次，之后谁也取不回来。
   'vault.regen': '重新生成 12 词同步密钥',
@@ -386,11 +397,6 @@ export const zhHans = {
   'vault.current_hint': '星号隐藏，点复制就能贴到手机上。',
   'vault.current_none': '还没有生成过',
   
-  'vault.passphrase': '主口令',
-  'vault.passphrase_hint': '创建时不用设；想设随时在这里设',
-  'vault.passphrase_hint2': '至少 8 个字符',
-  'vault.passphrase_set': '设置主口令',
-  'vault.passphrase_done': '主口令已设置',
   'vault.regen_done': '已生成，复制到手机即可',
   'vault.regen_hint':
     '生成后会立刻同步到网盘。把新出现的 12 个单词填到手机的「同步密钥」里，两边就能互相打开。',

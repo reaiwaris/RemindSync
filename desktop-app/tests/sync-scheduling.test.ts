@@ -18,7 +18,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryStore, MetaKey, mergeOps } from '../src/core/db';
-import { SyncEngine, QUICK_CHECK_INTERVAL_MS, RATE_LIMIT_COOLDOWN_MS } from '../src/core/sync';
+import { SyncEngine, QUICK_CHECK_INTERVAL_MS, RATE_LIMIT_COOLDOWN_MS, pushVault } from '../src/core/sync';
 import { KDF_TEST, createVault, deriveSubkeys } from '../src/core/crypto';
 import { buildOp, createTaskEntries, firstKey, taskDocId } from '../src/core/crdt';
 import { HlcClock } from '../src/core/hlc';
@@ -67,6 +67,19 @@ function nextRoot(): string {
 
 function config(root: string): WebdavConfig {
   return { url: mock.url, username: '', password: '', root, mode: 'direct' };
+}
+
+/**
+ * 一块**已经存在密钥**的网盘目录。
+ *
+ * 电脑端从 1.3.89 起不再自己创建 `vault.bin`（那是手机的职责），所以测试里
+ * 必须先模拟「手机已经建好并同步过一次」，否则引擎会正确地报
+ * `sync.vault_missing` 而不是开始同步。
+ */
+async function seededConfig(root: string): Promise<WebdavConfig> {
+  const cfg = config(root);
+  await pushVault(cfg, vault, fetch);
+  return cfg;
 }
 
 interface Device {
@@ -142,7 +155,7 @@ function runs(states: SyncState[]): number {
 
 describe('事件驱动的同步节奏', () => {
   it('没有改动时，反复 focus / blur 不产生任何请求', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice();
     await engine.start(); // 从没同步过 → 启动这一轮会联网
     expect(engine.getState().status).toBe('synced');
@@ -162,7 +175,7 @@ describe('事件驱动的同步节奏', () => {
   });
 
   it('距上次成功同步超过 30 分钟，启动时补一轮（仍然不是定时器）', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine, store } = makeDevice();
     // 上次成功是 31 分钟前：旧的 lastSyncedAt 存在 meta 里，模拟一台刚打开的电脑。
     await store.setMeta(MetaKey.lastSyncedAt, Date.now() - 31 * 60_000);
@@ -175,7 +188,7 @@ describe('事件驱动的同步节奏', () => {
 
   it('30 秒防抖：连着改三下只排一轮，29 秒内不发请求', async () => {
     vi.useFakeTimers();
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice();
     const run = vi.fn(async () => engine.getState());
     (engine as unknown as { syncNow: typeof run }).syncNow = run;
@@ -192,7 +205,7 @@ describe('事件驱动的同步节奏', () => {
   });
 
   it('改一条任务：一轮同步推上去，然后安静下来', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const states: SyncState[] = [];
     const { engine, store } = makeDevice(states);
     await engine.start();
@@ -215,7 +228,7 @@ describe('事件驱动的同步节奏', () => {
   });
 
   it('503 冷却期内，改动和焦点都不发请求', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine, store } = makeDevice();
     await engine.start();
 
@@ -243,7 +256,7 @@ describe('事件驱动的同步节奏', () => {
   });
 
   it('快照维护只在有新的 oplog 之后判断，不会空转重复触发', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine, store } = makeDevice();
     const maintain = vi.fn();
     const original = engine.maybeMaintain.bind(engine);
@@ -279,7 +292,7 @@ describe('事件驱动的同步节奏', () => {
 describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
   it('可见时每 8 分钟检查一次；不可见不检查，回到前台恢复', async () => {
     vi.useFakeTimers();
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice();
     const noSync = vi.fn(async () => engine.getState());
     (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
@@ -309,7 +322,7 @@ describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
   });
 
   it('manifest 没变化时只发 1 个请求，不跑完整同步', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const calls: string[] = [];
     const countingFetch: typeof fetch = (input, init) => {
       calls.push(`${init?.method ?? 'GET'} ${String(input)}`);
@@ -337,7 +350,7 @@ describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
 
   it('发现远端版本变化才升级成完整同步', async () => {
     const root = nextRoot();
-    deviceConfig = config(root);
+    deviceConfig = await seededConfig(root);
     const { engine, store } = makeDevice();
     await engine.start();
 
@@ -354,7 +367,7 @@ describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
   });
 
   it('503 冷却期里不检查 manifest', async () => {
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice();
     await engine.start();
 
@@ -374,7 +387,7 @@ describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
 
   it('开关关掉后完全不轮询', async () => {
     vi.useFakeTimers();
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice([], () => false);
     const noSync = vi.fn(async () => engine.getState());
     (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
@@ -393,7 +406,7 @@ describe('及时同步：8 分钟一次的轻量 manifest 检查', () => {
 
   it('一轮完整同步结束后重置 8 分钟计时', async () => {
     vi.useFakeTimers();
-    deviceConfig = config(nextRoot());
+    deviceConfig = await seededConfig(nextRoot());
     const { engine } = makeDevice();
     const noSync = vi.fn(async () => engine.getState());
     (engine as unknown as { syncIfNeeded: typeof noSync }).syncIfNeeded = noSync;
