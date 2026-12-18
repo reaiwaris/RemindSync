@@ -246,6 +246,7 @@ export const en: Record<LocaleKey, string> = {
   'sync.encryption_on': 'End-to-end encrypted; the server only sees ciphertext',
   'sync.webdav_hint': 'Use your own WebDAV address — any standard WebDAV server works (no provider is built in)',
   'sync.relay_hint': 'The browser reaches your drive through the local relay, which only forwards ciphertext',
+  'sync.relay_offline_hint': 'The online build has no local relay; it connects to your WebDAV directly (the drive must allow CORS)',
   'sync.cors_hint': 'Direct mode needs CORS headers from your provider and a relaxed connect-src policy; most do not send them, so use the relay',
 
   // Sync panel / LAN

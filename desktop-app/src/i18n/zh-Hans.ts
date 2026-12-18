@@ -244,6 +244,7 @@ export const zhHans = {
   'sync.encryption_on': '端到端加密已开启，服务器只能看到密文',
   'sync.webdav_hint': '填你自己的 WebDAV 地址：任何标准 WebDAV 服务都可以（本软件不绑定任何服务商）',
   'sync.relay_hint': '浏览器通过本机中继访问网盘，中继只转发密文',
+  'sync.relay_offline_hint': '在线版不提供本机中继，将直接连接你的 WebDAV（需要网盘允许跨域）',
   'sync.cors_hint': '直连模式需要网盘返回 CORS 头，还需放宽页面的 connect-src 策略；多数服务商不提供，建议使用中继',
 
   // 同步面板 / 局域网

@@ -46,7 +46,7 @@ import { REQUIRE_LICENSE_FOR_SYNC } from '../core/license';
 import { ACCENT_OPTIONS, readAccent, setAccent, type AccentId } from '../core/accent';
 import { desktopAvailable, notificationHealth, openSystemSettings } from '../desktop';
 import { isNativeApp } from '../native';
-import { defaultDavMode } from '../site';
+import { defaultDavMode, isStaticSite } from '../site';
 import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
 import { fetchRemoteVault } from '../core/sync';
 import type { AiConfig, Locale, ThemeMode, WebdavConfig } from '../core/types';
@@ -696,16 +696,19 @@ function SyncSection() {
   const canSync = useMemo(() => appStore.entitlementStatus.canSync, [license, trialStartedAt, now]);
   const lan = useApp((s) => s.lan);
   const quickSync = useApp((s) => s.quickSync);
-  const [form, setForm] = useState<WebdavConfig>(
-    webdav ?? {
-      // 空地址：不替用户选服务商。
-      url: '',
-      username: '',
-      password: '',
-      root: 'remindsync',
-      mode: defaultDavMode(),
-    },
-  );
+  const [form, setForm] = useState<WebdavConfig>(() => {
+    const base =
+      webdav ?? {
+        // 空地址：不替用户选服务商。
+        url: '',
+        username: '',
+        password: '',
+        root: 'remindsync',
+        mode: defaultDavMode(),
+      };
+    // Static hosting has no local relay; never start the form in relay mode.
+    return isStaticSite ? { ...base, mode: 'direct' } : base;
+  });
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; messageKey: string; detail?: string } | null>(null);
   const [syncKey, setSyncKey] = useState('');
@@ -987,11 +990,20 @@ function SyncSection() {
         <div className="settingrow">
           <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
           <span className="settingrow__control">
-            <Switch checked={form.mode === 'relay'} onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })} label={t('onboarding.dav.relay')} />
+            <Switch
+              checked={isStaticSite ? false : form.mode === 'relay'}
+              disabled={isStaticSite}
+              onChange={(next) => setForm({ ...form, mode: next ? 'relay' : 'direct' })}
+              label={t('onboarding.dav.relay')}
+            />
           </span>
         </div>
         <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
-          {form.mode === 'relay' ? t('sync.relay_hint') : t('sync.cors_hint')}
+          {isStaticSite
+            ? t('sync.relay_offline_hint')
+            : form.mode === 'relay'
+              ? t('sync.relay_hint')
+              : t('sync.cors_hint')}
         </div>
           </>
         ) : null}

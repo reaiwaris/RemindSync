@@ -61,6 +61,7 @@ import { SyncEngine, fetchRemoteVault, pushVault } from '../core/sync';
 import { AI_DEFAULTS, AudioRecorder, parseWithAi, speechRecognitionAvailable, startSpeechRecognition, testAi, transcribeAudio } from '../core/ai';
 import { isSoundMode, previewSound, type SoundMode } from '../audio';
 import { isNativeApp, ensureNativeNotificationSetup, openExactAlarmSettings } from '../native';
+import { isStaticSite } from '../site';
 import {
   desktopAvailable,
   desktopBridge,
@@ -347,7 +348,10 @@ export class AppStore {
     const weekStart = (await store.getMeta<'monday' | 'sunday'>(MetaKey.weekStart)) ?? 'monday';
     // 「及时同步」默认开：只有明确存成 false 才关。
     const quickSync = (await store.getMeta<boolean>(MetaKey.quickSync)) !== false;
-    const webdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
+    const storedWebdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
+    // 静态网站没有本机中继：以前保存过的 relay 配置也要切回直连，否则保存后
+    // 会把请求发到同源的 /dav，托管商回 405 Not Allowed。
+    const webdav = storedWebdav && isStaticSite ? { ...storedWebdav, mode: 'direct' as const } : storedWebdav;
     // 局域网设置坏掉时回到「默认关」，绝不让一行 JSON 挡住启动。
     const lanSettings = normalizeLanSettings(await store.getMeta<LanSettings>(MetaKey.lan));
     const manifest = (await store.getMeta<Manifest>(MetaKey.manifest)) ?? null;
@@ -1576,8 +1580,11 @@ export class AppStore {
   /* ---------------------------------------------------------------- */
 
   async saveWebdav(config: WebdavConfig, opts: { sync?: boolean } = {}): Promise<void> {
-    await this.store.setMeta(MetaKey.webdav, config);
-    this.emit({ webdav: config });
+    // The public static site has no relay; force direct so a stale relay choice
+    // cannot turn into a 405 from the static host.
+    const effective = isStaticSite ? { ...config, mode: 'direct' as const } : config;
+    await this.store.setMeta(MetaKey.webdav, effective);
+    this.emit({ webdav: effective });
     if (opts.sync !== false) await this.engine?.syncNow('config');
   }
 

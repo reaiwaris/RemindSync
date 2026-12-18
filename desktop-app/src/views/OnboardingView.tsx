@@ -256,7 +256,7 @@ function DavFields({
         </Field>
         {/* The phone talks to the drive through the native HTTP stack; there is no
             relay for it to use, so the switch would be a misleading choice. */}
-        {isNativeApp() ? null : (
+        {isNativeApp() || isStaticSite ? null : (
           <div className="settingrow" style={{ paddingBottom: 'var(--space-2)' }}>
             <span className="settingrow__label">{t('onboarding.dav.relay')}</span>
             <span className="settingrow__control">
