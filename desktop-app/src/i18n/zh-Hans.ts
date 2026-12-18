@@ -493,7 +493,7 @@ export const zhHans = {
   'onboarding.finish': '开始使用',
   'onboarding.skip': '稍后再说',
   'onboarding.instant': '立即使用',
-  'onboarding.restore_choice': '已恢复',
+  'onboarding.restore_choice': '恢复已有的数据',
   'onboarding.restore_link': '已有数据？从恢复码或备份恢复',
 
   'onboarding.welcome.title': 'RemindSync',

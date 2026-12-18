@@ -34,11 +34,11 @@ import { QuickAdd } from './components/QuickAdd';
 import { SpotlightTour } from './components/SpotlightTour';
 import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitives';
 import { formatDate } from './core/time';
-import { registerServiceWorker } from './core/reminders';
-import { onDesktopCommand, reportDesktopStartup } from './desktop';
+import { notificationPermission, notificationSupported, registerServiceWorker } from './core/reminders';
+import { desktopAvailable, onDesktopCommand, reportDesktopStartup } from './desktop';
 import { applyAccent, readAccent } from './core/accent';
 import { playSound, type SoundMode } from './audio';
-import { onAndroidBackButton, onNativeNotificationTap } from './native';
+import { isNativeApp, onAndroidBackButton, onNativeNotificationTap } from './native';
 import { APP_VERSION } from './version';
 
 // The chart library is heavy and only the dashboard needs it.
@@ -144,7 +144,15 @@ export function App() {
       // Mobile: ask for the notification permission while the app is in the
       // foreground, create the channel, and report the exact-alarm state. Doing
       // this once per launch is what makes reminders actually arrive on Android.
-      .then(() => appStore.prepareNativeNotifications());
+      .then(() => appStore.prepareNativeNotifications())
+      // Browser (the public static site): ask for the Notification permission on
+      // entering, instead of waiting until the user opens Settings.
+      .then(() => {
+        if (isNativeApp() || desktopAvailable()) return;
+        if (notificationSupported() && notificationPermission() === 'default') {
+          void appStore.requestNotificationPermission();
+        }
+      });
     void registerServiceWorker({ version: APP_VERSION, onUpdateReady: () => appStore.markUpdateReady() });
 
     // Commands from the desktop shell: tray menu and the global shortcut.

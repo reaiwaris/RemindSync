@@ -104,6 +104,7 @@ export function OnboardingView() {
     try {
       if (!hasVault) await appStore.createVaultAutomatically();
       await appStore.completeOnboarding({ backgroundSync: true });
+      if (isStaticSite) void appStore.requestNotificationPermission();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t('common.error'));
     } finally {
@@ -197,14 +198,17 @@ export function OnboardingView() {
 
   return (
     <div className="onboard">
-      <div className="onboard__card" style={{ textAlign: 'center' }}>
-        <h1 className="onboard__title">{t('app.name')}</h1>
+      <div className="onboard__card onboard__card--choice">
+        <div className="onboard__choice-head">
+          <h1 className="onboard__title">{t('app.name')}</h1>
+          <p className="onboard__desc">{t('app.tagline')}</p>
+        </div>
         {error ? <div className="notice" style={{ marginBottom: 'var(--space-3)' }}><AlertTriangle size={14} aria-hidden /> {error}</div> : null}
-        <Button variant="primary" block loading={busy} onClick={() => void useNow()}>
-          {t('onboarding.instant')}
-        </Button>
-        <div style={{ marginTop: 'var(--space-3)', textAlign: 'center' }}>
-          <Button variant="text" small onClick={() => setMode('restore')}>
+        <div className="onboard__choices">
+          <Button variant="primary" block loading={busy} onClick={() => void useNow()}>
+            {t('onboarding.instant')}
+          </Button>
+          <Button variant="secondary" block disabled={busy} onClick={() => setMode('restore')}>
             {t('onboarding.restore_choice')}
           </Button>
         </div>

@@ -52,6 +52,9 @@ export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFo
     setOpen(false);
     setAiDraft(null);
     appStore.clearVoice();
+    // The quick-add lives inside a modal when opened from the top bar / empty
+    // state; adding one task must dismiss it, not leave an empty dialog behind.
+    appStore.setQuickAdd(false);
     appStore.toast({ messageKey: 'task.toast.created' });
     if (editAfter) appStore.setEditingTask(id);
   }
@@ -62,6 +65,7 @@ export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFo
     setAiDraft(null);
     setText('');
     setOpen(false);
+    appStore.setQuickAdd(false);
     appStore.toast({ messageKey: 'task.toast.created' });
     if (ids.length === 1) appStore.setEditingTask(ids[0]);
   }
