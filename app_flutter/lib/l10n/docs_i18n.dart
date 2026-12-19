@@ -128,9 +128,8 @@ RemindSync ユーザーガイド
 2. 設定 → 角丸：スライダーは 8–32、初期値は 8。「角丸を初期化」で 8 に戻せます。
 
 七、デスクトップウィジェット（Android）
-1. ホーム画面を長押し → ウィジェット → RemindSync で 1×4 / 2×2 / 4×2 / 4×4 から選べます。
-2. 1×4 は直近の1件を表示。2×2 は上にリスト1件と2つの数字（期限超過 / 今日未完了）；
-   4×4 は直近の期限超過＋今日の統計＋直近3件を表示します。
+1. ホーム画面を長押し → ウィジェット → RemindSync で 1×4 / 4×2 / 4×4 から選べます。
+2. 1×4 は直近の1件、4×2 は直近の1件と次の1件、4×4 は直近の1件と続く3件を表示します。
 3. データが変わると自動的に更新されます。システムも少なくとも30分に1回は更新します。
 
 八、バックアップと移行
@@ -241,10 +240,9 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
    vuelve a 8.
 
 7. Widget de inicio (Android)
-1. Mantén pulsado el inicio → widgets → RemindSync; hay 1×4, 2×2, 4×2 y 4×4.
-2. El de 1×4 muestra lo siguiente; el de 2×2 muestra una lista y dos cifras
-   (vencidas / hoy por terminar); el de 4×4 muestra las vencidas más recientes, el
-   resumen de hoy y las tres siguientes.
+1. Mantén pulsado el inicio → widgets → RemindSync; hay 1×4, 4×2 y 4×4.
+2. El de 1×4 muestra lo siguiente; el de 4×2 muestra lo siguiente y el siguiente;
+   el de 4×4 muestra lo siguiente y los tres siguientes.
 3. El widget se actualiza cuando cambian los datos y, como mínimo, cada 30 minutos.
 
 8. Copia de seguridad y migración
@@ -355,11 +353,10 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
    ramène à 8.
 
 7. Widget d’écran d’accueil (Android)
-1. Appui long sur l’écran d’accueil → widgets → RemindSync ; 1×4, 2×2, 4×2 et 4×4
+1. Appui long sur l’écran d’accueil → widgets → RemindSync ; 1×4, 4×2 et 4×4
    sont disponibles.
-2. Le 1×4 montre la prochaine échéance ; le 2×2 montre une liste et deux compteurs
-   (en retard / à faire aujourd’hui) ; le 4×4 montre les retards les plus récents, le
-   résumé du jour et les trois suivantes.
+2. Le 1×4 montre la prochaine échéance ; le 4×2 montre la prochaine et la suivante ;
+   le 4×4 montre la prochaine et les trois suivantes.
 3. Le widget se rafraîchit quand les données changent, et au moins toutes les 30 minutes.
 
 8. Sauvegarde et migration
@@ -476,11 +473,10 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
    auf 8.
 
 7. Startbildschirm-Widget (Android)
-1. Startbildschirm gedrückt halten → Widgets → RemindSync; 1×4, 2×2, 4×2 und 4×4 stehen
+1. Startbildschirm gedrückt halten → Widgets → RemindSync; 1×4, 4×2 und 4×4 stehen
    zur Auswahl.
-2. 1×4 zeigt den nächsten Termin; 2×2 zeigt eine Liste und zwei Zahlen (überfällig /
-   heute offen); 4×4 zeigt die letzten überfälligen Aufgaben, die heutige Übersicht
-   und die nächsten drei.
+2. 1×4 zeigt den nächsten Termin; 4×2 zeigt den nächsten und den darauffolgenden;
+   4×4 zeigt den nächsten und die drei folgenden.
 3. Das Widget aktualisiert sich bei Datenänderungen und mindestens alle 30 Minuten.
 
 8. Sicherung und Umzug

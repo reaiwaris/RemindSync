@@ -10,7 +10,7 @@ import 'theme.dart';
 ///
 /// 这块不读原生 RemoteViews，而是在设置页里用同样的圆角 / 底色 / 行高 / 文字
 /// 重新画一遍：原生小组件只在桌面上出现，设置页里如果没有预览，用户只能盲调。
-/// 1×4 保持原来的独立小卡；2×2 / 4×2 / 4×4 是 1.86.68 起统一的圆角大卡。
+/// 1×4 保持原来的独立小卡；4×2 / 4×4 是 1.86.68 起统一的圆角大卡。
 class HomeWidgetPreview extends StatelessWidget {
   const HomeWidgetPreview({
     super.key,
@@ -45,7 +45,7 @@ class HomeWidgetPreview extends StatelessWidget {
     final darkRoot = Color(0xFF141414);
     final whiteCard = Color(0xFFF7F7F5);
     final darkCard = Color(0xFF1F1F1F);
-    final border = Color(dark ? 0xFF2A323D : 0xFFE3E7EE);
+    final border = Color(dark ? 0xFF2A2A2E : 0xFFEDEDEA);
     final alpha = (frost.clamp(10, 90) / 100.0);
 
     final rootColor = switch (background) {
@@ -63,15 +63,16 @@ class HomeWidgetPreview extends StatelessWidget {
 
     final ratio = switch (size) {
       '1x4' => 250 / 54,
-      '2x2' => 1.0,
       '4x2' => 250 / 110,
       _ => 1.0,
     };
+    final maxWidth = size == '4x4' ? 220.0 : 236.0;
 
     return _PreviewStage(
+      height: 260,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth.clamp(0.0, 236.0).toDouble();
+          final width = constraints.maxWidth.clamp(0.0, maxWidth).toDouble();
           return Center(
             child: SizedBox(
               width: width,
@@ -192,7 +193,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (data.hero == null && size != '2x2') {
+    if (data.hero == null) {
       return Container(
         alignment: Alignment.center,
         padding: const EdgeInsets.all(14),
@@ -207,51 +208,6 @@ class _UnifiedWidgetCard extends StatelessWidget {
         ),
       );
     }
-    if (size == '2x2') {
-      return Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(radius.toDouble()),
-          border: Border.all(color: border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _UnifiedRow(
-              row: data.hero,
-              ink: ink,
-              inkDim: inkDim,
-              showPriority: showPriority,
-              compact: false,
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                Expanded(
-                  child: _Stat(
-                    value: '${data.overdueCount}',
-                    label: tr('逾期'),
-                    ink: ink,
-                    inkDim: inkDim,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _Stat(
-                    value: '${data.todayPendingCount}',
-                    label: tr('待完成'),
-                    ink: ink,
-                    inkDim: inkDim,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
     final rows = switch (size) {
       '4x2' => <_PreviewRow?>[data.hero, data.rows.isEmpty ? null : data.rows[0]],
       _ => <_PreviewRow?>[
@@ -348,45 +304,6 @@ class _UnifiedRow extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({
-    required this.value,
-    required this.label,
-    required this.ink,
-    required this.inkDim,
-  });
-
-  final String value;
-  final String label;
-  final Color ink;
-  final Color inkDim;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 22,
-            height: 1.0,
-            fontWeight: FontWeight.w800,
-            color: ink,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 10, color: inkDim),
         ),
       ],
     );
@@ -538,9 +455,9 @@ class LockScreenPreview extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Color(0xFF3A4A70),
-                      Color(0xFF172033),
-                      Color(0xFF080C14),
+                      Color(0xFF4A4035),
+                      Color(0xFF211C17),
+                      Color(0xFF0C0A08),
                     ],
                   ),
                   boxShadow: const [
@@ -714,14 +631,16 @@ class _LockRow extends StatelessWidget {
 }
 
 class _PreviewStage extends StatelessWidget {
-  const _PreviewStage({required this.child});
+  const _PreviewStage({required this.child, this.height});
 
   final Widget child;
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
+      height: height,
       constraints: const BoxConstraints(minHeight: 180),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -729,7 +648,7 @@ class _PreviewStage extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2A3245), Color(0xFF111622)],
+          colors: [Color(0xFF2B2925), Color(0xFF11100E)],
         ),
       ),
       child: child,
@@ -753,14 +672,10 @@ class _PreviewData {
   const _PreviewData({
     required this.hero,
     required this.rows,
-    required this.overdueCount,
-    required this.todayPendingCount,
   });
 
   final _PreviewRow? hero;
   final List<_PreviewRow> rows;
-  final int overdueCount;
-  final int todayPendingCount;
 
   factory _PreviewData.of(List<TaskItem> tasks) {
     final now = DateTime.now();
@@ -802,8 +717,6 @@ class _PreviewData {
     return _PreviewData(
       hero: heroTask == null ? null : row(heroTask),
       rows: [for (final task in rest.take(3)) row(task)],
-      overdueCount: overdue.length,
-      todayPendingCount: todayAll.length,
     );
   }
 

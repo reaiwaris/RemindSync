@@ -46,7 +46,10 @@ object LockCardNotifier {
 
     /** 闹钟链的动作。 */
     private const val ACTION_TICK = "app.remindsync.lockcard.TICK"
+    private const val ACTION_KEEP_ALIVE = "app.remindsync.lockcard.KEEP_ALIVE"
     private const val REQUEST_ALARM = 7711
+    private const val REQUEST_KEEP_ALIVE = 7712
+    private const val KEEP_ALIVE_MILLIS = 15 * 60 * 1000L
 
     private const val HOUR_MILLIS = 3600_000L
 
@@ -158,6 +161,7 @@ object LockCardNotifier {
             .remove(KEY_PENDING)
             .apply()
         cancelAlarm(context)
+        cancelKeepAlive(context)
         LockCardService.stop(context)
         cancelLegacyNotifications(context)
     }
@@ -197,13 +201,16 @@ object LockCardNotifier {
         val payload = readPayload(context)
         if (payload == null) {
             cancelAlarm(context)
+            cancelKeepAlive(context)
             LockCardService.stop(context)
             return
         }
         // 常驻服务负责在锁屏上挂一个不拦截触摸的浮层；它会自己听亮屏 / 解锁。
         // 服务启动时顺便刷新一次当前内容。
         LockCardService.start(context)
-        scheduleMidnight(context, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        scheduleMidnight(context, now)
+        scheduleKeepAlive(context, now)
     }
 
     /** 标 / 清「还没给用户看过的新内容」。 */
@@ -399,6 +406,39 @@ object LockCardNotifier {
                 // 没有下次就等应用再同步。
             }
         }
+    }
+
+    /**
+     * 自愈心跳：部分国产 ROM 会把前台服务也清掉。每 15 分钟闹一次；服务不在
+     * 就重新拉起来，在就只刷新内容。不是给用户看的提醒，所以用静默的闹钟。
+     */
+    private fun scheduleKeepAlive(context: Context, now: Long) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = keepAlivePending(context)
+        val next = now + KEEP_ALIVE_MILLIS
+        try {
+            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+        } catch (_: SecurityException) {
+            try {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+            } catch (_: Exception) {
+                // 没有权限就等下次应用同步再续；服务本身还在跑。
+            }
+        }
+    }
+
+    private fun cancelKeepAlive(context: Context) {
+        context.getSystemService(AlarmManager::class.java)?.cancel(keepAlivePending(context))
+    }
+
+    private fun keepAlivePending(context: Context): PendingIntent {
+        val intent = Intent(context, LockCardReceiver::class.java).setAction(ACTION_KEEP_ALIVE)
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_KEEP_ALIVE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun cancelAlarm(context: Context) {

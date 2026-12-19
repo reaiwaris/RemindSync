@@ -26,14 +26,27 @@ function ruleBody(selector: string): string {
 }
 
 describe('深色弹窗控件底色', () => {
-  it('--control-bg 只在 tokens 里定义：浅色保持纯白，深色统一到 #161a21', () => {
+  it('--control-bg 只在 tokens 里定义：浅色保持纯白，深色统一到 #151513', () => {
     const root = tokens.slice(tokens.indexOf(':root'), tokens.indexOf("[data-theme='dark']"));
     expect(root).toContain('--control-bg: #ffffff;');
 
     const dark = tokens.slice(tokens.indexOf("[data-theme='dark']"));
-    expect(dark).toContain('--control-bg: #161a21;');
+    expect(dark).toContain('--control-bg: #151513;');
     // 原生 date / datetime-local / 下拉的弹出层也跟着深色。
     expect(dark).toContain('color-scheme: dark;');
+  });
+
+  it('默认深色仍是暖中性黑，不是蓝黑', () => {
+    const dark = tokens.slice(tokens.indexOf("[data-theme='dark']"));
+    for (const line of [
+      '--bg-base: #0b0b0a;',
+      '--bg-surface: #151513;',
+      '--bg-elevated: #1b1b19;',
+      '--text-primary: #f4f4f1;',
+      '--border-subtle: #262624;',
+    ]) {
+      expect(dark).toContain(line);
+    }
   });
 
   it('input / textarea / select / picker / quickadd / listsearch 都用同一个 token', () => {

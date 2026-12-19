@@ -90,8 +90,8 @@ immediately and survives a restart. The desktop offers the same three choices.
 
 8. Home-screen widget (Android)
 1. Long-press the home screen → widgets → RemindSync; 1×4, 4×2 and 4×4 are available.
-2. The 1×4 shows the next thing; the 4×2 shows one card plus two counts; the 4×4
-   shows overdue, today and the next three.
+2. The 1×4 shows the next thing; the 4×2 shows the next and the one after it; the 4×4
+   shows the next and the three after it.
 3. The widget refreshes when data changes, and at least every 30 minutes.
 
 9. Backup and migration

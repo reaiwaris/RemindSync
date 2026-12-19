@@ -87,6 +87,15 @@ void main() {
     }
   });
 
+  test('默认主题深色保持暖中性黑，不回到蓝黑', () {
+    AppColors.applyThemeStyle(AppThemeStyle.classic);
+    AppColors.applyBrightness(Brightness.dark);
+    expect(AppColors.page, const Color(0xFF0A0A0A));
+    expect(AppColors.surface, const Color(0xFF17171A));
+    expect(AppColors.ink, const Color(0xFFF2F2F2));
+    expect(AppColors.surfaceBorder, const Color(0xFF2A2A2E));
+  });
+
   test('优先级默认颜色：高红、中橘、低蓝、无灰', () {
     expect(PriorityColors.defaults['high'], 'E5484D');
     expect(PriorityColors.defaults['medium'], 'F0A020');

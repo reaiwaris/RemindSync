@@ -359,4 +359,7 @@ const Map<String, String> uiEn = {
   '背景透明度': 'Background opacity',
   '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 is fully transparent, 100 fully opaque; glass is translucent by design',
   '拖到合适的大小，预览会同步更新': 'Drag to the size you like; the preview updates as you drag',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Long-press the home screen → Widgets → RemindSync. Sizes: 1×4, 4×2, 4×4.',
+  '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'If the lock-screen list still does not appear, allow “Show on lock screen”, “Display pop-ups in background” and “Autostart” for RemindSync in System settings → Apps, and turn off battery optimization.',
+  '系统设置': 'System settings',
 };

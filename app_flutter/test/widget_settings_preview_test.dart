@@ -68,7 +68,7 @@ void main() {
     expect(find.text('最近逾期'), findsWidgets);
     expect(find.text('今天还剩'), findsWidgets);
   });
-  testWidgets('2×2、4×2、4×4 的背景各自保存，不会互相覆盖', (tester) async {
+  testWidgets('1×4、4×2、4×4 的背景各自保存，不会互相覆盖', (tester) async {
     tester.view.physicalSize = const Size(1200, 7200);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
@@ -84,15 +84,16 @@ void main() {
     var prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('widget_4x2_background'), 'dark');
 
-    // 切到 2×2 再改浅色，只写 2×2 自己的键。
-    await tester.tap(find.text('2×2').first);
+    // 切到 4×4 再改浅色，只写 4×4 自己的键。
+    await tester.tap(find.text('4×4').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('浅色').first);
     await tester.pumpAndSettle();
     prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('widget_2x2_background'), 'light');
+    expect(prefs.getString('widget_4x4_background'), 'light');
     expect(prefs.getString('widget_4x2_background'), 'dark',
-        reason: '4×2 的设置不能被 2×2 覆盖');
+        reason: '4×2 的设置不能被 4×4 覆盖');
+    expect(find.text('2×2'), findsNothing, reason: '2×2 已经从小组件里去掉');
   });
 
   testWidgets('锁屏预览只放最近逾期两条，下面接今天还剩，不提前显示明天', (tester) async {

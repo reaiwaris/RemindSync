@@ -132,6 +132,13 @@ class LockCardService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // 用户把应用从最近任务划掉时，常驻服务不应该跟着消失。
+        // 先让 notifier 重新 sync（会重新 start service、续心跳闹钟）。
+        LockCardNotifier.sync(applicationContext)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         guardHandler.removeCallbacks(guardRunnable)
         hideOverlay()
@@ -144,6 +151,7 @@ class LockCardService : Service() {
 
     private fun showOverlay() {
         hideOverlay()
+        if (overlayAdded) return
         if (!android.provider.Settings.canDrawOverlays(this)) return
         val content = LockCardNotifier.contentOf(this, System.currentTimeMillis())
         val view = buildOverlay(content)
@@ -159,10 +167,19 @@ class LockCardService : Service() {
     }
 
     private fun hideOverlay() {
-        if (!overlayAdded) return
-        runCatching { windowManager.removeView(overlayView) }
-        overlayAdded = false
-        overlayView = null
+        val view = overlayView
+        if (view == null) {
+            overlayAdded = false
+            return
+        }
+        // 有些 ROM 在解锁动画期间会拒绝一次 removeView。以前无论成功与否都把
+        // 引用清掉，结果窗口留在桌面上、服务却以为已经关掉了——用户看到的就是
+        // 「锁屏清单挡住了桌面」。移除失败时保留引用，下一次看门狗再删。
+        val removed = runCatching { windowManager.removeViewImmediate(view) }.isSuccess
+        if (removed || !view.isAttachedToWindow) {
+            overlayAdded = false
+            overlayView = null
+        }
     }
 
     private fun overlayParams(view: View): WindowManager.LayoutParams {

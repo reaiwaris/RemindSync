@@ -21,7 +21,7 @@ import org.json.JSONObject
  * 写一份极小的快照到 SharedPreferences（只有标题、时间、优先级），小组件只认快照
  * ——只读、单向，快照坏了顶多显示成空，不影响主程序。
  *
- * 三个尺寸共用一个 Provider，按实例的尺寸选布局：2×2 一行、4×2 三行、4×4 三行
+ * 三个尺寸共用一个 Provider，按实例的尺寸选布局：1×4、4×2、4×4
  * 加副标题。每行在自己那张布局里有独立的 id（RemoteViews 就是按 id 找控件的，
  * 几行共用一组 id 会把字全写到同一行上）。
  */
@@ -34,7 +34,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         /** 每个尺寸（子类）对应的布局；刷新要逐个来。 */
         private val COMPONENTS = listOf(
             TaskWidget1x4::class.java to R.layout.widget_tasks_1x4,
-            TaskWidget2x2::class.java to R.layout.widget_tasks_2x2,
             TaskWidget4x2::class.java to R.layout.widget_tasks_4x2,
             TaskWidget4x4::class.java to R.layout.widget_tasks_4x4,
         )
@@ -49,13 +48,11 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * 组件属于哪个尺寸是注册时决定的：2×2 的实例被拖大之后仍然应该是
-         * 2×2 的布局，不能按实例的宽高临时换一个样子。旧的实现只看宽高，
-         * 结果 2×2 永远走 4×2 的分支；现在每个子类强制自己的布局。
+         * 组件属于哪个尺寸是注册时决定的：拖大之后仍然应该是注册时的布局，
+         * 不能按实例的宽高临时换一个样子。每个子类强制自己的布局。
          */
         private fun layoutFor(provider: AppWidgetProvider): Int? = when (provider) {
             is TaskWidget1x4 -> R.layout.widget_tasks_1x4
-            is TaskWidget2x2 -> R.layout.widget_tasks_2x2
             is TaskWidget4x2 -> R.layout.widget_tasks_4x2
             is TaskWidget4x4 -> R.layout.widget_tasks_4x4
             else -> null
@@ -123,10 +120,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                             fillCard(views, prefix, row)
                         }
                     }
-                } else if (layout == R.layout.widget_tasks_2x2) {
-                    // 2×2：下面两个方块分别是逾期数和今天待完成数。
-                    views.setTextViewText(R.id.stat_overdue, snapshot.optInt("overdueCount", 0).toString())
-                    views.setTextViewText(R.id.stat_today, snapshot.optInt("todayPendingCount", 0).toString())
                 } else {
                     // 4×2：第二张卡片是今天剩下的下一件事，没有就把整张藏掉。
                     val rows = snapshot.optJSONArray("rows") ?: JSONArray()
@@ -167,7 +160,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val size = when (layout) {
                 R.layout.widget_tasks_1x4 -> "1x4"
-                R.layout.widget_tasks_2x2 -> "2x2"
                 R.layout.widget_tasks_4x2 -> "4x2"
                 else -> "4x4"
             }
@@ -194,7 +186,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             style: WidgetStyle,
         ) {
             val small = layout == R.layout.widget_tasks_1x4
-            // 1×4 保留原来的独立卡片；2×2 / 4×2 / 4×4 改成一块圆角大卡，
+            // 1×4 保留原来的独立卡片；4×2 / 4×4 改成一块圆角大卡，
             // 底色统一画在 widget_root 上，内部卡片透明。这样视觉更整、也更像
             // 一个「组件」，而不是几张纸摞在一起。
             val unified = layout != R.layout.widget_tasks_1x4
@@ -203,7 +195,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             } else {
                 intArrayOf()
             }
-            // 2×2 / 4×2 / 4×4 的底色和圆角都在 root 上；1×4 保持原来的小卡。
+            // 4×2 / 4×4 的底色和圆角都在 root 上；1×4 保持原来的小卡。
             if (unified) {
                 views.setInt(
                     R.id.widget_root,
@@ -235,7 +227,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                 val prefixes = when (layout) {
                     R.layout.widget_tasks_1x4 -> arrayOf("hero")
                     R.layout.widget_tasks_4x2 -> arrayOf("hero", "row1")
-                    R.layout.widget_tasks_2x2 -> arrayOf("hero")
                     else -> arrayOf("hero", "row1", "row2", "row3")
                 }
                 for (prefix in prefixes) {
@@ -316,13 +307,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                         R.id.row3_meta, R.id.row3_count, R.id.row3_list,
                     )
                 }
-                R.layout.widget_tasks_2x2 -> {
-                    titleIds = intArrayOf(R.id.hero_title, R.id.stat_overdue, R.id.stat_today)
-                    dimIds = intArrayOf(
-                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
-                        R.id.stat_overdue_label, R.id.stat_today_label,
-                    )
-                }
                 else -> {
                     titleIds = intArrayOf(R.id.hero_title)
                     dimIds = intArrayOf(R.id.hero_meta, R.id.hero_count, R.id.hero_list)
@@ -401,10 +385,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_stats, "")
                 for (index in 0..2) views.setViewVisibility(rowContainerId(index), View.GONE)
             }
-            if (layout == R.layout.widget_tasks_2x2) {
-                views.setTextViewText(R.id.stat_overdue, "0")
-                views.setTextViewText(R.id.stat_today, "0")
-            } else if (layout != R.layout.widget_tasks_1x4) {
+            if (layout != R.layout.widget_tasks_1x4) {
                 views.setViewVisibility(R.id.row1, View.GONE)
             }
             views.setTextViewText(titleId("hero"), title)
@@ -574,7 +555,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
  */
 class TaskWidget1x4 : TaskWidgetProvider()
 
-class TaskWidget2x2 : TaskWidgetProvider()
 
 class TaskWidget4x2 : TaskWidgetProvider()
 

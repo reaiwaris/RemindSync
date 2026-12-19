@@ -8,6 +8,7 @@ import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
+import '../data/reminder_service.dart';
 import '../data/widget_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
@@ -41,7 +42,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
 
   static const _sizeLabels = <String, String>{
     '1x4': '1×4',
-    '2x2': '2×2',
     '4x2': '4×2',
     '4x4': '4×4',
   };
@@ -425,9 +425,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         ],
                       ),
                     ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _card([
+                    const SizedBox(height: 18),
+                    Divider(color: AppColors.surfaceBorder, height: 1),
+                    const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
@@ -767,6 +767,40 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           color: AppColors.inkTertiary,
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tr('锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                height: 1.5,
+                                color: AppColors.inkTertiary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                unawaited(ReminderService.openAppDetails()),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 2),
+                              child: Text(
+                                tr('系统设置'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ]),
                   ],
                   const SizedBox(height: 14),
@@ -781,7 +815,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。'),
+                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。'),
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.5,

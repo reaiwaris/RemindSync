@@ -78,7 +78,7 @@
 
         <!-- 桌面小组件：三个尺寸各注册一次，同一个 Provider 类。
              一次只挂一份 meta-data 只能在选择器里出现一个入口，分开注册
-             才能让用户直接挑 2×2 / 4×2 / 4×4。Provider 内部还会按实际尺寸
+             才能让用户直接挑 1×4 / 4×2 / 4×4。Provider 内部还会按实际尺寸
              再选一次布局，所以用户手动拉伸也能跟着变。 -->
 
         <!-- 无障碍服务：识别「复制」这个动作，把刚复制的那段文字变成任务候选。
@@ -104,6 +104,7 @@
         <service
             android:name=".LockCardService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -153,17 +154,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_tasks_1x4_info" />
-        </receiver>
-        <receiver
-            android:name=".TaskWidget2x2"
-            android:label="RemindSync 2×2"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_tasks_2x2_info" />
         </receiver>
         <receiver
             android:name=".TaskWidget4x4"

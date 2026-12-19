@@ -670,6 +670,16 @@ class ReminderService {
     }
   }
 
+  /// 打开本应用的系统详情页（权限、锁屏显示、后台运行都在里面）。
+  static Future<void> openAppDetails() async {
+    if (_isIOS) {
+      await AppSettingsOpener.openAppSettings();
+      return;
+    }
+    if (!_isAndroid) return;
+    await _openAppDetails();
+  }
+
   /// 打开系统的「闹钟和提醒」授权页；打不开时回退到应用详情页。
   static Future<void> openExactAlarmSettings() async {
     if (!_isAndroid) {

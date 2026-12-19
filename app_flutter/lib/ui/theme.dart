@@ -114,7 +114,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF5F5F5), const Color(0xFF141414)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFF7F7F5), const Color(0xFF171A21)),
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
       };
 
   static Color get _raisedBase => switch (_style) {
@@ -125,7 +125,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF121212)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E232C)),
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
       };
 
   static Color get _sheetBase => switch (_style) {
@@ -136,7 +136,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF0F0F0), const Color(0xFF0D0D0D)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFEDEDED), const Color(0xFF141820)),
+          _pick(const Color(0xFFEDEDED), const Color(0xFF141417)),
       };
 
   static Color get _fieldBase => switch (_style) {
@@ -147,7 +147,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFDEDEDE), const Color(0xFF151A22)),
+          _pick(const Color(0xFFDEDEDE), const Color(0xFF141417)),
       };
 
   static Color get _controlBase => switch (_style) {
@@ -270,7 +270,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFE5E5E5), const Color(0xFF262626)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFEDEDEA), const Color(0xFF2A323D)),
+          _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E)),
       };
 
   /// 是否仍是出厂默认风格（默认风格不加额外的卡片外框，保持原来的扁平样）。
@@ -434,7 +434,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF0F1115)),
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A)),
       };
 
   /// 主界面的画布：开了自定义背景就透明，让背景图透上来。
@@ -449,7 +449,7 @@ class AppColors {
         AppThemeStyle.minimal =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
         AppThemeStyle.classic =>
-          _pick(const Color(0xFFF7F7F5), const Color(0xFF0F1115)),
+          _pick(const Color(0xFFF7F7F5), const Color(0xFF0A0A0A)),
       };
 
   /// The grey a bottom sheet sits on, slightly darker than the page in light mode.

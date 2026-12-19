@@ -1029,6 +1029,9 @@ const Map<String, String> ja = {
   '背景透明度': '背景の不透明度',
   '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 が完全に透明、100 が完全不透明です。すりガラスはもともと半透明です',
   '拖到合适的大小，预览会同步更新': '好みの大きさにドラッグしてください。プレビューも同時に更新されます',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、4×2、4×4。',
+  '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'ロック画面のリストが表示されない場合は、システム設定 → アプリ → RemindSync で「ロック画面に表示」「バックグラウンド表示」「自動起動」を許可し、電池最適化をオフにしてください。',
+  '系统设置': 'システム設定',
 };
 
 /// Español
@@ -2012,6 +2015,9 @@ const Map<String, String> es = {
   '背景透明度': 'Opacidad del fondo',
   '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 es totalmente transparente, 100 totalmente opaco; el vidrio es translúcido por diseño',
   '拖到合适的大小，预览会同步更新': 'Arrastra al tamaño que quieras; la vista previa se actualiza al momento',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4, 4×2, 4×4.',
+  '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Si la lista de la pantalla de bloqueo sigue sin aparecer, permite «Mostrar en la pantalla de bloqueo», «Mostrar ventanas emergentes en segundo plano» e «Inicio automático» para RemindSync en Ajustes → Aplicaciones, y desactiva la optimización de batería.',
+  '系统设置': 'Ajustes del sistema',
 };
 
 /// Français
@@ -3005,6 +3011,9 @@ const Map<String, String> fr = {
   '背景透明度': 'Opacité de l’arrière-plan',
   '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 est entièrement transparent, 100 entièrement opaque ; le verre est translucide par nature',
   '拖到合适的大小，预览会同步更新': 'Faites glisser à la taille souhaitée ; l’aperçu se met à jour en direct',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4, 4×2, 4×4.',
+  '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Si la liste de l’écran de verrouillage n’apparaît toujours pas, autorisez « Afficher sur l’écran de verrouillage », « Afficher les fenêtres en arrière-plan » et « Démarrage automatique » pour RemindSync dans Paramètres → Applications, et désactivez l’optimisation de la batterie.',
+  '系统设置': 'Paramètres système',
 };
 
 /// Deutsch
@@ -3987,6 +3996,9 @@ const Map<String, String> de = {
   '背景透明度': 'Hintergrund-Deckkraft',
   '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 ist vollständig transparent, 100 vollständig deckend; Glas ist von Natur aus durchscheinend',
   '拖到合适的大小，预览会同步更新': 'Auf die gewünschte Größe ziehen; die Vorschau aktualisiert sich sofort',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4, 4×2, 4×4.',
+  '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Wenn die Sperrbildschirm-Liste weiterhin nicht erscheint, erlaube RemindSync in den Systemeinstellungen → Apps „Auf Sperrbildschirm anzeigen“, „Im Hintergrund anzeigen“ und „Autostart“ und deaktiviere die Akku-Optimierung.',
+  '系统设置': 'Systemeinstellungen',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
