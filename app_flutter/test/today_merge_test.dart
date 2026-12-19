@@ -177,13 +177,19 @@ void main() {
         lessThan(1.0),
         reason: '置顶那条和下面的卡片一样高，才是一套');
 
-    // 用户要求卡片和横幅前面都不要颜色条；现在是图钉/完成框的界面。
-    final urgent = tester.widget<TaskCard>(card).task;
-    expect(urgent.priority, Priority.high);
+    // **左边是同一颗色条**：横幅画的就是这条任务本身，两处的杠必须一模一样。
     expect(find.descendant(of: banner, matching: find.byType(PriorityBar)),
-        findsNothing);
+        findsOneWidget);
     expect(find.descendant(of: card, matching: find.byType(PriorityBar)),
-        findsNothing);
+        findsOneWidget);
+
+    // 颜色也跟着卡片走：同一个任务在横幅和卡片里必须是同一根杠。
+    final urgent = tester.widget<TaskCard>(card).task;
+    final bannerBar = tester.widget<PriorityBar>(
+        find.descendant(of: banner, matching: find.byType(PriorityBar)));
+    expect(bannerBar.color, priorityBarColor(urgent));
+    expect(bannerBar.color, AppColors.priorityHigh,
+        reason: '高优先级在横幅上也得是红的，不能退回「不是逾期就灰」那套');
   });
 
   testWidgets('搜索页：返回圆钮和搜索框在同一行、同一高度', (tester) async {

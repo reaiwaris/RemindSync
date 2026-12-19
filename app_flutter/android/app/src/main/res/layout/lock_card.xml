@@ -1,23 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 锁屏上的待办卡片。
+<!-- 锁屏清单：一张系统通知里的自定义卡片。
 
-     样式和应用里的待办卡一致：**一整块圆角卡**，里面按行排——
-     左边一根优先级色胶囊、中间标题、右边时间。
-
-     以前这里是一行一张小卡（各自圆角、各自留白），两行叠在一起像两张贴纸，
-     锁屏上很碎。现在是一块卡装两行，行距固定，整块只有一个圆角。
-
-     背景由 Kotlin 侧按「跟随应用 / 无背景 / 毛玻璃」换 drawable，见 lock_card_bg_*。 -->
+     它是锁屏通知层的一部分，不再是盖在锁屏上的独立页面。原生侧用
+     LockCardNotification 往这里面塞当前最多五条待办；背景和圆角由设置里的
+     「卡片底色 / 圆角」决定（lock_card_bg_*）。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/lock_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/lock_card_bg_follow_light"
     android:orientation="vertical"
-    android:paddingStart="18dp"
-    android:paddingEnd="18dp"
-    android:paddingTop="14dp"
-    android:paddingBottom="14dp">
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/lock_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/widget_text"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/lock_row1"
@@ -25,13 +31,13 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp">
+        android:paddingTop="6dp"
+        android:paddingBottom="3dp">
 
         <ImageView
             android:id="@+id/lock1_bar"
-            android:layout_width="9dp"
-            android:layout_height="30dp"
+            android:layout_width="6dp"
+            android:layout_height="24dp"
             android:scaleType="fitXY"
             android:src="@drawable/widget_bar_pill" />
 
@@ -39,22 +45,21 @@
             android:id="@+id/lock1_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lock1_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/widget_text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -63,14 +68,14 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/lock2_bar"
-            android:layout_width="9dp"
-            android:layout_height="30dp"
+            android:layout_width="6dp"
+            android:layout_height="24dp"
             android:scaleType="fitXY"
             android:src="@drawable/widget_bar_pill" />
 
@@ -78,22 +83,21 @@
             android:id="@+id/lock2_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lock2_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/widget_text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -102,14 +106,14 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/lock3_bar"
-            android:layout_width="9dp"
-            android:layout_height="30dp"
+            android:layout_width="6dp"
+            android:layout_height="24dp"
             android:scaleType="fitXY"
             android:src="@drawable/widget_bar_pill" />
 
@@ -117,22 +121,21 @@
             android:id="@+id/lock3_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lock3_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/widget_text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -141,14 +144,14 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/lock4_bar"
-            android:layout_width="9dp"
-            android:layout_height="30dp"
+            android:layout_width="6dp"
+            android:layout_height="24dp"
             android:scaleType="fitXY"
             android:src="@drawable/widget_bar_pill" />
 
@@ -156,22 +159,21 @@
             android:id="@+id/lock4_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lock4_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/widget_text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -180,14 +182,14 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="5dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="6dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/lock5_bar"
-            android:layout_width="9dp"
-            android:layout_height="30dp"
+            android:layout_width="6dp"
+            android:layout_height="24dp"
             android:scaleType="fitXY"
             android:src="@drawable/widget_bar_pill" />
 
@@ -195,21 +197,20 @@
             android:id="@+id/lock5_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="18sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/lock5_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="10dp"
             android:textColor="@color/widget_text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

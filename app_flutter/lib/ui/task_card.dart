@@ -214,6 +214,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     }
   }
 
+  Color get _barColor => priorityBarColor(widget.task);
+
   bool get _isMine => SwipeCoordinator.active.value == widget.task.id;
 
   @override
@@ -691,10 +693,14 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                         checked: task.done || _boxCheckedFlash,
                         onTap: _busy ? null : () => unawaited(_completeByBox()),
                       ),
+                    // 关闭「点击卡片完成」时保留原来的优先级色条；打开后去掉色条，
+                    // 复选框和文字之间留出更从容的呼吸。
+                    if (!AppearanceAccess.tapToComplete)
+                      PriorityBar(color: _barColor),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                            10,
+                            AppearanceAccess.tapToComplete ? 14 : 10,
                             AppearanceAccess.compact ? 7 : 10,
                             14,
                             AppearanceAccess.compact ? 7 : 10),
@@ -943,9 +949,9 @@ class _MetaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pieces = <Widget>[];
 
-    // 原来的左侧色条已经去掉（用户要求前面不要颜色条）。把优先级收成一颗
-    // 很小的圆点，放在元信息最前面：不抢标题，但一眼仍能看出轻重缓急。
-    if (task.priority != Priority.none) {
+    // 点击卡片完成模式下没有色条，优先级收成一颗小圆点，放在元信息最前面；
+    // 普通模式（关闭点击卡片完成）已经有左侧色条，不再重复。
+    if (AppearanceAccess.tapToComplete && task.priority != Priority.none) {
       pieces.add(Container(
         width: 7,
         height: 7,

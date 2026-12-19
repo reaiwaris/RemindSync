@@ -37,6 +37,7 @@ void main() {
     LockCardPreference.background = LockCardPreference.defaultBackground;
     LockCardPreference.position = LockCardPreference.defaultPosition;
     LockCardPreference.scope = LockCardPreference.defaultScope;
+    LockCardPreference.radius = LockCardPreference.defaultRadius;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -135,9 +136,10 @@ void main() {
     expect(payload['dark'], isA<bool>());
   });
 
-  test('推送里带上锁屏位置和显示范围', () async {
+  test('推送里带上锁屏位置、显示范围和圆角', () async {
     LockCardPreference.position = LockCardPosition.center;
     LockCardPreference.scope = LockCardScope.window;
+    LockCardPreference.radius = 30;
     await LockCardBridge.sync([
       TaskItem(id: 'a', title: '一件事', dueAt: now.add(const Duration(hours: 1))),
     ]);
@@ -145,6 +147,8 @@ void main() {
     final payload = payloadOf();
     expect(payload['position'], 'center');
     expect(payload['scope'], 'window');
+    expect(payload['radius'], 30);
+    expect(payload['strings']['lockTitle'], '锁屏清单');
   });
 
   test('每一条都带上了到点时刻：原生要靠它算窗口', () async {

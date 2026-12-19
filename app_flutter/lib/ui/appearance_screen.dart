@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
-import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
@@ -27,8 +25,7 @@ import 'toast_overlay.dart';
 ///
 ///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈）、
 ///     优先级颜色；
-///  2. **提醒**：锁屏上那张常驻的待办卡片；
-///  3. **系统**：和日期有关的全局习惯（每周从哪天开始）。
+///  2. **系统**：和日期有关的全局习惯（每周从哪天开始）。
 ///
 /// 「强提醒震动频率」已经挪到「设置 → 通知」里，和允许通知 / 测试通知放在
 /// 一起——同一个偏好只保留一处入口，避免两处都能改。
@@ -42,10 +39,6 @@ class AppearanceScreen extends StatefulWidget {
 class _AppearanceScreenState extends State<AppearanceScreen> {
   /// 这一页的垂直节奏：**只有一个间距**，跟「许可证」页、「权限」页同一套。
   static const double _gap = 12;
-
-  /// 强提醒的原生能力（强震动、试听）：和提醒页用同一条通道。
-  static const MethodChannel _reminderChannel =
-      MethodChannel('app.remindsync/reminder');
 
   // —— 当前生效值 ——
   //
@@ -62,47 +55,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
   /// 当前整体风格（默认 / 复古 / 纸张 / 简洁）。
   late AppThemeStyle _themeStyle = AppearanceAccess.themeStyle;
-
-  /// 「显示在其他应用上层」有没有给。
-  ///
-  /// null = 还没问到（首帧）；false 时页面上那颗「去授权」才出现。锁屏卡片是
-  /// 从后台拉起的页面，没有这个权限 Android 10+ 根本不让它出现。
-  bool? _overlayAllowed;
-
-  @override
-  void initState() {
-    super.initState();
-    _refreshOverlay();
-  }
-
-  Future<void> _refreshOverlay() async {
-    // 锁屏待办只在 Android 上有；Web / iOS 不问这条原生通道。
-    if (!PlatformCaps.supportsLockCard) return;
-    try {
-      final allowed =
-          await _reminderChannel.invokeMethod<bool>('canOverlay') ?? false;
-      if (!mounted) return;
-      setState(() => _overlayAllowed = allowed);
-    } on Object {
-      // 非 Android，或者原生还没接上：当作没有，页面上给「去授权」。
-      if (!mounted) return;
-      setState(() => _overlayAllowed = false);
-    }
-  }
-
-  /// 跳系统设置让用户开「显示在其他应用上层」，回来之后再问一次。
-  Future<void> _requestOverlay() async {
-    Haptics.select();
-    if (!PlatformCaps.supportsLockCard) return;
-    try {
-      await _reminderChannel.invokeMethod<void>('requestOverlay');
-    } on Object {
-      // 打不开设置页就算了：文案里已经写了去哪儿开。
-    }
-    // 用户可能开了也可能没开，回来重新问一次。
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    await _refreshOverlay();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -161,11 +113,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     const SizedBox(height: _gap),
                     // 震动节奏已经挪到「设置 → 通知」里（和允许通知 / 测试通知
                     // 放在一起，一处就能改完），这一页不再重复一份。
-                    // 锁屏待办是 Android 原生能力：网页版 / iOS 不画。
-                    if (PlatformCaps.supportsLockCard) ...[
-                      _lockCardGroup(),
-                      const SizedBox(height: _gap),
-                    ],
                     _calendarGroup(),
                   ],
                 ],
@@ -646,230 +593,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     setState(() => _themeStyle = AppearanceAccess.themeStyle);
   }
 
-  /// 「锁屏清单」组：锁屏上那张把待办列出来的卡片。
-  ///
-  /// 它是**提醒**的一部分，和强提醒是同一类事：「到点了怎么告诉你」。
-  ///
-  /// ## 为什么要「添加一次」
-  ///
-  /// 这张卡片是**锁屏小组件**，不是通知。通知的外观由各家系统画——圆角、
-  /// 内边距、字号都不一样，同一份内容在不同手机上差得很远；小组件是我们自己的
-  /// 布局，样子可控。代价是 Android 不允许应用自己往锁屏上塞小组件，得用户
-  /// 在锁屏的编辑界面里添加一次。所以这一组下面写清楚怎么加。
-  ///
-  ///  * 开关：要不要在锁屏上显示（关掉就整块空着）；
-  ///  * 提前多久：到点前这么久，卡片开始显示那条待办。
-  Widget _lockCardGroup() {
-    final enabled = LockCardPreference.enabled;
-    return _card([
-      _switchRow(
-        title: tr('锁屏清单'),
-        description: tr('点亮锁屏时，把接下来最多五条待办一起列出来'),
-        value: enabled,
-        onChanged: (value) async {
-          await LockCardPreference.save(enabled: value);
-          if (!mounted) return;
-          setState(() {});
-          if (value) {
-            await LockCardBridge.resume();
-          } else {
-            await LockCardBridge.cancel();
-          }
-        },
-      ),
-      if (enabled) ...[
-        const SizedBox(height: _gap),
-        _row(
-          title: tr('提前多久显示'),
-          description: tr('到点前这么久，卡片开始显示这一条'),
-          control: _ChoicePills(
-            options: [
-              for (final hours in LockCardPreference.hoursOptions)
-                tr('{h} 小时', args: {'h': '$hours'}),
-            ],
-            value: tr('{h} 小时',
-                args: {'h': '${LockCardPreference.hours}'}),
-            onChanged: (value) async {
-              final hours = LockCardPreference.hoursOptions.firstWhere(
-                (hours) => tr('{h} 小时', args: {'h': '$hours'}) == value,
-                orElse: () => LockCardPreference.defaultHours,
-              );
-              await LockCardPreference.save(hours: hours);
-              if (!mounted) return;
-              setState(() {});
-              await LockCardBridge.setHours(hours);
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          tr('窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用'),
-          style: TextStyle(
-            fontSize: 11.5,
-            height: 1.5,
-            color: AppColors.inkTertiary,
-          ),
-        ),
-        const SizedBox(height: _gap),
-        _row(
-          title: tr('卡片底色'),
-          description: tr('跟随应用时，锁屏上的卡片和桌面上的卡片是同一档深浅'),
-          control: _ChoicePills(
-            options: [
-              for (final value in LockCardBackground.values) value.label,
-            ],
-            value: LockCardPreference.background.label,
-            onChanged: (value) async {
-              final picked = LockCardBackground.values.firstWhere(
-                (option) => option.label == value,
-                orElse: () => LockCardPreference.defaultBackground,
-              );
-              await LockCardPreference.save(background: picked);
-              if (!mounted) return;
-              setState(() {});
-              await LockCardBridge.setStyle();
-            },
-          ),
-        ),
-        const SizedBox(height: _gap),
-        _lockCardNeeds(),
-      ],
-    ]);
-  }
-
-  /// 把卡片挂到锁屏上还差什么。
-  ///
-  /// 这一块卡片是**自己画的、盖在锁屏上的页面**（不是通知，也不是小组件），
-  /// 所以有两个前提：
-  ///
-  ///  * 「显示在其他应用上层」：Android 10 起，没有这个权限就不允许从后台
-  ///    拉起页面——卡片根本不会出现；
-  ///  * 系统别把应用后台杀掉：ColorOS 这类 ROM 默认会杀，得让用户自己去
-  ///    「允许后台运行 / 自启动」。
-  ///
-  /// 少哪一个都不写清楚，用户打开开关之后只会看到「什么都没发生」。
-  Widget _lockCardNeeds() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
-      decoration: BoxDecoration(
-        color: AppColors.settingsSurfaceRaised,
-        borderRadius: AppRadius.control,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 15,
-                color: AppColors.inkSecondary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                tr('要让它出现在锁屏上，还需要'),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _needRow(
-            done: _overlayAllowed,
-            title: tr('显示在其他应用上层'),
-            // 还在问权限状态时不给「去授权」：按钮会闪一下又消失。
-            action: (_overlayAllowed ?? true) ? null : tr('去授权'),
-            onTap: _requestOverlay,
-          ),
-          const SizedBox(height: 6),
-          _needRow(
-            done: null,
-            title: tr('在系统设置里允许「后台运行 / 自启动」，否则锁屏上不会出现'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: AppColors.inkTertiary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            tr('提示出现时，锁屏时钟会临时让位一次，上滑就回去。'),
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: AppColors.inkTertiary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 「还需要」清单里的一行。
-  ///
-  /// [done] 为 null 时不当它是「可勾选的检查项」，只当一条说明（自启动那一条
-  /// 我们查不到状态，硬画一个勾或叉都是在骗人）。
-  Widget _needRow({
-    required bool? done,
-    required String title,
-    String? action,
-    VoidCallback? onTap,
-  }) {
-    final Widget leading = done == null
-        ? Icon(Icons.info_outline_rounded,
-            size: 15, color: AppColors.inkTertiary)
-        : Icon(
-            done ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            size: 15,
-            color: done ? AppColors.priorityLow : AppColors.inkSecondary,
-          );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: leading,
-        ),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: AppColors.inkSecondary,
-            ),
-          ),
-        ),
-        if (action != null && onTap != null) ...[
-          const SizedBox(width: 8),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-              child: Text(
-                action,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
   /// 「颜色」组：优先级颜色（高 / 中 / 低 / 无）。
   Widget _colorGroup() {
     return _card([
@@ -1149,70 +872,6 @@ class AppearanceSegmented extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// 几档里挑一个：胶囊按钮，横向排不下就自动换行。
-///
-/// 为什么不用 [AppearanceSegmented]：分段控件要求所有选项**一行**塞得下，
-/// 而「1 / 2 / 3 / 6 / 12 小时」五个挤在一起，窄屏上每一格都得把字省略成
-/// 「12 小…」。胶囊会换行，每个选项都读得完整。
-class _ChoicePills extends StatelessWidget {
-  const _ChoicePills({
-    required this.options,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final List<String> options;
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final option in options)
-          Semantics(
-            button: true,
-            selected: option == value,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                Haptics.select();
-                if (option == value) return;
-                onChanged(option);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-                decoration: BoxDecoration(
-                  color: option == value
-                      ? AppColors.ink
-                      : AppColors.settingsSurfaceRaised,
-                  borderRadius: AppRadius.control,
-                ),
-                child: Text(
-                  option,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: option == value
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: option == value
-                        ? AppColors.onInk
-                        : AppColors.inkSecondary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

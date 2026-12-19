@@ -14,16 +14,16 @@ import java.util.Calendar
  *
  * ## 它是什么
  *
- * 到了某件待办的提前量（默认 3 小时）之前，锁屏上就显示接下来要做的待办——
- * 最多五条，样式和应用里的待办卡片一样（色胶囊 + 标题 + 时间）。
- * 窗口里没有待办时，卡片整个不出现。
+ * 锁屏上的待办清单，画成一条**系统通知**里的自定义卡片：最多五条，
+ * 样式是色胶囊 + 标题 + 时间。默认显示「所有待办」里最近五条，也可以只显示
+ * 「提前量内」的。它属于锁屏通知层，不再创建盖在锁屏上的页面。
  *
- * ## 为什么自己画
+ * ## 为什么是通知
  *
- * 通知的外观由各家系统画：圆角、内边距、字号、展开态全都不一样，同一份内容
- * 在不同手机上差得很远（用户明确不要）。锁屏小组件只有原生 Android 14 支持，
- * ColorOS 这类 ROM 还没开放。所以改成自己画一个盖在锁屏上的页面
- * （见 [LockCardActivity]），由 [LockCardService] 负责什么时候挂上去。
+ * 用户要的是「直接在锁屏上看到」，而不是先看到一个独立页面、关掉它才能
+ * 操作锁屏。系统不允许第三方直接画进锁屏时钟 / 小组件层；通知是最稳、
+ * 所有 ROM 都支持的方式。内容由 [LockCardNotification] 自绘，圆角和底色
+ * 仍由设置决定。
  *
  * ## 数据从哪来
  *
@@ -56,6 +56,7 @@ object LockCardNotifier {
     private const val STYLE_KEY_DARK = "dark"
     private const val STYLE_KEY_POSITION = "position"
     private const val STYLE_KEY_SCOPE = "scope"
+    private const val STYLE_KEY_RADIUS = "radius"
 
     /** 闹钟链的动作。 */
     private const val ACTION_TICK = "app.remindsync.lockcard.TICK"
@@ -64,7 +65,6 @@ object LockCardNotifier {
     private const val HOUR_MILLIS = 3600_000L
 
     /** 1.86.48 / 1.86.49 用通知方案时建的渠道，启动时清掉。 */
-    private const val LEGACY_CHANNEL_ID = "remindsync_lock_card"
 
     /** 强调色：最近那一条的标题和时间用它，和应用里的点缀色同一档。 */
     private val ACCENT = Color.parseColor("#F0A020")
@@ -102,6 +102,9 @@ object LockCardNotifier {
             parsed.optString("scope", "").takeIf { it.isNotEmpty() }?.let {
                 writeStyle(context, STYLE_KEY_SCOPE, it)
             }
+            if (parsed.has("radius")) {
+                writeStyle(context, STYLE_KEY_RADIUS, parsed.optInt("radius", 22).toString())
+            }
             if (parsed.has("dark")) {
                 writeStyle(context, STYLE_KEY_DARK, if (parsed.optBoolean("dark")) "1" else "0")
             }
@@ -125,10 +128,12 @@ object LockCardNotifier {
         dark: Boolean?,
         position: String? = null,
         scope: String? = null,
+        radius: Int? = null,
     ) {
         if (!bg.isNullOrEmpty()) writeStyle(context, STYLE_KEY_BG, bg)
         if (!position.isNullOrEmpty()) writeStyle(context, STYLE_KEY_POSITION, position)
         if (!scope.isNullOrEmpty()) writeStyle(context, STYLE_KEY_SCOPE, scope)
+        if (radius != null) writeStyle(context, STYLE_KEY_RADIUS, radius.toString())
         if (dark != null) writeStyle(context, STYLE_KEY_DARK, if (dark) "1" else "0")
         // 样式变了要强制重画：签名只认内容，不认颜色。
         forgetSignature(context)
@@ -149,8 +154,7 @@ object LockCardNotifier {
             .remove(KEY_PENDING)
             .apply()
         cancelAlarm(context)
-        LockCardActivity.dismiss(context)
-        LockCardService.stop(context)
+        LockCardNotification.cancel(context)
     }
 
     /**
@@ -161,11 +165,7 @@ object LockCardNotifier {
      * 没反应的条目。
      */
     fun deleteLegacyChannel(context: Context) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
-        runCatching {
-            context.getSystemService(android.app.NotificationManager::class.java)
-                ?.deleteNotificationChannel(LEGACY_CHANNEL_ID)
-        }
+        LockCardNotification.deleteLegacyChannels(context)
     }
 
     /**
@@ -178,27 +178,18 @@ object LockCardNotifier {
         val payload = readPayload(context)
         if (payload == null) {
             cancelAlarm(context)
-            LockCardActivity.dismiss(context)
-            LockCardService.stop(context)
+            LockCardNotification.cancel(context)
             return
         }
         val now = System.currentTimeMillis()
         val rows = rowsOf(context, now)
         val signature = signatureOf(rows)
-        // 内容变了：标一次「待提示」，并且把当前可能挂着的那张收起来——
-        // 免得用户看到的是旧内容。
         if (signature != readSignature(context)) {
             writeSignature(context, signature)
-            setPending(context, rows.isNotEmpty())
-            LockCardActivity.dismiss(context)
         }
+        // 锁屏清单是一条系统通知：每次同步都把它刷新成当前内容；没内容就收起。
+        LockCardNotification.show(context, rows)
         val tasks = payload.optJSONArray("tasks") ?: JSONArray()
-        if (hasUpcoming(tasks, now)) {
-            LockCardService.start(context)
-        } else {
-            LockCardActivity.dismiss(context)
-            LockCardService.stop(context)
-        }
         scheduleNext(context, tasks, hoursOf(context), now)
     }
 
@@ -221,15 +212,6 @@ object LockCardNotifier {
         if (!prefs.getBoolean(KEY_PENDING, false)) return false
         prefs.edit().putBoolean(KEY_PENDING, false).apply()
         return true
-    }
-
-    /** 还有没到点的待办吗：没有就没什么可盯的，服务可以停。 */
-    private fun hasUpcoming(tasks: JSONArray, now: Long): Boolean {
-        for (index in 0 until tasks.length()) {
-            val task = tasks.optJSONObject(index) ?: continue
-            if (task.optLong("dueAt", 0L) > 0L) return true
-        }
-        return false
     }
 
     /**
@@ -444,7 +426,7 @@ object LockCardNotifier {
     // —— 样式：背景档位 + 明暗 ——
 
     /** 读样式：`follow`（跟随应用）/ `none`（无背景）/ `glass`（毛玻璃）。 */
-    private fun styleOf(context: Context): String =
+    fun styleOf(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_BG, null) ?: "follow"
 
@@ -458,6 +440,18 @@ object LockCardNotifier {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_SCOPE, "all") ?: "all"
 
+    /** 锁屏清单的圆角（dp）：14 / 22 / 30。 */
+    fun radiusOf(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_RADIUS, "22")?.toIntOrNull() ?: 22
+
+    /** 通知标题：由 Dart 按当前语言传过来；原生没有 i18n。 */
+    fun titleOf(context: Context): String {
+        val payload = readPayload(context) ?: return "锁屏清单"
+        return payload.optJSONObject("strings")?.optString("lockTitle", "锁屏清单")
+            ?: "锁屏清单"
+    }
+
     /** 应用现在是深色还是浅色（Dart 那边算好推过来的）。 */
     fun isDarkStyle(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -468,25 +462,6 @@ object LockCardNotifier {
             .edit()
             .putString(key, value)
             .apply()
-    }
-
-    /** 当前该用哪张底（给 [LockCardActivity] 用）。 */
-    fun backgroundResOf(context: Context, dark: Boolean): Int =
-        backgroundResOf(styleOf(context), dark)
-
-    /** 按「背景档位 + 明暗」挑一张底。 */
-    private fun backgroundResOf(style: String, dark: Boolean): Int = when (style) {
-        "none" -> R.drawable.lock_card_bg_none
-        "glass" -> if (dark) {
-            R.drawable.lock_card_bg_glass_dark
-        } else {
-            R.drawable.lock_card_bg_glass_light
-        }
-        else -> if (dark) {
-            R.drawable.lock_card_bg_follow_dark
-        } else {
-            R.drawable.lock_card_bg_follow_light
-        }
     }
 
     // —— 布局 id ——

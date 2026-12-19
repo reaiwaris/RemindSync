@@ -19,6 +19,7 @@ class HomeWidgetPreview extends StatelessWidget {
     required this.frost,
     required this.showPriority,
     required this.size,
+    required this.radius,
   });
 
   final List<TaskItem> tasks;
@@ -26,6 +27,7 @@ class HomeWidgetPreview extends StatelessWidget {
   final int frost;
   final bool showPriority;
   final String size;
+  final int radius;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +94,7 @@ class HomeWidgetPreview extends StatelessWidget {
                         border: border,
                         showPriority: showPriority,
                         size: size,
+                        radius: radius,
                       ),
               ),
             ),
@@ -175,6 +178,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
     required this.border,
     required this.showPriority,
     required this.size,
+    required this.radius,
   });
 
   final _PreviewData data;
@@ -184,6 +188,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
   final Color border;
   final bool showPriority;
   final String size;
+  final int radius;
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +198,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius.toDouble()),
           border: Border.all(color: border),
         ),
         child: Text(
@@ -207,7 +212,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius.toDouble()),
           border: Border.all(color: border),
         ),
         child: Column(
@@ -261,7 +266,7 @@ class _UnifiedWidgetCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(radius.toDouble()),
         border: Border.all(color: border),
       ),
       child: Column(
@@ -370,7 +375,7 @@ class _Stat extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
-            fontSize: 26,
+            fontSize: 22,
             height: 1.0,
             fontWeight: FontWeight.w800,
             color: ink,
@@ -413,55 +418,68 @@ class LockScreenPreview extends StatelessWidget {
     super.key,
     required this.tasks,
     required this.background,
-    required this.position,
     required this.hours,
     required this.scope,
+    required this.radius,
   });
 
   final List<TaskItem> tasks;
   final LockCardBackground background;
-  final LockCardPosition position;
   final int hours;
   final LockCardScope scope;
+  final int radius;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final lockedRows = _lockRows(tasks, now);
-    final dark = AppColors.isDark;
+    final appDark = AppColors.isDark;
+    final dark = switch (background) {
+      LockCardBackground.light => false,
+      LockCardBackground.dark => true,
+      _ => appDark,
+    };
     final ink = Color(dark ? 0xFFF2F2F2 : 0xFF151515);
     final inkDim = Color(dark ? 0xFFB6B6B6 : 0xFF5C5C5C);
     final cardColor = switch (background) {
-      LockCardBackground.follow => Color(dark ? 0xFF1F1F1F : 0xFFF7F7F5),
+      LockCardBackground.light => const Color(0xFFF7F7F5),
+      LockCardBackground.dark => const Color(0xFF1F1F1F),
       LockCardBackground.none => Colors.transparent,
       LockCardBackground.glass => Color(dark ? 0xFF1A1A1A : 0xFFFFFFFF)
           .withValues(alpha: 0.65),
+      LockCardBackground.follow =>
+        Color(dark ? 0xFF1F1F1F : 0xFFF7F7F5),
     };
     final border = switch (background) {
-      LockCardBackground.follow =>
-        dark ? const Color(0xFF3A3A3A) : const Color(0xFFE2E2E2),
       LockCardBackground.none => Colors.transparent,
-      LockCardBackground.glass =>
-        dark ? const Color(0x55FFFFFF) : const Color(0x55FFFFFF),
+      _ => dark ? const Color(0xFF3A3A3A) : const Color(0xFFE2E2E2),
     };
     final rows = lockedRows.isEmpty
         ? <_PreviewRow?>[null]
-        : <_PreviewRow?>[
-            lockedRows[0],
-            lockedRows.length < 2 ? null : lockedRows[1],
-            lockedRows.length < 3 ? null : lockedRows[2],
-          ];
+        : [for (final row in lockedRows.take(5)) row];
 
     final card = Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: cardColor,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(radius.toDouble()),
         border: Border.all(color: border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(
+              tr('锁屏清单'),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: inkDim,
+              ),
+            ),
+          ),
           for (final row in rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -474,12 +492,6 @@ class LockScreenPreview extends StatelessWidget {
         ],
       ),
     );
-
-    final alignment = switch (position) {
-      LockCardPosition.top => Alignment.topCenter,
-      LockCardPosition.center => Alignment.center,
-      LockCardPosition.bottom => Alignment.bottomCenter,
-    };
 
     return _PreviewStage(
       child: LayoutBuilder(
@@ -546,9 +558,9 @@ class LockScreenPreview extends StatelessWidget {
                   ),
                 ),
                 Align(
-                  alignment: alignment,
+                  alignment: Alignment.topCenter,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 104, 10, 20),
+                    padding: const EdgeInsets.fromLTRB(10, 100, 10, 20),
                     child: card,
                   ),
                 ),

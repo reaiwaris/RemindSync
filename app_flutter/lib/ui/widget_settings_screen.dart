@@ -6,6 +6,7 @@ import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
+import '../data/reminder_service.dart';
 import '../data/widget_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
@@ -47,12 +48,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   late String _background;
   late int _frost;
   late bool _showPriority;
+  late int _widgetRadius;
   String _previewSize = '4x2';
   late bool _lockEnabled;
   late int _lockHours;
   late LockCardBackground _lockBackground;
-  late LockCardPosition _lockPosition;
   late LockCardScope _lockScope;
+  late int _lockRadius;
 
   @override
   void initState() {
@@ -60,11 +62,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     _background = AppPrefs.widgetBackground;
     _frost = AppPrefs.widgetFrost;
     _showPriority = AppPrefs.widgetShowPriority;
+    _widgetRadius = AppPrefs.widgetRadius;
     _lockEnabled = LockCardPreference.enabled;
     _lockHours = LockCardPreference.hours;
     _lockBackground = LockCardPreference.background;
-    _lockPosition = LockCardPreference.position;
     _lockScope = LockCardPreference.scope;
+    _lockRadius = LockCardPreference.radius;
   }
 
   Future<void> _setLockEnabled(bool value) async {
@@ -72,6 +75,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     setState(() => _lockEnabled = value);
     await LockCardPreference.save(enabled: value);
     if (value) {
+      // 锁屏清单现在是系统通知，先把通知权限要到手（Android 13+ 可能弹一次）。
+      if (!await ReminderService.notificationsEnabled()) {
+        await ReminderService.requestNotifications();
+      }
       // 直接推当前任务，不能只让原生 resume——关闭时快照已经被删掉了。
       await LockCardBridge.sync(widget.tasks);
     } else {
@@ -93,10 +100,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await LockCardBridge.setStyle();
   }
 
-  Future<void> _setLockPosition(LockCardPosition value) async {
+  Future<void> _setLockRadius(int value) async {
     Haptics.select();
-    setState(() => _lockPosition = value);
-    await LockCardPreference.save(position: value);
+    setState(() => _lockRadius = value);
+    await LockCardPreference.save(radius: value);
     await LockCardBridge.setStyle();
   }
 
@@ -127,6 +134,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     Haptics.select();
     setState(() => _showPriority = value);
     await AppPrefs.setWidgetShowPriority(value);
+    unawaited(_refresh());
+  }
+
+  Future<void> _setWidgetRadius(int value) async {
+    Haptics.select();
+    setState(() => _widgetRadius = value);
+    await AppPrefs.setWidgetRadius(value);
     unawaited(_refresh());
   }
 
@@ -207,7 +221,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         const SizedBox(height: 16),
         Text(tr('桌面小组件'), style: AppText.pageTitle),
         const SizedBox(height: 3),
-        Text(tr('调好背景和磨砂，桌面上的组件会立刻重画'),
+        Text(tr('调好背景、圆角和锁屏清单，预览会立刻更新'),
             style: AppText.pageSubtitle),
       ],
     );
@@ -290,7 +304,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   _card([
                     _row(
                       title: tr('模拟显示'),
-                      description: tr('按当前背景、磨砂和优先级设置画出来；数据来自你现在的待办'),
+                      description: tr('按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办'),
                       control: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -313,6 +327,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                             frost: _frost,
                             showPriority: _showPriority,
                             size: _previewSize,
+                            radius: _widgetRadius,
                           ),
                         ],
                       ),
@@ -333,6 +348,21 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                               .firstWhere((entry) => tr(entry.value) == label)
                               .key;
                           unawaited(_setBackground(id));
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _row(
+                      title: tr('圆角'),
+                      description: tr('只影响 2×2、4×2、4×4；1×4 保持原来的样式'),
+                      control: _pills(
+                        options: [
+                          for (final r in AppPrefs.widgetRadiusOptions) '$r',
+                        ],
+                        value: '$_widgetRadius',
+                        onChanged: (label) {
+                          final value = int.tryParse(label);
+                          if (value != null) unawaited(_setWidgetRadius(value));
                         },
                       ),
                     ),
@@ -443,9 +473,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       LockScreenPreview(
                         tasks: widget.tasks,
                         background: _lockBackground,
-                        position: _lockPosition,
                         hours: _lockHours,
                         scope: _lockScope,
+                        radius: _lockRadius,
                       ),
                       const SizedBox(height: 14),
                       _row(
@@ -467,24 +497,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ),
                       const SizedBox(height: 14),
                       _row(
-                        title: tr('位置'),
-                        description: tr('顶部、居中或靠近屏幕底部'),
-                        control: _pills(
-                          options: [
-                            for (final p in LockCardPosition.values) p.label,
-                          ],
-                          value: _lockPosition.label,
-                          onChanged: (label) {
-                            final picked = LockCardPosition.values.firstWhere(
-                              (p) => p.label == label,
-                              orElse: () => _lockPosition,
-                            );
-                            unawaited(_setLockPosition(picked));
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _row(
                         title: tr('卡片底色'),
                         description: tr('锁屏卡片可以单独选底色，不会影响桌面小组件'),
                         control: _pills(
@@ -498,6 +510,21 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                               orElse: () => _lockBackground,
                             );
                             unawaited(_setLockBackground(picked));
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _row(
+                        title: tr('圆角'),
+                        description: tr('锁屏通知卡片的圆角，单独生效'),
+                        control: _pills(
+                          options: [
+                            for (final r in LockCardPreference.radiusOptions) '$r',
+                          ],
+                          value: '$_lockRadius',
+                          onChanged: (label) {
+                            final value = int.tryParse(label);
+                            if (value != null) unawaited(_setLockRadius(value));
                           },
                         ),
                       ),
@@ -525,7 +552,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        tr('最多五条；同一条只提示一次。若看不到，请确认已允许显示在其他应用上层、后台运行和自启动。'),
+                        tr('最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。'),
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.5,

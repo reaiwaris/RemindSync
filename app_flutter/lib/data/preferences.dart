@@ -49,6 +49,10 @@ class AppPrefs {
 
   /// 小组件卡片左侧的优先级色条是否显示。
   static bool widgetShowPriority = true;
+
+  /// 桌面小组件圆角：12 / 18 / 26 dp。1×4 保持原样，不受它影响。
+  static const List<int> widgetRadiusOptions = <int>[12, 18, 26];
+  static int widgetRadius = 18;
   static const double maxRadius = 22;
 
   /// 悬浮底部栏的圆角范围。
@@ -295,6 +299,11 @@ class AppPrefs {
       if (widgetShowPriorityRaw != null) {
         widgetShowPriority = widgetShowPriorityRaw != '0';
       }
+      final widgetRadiusRaw = await PrefsBackend.read('widget_radius');
+      final widgetRadiusValue = int.tryParse(widgetRadiusRaw ?? '');
+      if (widgetRadiusOptions.contains(widgetRadiusValue)) {
+        widgetRadius = widgetRadiusValue!;
+      }
 
       final radiusRaw = await PrefsBackend.read('radius');
       final radiusValue = double.tryParse(radiusRaw ?? '');
@@ -388,6 +397,13 @@ class AppPrefs {
   static Future<void> setWidgetShowPriority(bool value) async {
     widgetShowPriority = value;
     await _saveWidgetPref('widget_show_priority', value ? '1' : '0');
+  }
+
+  /// 保存桌面小组件圆角。
+  static Future<void> setWidgetRadius(int value) async {
+    if (!widgetRadiusOptions.contains(value)) return;
+    widgetRadius = value;
+    await _saveWidgetPref('widget_radius', '$widgetRadius');
   }
 
   /// 小组件样式要同时在数据库（主应用读）和 shared_preferences（原生读）

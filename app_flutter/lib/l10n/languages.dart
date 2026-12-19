@@ -1006,6 +1006,12 @@ const Map<String, String> ja = {
   '显示范围': '表示範囲',
   '「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的': '「すべてのタスク」は次の 5 件を表示。「事前時間内」はリマインダー時間に入るものだけを表示します',
   '背景、磨砂、锁屏清单与模拟显示': '背景・ぼかし・ロック画面リスト・プレビュー',
+  '只影响 2×2、4×2、4×4；1×4 保持原来的样式': '2×2・4×2・4×4 に適用されます。1×4 は元の見た目のままです',
+  '锁屏通知卡片的圆角，单独生效': 'ロック画面通知カードの角丸。個別に設定します',
+  '最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。': '最大 5 件をロック画面通知に表示します。表示されない場合は、通知を許可し、システム設定でロック画面通知を有効にしてください。',
+  '背景、圆角、锁屏清单与模拟显示': '背景・角丸・ロック画面リスト・プレビュー',
+  '调好背景、圆角和锁屏清单，预览会立刻更新': '背景・角丸・ロック画面リストを調整すると、プレビューがすぐに更新されます',
+  '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': '現在の背景・角丸・ぼかし・優先度設定で描画。データは今のタスクから取得します',
 };
 
 /// Español
@@ -1966,6 +1972,12 @@ const Map<String, String> es = {
   '显示范围': 'Rango',
   '「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的': '«Todas las tareas» muestra las cinco próximas; «Dentro del margen» solo muestra las que están por entrar en la ventana de recordatorio',
   '背景、磨砂、锁屏清单与模拟显示': 'Fondo, desenfoque, lista de bloqueo y vista previa',
+  '只影响 2×2、4×2、4×4；1×4 保持原来的样式': 'Solo afecta a 2×2, 4×2 y 4×4; 1×4 conserva su aspecto original',
+  '锁屏通知卡片的圆角，单独生效': 'Radio de la tarjeta de notificación de la pantalla de bloqueo, independiente',
+  '最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。': 'Hasta cinco elementos, mostrados en una notificación de la pantalla de bloqueo. Si no aparece, permite las notificaciones y activa las notificaciones de la pantalla de bloqueo en los ajustes del sistema.',
+  '背景、圆角、锁屏清单与模拟显示': 'Fondo, radio, lista de bloqueo y vista previa',
+  '调好背景、圆角和锁屏清单，预览会立刻更新': 'Ajusta el fondo, el radio y la lista de bloqueo; la vista previa se actualiza al momento',
+  '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vista previa con el fondo, el radio, el desenfoque y la prioridad actuales; los datos vienen de tus tareas',
 };
 
 /// Français
@@ -2936,6 +2948,12 @@ const Map<String, String> fr = {
   '显示范围': 'Plage',
   '「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的': '« Toutes les tâches » affiche les cinq prochaines ; « Dans le délai » n\'affiche que celles qui entrent bientôt dans la fenêtre de rappel',
   '背景、磨砂、锁屏清单与模拟显示': 'Arrière-plan, flou, liste d\'écran de verrouillage et aperçu',
+  '只影响 2×2、4×2、4×4；1×4 保持原来的样式': 'N\'affecte que les formats 2×2, 4×2 et 4×4 ; le 1×4 garde son apparence d\'origine',
+  '锁屏通知卡片的圆角，单独生效': 'Arrondi de la carte de notification de l\'écran de verrouillage, réglé séparément',
+  '最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。': 'Jusqu\'à cinq éléments, affichés dans une notification de l\'écran de verrouillage. S\'ils n\'apparaissent pas, autorisez les notifications et activez les notifications de l\'écran de verrouillage dans les paramètres système.',
+  '背景、圆角、锁屏清单与模拟显示': 'Arrière-plan, arrondi, liste d\'écran de verrouillage et aperçu',
+  '调好背景、圆角和锁屏清单，预览会立刻更新': 'Réglez l\'arrière-plan, l\'arrondi et la liste d\'écran de verrouillage ; l\'aperçu se met à jour instantanément',
+  '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Aperçu avec les réglages actuels d\'arrière-plan, d\'arrondi, de flou et de priorité ; les données viennent de vos tâches',
 };
 
 /// Deutsch
@@ -3895,6 +3913,12 @@ const Map<String, String> de = {
   '显示范围': 'Bereich',
   '「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的': '„Alle Aufgaben“ zeigt die nächsten fünf; „Innerhalb der Vorlaufzeit“ nur Aufgaben, die bald ins Erinnerungsfenster eintreten',
   '背景、磨砂、锁屏清单与模拟显示': 'Hintergrund, Unschärfe, Sperrbildschirm-Liste und Vorschau',
+  '只影响 2×2、4×2、4×4；1×4 保持原来的样式': 'Gilt nur für 2×2, 4×2 und 4×4; 1×4 behält sein ursprüngliches Aussehen',
+  '锁屏通知卡片的圆角，单独生效': 'Eckenradius der Sperrbildschirm-Benachrichtigungskarte, separat eingestellt',
+  '最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。': 'Bis zu fünf Einträge, angezeigt in einer Sperrbildschirm-Benachrichtigung. Wenn nichts erscheint, erlaube Benachrichtigungen und aktiviere Sperrbildschirm-Benachrichtigungen in den Systemeinstellungen.',
+  '背景、圆角、锁屏清单与模拟显示': 'Hintergrund, Radius, Sperrbildschirm-Liste und Vorschau',
+  '调好背景、圆角和锁屏清单，预览会立刻更新': 'Passe Hintergrund, Radius und Sperrbildschirm-Liste an; die Vorschau wird sofort aktualisiert',
+  '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vorschau mit den aktuellen Einstellungen für Hintergrund, Radius, Unschärfe und Priorität; die Daten stammen aus deinen Aufgaben',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

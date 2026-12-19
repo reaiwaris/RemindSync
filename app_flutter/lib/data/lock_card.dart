@@ -44,6 +44,12 @@ enum LockCardBackground {
   /// 跟随应用：底色和明暗都跟应用里的卡片一致。
   follow,
 
+  /// 强制浅色卡片（不受应用深浅影响）。
+  light,
+
+  /// 强制深色卡片。
+  dark,
+
   /// 无背景：只有字和色胶囊，透出壁纸。
   none,
 
@@ -55,6 +61,8 @@ extension LockCardBackgroundInfo on LockCardBackground {
   /// 存进偏好里的标识（英文，跨语言稳定）。
   String get id => switch (this) {
         LockCardBackground.follow => 'follow',
+        LockCardBackground.light => 'light',
+        LockCardBackground.dark => 'dark',
         LockCardBackground.none => 'none',
         LockCardBackground.glass => 'glass',
       };
@@ -62,6 +70,8 @@ extension LockCardBackgroundInfo on LockCardBackground {
   /// 界面上显示的名字。
   String get label => switch (this) {
         LockCardBackground.follow => tr('跟随应用'),
+        LockCardBackground.light => tr('浅色'),
+        LockCardBackground.dark => tr('深色'),
         LockCardBackground.none => tr('无背景'),
         LockCardBackground.glass => tr('毛玻璃'),
       };
@@ -120,6 +130,7 @@ class LockCardPreference {
   static const String backgroundKey = 'lock_card_background';
   static const String positionKey = 'lock_card_position';
   static const String scopeKey = 'lock_card_scope';
+  static const String radiusKey = 'lock_card_radius';
 
   /// 默认：**关**，提前 3 小时。
   ///
@@ -131,6 +142,10 @@ class LockCardPreference {
 
   /// 默认背景：跟随应用。
   static const LockCardBackground defaultBackground = LockCardBackground.follow;
+
+  /// 锁屏卡片圆角可选的几档（dp）。
+  static const List<int> radiusOptions = <int>[14, 22, 30];
+  static const int defaultRadius = 22;
 
   /// 默认位置：顶部（保持旧版本的行为）。
   static const LockCardPosition defaultPosition = LockCardPosition.top;
@@ -148,6 +163,7 @@ class LockCardPreference {
   static bool enabled = defaultEnabled;
   static int hours = defaultHours;
   static LockCardBackground background = defaultBackground;
+  static int radius = defaultRadius;
   static LockCardPosition position = defaultPosition;
   static LockCardScope scope = defaultScope;
 
@@ -160,6 +176,9 @@ class LockCardPreference {
     hours = hoursOptions.contains(parsed) ? parsed! : defaultHours;
     background = backgroundFromId(await PrefsBackend.read(backgroundKey));
     position = positionFromId(await PrefsBackend.read(positionKey));
+    final radiusRaw = await PrefsBackend.read(radiusKey);
+    final parsedRadius = int.tryParse(radiusRaw ?? '');
+    radius = radiusOptions.contains(parsedRadius) ? parsedRadius! : defaultRadius;
     scope = scopeFromId(await PrefsBackend.read(scopeKey));
   }
 
@@ -194,12 +213,16 @@ class LockCardPreference {
     LockCardBackground? background,
     LockCardPosition? position,
     LockCardScope? scope,
+    int? radius,
   }) async {
     if (enabled != null) LockCardPreference.enabled = enabled;
     if (hours != null) LockCardPreference.hours = hours;
     if (background != null) LockCardPreference.background = background;
     if (position != null) LockCardPreference.position = position;
     if (scope != null) LockCardPreference.scope = scope;
+    if (radius != null && radiusOptions.contains(radius)) {
+      LockCardPreference.radius = radius;
+    }
     await PrefsBackend.write(
       enabledKey,
       LockCardPreference.enabled ? '1' : '0',
@@ -208,6 +231,7 @@ class LockCardPreference {
     await PrefsBackend.write(backgroundKey, LockCardPreference.background.id);
     await PrefsBackend.write(positionKey, LockCardPreference.position.id);
     await PrefsBackend.write(scopeKey, LockCardPreference.scope.id);
+    await PrefsBackend.write(radiusKey, '${LockCardPreference.radius}');
   }
 }
 
@@ -278,6 +302,7 @@ class LockCardBridge {
       'bg': LockCardPreference.background.id,
       'position': LockCardPreference.position.id,
       'scope': LockCardPreference.scope.id,
+      'radius': LockCardPreference.radius,
       'dark': AppColors.isDark,
       'tasks': <Map<String, Object?>>[
         for (final task in candidates.take(_maxCandidates))
@@ -285,6 +310,7 @@ class LockCardBridge {
       ],
       // 原生那边没有 i18n：时间行的格式串在这里翻好传过去。
       'strings': <String, String>{
+        'lockTitle': tr('锁屏清单'),
         'tomorrow': tr('明天 {clock}'),
         'date': tr('{month}月{day}日 {clock}'),
       },
@@ -317,6 +343,7 @@ class LockCardBridge {
         'bg': LockCardPreference.background.id,
         'position': LockCardPreference.position.id,
         'scope': LockCardPreference.scope.id,
+        'radius': LockCardPreference.radius,
         'dark': AppColors.isDark,
       });
     } on MissingPluginException {

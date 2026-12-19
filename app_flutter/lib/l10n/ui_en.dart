@@ -336,4 +336,10 @@ const Map<String, String> uiEn = {
   '显示范围': 'Show range',
   '「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的': '“All tasks” shows the next five; “Within lead time” only shows tasks about to enter the reminder window',
   '背景、磨砂、锁屏清单与模拟显示': 'Background, frost, lock-screen list and preview',
+  '只影响 2×2、4×2、4×4；1×4 保持原来的样式': 'Affects 2×2, 4×2 and 4×4 only; 1×4 keeps its original look',
+  '锁屏通知卡片的圆角，单独生效': 'Corner radius of the lock-screen notification card, set separately',
+  '最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。': 'Up to five items, shown in a lock-screen notification. If it is not visible, allow notifications and enable lock-screen notifications in system settings.',
+  '背景、圆角、锁屏清单与模拟显示': 'Background, radius, lock-screen list and preview',
+  '调好背景、圆角和锁屏清单，预览会立刻更新': 'Adjust background, radius and the lock-screen list; the preview updates live',
+  '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Preview with the current background, radius, frost and priority settings; data comes from your current tasks',
 };

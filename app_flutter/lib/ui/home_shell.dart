@@ -3368,11 +3368,14 @@ class _UrgentBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 关闭点击卡片完成时恢复原来的优先级色条；横幅就是这条任务本身。
+            if (!AppearanceAccess.tapToComplete)
+              PriorityBar(color: priorityBarColor(task)),
             Expanded(
               child: Padding(
                 // 与清单卡片同一套内边距（紧凑模式同样跟着缩）。
                 padding: EdgeInsets.fromLTRB(
-                  14,
+                  AppearanceAccess.tapToComplete ? 14 : 10,
                   AppearanceAccess.compact ? 7 : 10,
                   14,
                   AppearanceAccess.compact ? 7 : 10),

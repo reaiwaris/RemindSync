@@ -27,6 +27,7 @@ void main() {
     LockCardPreference.enabled = true;
     LockCardPreference.position = LockCardPreference.defaultPosition;
     LockCardPreference.scope = LockCardPreference.defaultScope;
+    LockCardPreference.radius = LockCardPreference.defaultRadius;
   });
 
   tearDown(() {
@@ -54,6 +55,6 @@ void main() {
     expect(find.byType(HomeWidgetPreview), findsOneWidget);
     expect(find.byType(LockScreenPreview), findsOneWidget);
     expect(find.text('显示范围'), findsOneWidget);
-    expect(find.text('位置'), findsOneWidget);
+    expect(find.text('圆角'), findsWidgets);
   });
 }

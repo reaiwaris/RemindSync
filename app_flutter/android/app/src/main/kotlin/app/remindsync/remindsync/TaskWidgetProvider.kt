@@ -160,6 +160,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val background: String,
             val frost: Int,
             val showPriority: Boolean,
+            val radius: Int,
         )
 
         private fun readStyle(context: Context): WidgetStyle {
@@ -168,10 +169,12 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val rawFrost = prefs.getString("flutter.widget_frost", "70")?.toIntOrNull() ?: 70
             val frost = (rawFrost / 10) * 10
             val showPriority = prefs.getString("flutter.widget_show_priority", "1") != "0"
+            val rawRadius = prefs.getString("flutter.widget_radius", "18")?.toIntOrNull() ?: 18
             return WidgetStyle(
                 background = if (background in setOf("system", "light", "dark", "glass")) background else "system",
                 frost = if (frost in 10..90) frost else 70,
                 showPriority = showPriority,
+                radius = if (rawRadius in setOf(12, 18, 26)) rawRadius else 18,
             )
         }
 
@@ -191,34 +194,29 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             } else {
                 intArrayOf()
             }
+            // 2×2 / 4×2 / 4×4 的底色和圆角都在 root 上；1×4 保持原来的小卡。
+            if (unified) {
+                views.setInt(
+                    R.id.widget_root,
+                    "setBackgroundResource",
+                    widgetRootBgRes(context, style),
+                )
+            }
             when (style.background) {
                 "light", "dark" -> {
                     val light = style.background == "light"
-                    val cardRes = when {
-                        light && small -> R.drawable.widget_card_light_small
-                        light -> R.drawable.widget_card_light
-                        small -> R.drawable.widget_card_dark_small
-                        else -> R.drawable.widget_card_dark
-                    }
-                    if (unified) {
-                        views.setInt(
-                            R.id.widget_root,
-                            "setBackgroundResource",
-                            if (light) R.drawable.widget_bg_light else R.drawable.widget_bg_dark,
-                        )
-                    } else {
+                    if (!unified) {
+                        val cardRes = if (light) {
+                            R.drawable.widget_card_light_small
+                        } else {
+                            R.drawable.widget_card_dark_small
+                        }
                         for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
                     }
                     applyTextColors(views, layout, dark = !light)
                 }
                 "glass" -> {
-                    if (unified) {
-                        views.setInt(
-                            R.id.widget_root,
-                            "setBackgroundResource",
-                            glassCardRes(style.frost, small = false),
-                        )
-                    } else {
+                    if (!unified) {
                         val cardRes = glassCardRes(style.frost, small = true)
                         for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
                     }
@@ -235,6 +233,25 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                     for (bar in barIds(prefix)) views.setViewVisibility(bar, View.GONE)
                 }
             }
+        }
+
+        /** 统一卡片根背景：支持 12 / 18 / 26 三档圆角；未知资源退回默认。 */
+        private fun widgetRootBgRes(context: Context, style: WidgetStyle): Int {
+            val suffix = when (style.radius) {
+                12 -> "_r12"
+                26 -> "_r26"
+                else -> ""
+            }
+            val base = when (style.background) {
+                "light" -> "widget_bg_light"
+                "dark" -> "widget_bg_dark"
+                "glass" -> "widget_card_glass_${style.frost}"
+                else -> "widget_bg"
+            }
+            val resources = context.resources
+            var id = resources.getIdentifier(base + suffix, "drawable", context.packageName)
+            if (id == 0) id = resources.getIdentifier(base, "drawable", context.packageName)
+            return id
         }
 
         private fun glassCardRes(frost: Int, small: Boolean): Int {

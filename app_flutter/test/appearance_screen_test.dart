@@ -10,13 +10,11 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/app_theme_style.dart';
 import 'package:remindsync/data/license.dart';
-import 'package:remindsync/data/lock_card.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/strong_vibration.dart';
 import 'package:remindsync/ui/appearance_screen.dart';
@@ -47,11 +45,6 @@ void main() {
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     // 震动节奏也是全局静态值，别的测试改过会漏进来。
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
-    // 锁屏卡片的两项设置同样是全局静态值。
-    // 锁屏待办默认关；这一页的用例要看到开关下面的细项，所以显式打开。
-    LockCardPreference.enabled = true;
-    LockCardPreference.hours = LockCardPreference.defaultHours;
-    LockCardPreference.background = LockCardPreference.defaultBackground;
     for (final entry in PriorityColors.defaults.entries) {
       PriorityColors.values[entry.key] = entry.value;
     }
@@ -73,10 +66,6 @@ void main() {
     AppThemeStylePreference.selected = AppThemeStyle.classic;
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
-    // 锁屏待办默认关；这一页的用例要看到开关下面的细项，所以显式打开。
-    LockCardPreference.enabled = true;
-    LockCardPreference.hours = LockCardPreference.defaultHours;
-    LockCardPreference.background = LockCardPreference.defaultBackground;
   });
 
   void usePhoneViewport(WidgetTester tester) {
@@ -131,7 +120,6 @@ void main() {
       '圆角',
       '优先级颜色',
       // 震动节奏已经挪到「设置 → 通知」，这里不再有一份。
-      '锁屏清单',
       '每周从哪天开始',
     ]) {
       expect(find.text(title), findsWidgets, reason: '缺少盒子「$title」');
@@ -229,147 +217,6 @@ void main() {
     expect(find.text('每周从哪天开始'), findsNothing);
     expect(find.text('优先级颜色'), findsNothing);
     expect(find.text('震动节奏'), findsNothing);
-  });
-
-  group('锁屏清单', () {
-    testWidgets('开关和提前小时数都在，缺一不可', (tester) async {
-      usePhoneViewport(tester);
-      await tester.pumpWidget(buildAppearancePage());
-      await tester.pumpAndSettle();
-
-      expect(find.text('锁屏清单'), findsOneWidget);
-      expect(find.text('点亮锁屏时，把接下来最多五条待办一起列出来'), findsOneWidget);
-      expect(find.text('提前多久显示'), findsOneWidget);
-      // 几档提前量都在。
-      for (final hours in LockCardPreference.hoursOptions) {
-        expect(find.text('$hours 小时'), findsOneWidget, reason: '缺少「$hours 小时」这一档');
-      }
-      // 同一条只提示一次：这是修掉「每次锁屏都被盖住」之后的行为。
-      expect(find.text('窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用'), findsOneWidget);
-    });
-
-    testWidgets('写清楚还差哪两个前提，并且能一键去授权', (tester) async {
-      usePhoneViewport(tester);
-      final calls = <MethodCall>[];
-      const channel = MethodChannel('app.remindsync/reminder');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        if (call.method == 'canOverlay') return false;
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-      await tester.pumpWidget(buildAppearancePage());
-      await tester.pumpAndSettle();
-
-      // 这张卡片是自己画的、盖在锁屏上的页面：没有「显示在其他应用上层」
-      // 就根本拉不起来；系统后台杀进程也会让它不出现。两样都得写出来。
-      expect(find.text('要让它出现在锁屏上，还需要'), findsOneWidget);
-      expect(find.text('显示在其他应用上层'), findsOneWidget);
-      expect(find.text('在系统设置里允许「后台运行 / 自启动」，否则锁屏上不会出现'),
-          findsOneWidget);
-      // 那条「正在运行」是系统强制的前台服务通知，得提前说清楚。
-      expect(find.text('它会在通知栏留一条「正在运行」——那是系统对常驻服务的要求，不是卡片本身。'),
-          findsOneWidget);
-      // 提示出现时锁屏时钟会被临时顶掉——这是页面方案的客观行为，先说明。
-      expect(find.text('提示出现时，锁屏时钟会临时让位一次，上滑就回去。'), findsOneWidget);
-
-      expect(find.text('去授权'), findsOneWidget);
-      await tester.tap(find.text('去授权'));
-      await tester.pump();
-      // 点完之后会等一小会儿再回问权限状态（用户可能刚在系统页里开了），
-      // 把那一次延时推过去，别留一个挂着的定时器。
-      await tester.pump(const Duration(seconds: 1));
-      expect(
-        calls.where((c) => c.method == 'requestOverlay'),
-        hasLength(1),
-        reason: '点「去授权」要真的拉起系统设置页',
-      );
-    });
-
-    testWidgets('关掉开关：存下来，并且告诉原生把卡片收起来', (tester) async {
-      usePhoneViewport(tester);
-      final calls = <MethodCall>[];
-      const channel = MethodChannel('app.remindsync/lockcard');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-      await tester.pumpWidget(buildAppearancePage());
-      await tester.pumpAndSettle();
-
-      expect(LockCardPreference.enabled, isTrue);
-      // 找到「锁屏常驻」那一行的开关（前面还有别的开关，所以按顺序取）。
-      final switchFinder = find.byType(Switch);
-      await tester.tap(switchFinder.last);
-      await tester.pumpAndSettle();
-
-      expect(LockCardPreference.enabled, isFalse);
-      expect(calls.where((c) => c.method == 'cancel'), hasLength(1));
-    });
-
-    testWidgets('改提前小时数：存下来，并且让原生重算', (tester) async {
-      usePhoneViewport(tester);
-      final calls = <MethodCall>[];
-      const channel = MethodChannel('app.remindsync/lockcard');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-      await tester.pumpWidget(buildAppearancePage());
-      await tester.pumpAndSettle();
-
-      expect(LockCardPreference.hours, 3);
-      await tester.tap(find.text('6 小时'));
-      await tester.pumpAndSettle();
-
-      expect(LockCardPreference.hours, 6);
-      final setHours = calls.where((c) => c.method == 'setHours').toList();
-      expect(setHours, hasLength(1));
-      expect(setHours.first.arguments, 6);
-    });
-
-    testWidgets('卡片底色三档都在，选一个就存下来并让原生重贴', (tester) async {
-      usePhoneViewport(tester);
-      final calls = <MethodCall>[];
-      const channel = MethodChannel('app.remindsync/lockcard');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-      await tester.pumpWidget(buildAppearancePage());
-      await tester.pumpAndSettle();
-
-      expect(find.text('卡片底色'), findsOneWidget);
-      for (final label in ['跟随应用', '无背景', '毛玻璃']) {
-        expect(find.text(label), findsWidgets, reason: '缺少「$label」这一档');
-      }
-      expect(LockCardPreference.background, LockCardBackground.follow);
-
-      await tester.tap(find.text('毛玻璃').last);
-      await tester.pumpAndSettle();
-
-      expect(LockCardPreference.background, LockCardBackground.glass);
-      final setStyle = calls.where((c) => c.method == 'setStyle').toList();
-      expect(setStyle, hasLength(1), reason: '换底色要通知原生重贴，不能只存下来');
-      final args = setStyle.first.arguments as Map<Object?, Object?>;
-      expect(args['bg'], 'glass');
-      expect(args['dark'], isA<bool>());
-    });
   });
 
   group('整体主题', () {
