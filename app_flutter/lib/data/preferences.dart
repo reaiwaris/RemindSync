@@ -37,6 +37,18 @@ class AppPrefs {
   /// 看着像「没画完」，不是一种风格。上限 32：再大卡片就变成胶囊，标题和
   /// 时间挤在圆弧里，字反而不好读。中间这一段才是真正好看的那一段。
   static const double minRadius = 8;
+
+  /// 桌面小组件的样式：`system` / `light` / `dark` / `glass`。
+  ///
+  /// 这些值同时写一份到 shared_preferences，原生小组件（Kotlin）直接读；
+  /// 这样调样式时只需要 refresh，不用重新推一遍任务快照。
+  static String widgetBackground = 'system';
+
+  /// 磨砂程度 10–90（只对 `glass` 背景生效）。原生侧映射到半透明卡片底色。
+  static int widgetFrost = 70;
+
+  /// 小组件卡片左侧的优先级色条是否显示。
+  static bool widgetShowPriority = true;
   static const double maxRadius = 22;
 
   /// 悬浮底部栏的圆角范围。
@@ -164,6 +176,16 @@ class AppPrefs {
   /// 而不是「不知道基线 → 当成变了」→ 每次打开应用都跑一轮完整同步。
   static String lastManifestMark = '';
 
+  /// 限流冷却到什么时候（持久化）。
+  ///
+  /// 以前冷却只在内存里：进程被杀 / 用户重新打开应用就清零，于是每次打开
+  /// 都立刻再撞一次 503，网盘还在限流窗口里就越撞越久。现在连冷却截止时间
+  /// 和连续限流次数一起落盘，重开应用也会先等到时间。
+  static DateTime? syncCooldownUntil;
+
+  /// 连续撞限流的次数（用于 30 → 60 → 120 分钟退避，成功一轮清零）。
+  static int syncRateLimitStreak = 0;
+
   /// 读回轻量检查的诊断信息。
   static Future<void> loadCheckDiagnostics() async {
     try {
@@ -171,6 +193,12 @@ class AppPrefs {
       lastCheckAt = at == null ? null : DateTime.tryParse(at);
       lastCheckResult = await PrefsBackend.read('last_check_result') ?? '';
       lastManifestMark = await PrefsBackend.read('last_manifest_mark') ?? '';
+      final cooldown = await PrefsBackend.read('sync_cooldown_until');
+      syncCooldownUntil = cooldown == null || cooldown.isEmpty
+          ? null
+          : DateTime.tryParse(cooldown);
+      final streak = await PrefsBackend.read('sync_rate_limit_streak');
+      syncRateLimitStreak = int.tryParse(streak ?? '') ?? 0;
     } catch (_) {
       // 读不到就当作「还没检查过」：诊断信息不该影响启动。
     }
@@ -188,6 +216,17 @@ class AppPrefs {
   static Future<void> noteManifestMark(String digest) async {
     lastManifestMark = digest;
     await PrefsBackend.write('last_manifest_mark', digest);
+  }
+
+  /// 持久化限流冷却（重开应用不再立刻重撞 503）。
+  static Future<void> saveSyncCooldown(DateTime? until, int streak) async {
+    syncCooldownUntil = until;
+    syncRateLimitStreak = streak;
+    await PrefsBackend.write(
+      'sync_cooldown_until',
+      until?.toIso8601String() ?? '',
+    );
+    await PrefsBackend.write('sync_rate_limit_streak', '$streak');
   }
 
   /// 保存剪贴板快捷添加开关。
@@ -238,6 +277,24 @@ class AppPrefs {
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
+
+      final widgetBg = await PrefsBackend.read('widget_background');
+      if (widgetBg == 'system' ||
+          widgetBg == 'light' ||
+          widgetBg == 'dark' ||
+          widgetBg == 'glass') {
+        widgetBackground = widgetBg!;
+      }
+      final widgetFrostRaw = await PrefsBackend.read('widget_frost');
+      final widgetFrostValue = int.tryParse(widgetFrostRaw ?? '');
+      if (widgetFrostValue != null) {
+        widgetFrost = widgetFrostValue.clamp(10, 90);
+      }
+      final widgetShowPriorityRaw =
+          await PrefsBackend.read('widget_show_priority');
+      if (widgetShowPriorityRaw != null) {
+        widgetShowPriority = widgetShowPriorityRaw != '0';
+      }
 
       final radiusRaw = await PrefsBackend.read('radius');
       final radiusValue = double.tryParse(radiusRaw ?? '');
@@ -307,6 +364,42 @@ class AppPrefs {
   static Future<void> setAllowLandscape(bool value) async {
     allowLandscape = value;
     await PrefsBackend.write('allow_landscape', value ? '1' : '0');
+  }
+
+  /// 保存桌面小组件背景风格。
+  static Future<void> setWidgetBackground(String value) async {
+    if (value != 'system' &&
+        value != 'light' &&
+        value != 'dark' &&
+        value != 'glass') {
+      return;
+    }
+    widgetBackground = value;
+    await _saveWidgetPref('widget_background', value);
+  }
+
+  /// 保存桌面小组件磨砂程度。
+  static Future<void> setWidgetFrost(int value) async {
+    widgetFrost = value.clamp(10, 90);
+    await _saveWidgetPref('widget_frost', '$widgetFrost');
+  }
+
+  /// 保存桌面小组件是否显示优先级色条。
+  static Future<void> setWidgetShowPriority(bool value) async {
+    widgetShowPriority = value;
+    await _saveWidgetPref('widget_show_priority', value ? '1' : '0');
+  }
+
+  /// 小组件样式要同时在数据库（主应用读）和 shared_preferences（原生读）
+  /// 各写一份。原生读的是 `flutter.widget_*`；Dart 侧写不带前缀的 key。
+  static Future<void> _saveWidgetPref(String key, String value) async {
+    await PrefsBackend.write(key, value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, value);
+    } catch (_) {
+      // shared_preferences 写不进去时数据库那份还在，原生下次冷启动再读。
+    }
   }
 
   /// 保存圆角。改完立刻作用到 [AppRadius.base]，界面下一次重建就生效。

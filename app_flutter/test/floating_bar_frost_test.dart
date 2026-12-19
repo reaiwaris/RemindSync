@@ -91,26 +91,26 @@ void main() {
     expect(glass.frost, isTrue);
   });
 
-  testWidgets('设了背景图：底部栏去掉遮布 / 模糊', (tester) async {
+  testWidgets('设了背景图：底部栏仍然有磨砂遮布，不会和卡片重叠成重影', (tester) async {
     await enableBackground(tester);
     await pumpBar(tester);
 
     final bar = find.byType(TabBarFloating);
     expect(
       find.descendant(of: bar, matching: find.byType(BackdropFilter)),
-      findsNothing,
-      reason: '有背景图时不再糊住照片', 
+      findsWidgets,
+      reason: '有背景图时底栏也要磨砂，否则清单卡片会透过栏叠出重影',
     );
     final glass = tester.widget<GlassSurface>(
       find.descendant(of: bar, matching: find.byType(GlassSurface)).first,
     );
-    // 不再模糊，但表面底色仍然带着透明度（由 AppColors.barGlass 负责），
-    // 照片能从栏下面透出来。
+    // 表面底色仍然带透明度（由 AppColors.barGlass 负责），照片能从栏下面
+    // 透出来，只是被虚化了。
     expect(glass.frost, isTrue);
     expect(glass.color?.a, lessThan(1.0));
   });
 
-  testWidgets('悬浮胶囊同样：默认遮布，有背景图去掉', (tester) async {
+  testWidgets('悬浮胶囊同样：有没有背景图都保留遮布', (tester) async {
     AppPrefs.floatingTabBar = true;
     await pumpBar(tester);
     final bar = find.byType(TabBarFloating);
@@ -123,7 +123,8 @@ void main() {
     await pumpBar(tester);
     expect(
       find.descendant(of: bar, matching: find.byType(BackdropFilter)),
-      findsNothing,
+      findsWidgets,
+      reason: '悬浮胶囊有背景时也不能把后面的卡片直接透出来',
     );
   });
 }

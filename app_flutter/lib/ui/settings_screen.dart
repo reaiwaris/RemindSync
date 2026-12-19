@@ -28,6 +28,7 @@ import 'text_page.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
 import 'appearance_screen.dart';
+import 'widget_settings_screen.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
 import 'license_screen.dart';
@@ -1391,6 +1392,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         summary: tr('底栏、背景、颜色'),
                         onTap: _openAppearance,
                       ),
+                    if (PlatformCaps.supportsHomeWidget)
+                      SettingsRow(
+                        title: tr('桌面小组件'),
+                        icon: AppIcons.cards,
+                        summary: tr('背景、磨砂与显示项'),
+                        onTap: _openWidgetSettings,
+                      ),
                   ],
                 ),
                 // 「AI 智能录入」自己一张卡片：它有自己的接口地址、密钥和模型，
@@ -2085,6 +2093,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Haptics.select();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const AppearanceScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// 打开「桌面小组件」设置页（Android 主屏幕小组件）。
+  Future<void> _openWidgetSettings() async {
+    Haptics.select();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const WidgetSettingsScreen()),
     );
     if (mounted) setState(() {});
   }
@@ -4189,9 +4206,9 @@ RemindSync 使用手册
 2. 设置 → 圆角：滑块 8–32，默认 8；「恢复默认」一键回到 8。
 
 七、桌面小组件（Android）
-1. 长按桌面 → 小组件 → RemindSync，可选 1×4 / 2×2 / 4×2 / 4×4。
+1. 长按桌面 → 小组件 → RemindSync，可选 1×4 / 2×2 / 4×2；背景和磨砂在 设置 → 桌面小组件 里调。
 2. 1×4 显示最近一件事；2×2 上面一条清单 + 两个数字（逾期 / 今天待完成）；
-   4×4 显示最近逾期 + 今天统计 + 最近三条。
+   4×2 显示最近一件事和下一件事。
 3. 数据变化后组件自动刷新；系统也保证至少每 30 分钟刷新一次。
 
 八、备份与迁移

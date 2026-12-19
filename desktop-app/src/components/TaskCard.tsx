@@ -155,6 +155,21 @@ export function TaskCard({
           }
         }}
       >
+        {/* 左侧的圆角方形对钩：点一下完成，打勾本身有弹性动画。 */}
+        <button
+          type="button"
+          className="task__check"
+          data-checked={done ? 'true' : 'false'}
+          aria-label={done ? t('task.action.uncomplete') : t('task.action.complete')}
+          aria-pressed={done}
+          onClick={(event) => {
+            event.stopPropagation();
+            leave('complete');
+          }}
+        >
+          <Check size={16} strokeWidth={3} />
+        </button>
+
         <span className="task__priority" aria-hidden />
 
         <div className="task__body">
@@ -220,20 +235,6 @@ export function TaskCard({
           </button>
         </div>
 
-        {/* 右侧的圆角方形对钩：点一下完成，打勾本身有弹性动画。 */}
-        <button
-          type="button"
-          className="task__check"
-          data-checked={done ? 'true' : 'false'}
-          aria-label={done ? t('task.action.uncomplete') : t('task.action.complete')}
-          aria-pressed={done}
-          onClick={(event) => {
-            event.stopPropagation();
-            leave('complete');
-          }}
-        >
-          <Check size={16} strokeWidth={3} />
-        </button>
       </div>
 
       {/* 弹窗必须放在卡片外面：卡片有 overflow: hidden，放里面会被裁掉。 */}

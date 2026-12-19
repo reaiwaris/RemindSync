@@ -4,4 +4,13 @@
     <color name="widget_text">#F2F2F2</color>
     <color name="widget_text_dim">#9A9A9A</color>
     <color name="widget_card">#1F1F1F</color>
+    <color name="widget_card_glass_10">#1A1F1F1F</color>
+    <color name="widget_card_glass_20">#331F1F1F</color>
+    <color name="widget_card_glass_30">#4C1F1F1F</color>
+    <color name="widget_card_glass_40">#661F1F1F</color>
+    <color name="widget_card_glass_50">#801F1F1F</color>
+    <color name="widget_card_glass_60">#991F1F1F</color>
+    <color name="widget_card_glass_70">#B21F1F1F</color>
+    <color name="widget_card_glass_80">#CC1F1F1F</color>
+    <color name="widget_card_glass_90">#E61F1F1F</color>
 </resources>

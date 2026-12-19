@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 
 /// 默认文件夹的名字。写进数据库，也是同步里任务 `listName` 的取值之一，
 /// 所以必须保持中文原值，不能翻译。
@@ -16,7 +17,7 @@ const String kDefaultFolderName = '默认文件夹';
 
 /// 一个文件夹图标的定义：id（存库用）、图标本身、识别关键词。
 ///
-/// 图标全部是 Material 的矢量字形（`Icons.*`），随安装包离线可用，
+/// 图标全部是 MingCute 线性（line）矢量字形，随安装包离线可用，
 /// 和设置页/工具栏里的那几颗是同一套，不依赖网络或额外资源。
 class FolderIconSpec {
   const FolderIconSpec({
@@ -46,7 +47,7 @@ class FolderIcons {
   static const List<FolderIconSpec> all = <FolderIconSpec>[
     FolderIconSpec(
       id: defaultId,
-      icon: Icons.folder_rounded,
+      icon: MingCuteIcons.folderLine,
       keywords: <String>[
         '默认', '其它', '其他', '杂项', '未分类', '收件箱',
         'default', 'misc', 'other', 'others', 'inbox', 'general', 'unsorted',
@@ -54,7 +55,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'work',
-      icon: Icons.work_rounded,
+      icon: MingCuteIcons.briefcaseLine,
       keywords: <String>[
         '工作', '上班', '办公', '公司', '会议', '开会', '报告', '周报', '日报',
         '月报', '项目', '客户', '同事', '老板', '领导', '加班', '面试', '简历',
@@ -65,7 +66,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'study',
-      icon: Icons.school_rounded,
+      icon: MingCuteIcons.schoolLine,
       keywords: <String>[
         '学习', '学校', '上课', '考试', '作业', '复习', '课程', '培训', '讲座',
         '论文', '英语', '单词', '刷题', '课',
@@ -75,7 +76,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'shopping',
-      icon: Icons.shopping_cart_rounded,
+      icon: MingCuteIcons.shoppingCart1Line,
       keywords: <String>[
         '购物', '超市', '买菜', '商场', '网购', '淘宝', '京东', '下单', '剁手',
         '采购', '买',
@@ -85,7 +86,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'sport',
-      icon: Icons.fitness_center_rounded,
+      icon: MingCuteIcons.fitnessLine,
       keywords: <String>[
         '运动', '健身', '跑步', '锻炼', '游泳', '瑜伽', '骑行', '球', '马拉松',
         '拉伸', '散步',
@@ -96,7 +97,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'travel',
-      icon: Icons.flight_takeoff_rounded,
+      icon: MingCuteIcons.flightTakeoffLine,
       keywords: <String>[
         '旅行', '旅游', '出差', '机票', '酒店', '度假', '行程', '景点', '签证',
         '攻略',
@@ -106,7 +107,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'medical',
-      icon: Icons.local_hospital_rounded,
+      icon: MingCuteIcons.hospitalLine,
       keywords: <String>[
         '医疗', '医院', '看病', '挂号', '复诊', '诊所', '牙医', '吃药', '买药',
         '药', '手术', '看医生',
@@ -116,7 +117,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'health',
-      icon: Icons.favorite_rounded,
+      icon: MingCuteIcons.heartLine,
       keywords: <String>[
         '健康', '体检', '养生', '复查', '疫苗', '营养', '体重', '血压',
         'health', 'wellness', 'checkup', 'check-up', 'nutrition', 'vaccine',
@@ -125,7 +126,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'finance',
-      icon: Icons.account_balance_wallet_rounded,
+      icon: MingCuteIcons.walletLine,
       keywords: <String>[
         '财务', '理财', '记账', '账单', '预算', '工资', '报销', '发票', '还款',
         '贷款', '投资', '股票', '基金', '保险', '税', '钱', '存款', '转账',
@@ -136,7 +137,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'family',
-      icon: Icons.family_restroom_rounded,
+      icon: MingCuteIcons.houseLine,
       keywords: <String>[
         '家庭', '家', '孩子', '宝宝', '爸妈', '父母', '老婆', '老公', '妻子',
         '丈夫', '家人', '亲戚', '儿子', '女儿', '爷爷', '奶奶',
@@ -146,7 +147,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'social',
-      icon: Icons.people_alt_rounded,
+      icon: MingCuteIcons.groupLine,
       keywords: <String>[
         '社交', '朋友', '聚会', '约会', '拜访', '聊天', '婚礼', '聚餐',
         'social', 'friend', 'friends', 'party', 'date', 'hangout', 'meetup',
@@ -155,7 +156,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'fun',
-      icon: Icons.movie_rounded,
+      icon: MingCuteIcons.movieLine,
       keywords: <String>[
         '娱乐', '电影', '音乐', '游戏', '追剧', '演唱会', '展览', '看剧',
         '桌游',
@@ -165,7 +166,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'food',
-      icon: Icons.restaurant_rounded,
+      icon: MingCuteIcons.forkKnifeLine,
       keywords: <String>[
         '饮食', '吃饭', '做饭', '餐厅', '外卖', '早餐', '午餐', '晚餐', '零食',
         '菜谱', '食材', '水果', '吃', '喝',
@@ -175,7 +176,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'digital',
-      icon: Icons.devices_rounded,
+      icon: MingCuteIcons.deviceLine,
       keywords: <String>[
         '数码', '电脑', '手机', '平板', '耳机', '相机', '充电', '软件', '硬件',
         '设备', '路由器',
@@ -187,7 +188,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'chores',
-      icon: Icons.cleaning_services_rounded,
+      icon: MingCuteIcons.broomLine,
       keywords: <String>[
         '家务', '打扫', '清洁', '洗衣', '洗衣服', '收纳', '整理', '拖地', '洗碗',
         '倒垃圾',
@@ -197,7 +198,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'reading',
-      icon: Icons.menu_book_rounded,
+      icon: MingCuteIcons.bookLine,
       keywords: <String>[
         '阅读', '读书', '看书', '书', '小说', '文章', '杂志', '笔记',
         'reading', 'read', 'book', 'books', 'novel', 'article', 'magazine',
@@ -205,7 +206,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'sleep',
-      icon: Icons.bedtime_rounded,
+      icon: MingCuteIcons.moonLine,
       keywords: <String>[
         '睡眠', '睡觉', '早睡', '午睡', '休息', '打盹',
         'sleep', 'nap', 'rest', 'bedtime', 'bed', 'relax',
@@ -213,7 +214,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'pet',
-      icon: Icons.pets_rounded,
+      icon: MingCuteIcons.pawLine,
       keywords: <String>[
         '宠物', '猫', '狗', '遛狗', '铲屎', '喂猫', '喂狗',
         'pet', 'pets', 'cat', 'cats', 'dog', 'dogs', 'puppy', 'kitten',
@@ -221,7 +222,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'gift',
-      icon: Icons.card_giftcard_rounded,
+      icon: MingCuteIcons.giftLine,
       keywords: <String>[
         '礼物', '送礼', '生日', '纪念日', '节日', '红包', '惊喜',
         'gift', 'gifts', 'present', 'birthday', 'anniversary', 'surprise',
@@ -229,7 +230,7 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'transport',
-      icon: Icons.directions_car_rounded,
+      icon: MingCuteIcons.carLine,
       keywords: <String>[
         '交通', '车', '开车', '地铁', '公交', '打车', '加油', '停车', '火车',
         '高铁', '机场', '快递', '取快递', '寄件', '包裹',
@@ -240,10 +241,82 @@ class FolderIcons {
     ),
     FolderIconSpec(
       id: 'life',
-      icon: Icons.spa_rounded,
+      icon: MingCuteIcons.lotusLine,
       keywords: <String>[
         '生活', '日常', '琐事', '个人', '自己',
         'life', 'daily', 'routine', 'personal',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'music',
+      icon: MingCuteIcons.musicLine,
+      keywords: <String>[
+        '音乐', '歌', '歌曲', '演唱会', '乐器', '吉他', '钢琴', '耳机',
+        'music', 'song', 'songs', 'concert', 'playlist', 'instrument', 'guitar', 'piano',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'game',
+      icon: MingCuteIcons.game2Line,
+      keywords: <String>[
+        '游戏', '开黑', '电竞', '手游', '主机', 'switch', 'steam', 'xbox', 'ps5',
+        'game', 'games', 'gaming', 'playstation',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'photo',
+      icon: MingCuteIcons.cameraLine,
+      keywords: <String>[
+        '拍照', '摄影', '照片', '相机', '相册', '修图',
+        'photo', 'photos', 'camera', 'photography', 'album',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'coding',
+      icon: MingCuteIcons.codeLine,
+      keywords: <String>[
+        '代码', '编程', '开发', '程序', '项目开发', '写代码',
+        'code', 'coding', 'programming', 'development', 'dev', 'developer',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'repair',
+      icon: MingCuteIcons.hammerLine,
+      keywords: <String>[
+        '维修', '修理', '装修', '工具', '五金', '安装', '改造',
+        'fix', 'repair', 'tool', 'tools', 'renovation', 'diy',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'garden',
+      icon: MingCuteIcons.flowerLine,
+      keywords: <String>[
+        '花园', '种花', '植物', '园艺', '多肉', '阳台', '种菜',
+        'garden', 'gardening', 'plant', 'plants', 'flower', 'flowers', 'balcony',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'bills',
+      icon: MingCuteIcons.bankLine,
+      keywords: <String>[
+        '账单', '缴费', '水电', '燃气', '保险', '贷款', '房贷', '车贷', '理财',
+        'bill', 'bills', 'payment', 'payments', 'loan', 'mortgage', 'insurance', 'bank',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'baby',
+      icon: MingCuteIcons.babyLine,
+      keywords: <String>[
+        '宝宝', '孩子', '育儿', '奶粉', '尿布', '儿童', '带娃',
+        'baby', 'kid', 'kids', 'child', 'children', 'parenting',
+      ],
+    ),
+    FolderIconSpec(
+      id: 'coffee',
+      icon: MingCuteIcons.drinkLine,
+      keywords: <String>[
+        '咖啡', '奶茶', '喝茶', '饮品', '下午茶', '咖啡厅',
+        'coffee', 'tea', 'drink', 'drinks', 'cafe', 'café',
       ],
     ),
   ];

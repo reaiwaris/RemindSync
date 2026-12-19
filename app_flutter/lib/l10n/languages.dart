@@ -971,6 +971,19 @@ const Map<String, String> ja = {
   '点开文件夹看里面的任务': 'フォルダーをタップするとタスクが見られます',
   '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
       'ブラウザーのクロスオリジン制限：このクラウドはウェブページからの直接アクセスを許可していません。クロスオリジンを許可するクラウドを使うか、スマホ / デスクトップ版で同期してください',
+  '全部收起': 'すべて折りたたむ',
+  '桌面小组件': 'ホーム画面ウィジェット',
+  '背景、磨砂与显示项': '背景・すりガラス・表示項目',
+  '跟随主题时，小组件和系统的浅色 / 深色一起变': 'テーマに合わせると、ウィジェットはシステムのライト / ダークに合わせて変わります',
+  '调好背景和磨砂，桌面上的组件会立刻重画': '背景とすりガラスを調整すると、ホーム画面のウィジェットがすぐに再描画されます',
+  '跟随主题': 'テーマに合わせる',
+  '磨砂': 'すりガラス',
+  '磨砂程度': 'すりガラスの強さ',
+  '数值越大，卡片越透，桌面壁纸的纹理越明显': '値が大きいほどカードが透け、壁紙の模様がよく見えます',
+  '仅「磨砂」背景可用': '「すりガラス」の背景でのみ使えます',
+  '显示优先级色条': '優先度バーを表示',
+  '添加小组件': 'ウィジェットを追加',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、2×2、4×2。',
 };
 
 /// Español
@@ -1896,6 +1909,19 @@ const Map<String, String> es = {
   '点开文件夹看里面的任务': 'Toca una carpeta para ver sus tareas',
   '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
       'Restricción de origen cruzado del navegador: este disco no permite el acceso directo desde una página web. Usa un disco que permita solicitudes de origen cruzado o sincroniza desde la app de móvil / escritorio.',
+  '全部收起': 'Contraer todo',
+  '桌面小组件': 'Widget de pantalla de inicio',
+  '背景、磨砂与显示项': 'Fondo, vidrio esmerilado y visualización',
+  '跟随主题时，小组件和系统的浅色 / 深色一起变': 'Con el tema del sistema, el widget cambia entre claro y oscuro',
+  '调好背景和磨砂，桌面上的组件会立刻重画': 'Ajusta el fondo y el esmerilado; los widgets se redibujan al instante',
+  '跟随主题': 'Seguir tema',
+  '磨砂': 'Esmerilado',
+  '磨砂程度': 'Intensidad del esmerilado',
+  '数值越大，卡片越透，桌面壁纸的纹理越明显': 'Cuanto mayor es el valor, más transparentes son las tarjetas y más se ve el fondo',
+  '仅「磨砂」背景可用': 'Solo disponible con el fondo esmerilado',
+  '显示优先级色条': 'Mostrar barra de prioridad',
+  '添加小组件': 'Añadir widget',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4, 2×2, 4×2.',
 };
 
 /// Français
@@ -2831,6 +2857,19 @@ const Map<String, String> fr = {
   '点开文件夹看里面的任务': 'Touchez un dossier pour voir ses tâches',
   '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
       'Restriction CORS du navigateur : ce disque n’autorise pas l’accès direct depuis une page web. Choisissez un disque qui autorise les requêtes cross-origin, ou synchronisez depuis l’application mobile / bureau.',
+  '全部收起': 'Tout replier',
+  '桌面小组件': 'Widget d\'écran d\'accueil',
+  '背景、磨砂与显示项': 'Fond, verre dépoli et affichage',
+  '跟随主题时，小组件和系统的浅色 / 深色一起变': 'Avec le thème système, le widget suit le clair / sombre',
+  '调好背景和磨砂，桌面上的组件会立刻重画': 'Règle le fond et le dépoli ; les widgets se redessinent aussitôt',
+  '跟随主题': 'Suivre le thème',
+  '磨砂': 'Verre dépoli',
+  '磨砂程度': 'Intensité du dépoli',
+  '数值越大，卡片越透，桌面壁纸的纹理越明显': 'Plus la valeur est élevée, plus les cartes sont transparentes et plus le fond apparaît',
+  '仅「磨砂」背景可用': 'Disponible uniquement avec le fond dépoli',
+  '显示优先级色条': 'Afficher la barre de priorité',
+  '添加小组件': 'Ajouter un widget',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4, 2×2, 4×2.',
 };
 
 /// Deutsch
@@ -3755,6 +3794,19 @@ const Map<String, String> de = {
   '点开文件夹看里面的任务': 'Tippe auf einen Ordner, um seine Aufgaben zu sehen',
   '浏览器跨域限制：该网盘不允许网页直接访问，换一个允许跨域的网盘，或在手机端 / 桌面端同步':
       'CORS-Beschränkung des Browsers: Dieser Speicher erlaubt keinen direkten Zugriff von einer Webseite. Wähle einen Speicher, der Cross-Origin-Anfragen erlaubt, oder synchronisiere über die Handy-/Desktop-App.',
+  '全部收起': 'Alle einklappen',
+  '桌面小组件': 'Startbildschirm-Widget',
+  '背景、磨砂与显示项': 'Hintergrund, Milchglas und Anzeige',
+  '跟随主题时，小组件和系统的浅色 / 深色一起变': 'Bei Systemdesign wechselt das Widget mit hell / dunkel',
+  '调好背景和磨砂，桌面上的组件会立刻重画': 'Hintergrund und Milchglas anpassen; Widgets werden sofort neu gezeichnet',
+  '跟随主题': 'Design folgen',
+  '磨砂': 'Milchglas',
+  '磨砂程度': 'Milchglasstärke',
+  '数值越大，卡片越透，桌面壁纸的纹理越明显': 'Je höher der Wert, desto transparenter die Karten und desto sichtbarer das Hintergrundbild',
+  '仅「磨砂」背景可用': 'Nur mit dem Milchglashintergrund verfügbar',
+  '显示优先级色条': 'Prioritätsbalken anzeigen',
+  '添加小组件': 'Widget hinzufügen',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4, 2×2, 4×2.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

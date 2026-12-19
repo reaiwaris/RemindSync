@@ -31,28 +31,40 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         private const val PREFS = "FlutterSharedPreferences"
         private const val KEY = "flutter.widget_snapshot"
 
-        /** 三个尺寸各自的组件名：清单里注册的是子类，刷新要逐个来。 */
+        /** 每个尺寸（子类）对应的布局；刷新要逐个来。 */
         private val COMPONENTS = listOf(
-            TaskWidget1x4::class.java,
-            TaskWidget2x2::class.java,
-            TaskWidget4x2::class.java,
+            TaskWidget1x4::class.java to R.layout.widget_tasks_1x4,
+            TaskWidget2x2::class.java to R.layout.widget_tasks_2x2,
+            TaskWidget4x2::class.java to R.layout.widget_tasks_4x2,
         )
 
         /** Flutter 写好快照之后调一下，桌面上所有实例立刻重画。 */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            for (component in COMPONENTS) {
+            for ((component, layout) in COMPONENTS) {
                 val ids = manager.getAppWidgetIds(ComponentName(context, component))
-                for (id in ids) manager.updateAppWidget(id, buildViews(context, id))
+                for (id in ids) manager.updateAppWidget(id, buildViews(context, id, layout))
             }
         }
 
-        private fun buildViews(context: Context, id: Int): RemoteViews {
+        /**
+         * 组件属于哪个尺寸是注册时决定的：2×2 的实例被拖大之后仍然应该是
+         * 2×2 的布局，不能按实例的宽高临时换一个样子。旧的实现只看宽高，
+         * 结果 2×2 永远走 4×2 的分支；现在每个子类强制自己的布局。
+         */
+        private fun layoutFor(provider: AppWidgetProvider): Int? = when (provider) {
+            is TaskWidget1x4 -> R.layout.widget_tasks_1x4
+            is TaskWidget2x2 -> R.layout.widget_tasks_2x2
+            is TaskWidget4x2 -> R.layout.widget_tasks_4x2
+            else -> null
+        }
+
+        private fun buildViews(context: Context, id: Int, forcedLayout: Int? = null): RemoteViews {
             val manager = AppWidgetManager.getInstance(context)
             val options = manager.getAppWidgetOptions(id)
             val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
             val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-            val layout = when {
+            val layout = forcedLayout ?: when {
                 height < 90 -> R.layout.widget_tasks_1x4
                 width >= 250 && height >= 250 -> R.layout.widget_tasks_4x2
                 else -> R.layout.widget_tasks_4x2
@@ -124,7 +136,142 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_root, pending)
+            applyStyle(context, views, layout, readStyle(context))
             return views
+        }
+
+        private data class WidgetStyle(
+            val background: String,
+            val frost: Int,
+            val showPriority: Boolean,
+        )
+
+        private fun readStyle(context: Context): WidgetStyle {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val background = prefs.getString("flutter.widget_background", "system") ?: "system"
+            val rawFrost = prefs.getString("flutter.widget_frost", "70")?.toIntOrNull() ?: 70
+            val frost = (rawFrost / 10) * 10
+            val showPriority = prefs.getString("flutter.widget_show_priority", "1") != "0"
+            return WidgetStyle(
+                background = if (background in setOf("system", "light", "dark", "glass")) background else "system",
+                frost = if (frost in 10..90) frost else 70,
+                showPriority = showPriority,
+            )
+        }
+
+        private fun applyStyle(
+            context: Context,
+            views: RemoteViews,
+            layout: Int,
+            style: WidgetStyle,
+        ) {
+            val small = layout == R.layout.widget_tasks_1x4 || layout == R.layout.widget_tasks_4x2
+            val cards = when (layout) {
+                R.layout.widget_tasks_1x4 -> intArrayOf(R.id.hero_card)
+                R.layout.widget_tasks_4x2 -> intArrayOf(R.id.hero_card, R.id.row1_card)
+                R.layout.widget_tasks_2x2 -> intArrayOf(
+                    R.id.hero,
+                    R.id.stat_overdue_card,
+                    R.id.stat_today_card,
+                )
+                else -> intArrayOf()
+            }
+            when (style.background) {
+                "light", "dark" -> {
+                    val light = style.background == "light"
+                    val cardRes = when {
+                        light && small -> R.drawable.widget_card_light_small
+                        light -> R.drawable.widget_card_light
+                        small -> R.drawable.widget_card_dark_small
+                        else -> R.drawable.widget_card_dark
+                    }
+                    for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
+                    if (layout == R.layout.widget_tasks_2x2) {
+                        views.setInt(
+                            R.id.widget_root,
+                            "setBackgroundResource",
+                            if (light) R.drawable.widget_bg_light else R.drawable.widget_bg_dark,
+                        )
+                    }
+                    applyTextColors(views, layout, dark = !light)
+                }
+                "glass" -> {
+                    val cardRes = glassCardRes(style.frost, small)
+                    for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
+                    if (layout == R.layout.widget_tasks_2x2) {
+                        views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_clear)
+                    }
+                }
+            }
+            if (!style.showPriority) {
+                val prefixes = when (layout) {
+                    R.layout.widget_tasks_1x4 -> arrayOf("hero")
+                    R.layout.widget_tasks_4x2 -> arrayOf("hero", "row1")
+                    R.layout.widget_tasks_2x2 -> arrayOf("hero")
+                    else -> arrayOf("hero", "row1", "row2", "row3")
+                }
+                for (prefix in prefixes) {
+                    for (bar in barIds(prefix)) views.setViewVisibility(bar, View.GONE)
+                }
+            }
+        }
+
+        private fun glassCardRes(frost: Int, small: Boolean): Int {
+            val level = (frost / 10) * 10
+            return if (small) when (level) {
+                10 -> R.drawable.widget_card_glass_10_small
+                20 -> R.drawable.widget_card_glass_20_small
+                30 -> R.drawable.widget_card_glass_30_small
+                40 -> R.drawable.widget_card_glass_40_small
+                50 -> R.drawable.widget_card_glass_50_small
+                60 -> R.drawable.widget_card_glass_60_small
+                70 -> R.drawable.widget_card_glass_70_small
+                80 -> R.drawable.widget_card_glass_80_small
+                else -> R.drawable.widget_card_glass_90_small
+            } else when (level) {
+                10 -> R.drawable.widget_card_glass_10
+                20 -> R.drawable.widget_card_glass_20
+                30 -> R.drawable.widget_card_glass_30
+                40 -> R.drawable.widget_card_glass_40
+                50 -> R.drawable.widget_card_glass_50
+                60 -> R.drawable.widget_card_glass_60
+                70 -> R.drawable.widget_card_glass_70
+                80 -> R.drawable.widget_card_glass_80
+                else -> R.drawable.widget_card_glass_90
+            }
+        }
+
+        private fun applyTextColors(views: RemoteViews, layout: Int, dark: Boolean) {
+            val title = Color.parseColor(if (dark) "#F2F2F2" else "#0A0A0A")
+            val dim = Color.parseColor(if (dark) "#9A9A9A" else "#8A8A8A")
+            val titleIds: IntArray
+            val dimIds: IntArray
+            when (layout) {
+                R.layout.widget_tasks_1x4 -> {
+                    titleIds = intArrayOf(R.id.hero_title)
+                    dimIds = intArrayOf(R.id.hero_meta, R.id.hero_count, R.id.hero_list)
+                }
+                R.layout.widget_tasks_4x2 -> {
+                    titleIds = intArrayOf(R.id.hero_title, R.id.row1_title)
+                    dimIds = intArrayOf(
+                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
+                        R.id.row1_meta, R.id.row1_count, R.id.row1_list,
+                    )
+                }
+                R.layout.widget_tasks_2x2 -> {
+                    titleIds = intArrayOf(R.id.hero_title, R.id.stat_overdue, R.id.stat_today)
+                    dimIds = intArrayOf(
+                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
+                        R.id.stat_overdue_label, R.id.stat_today_label,
+                    )
+                }
+                else -> {
+                    titleIds = intArrayOf(R.id.hero_title)
+                    dimIds = intArrayOf(R.id.hero_meta, R.id.hero_count, R.id.hero_list)
+                }
+            }
+            for (id in titleIds) views.setTextColor(id, title)
+            for (id in dimIds) views.setTextColor(id, dim)
         }
 
         /** 一行／一张卡的内容：标题、时间、提醒数、清单名、优先级色条。 */
@@ -331,7 +478,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             // 任何一步出错都不要把「载入窗口小部件时出现问题」丢给用户：
             // 退回到那张只有标题的初始布局，至少看得出这是什么小组件。
             val views = try {
-                buildViews(context, id)
+                buildViews(context, id, layoutFor(this))
             } catch (error: Exception) {
                 fallbackViews(context, error)
             }
@@ -357,7 +504,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         // 用户把它拉大了：换一张能放下更多行的布局。
-        appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId))
+        appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId, layoutFor(this)))
     }
 }
 

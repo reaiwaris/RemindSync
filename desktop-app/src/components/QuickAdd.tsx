@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, Check, Sparkles, X } from 'lucide-react';
+import { Bot, Check, FolderOpen, Sparkles, X } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { currentTimezone, formatDurationShort, formatMonthDay, formatTime } from '../core/time';
@@ -24,9 +24,22 @@ interface AiDraftState {
   model: string;
 }
 
-export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFocus?: boolean }) {
+export function QuickAdd({
+  listId,
+  autoFocus,
+  showFolderPicker = false,
+}: {
+  listId?: string | null;
+  autoFocus?: boolean;
+  showFolderPicker?: boolean;
+}) {
   const t = useT();
   const locale = useApp((s) => s.locale);
+  const lists = useApp((s) => s.lists);
+  const activeListId = useApp((s) => s.activeListId);
+  const [pickedListId, setPickedListId] = useState<string>(
+    () => listId ?? activeListId ?? lists[0]?.id ?? '',
+  );
   const ai = useApp((s) => s.ai);
   const voice = useApp((s) => s.voice);
   const [text, setText] = useState('');
@@ -47,7 +60,7 @@ export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFo
 
   async function create(editAfter: boolean): Promise<void> {
     if (!text.trim()) return;
-    const id = await appStore.addFromParsed(text, listId ?? null);
+    const id = await appStore.addFromParsed(text, pickedListId || listId || null);
     setText('');
     setOpen(false);
     setAiDraft(null);
@@ -61,7 +74,7 @@ export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFo
 
   async function createFromAi(): Promise<void> {
     if (!aiDraft) return;
-    const ids = await appStore.addDrafts(aiDraft.tasks, listId ?? null);
+    const ids = await appStore.addDrafts(aiDraft.tasks, pickedListId || listId || null);
     setAiDraft(null);
     setText('');
     setOpen(false);
@@ -121,6 +134,22 @@ export function QuickAdd({ listId, autoFocus }: { listId?: string | null; autoFo
             <Bot size={16} />
             {aiBusy ? t('ai.enhancing') : t('ai.enhance')}
           </Button>
+        ) : null}
+        {showFolderPicker && lists.length > 0 ? (
+          <label className="quickadd__folder" title={t('folder.choose')}>
+            <FolderOpen size={15} aria-hidden />
+            <select
+              value={pickedListId}
+              aria-label={t('folder.choose')}
+              onChange={(event) => setPickedListId(event.target.value)}
+            >
+              {lists.map((list) => (
+                <option key={list.id} value={list.id}>
+                  {list.name.includes('.') ? t(list.name) : list.name}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : null}
       </div>
 

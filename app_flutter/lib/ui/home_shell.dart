@@ -709,7 +709,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       setState(() {
         _settings = settings;
         _sync =
-            SyncController(store: widget.store, deviceId: settings.deviceId);
+            SyncController(
+              store: widget.store,
+              deviceId: settings.deviceId,
+              onRateLimitChanged: () => unawaited(_persistCooldown()),
+            );
       });
       // 冷启动也算「回到前台」：先把上次成功同步的时间从本地读回来，再按
       // 同一套门槛决定要不要补一轮——刚同步过就不必再打一遍。
@@ -965,6 +969,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _lastSyncAt = at;
       _cadence.noteLastSuccessAt(at);
       await AppPrefs.loadCheckDiagnostics();
+      // 把上次进程留下的限流冷却灌回去：应用被杀掉重开也不立刻再撞 503。
+      final cooldownUntil = AppPrefs.syncCooldownUntil;
+      final streak = AppPrefs.syncRateLimitStreak;
+      if (cooldownUntil != null || streak > 0) {
+        _sync?.restoreRateLimit(until: cooldownUntil, streak: streak);
+      }
       _cadence.noteLastCheck(
         AppPrefs.lastCheckAt,
         parseSyncCheckResult(AppPrefs.lastCheckResult),
@@ -994,6 +1004,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 冷却的那一份状态只有 [SyncController] 持有（30 分钟）。这里以前另有一份
   /// 5 分钟的时间戳，和 controller 各算各的：503 被包成 StateError 时，这一份
   /// 根本不知道要冷静，下一轮轮询立刻又撞上去。
+  /// 把当前限流冷却写进偏好：进程被杀掉、应用重开之后仍然生效。
+  Future<void> _persistCooldown() async {
+    final controller = _sync;
+    if (controller == null) return;
+    try {
+      await AppPrefs.saveSyncCooldown(
+        controller.cooldownUntil,
+        controller.rateLimitStreak,
+      );
+    } catch (_) {
+      // 偏好写失败只影响「重开后是否继续等」，不影响当前这一轮。
+    }
+  }
+
   bool get _rateLimited => _sync?.coolingDown ?? false;
 
   /// 「限流中，约 X 分钟后再试」：设置页和同步面板共用这一句。

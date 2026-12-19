@@ -375,11 +375,12 @@ class GlassSurface extends StatelessWidget {
   /// 投影颜色（默认用 Material 的那一档）。
   final Color? shadowColor;
 
-  /// 「遮布」磨砂：**没有自定义背景图时**，在底栏后面垫一层模糊 + 半透明底，
-  /// 列表滚到栏底下会被糊掉，而不是硬生生撞在栏上。
+  /// 「遮布」磨砂：底部栏 / 侧栏背后永远垫一层模糊 + 半透明底，列表滚到栏下
+  /// 会被糊掉，而不是和栏里的按钮叠成重影。
   ///
-  /// 用户一旦设置了背景图，这层遮布就要去掉——底栏只留半透明底，让照片透出来
-  /// （那时再叠模糊会把用户挑的图糊成一块，也白白多一层图层）。
+  /// 以前设了背景图就去掉这层遮布，结果卡片透过半透明栏清楚地叠在一起
+  /// （用户报的「底部栏重影」）。现在无论有没有背景图，栏都保留磨砂；背景图
+  /// 仍然能从栏的半透明底色里透出来，只是被虚化了。
   ///
   /// 这个开关只给底部栏 / 侧栏用；卡片和弹窗的磨砂逻辑不变。
   final bool frost;
@@ -390,8 +391,14 @@ class GlassSurface extends StatelessWidget {
     final baseFill = color ?? AppColors.surfaceRaised;
     // 默认状态下栏底是放在列表上面的「白板」：变成半透明，后面的模糊才看得见。
     // 有背景图时不走这一支（那时底色本来就带透明度）。
-    final fill = frost && !bg.effectiveEnabled && baseFill.a >= 1
-        ? baseFill.withValues(alpha: 0.72)
+    // 底栏的底板至少保留 72% 不透明：即使把背景透明度调到很低，栏里的
+    // 图标和文字也不该直接和下方卡片叠成重影。
+    final fill = frost
+        ? baseFill.withValues(
+            alpha: baseFill.a >= 1
+                ? 0.72
+                : (baseFill.a < 0.72 ? 0.72 : baseFill.a),
+          )
         : baseFill;
     final shape = topOnly
         ? BorderRadius.vertical(top: Radius.circular(radius))
@@ -434,9 +441,9 @@ class GlassSurface extends StatelessWidget {
     // 什么时候要叠模糊：
     //  * 普通卡片 / 弹窗（frost=false）：只有在自定义背景图生效时才磨砂，
     //    否则本来就是不透明的面，不需要；
-    //  * 底部栏 / 侧栏（frost=true）：反过来——默认没有背景图时有「遮布」，
-    //    用户设了背景图就去掉，只留半透明底透出照片。
-    final useBlur = frost ? !bg.effectiveEnabled : bg.effectiveEnabled;
+    //  * 底部栏 / 侧栏（frost=true）：永远磨砂。去掉它以后，半透明栏会把
+    //    后面的清单卡片透出来叠成重影——用户要的是「加遮布」。
+    final useBlur = frost ? true : bg.effectiveEnabled;
     if (!useBlur) {
       return SizedBox(height: height, child: ClipRRect(
         borderRadius: shape,

@@ -266,7 +266,7 @@ class _FolderScreenState extends State<FolderScreen> {
         contentBottomPadding(context),
       ),
       children: [
-        _newFolderButton(),
+        _folderToolbar(),
         const SizedBox(height: AppGap.gapMd),
         for (final name in names) _folderSlot(name, groups[name] ?? const []),
       ],
@@ -277,9 +277,7 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   Widget _newFolderButton() {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Material(
+    return Material(
         color: Colors.transparent,
         borderRadius: AppRadius.control,
         child: InkWell(
@@ -315,7 +313,37 @@ class _FolderScreenState extends State<FolderScreen> {
             ),
           ),
         ),
-      ),
+    );
+  }
+
+  /// 顶部工具条：有文件夹打开时出现「全部收起」，右侧始终是新建按钮。
+  Widget _folderToolbar() {
+    return Row(
+      children: [
+        if (_expanded.isNotEmpty) ...[
+          InkWell(
+            key: const Key('folder_collapse_all'),
+            borderRadius: AppRadius.control,
+            onTap: () {
+              Haptics.select();
+              setState(_expanded.clear);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Text(
+                tr('全部收起'),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.inkSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+        const Spacer(),
+        _newFolderButton(),
+      ],
     );
   }
 
@@ -394,7 +422,8 @@ class _FolderScreenState extends State<FolderScreen> {
     final iconId = FolderIcons.resolveIcon(name, widget.icons[name]);
     final open = tasks.where((task) => !task.done).length;
     final overdue = tasks.where((task) => task.isOverdue).length;
-    return Material(
+    return _PressableFolder(
+      child: Material(
       color: Colors.transparent,
       borderRadius: AppRadius.card,
       child: InkWell(
@@ -522,6 +551,7 @@ class _FolderScreenState extends State<FolderScreen> {
             ),
           ),
         ),
+      ),
     );
   }
 
@@ -919,6 +949,44 @@ class _PrimaryButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// 文件夹标题的按压反馈。
+///
+/// 全局主题把 `splashFactory` 设为 [NoSplash]（扁平风格不要水波），但没有水波
+/// 时按住文件夹标题会像「点不动」。这里用轻微的缩放 + 透明度给一个即时反馈。
+class _PressableFolder extends StatefulWidget {
+  const _PressableFolder({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_PressableFolder> createState() => _PressableFolderState();
+}
+
+class _PressableFolderState extends State<_PressableFolder> {
+  bool _down = false;
+
+  void _set(bool value) {
+    if (_down == value || !mounted) return;
+    setState(() => _down = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down ? 0.985 : 1,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: widget.child,
       ),
     );
   }

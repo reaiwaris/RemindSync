@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_mingcute/flutter_mingcute.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -288,7 +289,7 @@ void main() {
       // 手选过的图标优先，不再按名字识别。
       expect(FolderIcons.resolveIcon('超市', 'gift'), 'gift');
       // 未知 id（老数据/手改坏了）不会崩，退回默认图标。
-      expect(FolderIcons.iconFor('no_such_icon'), Icons.folder_rounded);
+      expect(FolderIcons.iconFor('no_such_icon'), MingCuteIcons.folderLine);
     });
 
     testWidgets('新建文件夹：输入「超市」实时识别出购物类图标，重选后保存并持久化',
@@ -330,7 +331,7 @@ void main() {
         of: find.byKey(const Key('folder_icon_超市')),
         matching: find.byType(Icon),
       ));
-      expect(icon.icon, Icons.card_giftcard_rounded);
+      expect(icon.icon, MingCuteIcons.giftLine);
     });
 
     testWidgets('图标选择器里当前生效的图标高亮', (tester) async {
@@ -397,7 +398,7 @@ void main() {
         of: find.byKey(const Key('folder_icon_健身')),
         matching: find.byType(Icon),
       ));
-      expect(icon.icon, Icons.fitness_center_rounded);
+      expect(icon.icon, MingCuteIcons.fitnessLine);
     });
 
     testWidgets('手选过图标的文件夹改名：图标保持原样，不跟着新名字变',

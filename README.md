@@ -26,8 +26,8 @@
 
 | Platform | Stack | Source | Version |
 |---|---|---|---|
-| Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.91 |
-| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.65 |
+| Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.92 |
+| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.66 |
 | iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | Shares the Android code, must be built on macOS |
 
 ---
@@ -38,8 +38,8 @@ All installers are on the [Releases](https://github.com/reaiwaris/RemindSync/rel
 
 | Platform | File |
 |---|---|
-| Android | [`RemindSync-1.86.65-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.65/RemindSync-1.86.65-android.apk) |
-| Windows | [`RemindSync-1.3.91-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.91/RemindSync-1.3.91-win-x64.zip) |
+| Android | [`RemindSync-1.86.66-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.66/RemindSync-1.86.66-android.apk) |
+| Windows | [`RemindSync-1.3.92-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.92/RemindSync-1.3.92-win-x64.zip) |
 
 **In-browser demo** (the desktop interface, data stays in your browser only; reminders use browser notifications): <https://reaiwaris.github.io/RemindSync/remindsync/app/>
 

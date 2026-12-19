@@ -154,6 +154,20 @@ export function SettingsView() {
     setAccentChoice(next);
     setAccent(next);
   };
+  const storedAppearance = useApp((s) => s.storedAppearance);
+  const backgroundInput = useRef<HTMLInputElement>(null);
+  const updateAppearance = (patch: Partial<typeof storedAppearance>) =>
+    void appStore.setAppearance({ ...storedAppearance, ...patch });
+
+  const chooseBackground = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await shrinkImage(file);
+      updateAppearance({ background: dataUrl });
+    } catch {
+      appStore.toast({ messageKey: 'settings.background_failed' });
+    }
+  };
   /**
    * Windows has a system-wide notification switch. When it is off every toast is
    * dropped silently, which looks exactly like a broken reminder — so the state
@@ -334,6 +348,144 @@ export function SettingsView() {
            * feels rather than what it does. The value goes to `<html data-motion>`,
            * where one CSS rule stops every animation in the app at once.
            */}
+          {!appearanceLocked ? (
+            <>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.background')}</span>
+                <span className="settingrow__control">
+                  <input
+                    ref={backgroundInput}
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(event) => {
+                      void chooseBackground(event.target.files?.[0] ?? null);
+                      event.target.value = '';
+                    }}
+                  />
+                  <Button small variant="secondary" onClick={() => backgroundInput.current?.click()}>
+                    <Upload size={14} aria-hidden />
+                    {t('settings.background_choose')}
+                  </Button>
+                  {storedAppearance.background ? (
+                    <Button
+                      small
+                      variant="text"
+                      onClick={() => updateAppearance({ background: '' })}
+                    >
+                      {t('settings.background_remove')}
+                    </Button>
+                  ) : null}
+                </span>
+              </div>
+              {storedAppearance.background ? (
+                <div className="appearance-preview">
+                  <img src={storedAppearance.background} alt="" />
+                </div>
+              ) : null}
+              <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                {t('settings.background_hint')}
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.blur')}</span>
+                <span className="settingrow__control appearance-range">
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={1}
+                    value={storedAppearance.blur}
+                    aria-label={t('settings.blur')}
+                    onChange={(event) => updateAppearance({ blur: Number(event.target.value) })}
+                  />
+                  <span className="dim">{storedAppearance.blur}px</span>
+                </span>
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.card_alpha')}</span>
+                <span className="settingrow__control appearance-range">
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={0.9}
+                    step={0.01}
+                    value={storedAppearance.cardAlpha}
+                    aria-label={t('settings.card_alpha')}
+                    onChange={(event) => updateAppearance({ cardAlpha: Number(event.target.value) })}
+                  />
+                  <span className="dim">{Math.round(storedAppearance.cardAlpha * 100)}%</span>
+                </span>
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.large_alpha')}</span>
+                <span className="settingrow__control appearance-range">
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={0.9}
+                    step={0.01}
+                    value={storedAppearance.largeAlpha}
+                    aria-label={t('settings.large_alpha')}
+                    onChange={(event) => updateAppearance({ largeAlpha: Number(event.target.value) })}
+                  />
+                  <span className="dim">{Math.round(storedAppearance.largeAlpha * 100)}%</span>
+                </span>
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.radius')}</span>
+                <span className="settingrow__control appearance-range">
+                  <input
+                    type="range"
+                    min={6}
+                    max={24}
+                    step={1}
+                    value={storedAppearance.radius}
+                    aria-label={t('settings.radius')}
+                    onChange={(event) => updateAppearance({ radius: Number(event.target.value) })}
+                  />
+                  <span className="dim">{storedAppearance.radius}px</span>
+                </span>
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.glass')}</span>
+                <span className="settingrow__control">
+                  <Switch
+                    checked={storedAppearance.glass}
+                    label={t('settings.glass')}
+                    onChange={(next) => updateAppearance({ glass: next })}
+                  />
+                </span>
+              </div>
+              <div className="settingrow">
+                <span className="settingrow__label">{t('settings.priority_colors')}</span>
+                <span className="settingrow__control priority-colors">
+                  {(
+                    [
+                      ['priorityHigh', 'task.priority.high'],
+                      ['priorityMedium', 'task.priority.medium'],
+                      ['priorityLow', 'task.priority.low'],
+                      ['priorityNone', 'task.priority.none'],
+                    ] as const
+                  ).map(([key, labelKey]) => (
+                    <label key={key} className="priority-color" title={t(labelKey)}>
+                      <input
+                        type="color"
+                        value={`#${storedAppearance[key]}`}
+                        aria-label={t(labelKey)}
+                        onChange={(event) =>
+                          updateAppearance({
+                            [key]: event.target.value.slice(1).toUpperCase(),
+                          } as Partial<typeof storedAppearance>)
+                        }
+                      />
+                      <span>{t(labelKey)}</span>
+                    </label>
+                  ))}
+                </span>
+              </div>
+            </>
+          ) : null}
+
           <div className="settingrow">
             <span className="settingrow__label">{t('settings.motion')}</span>
             <span className="settingrow__control">
@@ -2318,4 +2470,34 @@ function BackupSection() {
       </div>
     </section>
   );
+}
+
+/** Read an image file, shrink it to a reasonable background size, and return a data URL. */
+function shrinkImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const max = 1920;
+      const scale = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+      const width = Math.max(1, Math.round(image.naturalWidth * scale));
+      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        reject(new Error('canvas unavailable'));
+        return;
+      }
+      context.drawImage(image, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', 0.84));
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('image decode failed'));
+    };
+    image.src = url;
+  });
 }

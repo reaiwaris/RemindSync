@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CalendarCheck,
   CheckCheck,
+  FolderOpen,
   Layers,
   List,
   Menu,
@@ -28,6 +29,7 @@ import { CompletedView, ListsView, TodayView } from './views/TasksViews';
 import { CalendarView, SearchView } from './views/CalendarSearchViews';
 import { SettingsView } from './views/SettingsView';
 import { TrashView } from './views/TrashView';
+import { FoldersView } from './views/FoldersView';
 import { Skeleton } from './components/primitives';
 import { TaskEditor } from './components/TaskEditor';
 import { QuickAdd } from './components/QuickAdd';
@@ -273,6 +275,7 @@ export function App() {
 
   const nav: Array<{ id: ViewName; label: string; icon: JSX.Element }> = [
     { id: 'today', label: t('nav.today'), icon: <CalendarCheck size={20} /> },
+    { id: 'folders', label: t('nav.folders'), icon: <FolderOpen size={20} /> },
     { id: 'lists', label: t('nav.lists'), icon: <List size={20} /> },
     { id: 'calendar', label: t('nav.calendar'), icon: <CalendarDays size={20} /> },
     { id: 'search', label: t('nav.search'), icon: <Search size={20} /> },
@@ -410,6 +413,7 @@ export function App() {
             >
             <div className="workspace__main">
             {view === 'today' ? <TodayView /> : null}
+            {view === 'folders' ? <FoldersView /> : null}
             {view === 'lists' ? <ListsView /> : null}
             {view === 'calendar' ? <CalendarView /> : null}
             {view === 'search' ? <SearchView /> : null}
@@ -488,7 +492,7 @@ export function App() {
       {/* 编辑表单长在内容区右栏里（见 workspace），全局弹窗已经去掉。 */}
       {quickAddOpen ? (
         <Modal title={t('task.quick_add')} onClose={() => appStore.setQuickAdd(false)}>
-          <QuickAdd autoFocus />
+          <QuickAdd autoFocus showFolderPicker />
         </Modal>
       ) : null}
       <Toasts />

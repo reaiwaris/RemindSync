@@ -3429,15 +3429,16 @@ textarea {
   outline-offset: 2px;
 }
 
-/* 右侧的圆角方形对钩：平时是一圈很淡的边，指上去才变深，别抢标题的视觉重量。 */
+/* 左侧的圆角方形对钩：平时是一圈很淡的边，指上去才变深，别抢标题的视觉重量。 */
 .task__check {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-left: var(--space-2);
+  width: 28px;
+  height: 28px;
+  margin-left: 0;
+  margin-right: 2px;
   border: 1.5px solid var(--border-default);
   border-radius: 8px;
   background: transparent;
@@ -3634,17 +3635,17 @@ textarea {
 
 /**
  * 手机上的卡片：左侧一条圆角色条、标题又大又粗、下面是图标 + 时间 + 提醒数。
- * 桌面按同样的比例放大：标题 17px/700，元信息 14px，色条 6px 圆角，右侧方钩 26px。
+ * 桌面按同样的比例放大：标题 17px/700，元信息 14px，色条 6px 圆角，左侧方钩 28px。
  */
 .task {
-  /* 上下 12、左 16+6（给色条让位）、右 16：整卡 68 高，落在 8pt 节奏上。 */
-  padding: 12px var(--space-4) 12px calc(var(--space-4) + 6px);
+  /* 上下 12、左 16（方钩 28 + 间隙 12）、右 16：整卡 68 高，落在 8pt 节奏上。 */
+  padding: 12px var(--space-4) 12px var(--space-4);
 }
 
 .task__priority {
   width: 6px;
   border-radius: 3px;
-  left: 8px;
+  left: 46px;
   top: 12px;
   bottom: 12px;
   height: auto;
@@ -4797,4 +4798,264 @@ textarea {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.1px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Folders (desktop / web)                                             */
+/* ------------------------------------------------------------------ */
+
+.folders__bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.folders__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.folders__sub {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+}
+.folders__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.folder-card {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  transition: border-color var(--duration-hover) var(--ease-standard), box-shadow var(--duration-hover) var(--ease-standard);
+}
+.folder-card:hover,
+.folder-card[data-open='true'] {
+  border-color: var(--border-default);
+}
+.folder-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 10px 8px 14px;
+}
+.folder-card__toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.folder-card__icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  transition: transform 160ms var(--ease-spring), background-color var(--duration-hover) var(--ease-standard);
+}
+.folder-card__toggle:hover .folder-card__icon {
+  transform: translateY(-1px);
+}
+.folder-card__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.folder-card__text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.folder-card__text span {
+  font-size: var(--fs-micro);
+  color: var(--text-tertiary);
+}
+.folder-card__chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  transition: transform var(--duration-hover) var(--ease-standard);
+}
+.folder-card__chevron.is-open {
+  transform: rotate(180deg);
+}
+.folder-card__tools {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  opacity: 0.5;
+  transition: opacity var(--duration-hover) var(--ease-standard);
+}
+.folder-card:hover .folder-card__tools,
+.folder-card:focus-within .folder-card__tools {
+  opacity: 1;
+}
+.folder-card__tool {
+  width: 32px;
+  height: 32px;
+  color: var(--text-secondary);
+}
+.folder-card__tool--danger:hover {
+  color: var(--danger, #e5484d);
+}
+.folder-card__bodywrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-standard);
+}
+.folder-card__bodywrap.is-open {
+  grid-template-rows: 1fr;
+}
+.folder-card__bodyinner {
+  overflow: hidden;
+}
+.folder-card__body {
+  margin: 2px 14px 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--border-soft);
+}
+.folder-card__tasks {
+  gap: 8px;
+}
+.folder-card__empty {
+  padding: 4px 0 10px;
+  color: var(--text-tertiary);
+  font-size: var(--fs-caption);
+}
+.folder-add {
+  width: 100%;
+  height: 36px;
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-standard), color var(--duration-hover) var(--ease-standard);
+}
+.folder-add:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.folder-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 6px;
+}
+.folder-icons__item {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) var(--ease-standard), color var(--duration-hover) var(--ease-standard), border-color var(--duration-hover) var(--ease-standard);
+}
+.folder-icons__item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.folder-icons__item.is-chosen {
+  border-color: var(--text-primary);
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+.quickadd__folder {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.quickadd__folder select {
+  height: 32px;
+  max-width: 150px;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--fs-caption);
+}
+@media (max-width: 720px) {
+  .folders__bar {
+    flex-direction: column;
+  }
+  .folder-card__tools {
+    opacity: 1;
+  }
+  .quickadd__folder select {
+    max-width: 110px;
+  }
+}
+
+.appearance-preview {
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--bg-hover);
+}
+.appearance-preview img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+}
+.appearance-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.appearance-range input[type='range'] {
+  width: 180px;
+  accent-color: var(--text-primary);
+}
+.priority-colors {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.priority-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+}
+.priority-color input[type='color'] {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: transparent;
 }

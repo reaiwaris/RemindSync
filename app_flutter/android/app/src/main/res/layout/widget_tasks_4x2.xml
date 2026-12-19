@@ -13,6 +13,7 @@
     android:paddingBottom="4dp">
 
     <LinearLayout
+        android:id="@+id/hero_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="2dp"
@@ -142,6 +143,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/row1_card"
         android:layout_marginTop="10dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -71,6 +71,7 @@ class SyncController {
     required this.store,
     required this.deviceId,
     this.client,
+    this.onRateLimitChanged,
   });
 
   /// The store the engine reads and writes through.
@@ -87,6 +88,9 @@ class SyncController {
   /// 谁也插不进假客户端。现在可以：[checkManifestMark] 用它，测试就能用
   /// `MockClient` 断言「冷启动 + 目录留空」时到底打了哪个 URL。
   final http.Client? client;
+
+  /// 限流冷却变化时通知上层落盘；没有回调（测试）也不影响行为。
+  final void Function()? onRateLimitChanged;
 
   /// 整个 controller 共用的客户端：连接可以复用，测试也能换掉。
   ///
@@ -515,7 +519,10 @@ class SyncController {
       final outcome = await first.syncOnce();
       final written = first.lastWrittenManifestMark;
       if (written != null) _lastManifestMark = written;
-      if (outcome.ok) _rateLimitStreak = 0;
+      if (outcome.ok) {
+        _rateLimitStreak = 0;
+        onRateLimitChanged?.call();
+      }
       if (!outcome.ok) _lastCreateWarning = outcome.message;
     } on Object catch (error) {
       // vault 已经建好、12 词已经在手上：这里失败只是「第一轮上传没成功」，
@@ -1091,6 +1098,22 @@ class SyncController {
   String get cooldownMessage =>
       tr('限流中，约 {n} 分钟后再试', args: {'n': '${cooldownMinutes ?? 1}'});
 
+  /// 冷却截止时间（给上层持久化用）。
+  DateTime? get cooldownUntil => _cooldownUntil;
+
+  /// 连续限流次数（给上层持久化用）。
+  int get rateLimitStreak => _rateLimitStreak;
+
+  /// 冷启动时把落盘的冷却 / 退避次数灌回来。
+  void restoreRateLimit({DateTime? until, int streak = 0}) {
+    if (until != null && until.isAfter(DateTime.now())) {
+      _cooldownUntil = until;
+    }
+    if (streak > _rateLimitStreak) {
+      _rateLimitStreak = streak > 8 ? 8 : streak;
+    }
+  }
+
   /// 从别处（例如抛成 StateError 的 503）发现限流时，也进入同一段冷却。
   ///
   /// 连续撞上限流会指数延长：30 → 60 → 120 分钟（封顶 2 小时）。服务器在
@@ -1106,6 +1129,7 @@ class SyncController {
     if (wait > cap) wait = cap;
     if (retryAfter != null && retryAfter > wait) wait = retryAfter;
     _cooldownUntil = DateTime.now().add(wait);
+    onRateLimitChanged?.call();
   }
 
   /// 这段文字是不是网盘在说「请求太频繁」。
