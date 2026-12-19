@@ -125,8 +125,7 @@ function EditorSheet({
     () => appStore.entitlementStatus.canStrongReminder,
     [license, trialStartedAt, now],
   );
-  const lists = useApp((s) => s.lists);
-  const [listId, setListId] = useState(task.listId);
+  const listId = task.listId;
   const [customReminder, setCustomReminder] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -256,20 +255,6 @@ function EditorSheet({
 
       {/* These were native <select> elements, which render as a grey system dialog
           on Android and Windows alike. They now open the app's own sheet. */}
-      {lists.length > 0 ? (
-        <Field label={t('task.field.folder')}>
-          <Picker
-            value={listId}
-            label={t('task.field.folder')}
-            onChange={(next) => setListId(next)}
-            options={lists.map((list) => ({
-              value: list.id,
-              label: list.name.includes('.') ? t(list.name) : list.name,
-            }))}
-          />
-        </Field>
-      ) : null}
-
       <div className="fieldrow">
         <Field label={t('task.field.priority')}>
           <Picker

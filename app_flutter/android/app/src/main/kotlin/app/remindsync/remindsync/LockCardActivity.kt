@@ -36,7 +36,7 @@ import android.widget.TextView
  * ## 什么时候来、什么时候走
  *
  * 都由 [LockCardService] 决定（它听着亮屏 / 解锁）：这里只负责把
- * [LockCardNotifier.rowsOf] 算好的那两行画出来。
+ * [LockCardNotifier.rowsOf] 算好的那几行画出来。
  *
  * 没有待办时页面直接不显示——这是页面方案相对小组件的最大好处。
  */
@@ -173,12 +173,20 @@ class LockCardActivity : Activity() {
     private fun swipeThreshold(): Int = dp(48)
 
     private fun bind(view: View, rows: List<LockCardNotifier.CardRow>, ink: Int) {
-        val ids = intArrayOf(R.id.lock_row1, R.id.lock_row2)
-        val bars = intArrayOf(R.id.lock1_bar, R.id.lock2_bar)
-        val titles = intArrayOf(R.id.lock1_title, R.id.lock2_title)
-        val times = intArrayOf(R.id.lock1_time, R.id.lock2_time)
+        val ids = intArrayOf(
+            R.id.lock_row1, R.id.lock_row2, R.id.lock_row3, R.id.lock_row4, R.id.lock_row5,
+        )
+        val bars = intArrayOf(
+            R.id.lock1_bar, R.id.lock2_bar, R.id.lock3_bar, R.id.lock4_bar, R.id.lock5_bar,
+        )
+        val titles = intArrayOf(
+            R.id.lock1_title, R.id.lock2_title, R.id.lock3_title, R.id.lock4_title, R.id.lock5_title,
+        )
+        val times = intArrayOf(
+            R.id.lock1_time, R.id.lock2_time, R.id.lock3_time, R.id.lock4_time, R.id.lock5_time,
+        )
 
-        for (index in 0..1) {
+        for (index in ids.indices) {
             val rowView = view.findViewById<View>(ids[index])
             val row = rows.getOrNull(index)
             if (row == null) {

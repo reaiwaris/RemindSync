@@ -14,17 +14,11 @@ class TaskDetailSheet extends StatelessWidget {
   const TaskDetailSheet({
     super.key,
     required this.task,
-    required this.lists,
-    this.folderIcons = const <String, String>{},
     this.onDelete,
     this.onSave,
   });
 
   final TaskItem task;
-  final List<String> lists;
-
-  /// 文件夹名 → 手动选的图标 id（文件夹选择器里画图标用）。
-  final Map<String, String> folderIcons;
   final ValueChanged<DeleteScope>? onDelete;
   final ValueChanged<TaskItem>? onSave;
 
@@ -33,8 +27,6 @@ class TaskDetailSheet extends StatelessWidget {
     return TaskEditorSheet(
       key: ValueKey<String>('edit-${task.id}'),
       task: task,
-      lists: lists,
-      folderIcons: folderIcons,
       onSave: onSave,
       onDelete: onDelete,
     );

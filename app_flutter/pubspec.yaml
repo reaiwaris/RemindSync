@@ -1,7 +1,7 @@
 name: remindsync
 description: RemindSync 鈥?encrypted reminders, mirrored to your own WebDAV drive.
 publish_to: 'none'
-version: 1.86.66+1950
+version: 1.86.67+1951
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -49,7 +49,6 @@ dependencies:
   archive: ^4.7.1
   # Web: browser APIs without dart:html (opening links in a new tab).
   web: ^1.1.2
-  flutter_mingcute: ^2.9.72
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4

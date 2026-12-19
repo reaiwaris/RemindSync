@@ -36,6 +36,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             TaskWidget1x4::class.java to R.layout.widget_tasks_1x4,
             TaskWidget2x2::class.java to R.layout.widget_tasks_2x2,
             TaskWidget4x2::class.java to R.layout.widget_tasks_4x2,
+            TaskWidget4x4::class.java to R.layout.widget_tasks_4x4,
         )
 
         /** Flutter 写好快照之后调一下，桌面上所有实例立刻重画。 */
@@ -56,6 +57,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             is TaskWidget1x4 -> R.layout.widget_tasks_1x4
             is TaskWidget2x2 -> R.layout.widget_tasks_2x2
             is TaskWidget4x2 -> R.layout.widget_tasks_4x2
+            is TaskWidget4x4 -> R.layout.widget_tasks_4x4
             else -> null
         }
 
@@ -100,6 +102,20 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                     for ((index, prefix) in prefixes.withIndex()) {
                         val row = rows.optJSONObject(index)
                         val container = rowContainerId(index)
+                        if (row == null) {
+                            views.setViewVisibility(container, View.GONE)
+                        } else {
+                            views.setViewVisibility(container, View.VISIBLE)
+                            fillCard(views, prefix, row)
+                        }
+                    }
+                } else if (layout == R.layout.widget_tasks_4x4) {
+                    // 4×4：最近一件 + 接下来三件；没有数据就把空行藏掉。
+                    val rows = snapshot.optJSONArray("rows") ?: JSONArray()
+                    val prefixes = arrayOf("row1", "row2", "row3")
+                    for ((index, prefix) in prefixes.withIndex()) {
+                        val container = rowContainerId(index)
+                        val row = if (hero == null) null else rows.optJSONObject(index)
                         if (row == null) {
                             views.setViewVisibility(container, View.GONE)
                         } else {
@@ -165,10 +181,13 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             layout: Int,
             style: WidgetStyle,
         ) {
-            val small = layout == R.layout.widget_tasks_1x4 || layout == R.layout.widget_tasks_4x2
+            val small = layout == R.layout.widget_tasks_1x4 || layout == R.layout.widget_tasks_4x2 || layout == R.layout.widget_tasks_4x4
             val cards = when (layout) {
                 R.layout.widget_tasks_1x4 -> intArrayOf(R.id.hero_card)
                 R.layout.widget_tasks_4x2 -> intArrayOf(R.id.hero_card, R.id.row1_card)
+                R.layout.widget_tasks_4x4 -> intArrayOf(
+                    R.id.hero_card, R.id.row1_card, R.id.row2_card, R.id.row3_card,
+                )
                 R.layout.widget_tasks_2x2 -> intArrayOf(
                     R.id.hero,
                     R.id.stat_overdue_card,
@@ -256,6 +275,17 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                     dimIds = intArrayOf(
                         R.id.hero_meta, R.id.hero_count, R.id.hero_list,
                         R.id.row1_meta, R.id.row1_count, R.id.row1_list,
+                    )
+                }
+                R.layout.widget_tasks_4x4 -> {
+                    titleIds = intArrayOf(
+                        R.id.hero_title, R.id.row1_title, R.id.row2_title, R.id.row3_title,
+                    )
+                    dimIds = intArrayOf(
+                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
+                        R.id.row1_meta, R.id.row1_count, R.id.row1_list,
+                        R.id.row2_meta, R.id.row2_count, R.id.row2_list,
+                        R.id.row3_meta, R.id.row3_count, R.id.row3_list,
                     )
                 }
                 R.layout.widget_tasks_2x2 -> {
@@ -519,4 +549,6 @@ class TaskWidget1x4 : TaskWidgetProvider()
 class TaskWidget2x2 : TaskWidgetProvider()
 
 class TaskWidget4x2 : TaskWidgetProvider()
+
+class TaskWidget4x4 : TaskWidgetProvider()
 

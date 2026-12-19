@@ -29,4 +29,4 @@
  *          and the reminder picker reflects what is actually set
  *   1.3.91 AI drafts with no title are dropped, like the phone already did
  */
-export const APP_VERSION = '1.3.92';
+export const APP_VERSION = '1.3.93';

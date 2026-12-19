@@ -121,28 +121,28 @@
 }
 
 [data-theme='dark'] {
-  --bg-base: #0b0b0a;
-  --bg-surface: #151513;
-  --bg-elevated: #1b1b19;
-  --bg-hover: #212120;
-  --bg-active: #2a2a28;
+  --bg-base: #0f1115;
+  --bg-surface: #161a21;
+  --bg-elevated: #1c222b;
+  --bg-hover: #212a35;
+  --bg-active: #293441;
   /* 暗色下「选中」要比轨道更亮，否则那颗药丸看起来像被按下去的洞。 */
-  --bg-selected: #2e2e2b;
+  --bg-selected: #223047;
   --bg-overlay: rgba(0, 0, 0, 0.7);
   /* 深色下表单控件统一到这个值（等于 --bg-surface），和时间/日期下拉的
      弹出层一致；浅色值在上面，保持不变。 */
-  --control-bg: #151513;
+  --control-bg: #161a21;
   /* 让原生日期/时间选择器、滚动条也跟着深色走，而不是白底弹窗。 */
   color-scheme: dark;
-  --text-primary: #f4f4f1;
-  --text-secondary: #a6a6a1;
-  --text-tertiary: #7a7a75;
-  --text-inverse: #0b0b0a;
-  --border-subtle: #262624;
-  --border-default: #3a3a37;
-  --border-strong: #f4f4f1;
-  --accent-bg: #f4f4f1;
-  --accent-fg: #0b0b0a;
+  --text-primary: #f2f5f9;
+  --text-secondary: #aab3c0;
+  --text-tertiary: #7e8896;
+  --text-inverse: #0f1115;
+  --border-subtle: #232b36;
+  --border-default: #343e4c;
+  --border-strong: #eef2f7;
+  --accent-bg: #f2f5f9;
+  --accent-fg: #0f1115;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -196,6 +196,19 @@
   --accent-bg: #f4f4f1;
   --accent-fg: #0b0b0a;
   --bg-selected: #2e2e2b;
+}
+
+
+[data-accent='azure'] {
+  --accent-bg: #3f6fe5;
+  --accent-fg: #ffffff;
+  --bg-selected: #e4edff;
+}
+
+[data-theme='dark'][data-accent='azure'] {
+  --accent-bg: #8fb3ff;
+  --accent-fg: #0b1320;
+  --bg-selected: #1d2c45;
 }
 
 [data-accent='graphite'] {

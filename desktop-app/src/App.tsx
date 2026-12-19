@@ -9,7 +9,6 @@ import {
   CalendarDays,
   CalendarCheck,
   CheckCheck,
-  FolderOpen,
   Layers,
   List,
   Menu,
@@ -29,7 +28,6 @@ import { CompletedView, ListsView, TodayView } from './views/TasksViews';
 import { CalendarView, SearchView } from './views/CalendarSearchViews';
 import { SettingsView } from './views/SettingsView';
 import { TrashView } from './views/TrashView';
-import { FoldersView } from './views/FoldersView';
 import { Skeleton } from './components/primitives';
 import { TaskEditor } from './components/TaskEditor';
 import { QuickAdd } from './components/QuickAdd';
@@ -38,7 +36,7 @@ import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitive
 import { formatDate } from './core/time';
 import { notificationPermission, notificationSupported, registerServiceWorker } from './core/reminders';
 import { desktopAvailable, onDesktopCommand, reportDesktopStartup } from './desktop';
-import { applyAccent, readAccent } from './core/accent';
+import { applyAccent, DEFAULT_ACCENT, readAccent } from './core/accent';
 import { playSound, type SoundMode } from './audio';
 import { isNativeApp, onAndroidBackButton, onNativeNotificationTap } from './native';
 import { APP_VERSION } from './version';
@@ -111,7 +109,7 @@ export function App() {
    * 试用到期后界面回到默认观感，但选择本身不会丢，激活后自动回来。
    */
   useEffect(() => {
-    applyAccent(appearanceAllowed ? readAccent() : 'mono');
+    applyAccent(appearanceAllowed ? readAccent() : DEFAULT_ACCENT);
   }, [appearanceAllowed]);
 
   useEffect(() => {
@@ -275,7 +273,6 @@ export function App() {
 
   const nav: Array<{ id: ViewName; label: string; icon: JSX.Element }> = [
     { id: 'today', label: t('nav.today'), icon: <CalendarCheck size={20} /> },
-    { id: 'folders', label: t('nav.folders'), icon: <FolderOpen size={20} /> },
     { id: 'lists', label: t('nav.lists'), icon: <List size={20} /> },
     { id: 'calendar', label: t('nav.calendar'), icon: <CalendarDays size={20} /> },
     { id: 'search', label: t('nav.search'), icon: <Search size={20} /> },
@@ -380,6 +377,7 @@ export function App() {
                 </IconButton>
               </span>
               <IconButton
+                className="iconbtn iconbtn--primary"
                 label={t('a11y.add_task')}
                 data-tour="quick-add"
                 onClick={() => appStore.setQuickAdd(true)}
@@ -413,7 +411,6 @@ export function App() {
             >
             <div className="workspace__main">
             {view === 'today' ? <TodayView /> : null}
-            {view === 'folders' ? <FoldersView /> : null}
             {view === 'lists' ? <ListsView /> : null}
             {view === 'calendar' ? <CalendarView /> : null}
             {view === 'search' ? <SearchView /> : null}
@@ -492,7 +489,7 @@ export function App() {
       {/* 编辑表单长在内容区右栏里（见 workspace），全局弹窗已经去掉。 */}
       {quickAddOpen ? (
         <Modal title={t('task.quick_add')} onClose={() => appStore.setQuickAdd(false)}>
-          <QuickAdd autoFocus showFolderPicker />
+          <QuickAdd autoFocus />
         </Modal>
       ) : null}
       <Toasts />

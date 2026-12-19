@@ -42,7 +42,6 @@ void main() {
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
-    AppPrefs.tapToComplete = false;
     // 整体风格也是全局静态值：上一组用例选过「复古」会漏进来。
     AppThemeStylePreference.selected = AppThemeStyle.classic;
     AppColors.applyThemeStyle(AppThemeStyle.classic);
@@ -71,7 +70,6 @@ void main() {
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
     AppPrefs.hapticsEnabled = true;
     AppPrefs.weekStartsOnMonday = true;
-    AppPrefs.tapToComplete = false;
     AppThemeStylePreference.selected = AppThemeStyle.classic;
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     StrongVibrationPreference.selected = StrongVibrationPatterns.fallback;
@@ -133,7 +131,7 @@ void main() {
       '圆角',
       '优先级颜色',
       // 震动节奏已经挪到「设置 → 通知」，这里不再有一份。
-      '锁屏待办',
+      '锁屏清单',
       '每周从哪天开始',
     ]) {
       expect(find.text(title), findsWidgets, reason: '缺少盒子「$title」');
@@ -233,21 +231,21 @@ void main() {
     expect(find.text('震动节奏'), findsNothing);
   });
 
-  group('锁屏待办', () {
+  group('锁屏清单', () {
     testWidgets('开关和提前小时数都在，缺一不可', (tester) async {
       usePhoneViewport(tester);
       await tester.pumpWidget(buildAppearancePage());
       await tester.pumpAndSettle();
 
-      expect(find.text('锁屏待办'), findsOneWidget);
-      expect(find.text('有新安排进入提前量时，点亮屏幕提示一次'), findsOneWidget);
+      expect(find.text('锁屏清单'), findsOneWidget);
+      expect(find.text('点亮锁屏时，把接下来最多五条待办一起列出来'), findsOneWidget);
       expect(find.text('提前多久显示'), findsOneWidget);
       // 几档提前量都在。
       for (final hours in LockCardPreference.hoursOptions) {
         expect(find.text('$hours 小时'), findsOneWidget, reason: '缺少「$hours 小时」这一档');
       }
       // 同一条只提示一次：这是修掉「每次锁屏都被盖住」之后的行为。
-      expect(find.text('窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用'), findsOneWidget);
+      expect(find.text('窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用'), findsOneWidget);
     });
 
     testWidgets('写清楚还差哪两个前提，并且能一键去授权', (tester) async {
@@ -422,27 +420,6 @@ void main() {
     });
   });
 
-  testWidgets('「点击卡片完成」默认关，打开后存储值跟着变', (tester) async {
-    usePhoneViewport(tester);
-    await tester.pumpWidget(buildAppearancePage());
-    await tester.pumpAndSettle();
-
-    expect(AppPrefs.tapToComplete, isFalse);
-    final row = find.text('点击卡片完成');
-    expect(row, findsOneWidget);
-    final toggle = find.descendant(
-      of: find.ancestor(of: row, matching: find.byType(Row)).first,
-      matching: find.byType(Switch),
-    );
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-
-    expect(AppPrefs.tapToComplete, isTrue);
-    expect(await _storedTapToComplete(), '1');
-
-    // 复原，免得影响别的测试。
-    await AppPrefs.setTapToComplete(false);
-  });
 }
 
 /// 从存储里读回主题风格（模拟重启后 [AppThemeStylePreference.load] 拿到的值）。
@@ -450,8 +427,5 @@ Future<String?> _storedThemeStyle() async {
   final raw = await PrefsBackend.read(AppThemeStylePreference.key);
   return raw;
 }
-
-/// 从存储里读回「点击卡片完成」。
-Future<String?> _storedTapToComplete() => PrefsBackend.read('tap_to_complete');
 
 void _noop() {}

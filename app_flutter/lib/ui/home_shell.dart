@@ -28,14 +28,12 @@ import '../sync/sync_controller.dart';
 import '../sync/sync_engine.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_settings.dart';
-import '../model/folders.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
 import 'adaptive.dart';
 import 'background.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
-import 'folder_screen.dart';
 import 'group_header.dart';
 import 'lists_and_calendar.dart';
 import 'license_nudge_button.dart';
@@ -108,12 +106,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ///
   /// 第一次启动库里只有「上手」一个清单，所以这里不能预先塞「收件箱/工作/
   /// 个人/订阅」——那会让用户看到四个从没建过的清单。
-  List<String> _lists = [tr('全部')];
 
   /// 文件夹（清单）手动选过的图标：名字 → 图标 id。没有的就按名字自动识别。
   ///
   /// 图标只存在本机，不参与同步；同步里还是只有文件夹名字。
-  Map<String, String> _folderIcons = <String, String>{};
 
   /// 界面上的任务一开始是空的：库里有什么就显示什么。
   ///
@@ -298,7 +294,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final task = TaskItem(
       id: '${now.microsecondsSinceEpoch}',
       title: title,
-      listName: _defaultFolder,
       notes: _clipboardNote.isEmpty ? null : _clipboardNote,
       dueAt: due,
       createdAt: now,
@@ -595,13 +590,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _startup() async {
     // 先清掉超过一天的回收站条目：不占空间，也不让同步层反复搬它们。
     await widget.store.purgeTrash();
-    // 默认文件夹：全新安装的库里先把它建出来，新任务才有地方落；
-    // 已有库里它一直在（默认文件夹不允许被删）。
-    try {
-      await widget.store.ensureDefaultFolder();
-    } catch (error) {
-      debugPrint('ensure default folder failed: $error');
-    }
     await _reload();
     unawaited(WidgetBridge.sync(_tasks));
     // 锁屏上那张待办卡片：应用刚启动，这一次推过去会把「用户划掉过」的
@@ -1068,15 +1056,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         for (final task in loaded)
           if (seen.add(task.id)) task,
       ];
-      final lists = await widget.store.loadLists();
-      final icons = await widget.store.loadListIcons();
       if (!mounted) return;
       setState(() {
         if (authoritative || stored.isNotEmpty) _setTasks(stored);
-        // 库里有几个清单就显示几个（外面加固定的一档「全部」）。空库时
-        // 不能退回四个预置清单——交付版本首次安装只有「上手」这一条。
-        _lists = [tr('全部'), ...lists];
-        _folderIcons = icons;
         _loading = false;
       });
     } catch (error) {
@@ -1116,8 +1098,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       }
     });
     try {
-      // 重复规则会让任务住进同名清单，保存时把清单补出来。
-      await _ensureList(task.listName);
       await widget.store.upsert(task);
       await ReminderService.cancel(task.id);
 
@@ -1178,40 +1158,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  String get _title {
-    switch (_tab) {
-      case 1:
-        return tr('tab.calendar');
-      case 2:
-        return tr('文件夹');
-      default:
-        return tr('tab.today');
-    }
-  }
+  String get _title => _tab == 1 ? tr('tab.calendar') : tr('tab.today');
 
-  /// 标题下面那行：文件夹页说一句怎么用，其它页是日期。
-  String get _headerSubtitle =>
-      _tab == 2 ? tr('点开文件夹看里面的任务') : _dateLabel;
+  /// 标题下面那行：日历页说一句怎么用，其它页是日期。
+  String get _headerSubtitle => _dateLabel;
 
-  /// 新任务默认落到哪个文件夹。库里没有这一行时，保存任务会顺手把它补出来
-  /// （见 [_ensureList]）。
-  String get _defaultFolder => kDefaultFolderName;
-
-  /// 切页。文件夹页第一次打开时再确认一次默认文件夹在（首次安装的库）。
+  /// 切页。
   void _selectTab(int index) {
     Haptics.select();
     setState(() => _tab = index);
-    if (index == 2) unawaited(_ensureDefaultFolder());
-  }
-
-  /// 确保默认文件夹存在；这次如果补了/恢复了，就重新读一次库。
-  Future<void> _ensureDefaultFolder() async {
-    try {
-      final changed = await widget.store.ensureDefaultFolder();
-      if (changed && mounted) await _reload();
-    } catch (error) {
-      debugPrint('ensure default folder failed: $error');
-    }
   }
 
   String get _dateLabel {
@@ -1470,60 +1425,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _tasksNotifier.value = next;
   }
 
-  /// 确保清单存在；重复规则带来的同名清单在这里被建出来。
-  Future<void> _ensureList(String? name) async {
-    if (name == null || name.trim().isEmpty) return;
-    if (_lists.contains(name)) return;
-    try {
-      final created = await widget.store.addList(name);
-      if (!created || !mounted) return;
-      setState(() => _lists = [tr('全部'), ..._lists.skip(1), name]);
-    } catch (error) {
-      debugPrint('create list failed: $error');
-    }
-  }
-
-  /// 文件夹页：展示用的一份壳，增删改都落库后重新读一次。
-  ///
-  /// 图标只存本机，改图标不推同步；建/改/删文件夹仍然走原来的清单同步。
-  Widget _folderPage() {
-    return FolderScreen(
-      tasks: _tasks,
-      folders: _lists.skip(1).toList(),
-      icons: _folderIcons,
-      onAddFolder: (name, iconId) async {
-        final added = await widget.store.addList(name);
-        if (added && iconId != null) {
-          await widget.store.setListIcon(name, iconId);
-        }
-        if (added) {
-          await _reload();
-          _schedulePush();
-        }
-        return added;
-      },
-      onRenameFolder: (from, to) async {
-        await widget.store.renameList(from, to);
-        await _reload();
-        _schedulePush();
-      },
-      onSetFolderIcon: (name, iconId) async {
-        await widget.store.setListIcon(name, iconId);
-        await _reload();
-      },
-      onDeleteFolder: (name) async {
-        await widget.store.deleteList(name);
-        await _reload();
-        _schedulePush();
-      },
-      onAddTask: (folderName) => _openEditor(null, null, folderName),
-      onComplete: _complete,
-      onDeleteTask: _delete,
-      onEditTask: _openEditor,
-      onRefresh: _refreshFromDrive,
-    );
-  }
-
   /// Fire-and-forget a future without tripping the unawaited-future lint.
   void void_apply(Future<void> future) {
     future
@@ -1538,15 +1439,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ///
   /// [day] 是日历上正在看的那一天：从日历里点「添加」时，新任务的默认时间就是
   /// 那天上午 10 点，而不是「现在」。
-  void _openEditor([TaskItem? task, DateTime? day, String? folder]) {
+  void _openEditor([TaskItem? task, DateTime? day]) {
     Haptics.select();
     final isNew = task == null;
     final target = task ??
         TaskItem(
           id: 'new-${DateTime.now().microsecondsSinceEpoch}',
           title: '',
-          // 从某个文件夹里点「添加」：新任务直接落进这个文件夹。
-          listName: folder,
           dueAt: _defaultDueAt(day),
         );
     // 新任务都走**原来那张纸**（「一句话建一条」）：写一句、说一句，或者从
@@ -1555,8 +1454,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       showQuickAdd(
         context,
         draft: target,
-        lists: _lists.skip(1).toList(),
-        folderIcons: _folderIcons,
         onSave: (saved) => void_apply(_persist(saved)),
         onAiDrafts: _persistAiDrafts,
       );
@@ -1566,8 +1463,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       context,
       builder: (context) => TaskDetailSheet(
         task: target,
-        lists: _lists.skip(1).toList(),
-        folderIcons: _folderIcons,
         onSave: (saved) => void_apply(_persist(saved)),
         onDelete: (scope) {
           // The confirmation dialog already gave the buzz. Let the card
@@ -1588,7 +1483,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 把验收过的草稿一条条落库，提醒也各自排上。返回真正写进去的那些。
   Future<List<TaskItem>> _persistAiDrafts(List<AiTaskDraft> drafts) async {
     final now = DateTime.now();
-    final defaultList = _defaultFolder;
     final created = <TaskItem>[];
     var seq = 0;
     for (final draft in drafts) {
@@ -1601,7 +1495,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final task = TaskItem(
         id: 'ai-${now.microsecondsSinceEpoch}-${seq++}',
         title: title,
-        listName: defaultList,
         dueAt: draft.dueAt,
         dueEnd: draft.dueEnd,
         priority: draft.priority,
@@ -1825,11 +1718,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _openTrash() async {
     Haptics.select();
     final tasks = await widget.store.loadTrash();
-    final lists = await widget.store.loadTrashLists();
     if (!mounted) return;
     final entries = <TrashEntry>[
       for (final task in tasks) TrashEntry.task(task),
-      for (final list in lists) TrashEntry.list(list.name, list.deletedAt),
     ]..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     if (entries.isEmpty) {
       showToast(context, tr('最近删除是空的'));
@@ -1841,10 +1732,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           entries: entries,
           onRestore: (task) {
             void_apply(widget.store.restoreTask(task.id));
-            _schedulePush();
-          },
-          onRestoreList: (name) {
-            void_apply(widget.store.restoreList(name));
             _schedulePush();
           },
           onPurgeAll: () async {
@@ -1950,24 +1837,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             },
             onSave: _saveSettings,
             onReplayGuide: _replayGuide,
-            lists: _lists.skip(1).toList(),
-            onAddList: (name) async {
-              final added = await widget.store.addList(name);
-              await _reload();
-              // 清单也是要同步的东西：建完立刻推，别等下一轮轮询。
-              _schedulePush();
-              return added;
-            },
-            onRenameList: (from, to) async {
-              await widget.store.renameList(from, to);
-              await _reload();
-              _schedulePush();
-            },
-            onDeleteList: (name) async {
-              await widget.store.deleteList(name);
-              await _reload();
-              _schedulePush();
-            },
             onSync: (settings) async {
               // The form may hold edits that were never saved; sync what the user is
               // looking at, then persist it so the two cannot disagree.
@@ -2011,11 +1880,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               for (final task in _tasks) {
                 await widget.store.delete(task.id);
                 ReminderService.cancel(task.id);
-              }
-              // 清单也要一起清：只删任务会剩下一堆空清单，用户会觉得「清空了怎么还有东西」。
-              for (final name in _lists.toList()) {
-                if (name == tr('全部')) continue;
-                await widget.store.deleteList(name);
               }
               // 清空完要让空结果**真的**盖掉界面上的列表。
               // 普通的 _reload 遇到「库里是空的」会留着当前列表不动（怕把界面
@@ -2325,7 +2189,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 文件夹 tab 上换成文件夹页。
   Widget _listsPane() {
     if (_loading) return const _Loading();
-    if (_tab == 2) return _folderPage();
     if (_tab == 1) {
       // 只画月历：当天清单在右栏，两块面板共用一份「看的是哪一天」。
       return CalendarScreen(
@@ -2369,8 +2232,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       children: [
         _Header(
           embedded: true,
-          // 文件夹 tab 的左栏是文件夹页，右栏继续给「今天要做的事」。
-          title: _tab == 2 ? tr('tab.today') : _title,
+          title: _title,
           // 日历的日期在下面那条头条里，这里说的是「怎么用」。
           subtitle: _tab == 1 ? tr('点一天看那天的安排') : _dateLabel,
           onSettings: _openSettings,
@@ -2502,7 +2364,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 当前 tab 的整页内容。
   ///
-  /// 手机上有三页：今日（全部待办）、日历、文件夹。
+  /// 手机上有两页：今日（全部待办）、日历。
   Widget _body() {
     switch (_tab) {
       case 1:
@@ -2520,8 +2382,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           // 重复任务「只删这一次」：写库 + 刷新界面（否则看着像没生效）。
           onSaveEdit: _saveFromCalendar,
         );
-      case 2:
-        return _folderPage();
       default:
         // 今日页现在列出**全部**待办：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
         //
@@ -2576,8 +2436,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     showQuickAdd(
       context,
       draft: draft,
-      lists: _lists.skip(1).toList(),
-      folderIcons: _folderIcons,
       onSave: (saved) => void_apply(_persist(saved)),
       onAiDrafts: _persistAiDrafts,
     );
@@ -3026,13 +2884,6 @@ class TabBarRail extends StatelessWidget {
               label: tr('tab.calendar'),
               onTap: () => onSelect(1),
             ),
-            const SizedBox(height: 6),
-            _RailIcon(
-              svg: AppIcons.folder,
-              active: index == 2,
-              label: tr('文件夹'),
-              onTap: () => onSelect(2),
-            ),
             const SizedBox(height: 12),
             // 加号和三个 tab 之间留一道缝：它是动作，不是导航。
             Container(
@@ -3142,13 +2993,6 @@ class TabBarFloating extends StatelessWidget {
             label: tr('tab.calendar'),
             onTap: () => onSelect(1)),
       ),
-      Expanded(
-        child: _TabIcon(
-            svg: AppIcons.folder,
-            active: index == 2,
-            label: tr('文件夹'),
-            onTap: () => onSelect(2)),
-      ),
     ];
 
     if (AppearanceAccess.floatingTabBar) {
@@ -3178,12 +3022,6 @@ class TabBarFloating extends StatelessWidget {
             label: tr('tab.calendar'),
             size: iconSize,
             onTap: () => onSelect(1)),
-        _TabIcon(
-            svg: AppIcons.folder,
-            active: index == 2,
-            label: tr('文件夹'),
-            size: iconSize,
-            onTap: () => onSelect(2)),
       ];
       return Container(
         width: double.infinity,

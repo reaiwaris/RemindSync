@@ -96,8 +96,7 @@ void main() {
         home: Scaffold(
           body: TaskEditorSheet(
             task: const TaskItem(id: 'e1', title: '买牛奶'),
-            lists: const ['收件箱'],
-            onSave: (task) => saved = task,
+                  onSave: (task) => saved = task,
           ),
         ),
       ));
@@ -139,8 +138,7 @@ void main() {
         home: Scaffold(
           body: TaskEditorSheet(
             task: const TaskItem(id: 'e3', title: '买牛奶'),
-            lists: const ['收件箱'],
-            onSave: (task) => saved = task,
+                  onSave: (task) => saved = task,
           ),
         ),
       ));
@@ -175,8 +173,7 @@ void main() {
         home: Scaffold(
           body: TaskEditorSheet(
             task: const TaskItem(id: 'e2', title: '写周报', tags: ['已有']),
-            lists: const ['收件箱'],
-            onSave: (task) => saved = task,
+                  onSave: (task) => saved = task,
           ),
         ),
       ));

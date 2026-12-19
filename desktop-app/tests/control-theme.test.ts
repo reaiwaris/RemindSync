@@ -26,12 +26,12 @@ function ruleBody(selector: string): string {
 }
 
 describe('深色弹窗控件底色', () => {
-  it('--control-bg 只在 tokens 里定义：浅色保持纯白，深色统一到 #151513', () => {
+  it('--control-bg 只在 tokens 里定义：浅色保持纯白，深色统一到 #161a21', () => {
     const root = tokens.slice(tokens.indexOf(':root'), tokens.indexOf("[data-theme='dark']"));
     expect(root).toContain('--control-bg: #ffffff;');
 
     const dark = tokens.slice(tokens.indexOf("[data-theme='dark']"));
-    expect(dark).toContain('--control-bg: #151513;');
+    expect(dark).toContain('--control-bg: #161a21;');
     // 原生 date / datetime-local / 下拉的弹出层也跟着深色。
     expect(dark).toContain('color-scheme: dark;');
   });

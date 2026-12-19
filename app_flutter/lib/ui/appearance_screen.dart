@@ -25,7 +25,7 @@ import 'toast_overlay.dart';
 /// 现在它是**一页**：顶部四张整体主题卡（默认 / 复古 / 纸张 / 简洁），下面按
 /// 盒子分组：
 ///
-///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈 / 点击卡片完成）、
+///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈）、
 ///     优先级颜色；
 ///  2. **提醒**：锁屏上那张常驻的待办卡片；
 ///  3. **系统**：和日期有关的全局习惯（每周从哪天开始）。
@@ -58,7 +58,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   late bool _motionEnabled = AppearanceAccess.motionEnabled;
   late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
   late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
-  late bool _tapToComplete = AppearanceAccess.tapToComplete;
 
   /// 当前整体风格（默认 / 复古 / 纸张 / 简洁）。
   late AppThemeStyle _themeStyle = AppearanceAccess.themeStyle;
@@ -419,18 +418,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             setState(() => _hapticsEnabled = value);
           },
         ),
-        const SizedBox(height: _gap),
       ],
-      _switchRow(
-        title: tr('点击卡片完成'),
-        description: tr('打开后点一下任务卡就能完成；关闭时只能用左右滑动'),
-        value: _tapToComplete,
-        onChanged: (value) async {
-          await AppPrefs.setTapToComplete(value);
-          if (!mounted) return;
-          setState(() => _tapToComplete = AppearanceAccess.tapToComplete);
-        },
-      ),
     ]);
   }
 
@@ -646,7 +634,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     setState(() => _themeStyle = AppearanceAccess.themeStyle);
   }
 
-  /// 「锁屏待办」组：锁屏上那张待办卡片。
+  /// 「锁屏清单」组：锁屏上那张把待办列出来的卡片。
   ///
   /// 它是**提醒**的一部分，和强提醒是同一类事：「到点了怎么告诉你」。
   ///
@@ -663,8 +651,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final enabled = LockCardPreference.enabled;
     return _card([
       _switchRow(
-        title: tr('锁屏待办'),
-        description: tr('有新安排进入提前量时，点亮屏幕提示一次'),
+        title: tr('锁屏清单'),
+        description: tr('点亮锁屏时，把接下来最多五条待办一起列出来'),
         value: enabled,
         onChanged: (value) async {
           await LockCardPreference.save(enabled: value);
@@ -703,7 +691,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          tr('窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用'),
+          tr('窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用'),
           style: TextStyle(
             fontSize: 11.5,
             height: 1.5,

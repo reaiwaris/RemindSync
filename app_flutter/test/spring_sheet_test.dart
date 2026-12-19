@@ -35,8 +35,7 @@ void main() {
                 context,
                 builder: (context) => ComposerSheet(
                   task: const TaskItem(id: 'd1', title: '买牛奶'),
-                  lists: const ['收件箱'],
-                  onSave: saved.add,
+                              onSave: saved.add,
                   showTagChips: true,
                 ),
               ),

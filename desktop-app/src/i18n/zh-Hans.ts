@@ -334,6 +334,7 @@ export const zhHans = {
   'settings.theme.dark': '深色',
   'settings.theme.system': '跟随系统',
   'settings.accent': '强调色',
+  'settings.accent.azure': '晴蓝',
   'settings.accent.mono': '墨黑',
   'settings.accent.graphite': '石墨',
   'settings.accent.silver': '银灰',

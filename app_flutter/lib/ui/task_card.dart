@@ -13,6 +13,7 @@ import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'app_icons.dart';
+import 'completion_box.dart';
 import 'particle_burst.dart';
 import 'swipe_coordinator.dart';
 import 'theme.dart';
@@ -34,11 +35,10 @@ import 'theme.dart';
 /// detail sheet a tap used to open. The row always returns to its place — a
 /// left swipe never leaves a card hanging open.
 ///
-/// Tapping the row **by default does nothing** — the list stays a list, and the
-/// only ways into a task are the two deliberate swipes. If the user turns on
-/// 「点击卡片完成」 (default off, see `AppearanceAccess.tapToComplete`), a tap
-/// completes the task with the same collapse + fade + particle exit as a swipe,
-/// so the row still takes itself out cleanly instead of vanishing.
+/// Tapping the row does **not** complete it. Completion is the little checkbox on
+/// the left (theme-specific); the two swipes remain the deliberate gestures for
+/// editing and quick completion. Tapping the box runs the same collapse + fade +
+/// particle exit as a swipe, so the row takes itself out cleanly.
 ///
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
@@ -57,7 +57,7 @@ class TaskCard extends StatefulWidget {
     this.rightActionIcon,
     this.rightActionLabel,
     this.onRightAction,
-    this.tapToComplete = true,
+    this.showCompleteBox = true,
   });
 
   final TaskItem task;
@@ -106,12 +106,11 @@ class TaskCard extends StatefulWidget {
   /// 右滑滑够了要做的动作。不给就还是改完成状态（未完成 → 完成，已完成 → 捡回来）。
   final VoidCallback? onRightAction;
 
-  /// 允许「点击卡片完成」手势吗？
+  /// 是否显示左侧的完成框。
   ///
-  /// 默认 true：是否真的响应，由全局偏好 `AppearanceAccess.tapToComplete` 决定。
-  /// 「最近完成」「最近删除」这些页面禁止点击改状态（它们有自己的动作，传 false
-  /// 就不会在点一下时误触完成）。
-  final bool tapToComplete;
+  /// 默认显示；「最近完成」「最近删除」这类页面有自己的动作，传 false 就把框藏掉，
+  /// 避免在这些页面上误触完成 / 取消完成。
+  final bool showCompleteBox;
 
   @override
   State<TaskCard> createState() => _TaskCardState();
@@ -470,25 +469,18 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     });
   }
 
-  /// 「点击卡片完成」的入口。默认关闭，只有全局开关打开、且这张卡允许时才响应。
-  void _onTap() {
+  /// 点整张卡片不完成，只在滑动后把它收回原位。
+  void _onCardTap() {
     if (_busy) return;
-    // 卡片被滑出一半（还没松手到别处）时，点一下先把它收回原位，不误触完成。
-    if (_pos.value.abs() > 0.5) {
-      unawaited(_settleTo(0));
-      return;
-    }
-    if (!widget.tapToComplete) return;
-    if (!AppearanceAccess.tapToComplete) return;
-    unawaited(_completeByTap());
+    if (_pos.value.abs() > 0.5) unawaited(_settleTo(0));
   }
 
-  /// 点一下卡片：和右滑完成走同一套退场（粒子 + 收缩 + 淡出），但没有横向飞出
+  /// 点完成框：和右滑完成走同一套退场（粒子 + 收缩 + 淡出），但没有横向飞出
   /// 的动作——手指只是点了一下，卡片应该「收起来」，而不是「被甩出去」。
   ///
   /// 动画结束后仍由 [TaskCard.onComplete] 把状态交回外层：非重复任务会被列表
   /// 移除，重复任务留在原地、下一帧展开回来。
-  Future<void> _completeByTap() async {
+  Future<void> _completeByBox() async {
     if (_busy) return;
     _busy = true;
     Haptics.medium();
@@ -656,9 +648,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
               if (_busy) return;
               _settleTo(0);
             },
-            // 默认关闭「点击卡片完成」：不开就什么都不做，列表还是列表。
-            // 和水平拖拽不冲突：真正在拖动时 GestureDetector 会取消 tap。
-            onTap: _onTap,
+            // 点整张卡片不做完成动作；完成只走下面那颗完成框。
+            onTap: _onCardTap,
             child: Container(
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -676,6 +667,11 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     PriorityBar(color: _barColor),
+                    if (widget.showCompleteBox)
+                      CompletionBox(
+                        checked: task.done,
+                        onTap: _busy ? null : () => unawaited(_completeByBox()),
+                      ),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(

@@ -110,7 +110,6 @@ const DEFAULT_REMINDER_SECS = 300;
 
 export type ViewName =
   | 'today'
-  | 'folders'
   | 'lists'
   | 'calendar'
   | 'search'
@@ -1131,11 +1130,6 @@ export class AppStore {
     await this.applyLocal(op);
   }
 
-  /** Change only the folder icon; an empty/`list` value returns to name recognition. */
-  async setListIcon(id: string, icon: string): Promise<void> {
-    const op = buildOp(this.builder(), listDocId(id), 'update', [{ key: 'icon', value: icon }]);
-    await this.applyLocal(op);
-  }
 
   async deleteList(id: string): Promise<void> {
     const tasks = this.state.tasks.filter((t) => t.listId === id && !t.deleted);

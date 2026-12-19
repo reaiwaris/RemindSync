@@ -267,7 +267,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。'),
+                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。'),
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.5,

@@ -79,10 +79,10 @@ AppThemePreview themeStylePreview(
     case AppThemeStyle.classic:
       return dark
           ? const AppThemePreview(
-              page: Color(0xFF0A0A0A),
-              card: Color(0xFF17171A),
+              page: Color(0xFF0F1115),
+              card: Color(0xFF171A21),
               ink: Color(0xFFF2F2F2),
-              border: Color(0xFF2A2A2E),
+              border: Color(0xFF2A323D),
               accent: Color(0xFFE5484D),
             )
           : const AppThemePreview(

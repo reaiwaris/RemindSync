@@ -11,7 +11,7 @@ import 'package:remindsync/ui/lists_and_calendar.dart';
 import 'package:remindsync/ui/theme.dart';
 
 /// The docked bar's geometry is a spec, not a preference: full width, 72dp of content,
-/// the system inset added on top, 16dp rounded top corners, three 32dp glyphs. These
+/// the system inset added on top, 16dp rounded top corners, two 32dp glyphs. These
 /// assertions exist because the previous shape — a floating pill with a detached circle
 /// — was "close enough" by eye and wrong by 40dp.
 void main() {
@@ -68,23 +68,23 @@ void main() {
   });
 
   testWidgets(
-      'four evenly spaced glyphs at 32dp: three tabs and the add button',
+      'three evenly spaced glyphs at 32dp: two tabs and the add button',
       (tester) async {
     await pumpBar(tester);
-    // All four glyphs — three destinations and the add button — are SVG assets
+    // All three glyphs — two destinations and the add button — are SVG assets
     // rendered at 32×32, so one list covers both.
     final icons = tester.widgetList<AppIcon>(find.byType(AppIcon)).toList();
-    expect(icons, hasLength(4));
+    expect(icons, hasLength(3));
     for (final icon in icons) {
       expect(icon.size, 32);
     }
 
-    // Four equal quarters, so the tap targets match what the eye sees.
+    // Two equal tab sections, so the tap targets match what the eye sees.
     for (final element in find.byType(Expanded).evaluate()) {
       final flexible = element.widget as Expanded;
       expect(flexible.flex, 1);
     }
-    expect(find.byType(Expanded), findsNWidgets(4));
+    expect(find.byType(Expanded), findsNWidgets(3));
   });
 
   testWidgets('tapping a destination and the add button both fire', (tester) async {
@@ -109,29 +109,16 @@ void main() {
     await tester.tap(icons.at(1)); // 日历
     expect(selected, 1);
 
-    // 文件夹页签：第三颗图标（新增的 SVG）。
-    await tester.tap(icons.at(2));
-    expect(selected, 2);
-
-    // The plus is the last quarter of the bar, right of the three glyphs.
+    // The plus is the last section of the bar, right of the two glyphs.
     final barRect = tester.getRect(find.byType(TabBarFloating));
-    await tester.tapAt(Offset(barRect.right - barRect.width / 8, barRect.top + 36));
+    await tester.tapAt(Offset(barRect.right - barRect.width / 6, barRect.top + 36));
     expect(added, 1);
   });
 
-  testWidgets('文件夹页签用的是新增的文件夹 SVG', (tester) async {
-    await pumpBar(tester);
-    final icons = tester.widgetList<AppIcon>(find.byType(AppIcon)).toList();
-    // 三颗页签图标：今日 / 日历 / 文件夹（最后一颗是加号）。
-    expect(icons[2].svg, AppIcons.folder);
-    expect(AppIcons.folder.contains('M21.5 16.164'), isTrue,
-        reason: '用户给的那枚双层文件夹');
-  });
-
-  testWidgets('the add button glyph is also 32x32 like the three tab icons', (tester) async {
+  testWidgets('the add button glyph is also 32x32 like the two tab icons', (tester) async {
     await pumpBar(tester);
     // _ThinPlus builds a SizedBox of width=size, height=size. We verify its rendered
-    // dimensions match the expected 32dp — the same as the three AppIcon tabs.
+    // dimensions match the expected 32dp — the same as the two AppIcon tabs.
     final rect = tester.getRect(find.byKey(const ValueKey('plus_sizing')));
     expect(rect.width, 32);
     expect(rect.height, 32);
@@ -169,14 +156,14 @@ void main() {
     expect(AppMetrics.floatingBarHeight, lessThanOrEqualTo(56));
   });
 
-  testWidgets('悬浮样式：三颗图标分在胶囊里，不是贴在一起', (tester) async {
+  testWidgets('悬浮样式：两颗图标分在胶囊里，不是贴在一起', (tester) async {
     AppPrefs.floatingTabBar = true;
     await pumpBar(tester);
 
-    // 三颗 tab 图标（加号是 Icon，不是 AppIcon）。
+    // 两颗 tab 图标（加号是 Icon，不是 AppIcon）。
     final icons = find.byType(AppIcon);
-    expect(icons, findsNWidgets(3));
-    final centers = [for (var i = 0; i < 3; i++) tester.getCenter(icons.at(i))];
+    expect(icons, findsNWidgets(2));
+    final centers = [for (var i = 0; i < 2; i++) tester.getCenter(icons.at(i))];
 
     // 相邻中心距至少 54dp：以前胶囊按「tab 数 × 56 + 12」给宽度、又用 Expanded
     // 均分，两颗图标只隔 36dp，看着是贴在一起的。

@@ -261,9 +261,23 @@ textarea {
   background: var(--bg-hover);
 }
 
+.navitem > svg {
+  flex: none;
+  color: var(--text-tertiary);
+  transition: color var(--duration-hover) var(--ease-standard);
+}
+
+.navitem:hover > svg {
+  color: var(--text-primary);
+}
+
 .navitem[aria-current='true'] {
-  background: var(--bg-active);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--accent-bg) 14%, transparent);
+  font-weight: 650;
+}
+
+.navitem[aria-current='true'] > svg {
+  color: var(--accent-bg);
 }
 
 .navitem__count {
@@ -313,8 +327,8 @@ textarea {
 .topbar__title {
   font-size: var(--fs-title);
   line-height: var(--lh-title);
-  font-weight: 600;
-  letter-spacing: -0.3px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
   margin: 0;
 }
 
@@ -416,6 +430,7 @@ textarea {
 .btn--primary {
   background: var(--accent-bg);
   color: var(--accent-fg);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-bg) 28%, transparent);
 }
 
 .btn--primary:hover {
@@ -462,6 +477,25 @@ textarea {
 }
 
 .iconbtn:active {
+  transform: scale(0.94);
+}
+
+.iconbtn--primary {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-bg) 30%, transparent);
+}
+
+.iconbtn--primary:hover {
+  background: var(--accent-bg);
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.iconbtn--primary:active {
   transform: scale(0.94);
 }
 
@@ -701,7 +735,8 @@ textarea {
 }
 
 .task[data-selected='true'] {
-  background: var(--bg-active);
+  background: color-mix(in srgb, var(--accent-bg) 10%, var(--bg-base));
+  border-color: color-mix(in srgb, var(--accent-bg) 32%, var(--border-default));
 }
 
 .task__priority {
@@ -1170,8 +1205,8 @@ textarea {
 }
 
 .quickadd:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--border-strong) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent-bg) 55%, var(--border-default));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bg) 14%, transparent);
 }
 
 .quickadd input {
@@ -3363,11 +3398,12 @@ textarea {
 
 .task:hover {
   background: var(--bg-hover);
-  border-color: var(--border-default);
+  border-color: color-mix(in srgb, var(--accent-bg) 24%, var(--border-default));
 }
 
 .task[data-selected='true'] {
-  background: var(--bg-active);
+  background: color-mix(in srgb, var(--accent-bg) 10%, var(--bg-base));
+  border-color: color-mix(in srgb, var(--accent-bg) 32%, var(--border-default));
 }
 
 /* 左侧那条重要程度色条：略宽一点、跟着卡片圆角裁。 */
@@ -3452,7 +3488,7 @@ textarea {
 }
 
 .task__check:hover {
-  border-color: var(--text-primary);
+  border-color: var(--accent-bg);
   transform: scale(1.06);
 }
 
@@ -3461,9 +3497,9 @@ textarea {
 }
 
 .task__check[data-checked='true'] {
-  background: var(--text-primary);
-  border-color: var(--text-primary);
-  color: var(--bg-base);
+  background: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-fg);
 }
 
 /* 打钩出现时带一点回弹。 */
@@ -4655,6 +4691,10 @@ textarea {
   --swatch-bg: #101010;
 }
 
+.accentpick__item[data-accent='azure'] {
+  --swatch-bg: #3f6fe5;
+}
+
 .accentpick__item[data-accent='graphite'] {
   --swatch-bg: #3c3c39;
 }
@@ -4673,6 +4713,10 @@ textarea {
 
 [data-theme='dark'] .accentpick__item[data-accent='mono'] {
   --swatch-bg: #f4f4f1;
+}
+
+[data-theme='dark'] .accentpick__item[data-accent='azure'] {
+  --swatch-bg: #8fb3ff;
 }
 
 [data-theme='dark'] .accentpick__item[data-accent='graphite'] {

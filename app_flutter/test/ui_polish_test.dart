@@ -45,8 +45,7 @@ void main() {
         home: Scaffold(
           body: TaskEditorSheet(
             task: const TaskItem(id: 'e1', title: '买牛奶'),
-            lists: const ['收件箱'],
-            onSave: onSave,
+                  onSave: onSave,
           ),
         ),
       );
@@ -166,7 +165,6 @@ void main() {
           home: TrashScreen(
             entries: entries,
             onRestore: (_) {},
-            onRestoreList: (_) {},
             onPurgeAll: () async {},
           ),
         );
@@ -248,7 +246,6 @@ void main() {
         home: TrashScreen(
           entries: [TrashEntry.task(trashedTask('a'))],
           onRestore: (_) {},
-          onRestoreList: (_) {},
           onPurgeAll: () async => purged++,
         ),
       ));

@@ -21,16 +21,12 @@ import 'spring_sheet.dart';
 Future<void> showQuickAdd(
   BuildContext context, {
   required TaskItem draft,
-  required List<String> lists,
-  Map<String, String> folderIcons = const <String, String>{},
   required ValueChanged<TaskItem> onSave,
   Future<void> Function(List<AiTaskDraft> drafts)? onAiDrafts,
 }) {
   Haptics.select();
   Widget builder(BuildContext context) => ComposerSheet(
         task: draft,
-        lists: lists,
-        folderIcons: folderIcons,
         onSave: onSave,
         onAiDrafts: onAiDrafts,
         // 键盘照旧自动弹：这张纸的本职是「打一句话」。

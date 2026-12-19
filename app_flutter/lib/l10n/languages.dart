@@ -984,6 +984,12 @@ const Map<String, String> ja = {
   '显示优先级色条': '優先度バーを表示',
   '添加小组件': 'ウィジェットを追加',
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、2×2、4×2。',
+  '删掉的任务留一天，随时可以要回来': '削除したタスクは 1 日ここに残ります。いつでも戻せます。',
+  '删掉的任务会在这里留一天。': '削除したタスクはここに 1 日残ります。',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。': 'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、2×2、4×2、4×4。',
+  '锁屏清单': 'ロック画面リスト',
+  '点亮锁屏时，把接下来最多五条待办一起列出来': '画面を点灯すると、次の最大 5 件をまとめて表示します',
+  '窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用': 'ウィンドウ内は最大 5 件。同じタスクは一度だけ表示され、上にスワイプで閉じ、タップでアプリを開きます',
 };
 
 /// Español
@@ -1922,6 +1928,12 @@ const Map<String, String> es = {
   '显示优先级色条': 'Mostrar barra de prioridad',
   '添加小组件': 'Añadir widget',
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4, 2×2, 4×2.',
+  '删掉的任务留一天，随时可以要回来': 'Las tareas eliminadas se guardan aquí un día y se pueden restaurar.',
+  '删掉的任务会在这里留一天。': 'Las tareas eliminadas se guardan aquí un día.',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。': 'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4, 2×2, 4×2, 4×4.',
+  '锁屏清单': 'Lista en pantalla de bloqueo',
+  '点亮锁屏时，把接下来最多五条待办一起列出来': 'Al encender la pantalla, muestra juntas hasta cinco tareas próximas',
+  '窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用': 'Hasta cinco tareas en la ventana; cada tarea se muestra una vez; desliza hacia arriba para ocultar, toca para abrir la app',
 };
 
 /// Français
@@ -2870,6 +2882,12 @@ const Map<String, String> fr = {
   '显示优先级色条': 'Afficher la barre de priorité',
   '添加小组件': 'Ajouter un widget',
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4, 2×2, 4×2.',
+  '删掉的任务留一天，随时可以要回来': 'Les tâches supprimées restent ici un jour et peuvent être restaurées.',
+  '删掉的任务会在这里留一天。': 'Les tâches supprimées restent ici un jour.',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。': 'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4, 2×2, 4×2, 4×4.',
+  '锁屏清单': 'Liste sur l\'écran de verrouillage',
+  '点亮锁屏时，把接下来最多五条待办一起列出来': 'Quand l\'écran s\'allume, affiche jusqu\'à cinq tâches à venir',
+  '窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用': 'Jusqu\'à cinq tâches dans la fenêtre ; chaque tâche n\'apparaît qu\'une fois ; glissez vers le haut pour masquer, touchez pour ouvrir l\'application',
 };
 
 /// Deutsch
@@ -3807,6 +3825,12 @@ const Map<String, String> de = {
   '显示优先级色条': 'Prioritätsbalken anzeigen',
   '添加小组件': 'Widget hinzufügen',
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4, 2×2, 4×2.',
+  '删掉的任务留一天，随时可以要回来': 'Gelöschte Aufgaben bleiben einen Tag hier und können wiederhergestellt werden.',
+  '删掉的任务会在这里留一天。': 'Gelöschte Aufgaben bleiben einen Tag hier.',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。': 'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4, 2×2, 4×2, 4×4.',
+  '锁屏清单': 'Sperrbildschirm-Liste',
+  '点亮锁屏时，把接下来最多五条待办一起列出来': 'Beim Einschalten des Bildschirms bis zu fünf kommende Aufgaben anzeigen',
+  '窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用': 'Bis zu fünf Aufgaben im Fenster; jede Aufgabe wird einmal angezeigt; nach oben wischen zum Ausblenden, tippen zum Öffnen der App',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

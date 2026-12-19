@@ -11,7 +11,7 @@ import 'task_card.dart';
 import 'task_detail_sheet.dart';
 import 'theme.dart';
 
-/// 「最近删除」：删掉的任务和清单在这里留一天，随时能捞回来。
+/// 「最近删除」：删掉的任务在这里留一天，随时能捞回来。
 ///
 /// 为什么要有：删除是最容易误触、也最伤人的操作。以前删掉就是 DELETE，
 /// 点错一下那一条就永远没了。现在删除只是打个时间戳，这里能看到还剩多久，
@@ -21,18 +21,14 @@ class TrashScreen extends StatefulWidget {
     super.key,
     required this.entries,
     required this.onRestore,
-    required this.onRestoreList,
     required this.onPurgeAll,
   });
 
-  /// 已经在回收站里的条目（任务和清单混在一起，最近的在前）。
+  /// 已经在回收站里的条目（最近的在前）。
   final List<TrashEntry> entries;
 
   /// 恢复一条任务。
   final void Function(TaskItem task) onRestore;
-
-  /// 恢复一张清单。
-  final void Function(String name) onRestoreList;
 
   /// 立刻清空（等同「等一天过去」）。
   final Future<void> Function() onPurgeAll;
@@ -61,7 +57,6 @@ class _TrashScreenState extends State<TrashScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => TaskDetailSheet(
         task: task,
-        lists: const [],
       ),
     );
   }
@@ -72,14 +67,11 @@ class _TrashScreenState extends State<TrashScreen> {
     final task = entry.task;
     if (task != null) {
       widget.onRestore(task);
-    } else if (entry.listName != null) {
-      widget.onRestoreList(entry.listName!);
     }
     if (!mounted) return;
     showToast(
       context,
-      tr('{title} 已恢复',
-          args: {'title': entry.isList ? entry.listName! : (task?.title ?? '')}),
+      tr('{title} 已恢复', args: {'title': task?.title ?? ''}),
     );
   }
 
@@ -111,7 +103,7 @@ class _TrashScreenState extends State<TrashScreen> {
                   Text(tr('最近删除'), style: AppText.pageTitle),
                   const SizedBox(height: 3),
                   Text(
-                    tr('删掉的任务和清单留一天，随时可以要回来'),
+                    tr('删掉的任务留一天，随时可以要回来'),
                     style: AppText.pageSubtitle,
                   ),
                 ],
@@ -124,7 +116,7 @@ class _TrashScreenState extends State<TrashScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
                       child: EmptyState(
                         title: tr('最近删除是空的'),
-                        hint: tr('删掉的任务和清单会在这里留一天。'),
+                        hint: tr('删掉的任务会在这里留一天。'),
                         icon: AppIcons.archiveBox,
                       ),
                     )
@@ -144,17 +136,12 @@ class _TrashScreenState extends State<TrashScreen> {
                               child: Text(
                                 // 先标类型，再标还能留多久：任务和清单混在一起，
                                 // 一眼要能看出这条是什么、什么时候会消失。
-                                '${entry.isList ? tr('清单') : tr('任务')} · ${_left(entry.deletedAt)}',
+                                '${tr('任务')} · ${_left(entry.deletedAt)}',
                                 style: TextStyle(
                                     fontSize: 12, color: AppColors.inkTertiary),
                               ),
                             ),
-                            if (entry.isList)
-                              _ListTrashCard(
-                                name: entry.listName ?? '',
-                                onRestore: () => _restore(entry),
-                              )
-                            else if (task != null)
+                            if (task != null)
                               TaskCard(
                                 task: task,
                                 // 左滑恢复：这是这一页唯一真正要做的事。
@@ -169,7 +156,7 @@ class _TrashScreenState extends State<TrashScreen> {
                                 onEdit: () {},
                                 // 最近删除里的卡只能恢复 / 查看，点一下不能
                                 // 触发完成（这里的任务本来就不该被改状态）。
-                                tapToComplete: false,
+                                showCompleteBox: false,
                               ),
                           ],
                         );
@@ -267,43 +254,6 @@ class _TrashScreenState extends State<TrashScreen> {
   }
 }
 
-/// 回收站里的一张清单：没有任务卡那么长的字段，只显示名字和「恢复」。
-class _ListTrashCard extends StatelessWidget {
-  const _ListTrashCard({required this.name, required this.onRestore});
-
-  final String name;
-  final VoidCallback onRestore;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceRaised,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
-      child: Row(
-        children: [
-          AppIcon(AppIcons.cards, size: 20, color: AppColors.inkSecondary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.cardTitle.copyWith(fontSize: 16),
-            ),
-          ),
-          TextButton(
-            onPressed: onRestore,
-            child: Text(tr('恢复')),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// 左上角返回键：和「统计」页那颗一样。
 class _BackButton extends StatelessWidget {

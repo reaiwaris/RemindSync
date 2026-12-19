@@ -314,4 +314,10 @@ const Map<String, String> uiEn = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2。': 'Long-press the home screen → Widgets → RemindSync. Sizes: 1×4, 2×2, 4×2.',
   '背景、磨砂与显示项': 'Background, frost and display options',
   '跟随主题时，小组件和系统的浅色 / 深色一起变': 'With the system theme, the widget follows light / dark',
+  '删掉的任务留一天，随时可以要回来': 'Deleted tasks stay here for a day, ready to restore.',
+  '删掉的任务会在这里留一天。': 'Deleted tasks stay here for a day.',
+  '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、2×2、4×2、4×4。': 'Long-press the home screen → Widgets → RemindSync. Sizes: 1×4, 2×2, 4×2, 4×4.',
+  '锁屏清单': 'Lock-screen list',
+  '点亮锁屏时，把接下来最多五条待办一起列出来': 'When the screen lights up, show up to five upcoming tasks together',
+  '窗口里最多五条；同一条只提示一次，上滑收起、点一下进应用': 'Up to five tasks in the window; each task is shown once; swipe up to hide, tap to open the app',
 };

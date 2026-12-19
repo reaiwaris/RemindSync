@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../crdt/hlc.dart';
-import '../model/folders.dart';
 import '../model/task.dart';
 import '../model/trash.dart';
 import '../sync/sync_store.dart';
@@ -342,73 +341,6 @@ CREATE TABLE $appMetaTable (
         .toList(growable: false);
   }
 
-  /// 确保「默认文件夹」存在。
-  ///
-  /// 启动时和第一次打开文件夹页时各调一次：全新安装的库一开始是空的，
-  /// 没有这一行的话界面上虽然仍能靠展示规则兜住（见
-  /// [FolderIcons.folderForTask]），但用户新建的任务就没地方落。
-  ///
-  /// 返回 true 表示这次真的补了/恢复了这一行（调用方需要重新读一次清单）。
-  /// 如果它被人删进了「最近删除」，这里把它恢复回来——默认文件夹不允许被删。
-  Future<bool> ensureDefaultFolder() async {
-    final rows = await _db.query(
-      listsTable,
-      columns: ['name', 'deleted_at'],
-      where: 'name = ?',
-      whereArgs: <Object?>[kDefaultFolderName],
-      limit: 1,
-    );
-    if (rows.isNotEmpty) {
-      final deleted = rows.first['deleted_at'];
-      if (deleted == null) return false;
-      await _db.update(
-        listsTable,
-        {'deleted_at': null},
-        where: 'name = ?',
-        whereArgs: <Object?>[kDefaultFolderName],
-      );
-      return true;
-    }
-    // 排在最前面：position 取当前最小值再减一，用户自己的排序不受影响。
-    final minRows = await _db.rawQuery('SELECT MIN(position) AS p FROM $listsTable');
-    final min = minRows.first['p'] as int?;
-    await _db.insert(
-      listsTable,
-      {'name': kDefaultFolderName, 'position': (min ?? 1) - 1},
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
-    return true;
-  }
-
-  /// 文件夹（清单）手动挑过的图标：名字 → 图标 id。
-  ///
-  /// 只返回 `icon` 非空的行（空 = 按名字自动识别，不需要存储）。图标只存在
-  /// 本机，不参与同步——同步格式保持「清单只有名字」。
-  Future<Map<String, String>> loadListIcons() async {
-    final rows = await _db.query(
-      listsTable,
-      columns: ['name', 'icon'],
-      where: 'deleted_at IS NULL',
-    );
-    return {
-      for (final row in rows)
-        if ((row['icon'] as String? ?? '').trim().isNotEmpty &&
-            (row['name'] as String? ?? '').isNotEmpty)
-          row['name'] as String: (row['icon'] as String).trim(),
-    };
-  }
-
-  /// 设置文件夹图标。传 null / 空串表示清掉手选图标、回到按名字自动识别。
-  Future<void> setListIcon(String name, String? iconId) async {
-    final trimmed = (iconId ?? '').trim();
-    await _db.update(
-      listsTable,
-      {'icon': trimmed.isEmpty ? null : trimmed},
-      where: 'name = ?',
-      whereArgs: <Object?>[name],
-    );
-  }
-
   /// 新建清单。名字重复或为空时不做任何事（并返回 false，方便界面提示）。
   @override
   Future<bool> addList(String name) async {
@@ -434,7 +366,6 @@ CREATE TABLE $appMetaTable (
   Future<void> renameList(String from, String to) async {
     final trimmed = to.trim();
     if (trimmed.isEmpty || trimmed == from) return;
-    if (from == kDefaultFolderName) return;
     await _db.transaction((txn) async {
       await txn.update(
         listsTable,
@@ -459,7 +390,6 @@ CREATE TABLE $appMetaTable (
   @override
   Future<void> deleteList(String name) async {
     // 默认文件夹永远留着：没有清单名的任务都显示在它下面。
-    if (name == kDefaultFolderName) return;
     await _db.update(
       listsTable,
       {'deleted_at': DateTime.now().millisecondsSinceEpoch},

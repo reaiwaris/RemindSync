@@ -10,7 +10,7 @@
  * 没有跟着同步数据走一趟 WebDAV 的必要。
  */
 
-export type AccentId = 'mono' | 'graphite' | 'silver' | 'sage' | 'clay';
+export type AccentId = 'azure' | 'mono' | 'graphite' | 'silver' | 'sage' | 'clay';
 
 /** localStorage 里的键；换名字等于把老用户的设置丢掉，别动。 */
 export const ACCENT_STORAGE_KEY = 'remindsync.accent';
@@ -21,6 +21,7 @@ export const ACCENT_STORAGE_KEY = 'remindsync.accent';
  * 顺序就是设置页里圆点的顺序，默认第一个（墨黑，和旧版完全一致）。
  */
 export const ACCENT_OPTIONS: ReadonlyArray<{ id: AccentId; labelKey: string }> = [
+  { id: 'azure', labelKey: 'settings.accent.azure' },
   { id: 'mono', labelKey: 'settings.accent.mono' },
   { id: 'graphite', labelKey: 'settings.accent.graphite' },
   { id: 'silver', labelKey: 'settings.accent.silver' },
@@ -28,7 +29,7 @@ export const ACCENT_OPTIONS: ReadonlyArray<{ id: AccentId; labelKey: string }> =
   { id: 'clay', labelKey: 'settings.accent.clay' },
 ];
 
-export const DEFAULT_ACCENT: AccentId = 'mono';
+export const DEFAULT_ACCENT: AccentId = 'azure';
 
 export function isAccentId(value: unknown): value is AccentId {
   return typeof value === 'string' && ACCENT_OPTIONS.some((option) => option.id === value);

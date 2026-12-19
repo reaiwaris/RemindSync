@@ -336,6 +336,7 @@ export const en: Record<LocaleKey, string> = {
   'settings.theme.dark': 'Dark',
   'settings.theme.system': 'System',
   'settings.accent': 'Accent colour',
+  'settings.accent.azure': 'Azure',
   'settings.accent.mono': 'Ink',
   'settings.accent.graphite': 'Graphite',
   'settings.accent.silver': 'Silver',

@@ -15,7 +15,7 @@ import java.util.Calendar
  * ## 它是什么
  *
  * 到了某件待办的提前量（默认 3 小时）之前，锁屏上就显示接下来要做的待办——
- * 最多两条，样式和应用里的待办卡片一样（色胶囊 + 标题 + 时间）。
+ * 最多五条，样式和应用里的待办卡片一样（色胶囊 + 标题 + 时间）。
  * 窗口里没有待办时，卡片整个不出现。
  *
  * ## 为什么自己画
@@ -28,7 +28,7 @@ import java.util.Calendar
  * ## 数据从哪来
  *
  * Dart 把候选任务和提前量推过来（`app.remindsync/lockcard` 通道）。窗口怎么算、
- * 显示哪两条、什么时候该变，都在这里算——因为「过了 3 小时该收起」这件事必须
+ * 显示哪五条、什么时候该变，都在这里算——因为「过了 3 小时该收起」这件事必须
  * 在没有应用运行时也发生。
  *
  * 闹钟链（[scheduleNext]）就是为这件事排的：每次到一个「窗口会变」的时刻醒来，
@@ -238,7 +238,7 @@ object LockCardNotifier {
             eligible.add(task)
         }
         val highlightIndex = 0
-        return eligible.take(2).mapIndexed { index, task ->
+        return eligible.take(5).mapIndexed { index, task ->
             val custom = task.optString("priorityColor")
             val bar = if (custom.startsWith("#") && custom.length == 7) {
                 runCatching { Color.parseColor(custom) }.getOrNull()
