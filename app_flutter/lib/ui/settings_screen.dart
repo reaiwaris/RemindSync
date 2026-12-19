@@ -1384,7 +1384,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SettingsRow(
                         title: tr('桌面小组件'),
                         icon: AppIcons.cards,
-                        summary: tr('背景、磨砂与显示项'),
+                        summary: tr('背景、磨砂、锁屏清单与模拟显示'),
                         onTap: _openWidgetSettings,
                       ),
                   ],
@@ -2089,7 +2089,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _openWidgetSettings() async {
     Haptics.select();
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const WidgetSettingsScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => WidgetSettingsScreen(tasks: widget.upcomingTasks),
+      ),
     );
     if (mounted) setState(() {});
   }
@@ -4192,6 +4194,8 @@ RemindSync 使用手册
 2. 1×4 显示最近一件事；2×2 上面一条待办 + 两个数字（逾期 / 今天待完成）；
    4×2 显示最近一件事和下一件事；4×4 显示最近一件和接下来三件。
 3. 数据变化后组件自动刷新；系统也保证至少每 30 分钟刷新一次。
+4. 锁屏清单也在同一页：可单独调位置（顶部 / 居中 / 底部）、卡片底色和显示范围，
+   页面里有模拟显示；最多五条。
 
 七、备份与迁移
 1. 设置 → 关于 → 导出，会把全部任务导出为 JSON 文本，可复制保存。

@@ -58,6 +58,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   late bool _motionEnabled = AppearanceAccess.motionEnabled;
   late bool _hapticsEnabled = AppPrefs.hapticsEnabled;
   late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
+  late bool _tapToComplete = AppearanceAccess.tapToComplete;
 
   /// 当前整体风格（默认 / 复古 / 纸张 / 简洁）。
   late AppThemeStyle _themeStyle = AppearanceAccess.themeStyle;
@@ -416,6 +417,17 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             await AppPrefs.setHapticsEnabled(value);
             if (!mounted) return;
             setState(() => _hapticsEnabled = value);
+          },
+        ),
+        const SizedBox(height: _gap),
+        _switchRow(
+          title: tr('点击卡片完成'),
+          description: tr('打开后点任务卡任意位置也能完成；左边完成框仍然保留'),
+          value: _tapToComplete,
+          onChanged: (value) async {
+            await AppPrefs.setTapToComplete(value);
+            if (!mounted) return;
+            setState(() => _tapToComplete = AppearanceAccess.tapToComplete);
           },
         ),
       ],

@@ -14,7 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_card"
+        android:background="@android:color/transparent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -162,7 +162,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/widget_card"
+            android:background="@android:color/transparent"
             android:gravity="center"
             android:orientation="vertical">
 
@@ -190,7 +190,7 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:background="@drawable/widget_card"
+            android:background="@android:color/transparent"
             android:gravity="center"
             android:orientation="vertical">
 

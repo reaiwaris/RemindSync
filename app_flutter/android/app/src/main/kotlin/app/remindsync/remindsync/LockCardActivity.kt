@@ -81,11 +81,23 @@ class LockCardActivity : Activity() {
 
         // 只占屏幕上方一条：宽度铺满、高度跟着内容走。
         val params = window.attributes
-        params.gravity = Gravity.TOP
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         params.width = WindowManager.LayoutParams.MATCH_PARENT
-        // 给状态栏留出位置（卡片贴着屏幕顶部会压到时间）。
-        params.y = topInset()
+        when (LockCardNotifier.positionOf(this)) {
+            "center" -> {
+                params.gravity = Gravity.CENTER
+                params.y = 0
+            }
+            "bottom" -> {
+                params.gravity = Gravity.BOTTOM
+                params.y = 0
+            }
+            else -> {
+                params.gravity = Gravity.TOP
+                // 给状态栏留出位置（卡片贴着屏幕顶部会压到时间）。
+                params.y = topInset()
+            }
+        }
         window.attributes = params
 
         if (intent?.action == ACTION_FINISH) {

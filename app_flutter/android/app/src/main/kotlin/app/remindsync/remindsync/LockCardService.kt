@@ -78,11 +78,16 @@ class LockCardService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> {
-                    // 亮屏了：只有「有新安排还没给用户看过」才弹一次。
+                    // 亮屏且还锁着：把当前窗口里的清单挂上去。
                     //
-                    // 每次锁屏都挂上去会把锁屏时钟顶掉，用户得上滑才能看时间——
-                    // 那太打扰。所以卡片是一次性的提示，看完就消。
-                    if (isLocked() && LockCardNotifier.consumePending(this@LockCardService)) {
+                    // 以前这里只在「有新安排」时弹一次，用户开了权限、锁屏上
+                    // 却什么都没看到。现在只要窗口里有内容就显示；解锁 / 灭屏
+                    // 时再收起。位置和底色可以在设置里单独调。
+                    val rows = LockCardNotifier.rowsOf(
+                        this@LockCardService,
+                        System.currentTimeMillis(),
+                    )
+                    if (isLocked() && rows.isNotEmpty()) {
                         LockCardActivity.launch(this@LockCardService)
                     }
                 }
@@ -120,10 +125,10 @@ class LockCardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 刚改了设置、或者刚有新安排进窗口：如果此刻正锁着且屏幕亮着，
-        // 就把这**一次**提示放出来（放完就消，不会每次锁屏都弹）。
+        // 刚改了设置、刚有新安排进窗口：如果此刻正锁着且屏幕亮着，就把
+        // 当前清单放出来。没有内容时页面自己会退出，不闪一张空卡。
         if (isInteractive() && isLocked() &&
-            LockCardNotifier.consumePending(this)
+            LockCardNotifier.rowsOf(this, System.currentTimeMillis()).isNotEmpty()
         ) {
             LockCardActivity.launch(this)
         }

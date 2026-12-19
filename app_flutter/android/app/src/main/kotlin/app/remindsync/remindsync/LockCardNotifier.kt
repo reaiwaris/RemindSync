@@ -54,6 +54,8 @@ object LockCardNotifier {
     /** 样式的两个键：背景档位（follow / none / glass）与明暗。 */
     private const val STYLE_KEY_BG = "bg"
     private const val STYLE_KEY_DARK = "dark"
+    private const val STYLE_KEY_POSITION = "position"
+    private const val STYLE_KEY_SCOPE = "scope"
 
     /** 闹钟链的动作。 */
     private const val ACTION_TICK = "app.remindsync.lockcard.TICK"
@@ -94,6 +96,12 @@ object LockCardNotifier {
             parsed.optString("bg", "").takeIf { it.isNotEmpty() }?.let {
                 writeStyle(context, STYLE_KEY_BG, it)
             }
+            parsed.optString("position", "").takeIf { it.isNotEmpty() }?.let {
+                writeStyle(context, STYLE_KEY_POSITION, it)
+            }
+            parsed.optString("scope", "").takeIf { it.isNotEmpty() }?.let {
+                writeStyle(context, STYLE_KEY_SCOPE, it)
+            }
             if (parsed.has("dark")) {
                 writeStyle(context, STYLE_KEY_DARK, if (parsed.optBoolean("dark")) "1" else "0")
             }
@@ -111,8 +119,16 @@ object LockCardNotifier {
     }
 
     /** 改了卡片样式（背景 / 明暗）。 */
-    fun setStyle(context: Context, bg: String?, dark: Boolean?) {
+    fun setStyle(
+        context: Context,
+        bg: String?,
+        dark: Boolean?,
+        position: String? = null,
+        scope: String? = null,
+    ) {
         if (!bg.isNullOrEmpty()) writeStyle(context, STYLE_KEY_BG, bg)
+        if (!position.isNullOrEmpty()) writeStyle(context, STYLE_KEY_POSITION, position)
+        if (!scope.isNullOrEmpty()) writeStyle(context, STYLE_KEY_SCOPE, scope)
         if (dark != null) writeStyle(context, STYLE_KEY_DARK, if (dark) "1" else "0")
         // 样式变了要强制重画：签名只认内容，不认颜色。
         forgetSignature(context)
@@ -226,6 +242,7 @@ object LockCardNotifier {
         val payload = readPayload(context) ?: return emptyList()
         val hours = hoursOf(context)
         val horizon = now + hours * HOUR_MILLIS
+        val onlyWindow = scopeOf(context) == "window"
         val tasks = payload.optJSONArray("tasks") ?: return emptyList()
         val strings = payload.optJSONObject("strings") ?: JSONObject()
 
@@ -234,7 +251,7 @@ object LockCardNotifier {
             val task = tasks.optJSONObject(index) ?: continue
             val due = task.optLong("dueAt", 0L)
             if (due <= 0L) continue
-            if (due > horizon) continue
+            if (onlyWindow && due > horizon) continue
             eligible.add(task)
         }
         val highlightIndex = 0
@@ -430,6 +447,16 @@ object LockCardNotifier {
     private fun styleOf(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_BG, null) ?: "follow"
+
+    /** 锁屏卡片位置：`top` / `center` / `bottom`。 */
+    fun positionOf(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_POSITION, "top") ?: "top"
+
+    /** 显示范围：`all`（全部待办） / `window`（提前量内）。 */
+    fun scopeOf(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_SCOPE, "all") ?: "all"
 
     /** 应用现在是深色还是浅色（Dart 那边算好推过来的）。 */
     fun isDarkStyle(context: Context): Boolean =

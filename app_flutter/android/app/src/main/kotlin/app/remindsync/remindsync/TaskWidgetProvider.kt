@@ -181,19 +181,15 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             layout: Int,
             style: WidgetStyle,
         ) {
-            val small = layout == R.layout.widget_tasks_1x4 || layout == R.layout.widget_tasks_4x2 || layout == R.layout.widget_tasks_4x4
-            val cards = when (layout) {
-                R.layout.widget_tasks_1x4 -> intArrayOf(R.id.hero_card)
-                R.layout.widget_tasks_4x2 -> intArrayOf(R.id.hero_card, R.id.row1_card)
-                R.layout.widget_tasks_4x4 -> intArrayOf(
-                    R.id.hero_card, R.id.row1_card, R.id.row2_card, R.id.row3_card,
-                )
-                R.layout.widget_tasks_2x2 -> intArrayOf(
-                    R.id.hero,
-                    R.id.stat_overdue_card,
-                    R.id.stat_today_card,
-                )
-                else -> intArrayOf()
+            val small = layout == R.layout.widget_tasks_1x4
+            // 1×4 保留原来的独立卡片；2×2 / 4×2 / 4×4 改成一块圆角大卡，
+            // 底色统一画在 widget_root 上，内部卡片透明。这样视觉更整、也更像
+            // 一个「组件」，而不是几张纸摞在一起。
+            val unified = layout != R.layout.widget_tasks_1x4
+            val cards = if (layout == R.layout.widget_tasks_1x4) {
+                intArrayOf(R.id.hero_card)
+            } else {
+                intArrayOf()
             }
             when (style.background) {
                 "light", "dark" -> {
@@ -204,21 +200,27 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                         small -> R.drawable.widget_card_dark_small
                         else -> R.drawable.widget_card_dark
                     }
-                    for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
-                    if (layout == R.layout.widget_tasks_2x2) {
+                    if (unified) {
                         views.setInt(
                             R.id.widget_root,
                             "setBackgroundResource",
                             if (light) R.drawable.widget_bg_light else R.drawable.widget_bg_dark,
                         )
+                    } else {
+                        for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
                     }
                     applyTextColors(views, layout, dark = !light)
                 }
                 "glass" -> {
-                    val cardRes = glassCardRes(style.frost, small)
-                    for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
-                    if (layout == R.layout.widget_tasks_2x2) {
-                        views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_clear)
+                    if (unified) {
+                        views.setInt(
+                            R.id.widget_root,
+                            "setBackgroundResource",
+                            glassCardRes(style.frost, small = false),
+                        )
+                    } else {
+                        val cardRes = glassCardRes(style.frost, small = true)
+                        for (id in cards) views.setInt(id, "setBackgroundResource", cardRes)
                     }
                 }
             }

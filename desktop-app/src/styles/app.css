@@ -3449,14 +3449,15 @@ textarea {
 }
 
 /* 完成/删除的退场：先缩一点、淡出，再让 store 把它拿掉。 */
-.task[data-leaving='true'] {
-  opacity: 0;
-  transform: scale(0.97) translateY(2px);
+.task[data-leaving='completing'] {
   pointer-events: none;
 }
 
-.task[data-leaving='complete'] {
-  opacity: 0.4;
+.task[data-leaving='complete'],
+.task[data-leaving='delete'] {
+  opacity: 0;
+  transform: scale(0.97) translateY(2px);
+  pointer-events: none;
 }
 
 /* 标题与任务行之间的可点区域，去掉浏览器默认的聚焦框，改用整卡描边。 */
@@ -3678,13 +3679,25 @@ textarea {
   padding: 12px var(--space-4) 12px var(--space-4);
 }
 
-.task__priority {
-  width: 6px;
-  border-radius: 3px;
-  left: 46px;
-  top: 12px;
-  bottom: 12px;
-  height: auto;
+.task__dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--priority-none);
+}
+
+.task[data-priority='high'] .task__dot {
+  background: var(--priority-high);
+}
+
+.task[data-priority='medium'] .task__dot {
+  background: var(--priority-medium);
+}
+
+.task[data-priority='low'] .task__dot {
+  background: var(--priority-low);
 }
 
 .task__title {
@@ -5103,3 +5116,124 @@ textarea {
   border-radius: 6px;
   background: transparent;
 }
+
+/* ------------------------------------------------------------------ */
+/* Normalized settings / license / calendar fit                        */
+/* ------------------------------------------------------------------ */
+
+/* 设置页控件列：语言改成下拉后给它一个稳定的宽度，不再被整行挤出边界。 */
+.settingrow__control--picker {
+  flex: 0 1 210px;
+  width: 210px;
+  max-width: 100%;
+}
+
+.picker:focus-visible {
+  border-color: var(--accent-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bg) 22%, transparent);
+}
+
+.picker:hover {
+  border-color: color-mix(in srgb, var(--accent-bg) 45%, var(--border-strong));
+}
+
+/* 设置分区标题统一成一级文字，和全站其它页面标题同一套层级。 */
+.section__head {
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  margin-bottom: var(--space-3);
+}
+
+.panel.stack > .settingrow + .settingrow {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+}
+
+/* 许可证页所有盒子固定 8px，不跟设置里的圆角滑杆走。 */
+#license .panel,
+#license .notice,
+#license .license-buy {
+  border-radius: 8px;
+}
+
+/* 桌面端许可证页里所有可点的盒子也保持同一档。 */
+#license .license-code > .input,
+#license .btn {
+  border-radius: 8px;
+}
+
+/* 日历：把周网格撑满剩余高度，而不是每格固定 104px 后被卡片裁掉。
+   窗口矮时自动压缩到一屏；6 周月份也一定完整显示。 */
+.workspace[data-view='calendar'] .cal__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace[data-view='calendar'] .cal__toolbar,
+.workspace[data-view='calendar'] .cal__weekdays {
+  flex: 0 0 auto;
+}
+
+.workspace[data-view='calendar'] .cal__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.workspace[data-view='calendar'] .cal__day {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-height: 900px) {
+  .workspace[data-view='calendar'] .cal__day {
+    gap: 2px;
+    padding: 6px;
+  }
+
+  .workspace[data-view='calendar'] .cal__daynum {
+    width: 22px;
+    height: 22px;
+    font-size: var(--fs-micro);
+  }
+
+  .workspace[data-view='calendar'] .cal__chip {
+    line-height: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: var(--fs-micro);
+  }
+}
+
+/* 窄窗口：日历的两栏叠成一栏，整页可以正常往下滚，不把右栏或第六周裁掉。 */
+@media (max-width: 1100px) {
+  .workspace[data-view='calendar'] .workspace__main {
+    height: auto;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .workspace[data-view='calendar'] .cal--split {
+    height: auto;
+  }
+
+  .workspace[data-view='calendar'] .cal__main {
+    height: auto;
+    overflow: visible;
+  }
+
+  .workspace[data-view='calendar'] .cal__grid {
+    flex: none;
+    grid-auto-rows: minmax(82px, auto);
+  }
+
+  .workspace[data-view='calendar'] .cal__side {
+    height: auto;
+    max-height: none;
+  }
+}
+

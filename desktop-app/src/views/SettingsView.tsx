@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { Button, Field, Modal, Segmented, Switch } from '../components/primitives';
+import { Button, Field, Modal, Picker, Segmented, Switch } from '../components/primitives';
 import { restartSpotlightTour } from '../components/SpotlightTour';
 import { localeLabels } from '../i18n';
 import { formatTime } from '../core/time';
@@ -290,8 +290,8 @@ export function SettingsView() {
               <Languages size={16} />
               {t('settings.language')}
             </span>
-            <span className="settingrow__control">
-              <Segmented
+            <span className="settingrow__control settingrow__control--picker">
+              <Picker
                 label={t('settings.language')}
                 value={locale}
                 onChange={(next: Locale) => void appStore.setLocale(next)}

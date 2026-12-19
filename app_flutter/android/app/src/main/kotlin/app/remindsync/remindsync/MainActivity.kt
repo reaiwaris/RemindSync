@@ -144,7 +144,9 @@ class MainActivity : FlutterActivity() {
                     "setStyle" -> {
                         val bg = call.argument<String>("bg")
                         val dark = call.argument<Boolean>("dark")
-                        LockCardNotifier.setStyle(applicationContext, bg, dark)
+                        val position = call.argument<String>("position")
+                        val scope = call.argument<String>("scope")
+                        LockCardNotifier.setStyle(applicationContext, bg, dark, position, scope)
                         result.success(true)
                     }
                     "resume" -> {

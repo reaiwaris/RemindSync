@@ -137,6 +137,9 @@ class _BootstrapState extends State<_Bootstrap> {
     // 这几项以前只在设置页写、启动时不读，所以「信息密度 / 动画 / 震动」
     // 重启就回到默认值。这里统一读回来。
     AppPrefs.compact = await PrefsBackend.read('compact') == '1';
+    // 点击卡片完成（默认关）；没存过就是关。
+    AppPrefs.tapToComplete =
+        (await PrefsBackend.read('tap_to_complete')) == '1';
     AppPrefs.clipboardQuickAdd =
         (await PrefsBackend.read('clipboard_quick_add')) != '0';
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);

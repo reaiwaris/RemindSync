@@ -24,6 +24,7 @@ void main() {
 
   setUp(() {
     calls.clear();
+    LockCardBridge.resetCacheForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final memory = <String, String>{};
     PrefsBackend.useDatabase(
@@ -34,6 +35,8 @@ void main() {
     LockCardPreference.enabled = true;
     LockCardPreference.hours = LockCardPreference.defaultHours;
     LockCardPreference.background = LockCardPreference.defaultBackground;
+    LockCardPreference.position = LockCardPreference.defaultPosition;
+    LockCardPreference.scope = LockCardPreference.defaultScope;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -130,6 +133,18 @@ void main() {
     final payload = payloadOf();
     expect(payload['bg'], 'glass');
     expect(payload['dark'], isA<bool>());
+  });
+
+  test('推送里带上锁屏位置和显示范围', () async {
+    LockCardPreference.position = LockCardPosition.center;
+    LockCardPreference.scope = LockCardScope.window;
+    await LockCardBridge.sync([
+      TaskItem(id: 'a', title: '一件事', dueAt: now.add(const Duration(hours: 1))),
+    ]);
+
+    final payload = payloadOf();
+    expect(payload['position'], 'center');
+    expect(payload['scope'], 'window');
   });
 
   test('每一条都带上了到点时刻：原生要靠它算窗口', () async {
@@ -243,5 +258,20 @@ void main() {
       expect(LockCardPreference.backgroundFromId(null), LockCardBackground.follow);
       expect(LockCardPreference.backgroundFromId('glass'), LockCardBackground.glass);
     });
+  
+  test('锁屏位置和显示范围存了再读回来', () async {
+    await LockCardPreference.save(
+      position: LockCardPosition.bottom,
+      scope: LockCardScope.window,
+    );
+    LockCardPreference.position = LockCardPreference.defaultPosition;
+    LockCardPreference.scope = LockCardPreference.defaultScope;
+    await LockCardPreference.load();
+    expect(LockCardPreference.position, LockCardPosition.bottom);
+    expect(LockCardPreference.scope, LockCardScope.window);
+    expect(LockCardPreference.positionFromId('nope'),
+        LockCardPreference.defaultPosition);
+    expect(LockCardPreference.scopeFromId('nope'), LockCardPreference.defaultScope);
   });
+});
 }

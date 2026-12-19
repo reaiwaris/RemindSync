@@ -1,14 +1,13 @@
 /**
  * Task row.
  *
- * Deliberately quiet: a thin priority bar, one line of meta, and a square check on
- * the right. Desktop tasks are **click only** — there is no swipe layer, no
+ * Deliberately quiet: a small priority dot, one line of meta, and a square check
+ * on the left. Desktop tasks are **click only** — there is no swipe layer, no
  * drag-to-complete, nothing that can be triggered by accident while moving the
  * pointer across the list. Actions are buttons you aim at.
  *
- * Completion and deletion animate: the row sinks and fades for 180 ms before the
- * store is told, so the list does not jump. The check itself is a rounded square
- * that fills black and pops in with the check mark.
+ * Completion and deletion animate: the check first pops in, then the row sinks
+ * and fades before the store is told, so the list does not jump.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -108,21 +107,35 @@ export function TaskCard({
   const doneSubtasks = task.subtasks.filter((s) => s.done).length;
 
   // 'complete' | 'delete' | null while the exit animation plays.
-  const [leaving, setLeaving] = useState<'complete' | 'delete' | null>(null);
+  const [leaving, setLeaving] = useState<'completing' | 'complete' | 'delete' | null>(null);
   /** 重复任务的删除要先问「只删这一次 / 删整串」。 */
   const [askDelete, setAskDelete] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const later = (ms: number, run: () => void) => {
+    const id = setTimeout(run, ms);
+    timers.current.push(id);
+  };
   useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
+    for (const id of timers.current) clearTimeout(id);
+    timers.current = [];
   }, []);
 
   function leave(kind: 'complete' | 'delete') {
     if (leaving) return;
-    setLeaving(kind);
-    timer.current = setTimeout(() => {
-      if (kind === 'complete') void appStore.completeTask(task.id, !done, dayAt);
-      else void appStore.deleteTask(task.id);
-    }, LEAVE_MS);
+    if (kind === 'complete') {
+      // 先让勾选框把勾画出来、弹一下，再退场；用户能看清「完成了」，
+      // 不会觉得卡片是被点击直接抹掉的。
+      setLeaving('completing');
+      later(220, () => {
+        setLeaving('complete');
+        later(LEAVE_MS, () => void appStore.completeTask(task.id, !done, dayAt));
+        // 重复任务 / 列表仍保留这张卡时，把退场状态收回来。
+        later(520, () => setLeaving(null));
+      });
+    } else {
+      setLeaving('delete');
+      later(LEAVE_MS, () => void appStore.deleteTask(task.id));
+    }
   }
 
   /** 删除按钮：重复任务先弹二选一，一次性任务照旧直接删。 */
@@ -159,9 +172,9 @@ export function TaskCard({
         <button
           type="button"
           className="task__check"
-          data-checked={done ? 'true' : 'false'}
+          data-checked={done || leaving === 'completing' || leaving === 'complete' ? 'true' : 'false'}
           aria-label={done ? t('task.action.uncomplete') : t('task.action.complete')}
-          aria-pressed={done}
+          aria-pressed={done || leaving === 'completing' || leaving === 'complete'}
           onClick={(event) => {
             event.stopPropagation();
             leave('complete');
@@ -170,10 +183,9 @@ export function TaskCard({
           <Check size={16} strokeWidth={3} />
         </button>
 
-        <span className="task__priority" aria-hidden />
-
         <div className="task__body">
           <div className="task__title">
+            {task.priority !== 'none' ? <i className="task__dot" aria-hidden /> : null}
             <span>{task.title || t('task.untitled')}</span>
           </div>
           {/*

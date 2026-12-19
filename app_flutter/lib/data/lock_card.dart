@@ -67,7 +67,50 @@ extension LockCardBackgroundInfo on LockCardBackground {
       };
 }
 
-/// 锁屏卡片的两项设置：开不开、提前多久。
+/// 锁屏卡片在屏幕上的位置。
+enum LockCardPosition {
+  top,
+  center,
+  bottom,
+}
+
+/// 锁屏卡片显示哪些待办。
+enum LockCardScope {
+  /// 接下来所有未完成任务（默认：锁屏上总能看到清单，不会因为「还没到
+  /// 提前量」而整块空着）。
+  all,
+
+  /// 只显示进入「提前多久」窗口的待办。
+  window,
+}
+
+extension LockCardScopeInfo on LockCardScope {
+  String get id => switch (this) {
+        LockCardScope.all => 'all',
+        LockCardScope.window => 'window',
+      };
+
+  String get label => switch (this) {
+        LockCardScope.all => tr('所有待办'),
+        LockCardScope.window => tr('提前量内'),
+      };
+}
+
+extension LockCardPositionInfo on LockCardPosition {
+  String get id => switch (this) {
+        LockCardPosition.top => 'top',
+        LockCardPosition.center => 'center',
+        LockCardPosition.bottom => 'bottom',
+      };
+
+  String get label => switch (this) {
+        LockCardPosition.top => tr('顶部'),
+        LockCardPosition.center => tr('居中'),
+        LockCardPosition.bottom => tr('底部'),
+      };
+}
+
+/// 锁屏卡片的设置：开不开、提前多久、底色和位置。
 class LockCardPreference {
   LockCardPreference._();
 
@@ -75,6 +118,8 @@ class LockCardPreference {
   static const String enabledKey = 'lock_card_enabled';
   static const String hoursKey = 'lock_card_hours';
   static const String backgroundKey = 'lock_card_background';
+  static const String positionKey = 'lock_card_position';
+  static const String scopeKey = 'lock_card_scope';
 
   /// 默认：**关**，提前 3 小时。
   ///
@@ -87,6 +132,12 @@ class LockCardPreference {
   /// 默认背景：跟随应用。
   static const LockCardBackground defaultBackground = LockCardBackground.follow;
 
+  /// 默认位置：顶部（保持旧版本的行为）。
+  static const LockCardPosition defaultPosition = LockCardPosition.top;
+
+  /// 默认范围：全部待办，先保证锁屏上能看到清单。
+  static const LockCardScope defaultScope = LockCardScope.all;
+
   /// 提前量可选的几档（小时）。
   ///
   /// 只给几档而不是滑杆：这件事的量级就是「半小时 / 一小时 / 半天 / 一天」，
@@ -97,6 +148,8 @@ class LockCardPreference {
   static bool enabled = defaultEnabled;
   static int hours = defaultHours;
   static LockCardBackground background = defaultBackground;
+  static LockCardPosition position = defaultPosition;
+  static LockCardScope scope = defaultScope;
 
   /// 读当前设置。
   static Future<void> load() async {
@@ -106,6 +159,24 @@ class LockCardPreference {
     final parsed = int.tryParse(rawHours ?? '');
     hours = hoursOptions.contains(parsed) ? parsed! : defaultHours;
     background = backgroundFromId(await PrefsBackend.read(backgroundKey));
+    position = positionFromId(await PrefsBackend.read(positionKey));
+    scope = scopeFromId(await PrefsBackend.read(scopeKey));
+  }
+
+  /// 按 id 找回显示范围；认不出来就用全部待办。
+  static LockCardScope scopeFromId(String? raw) {
+    for (final value in LockCardScope.values) {
+      if (value.id == raw) return value;
+    }
+    return defaultScope;
+  }
+
+  /// 按 id 找回位置；认不出来就用顶部。
+  static LockCardPosition positionFromId(String? raw) {
+    for (final value in LockCardPosition.values) {
+      if (value.id == raw) return value;
+    }
+    return defaultPosition;
   }
 
   /// 按 id 找回背景档位；认不出来就用默认。
@@ -121,16 +192,22 @@ class LockCardPreference {
     bool? enabled,
     int? hours,
     LockCardBackground? background,
+    LockCardPosition? position,
+    LockCardScope? scope,
   }) async {
     if (enabled != null) LockCardPreference.enabled = enabled;
     if (hours != null) LockCardPreference.hours = hours;
     if (background != null) LockCardPreference.background = background;
+    if (position != null) LockCardPreference.position = position;
+    if (scope != null) LockCardPreference.scope = scope;
     await PrefsBackend.write(
       enabledKey,
       LockCardPreference.enabled ? '1' : '0',
     );
     await PrefsBackend.write(hoursKey, '${LockCardPreference.hours}');
     await PrefsBackend.write(backgroundKey, LockCardPreference.background.id);
+    await PrefsBackend.write(positionKey, LockCardPreference.position.id);
+    await PrefsBackend.write(scopeKey, LockCardPreference.scope.id);
   }
 }
 
@@ -153,6 +230,14 @@ class LockCardBridge {
   /// 不管，等应用下次同步时再说。
   static const int _horizonDays = 60;
 
+  /// 最后一次推过来的任务。锁屏开关在设置里打开时，原生那边可能已经因为
+  /// 之前关着而删掉了快照；这里留一份，`resume` 时重新推一次。否则用户会
+  /// 看到「权限都开了，锁屏上还是什么都没有」。
+  static List<TaskItem> _lastTasks = const <TaskItem>[];
+
+  /// 测试用：清掉上一条用例缓存的任务，避免静态状态串用例。
+  static void resetCacheForTesting() => _lastTasks = const <TaskItem>[];
+
   /// 把当前任务整理成原生要的形状，推过去。
   ///
   /// [tasks] 是应用里的全部任务；筛选在内部做。
@@ -165,6 +250,7 @@ class LockCardBridge {
   }) async {
     // 网页版没有锁屏卡片：不整理快照、也不碰原生通道。
     if (kIsWeb) return;
+    _lastTasks = List<TaskItem>.of(tasks);
     if (!LockCardPreference.enabled || !AppearanceAccess.allowed) {
       await cancel();
       return;
@@ -190,6 +276,8 @@ class LockCardBridge {
       'reset': resetDismissal,
       // 样式：底色档位 + 应用现在是深还是浅。原生按这两个自己挑底和字色。
       'bg': LockCardPreference.background.id,
+      'position': LockCardPreference.position.id,
+      'scope': LockCardPreference.scope.id,
       'dark': AppColors.isDark,
       'tasks': <Map<String, Object?>>[
         for (final task in candidates.take(_maxCandidates))
@@ -227,6 +315,8 @@ class LockCardBridge {
     try {
       await _channel.invokeMethod<void>('setStyle', <String, Object?>{
         'bg': LockCardPreference.background.id,
+        'position': LockCardPreference.position.id,
+        'scope': LockCardPreference.scope.id,
         'dark': AppColors.isDark,
       });
     } on MissingPluginException {
@@ -236,8 +326,14 @@ class LockCardBridge {
     }
   }
 
-  /// 重新打开：原生那边按上一次推来的任务列表再算一次。
+  /// 重新打开：把手上这份任务再推一次（关闭时原生删掉了快照，**不能**只让
+  /// 原生用旧的空列表 resume）。只有任务列表从未推过时才退回原生 resume。
   static Future<void> resume() async {
+    if (kIsWeb) return;
+    if (LockCardPreference.enabled && _lastTasks.isNotEmpty) {
+      await sync(_lastTasks);
+      return;
+    }
     await _push('resume', null);
   }
 

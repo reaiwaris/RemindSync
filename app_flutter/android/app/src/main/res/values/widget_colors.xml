@@ -13,4 +13,5 @@
     <color name="widget_card_glass_70">#B2FFFFFF</color>
     <color name="widget_card_glass_80">#CCFFFFFF</color>
     <color name="widget_card_glass_90">#E6FFFFFF</color>
+    <color name="widget_border">#E3E7EE</color>
 </resources>

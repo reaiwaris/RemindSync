@@ -35,10 +35,11 @@ import 'theme.dart';
 /// detail sheet a tap used to open. The row always returns to its place — a
 /// left swipe never leaves a card hanging open.
 ///
-/// Tapping the row does **not** complete it. Completion is the little checkbox on
-/// the left (theme-specific); the two swipes remain the deliberate gestures for
-/// editing and quick completion. Tapping the box runs the same collapse + fade +
-/// particle exit as a swipe, so the row takes itself out cleanly.
+/// Tapping the row completes it only when the user turns on 「设置 → 外观 →
+/// 点击卡片完成」. Completion is the little checkbox on the left (theme-specific);
+/// the box runs a short check animation first, then the same collapse + fade +
+/// particle exit as a swipe, so the card does not vanish the instant it is
+/// tapped.
 ///
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
@@ -184,6 +185,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
 
   double _width = 0;
   bool _busy = false;
+
+  /// 完成框是否正在播放勾选动画（卡片开始收拢前先让勾出现）。
+  bool _boxCheckedFlash = false;
 
   /// 把卡片此刻的位置记进 [TaskCardFx._lastRects]，撤回粒子要用。
   ///
@@ -469,10 +473,19 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     });
   }
 
-  /// 点整张卡片不完成，只在滑动后把它收回原位。
+  /// 点整张卡片：只有在「设置 → 外观 → 点击卡片完成」打开时才完成。
+  ///
+  /// 有完成框的页面才允许这样；最近完成 / 最近删除这些页面把完成框藏掉了，
+  /// 点卡片也不该完成任务。
   void _onCardTap() {
     if (_busy) return;
-    if (_pos.value.abs() > 0.5) unawaited(_settleTo(0));
+    if (_pos.value.abs() > 0.5) {
+      unawaited(_settleTo(0));
+      return;
+    }
+    if (!widget.showCompleteBox) return;
+    if (!AppearanceAccess.tapToComplete) return;
+    unawaited(_completeByBox());
   }
 
   /// 点完成框：和右滑完成走同一套退场（粒子 + 收缩 + 淡出），但没有横向飞出
@@ -487,6 +500,15 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     SwipeCoordinator.release(widget.task.id);
 
     final completingId = widget.task.id;
+    final willComplete = !widget.effective.done;
+    // 先让完成框里的勾出现并弹一下，再开始收拢卡片。用户反馈「怎么直接
+    // 消除卡片」——这一步就是把「完成了」这个状态清楚地演出来。
+    if (willComplete) {
+      setState(() => _boxCheckedFlash = true);
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+      if (!mounted || widget.task.id != completingId) return;
+    }
+
     final box = context.findRenderObject() as RenderBox?;
     if (box != null && box.hasSize) {
       final rect = box.localToGlobal(Offset.zero) & box.size;
@@ -501,7 +523,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
 
     await _exit.forward(from: 0).orCancel.catchError((_) {});
     if (!mounted || widget.task.id != completingId) return;
-    widget.onComplete(!widget.effective.done);
+    widget.onComplete(willComplete);
 
     // 列表若仍留着这张卡（重复任务 / 外层没移除），下一帧把它展开回来。
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -511,7 +533,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
       _pop.value = 0;
       _pos.value = 0;
       _busy = false;
-      setState(() {});
+      setState(() => _boxCheckedFlash = false);
     });
   }
 
@@ -547,8 +569,6 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
   /* ------------------------------------------------------------------ */
   /* Look                                                                */
   /* ------------------------------------------------------------------ */
-
-  Color get _barColor => priorityBarColor(widget.task);
 
   @override
   Widget build(BuildContext context) {
@@ -666,10 +686,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    PriorityBar(color: _barColor),
                     if (widget.showCompleteBox)
                       CompletionBox(
-                        checked: task.done,
+                        checked: task.done || _boxCheckedFlash,
                         onTap: _busy ? null : () => unawaited(_completeByBox()),
                       ),
                     Expanded(
@@ -923,6 +942,19 @@ class _MetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pieces = <Widget>[];
+
+    // 原来的左侧色条已经去掉（用户要求前面不要颜色条）。把优先级收成一颗
+    // 很小的圆点，放在元信息最前面：不抢标题，但一眼仍能看出轻重缓急。
+    if (task.priority != Priority.none) {
+      pieces.add(Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(
+          color: priorityBarColor(task),
+          shape: BoxShape.circle,
+        ),
+      ));
+    }
 
     // 已经做完的任务：这一行说的是它什么时候做完的，而不是它原本什么时候到期。
     final completedAt = task.completedAt;

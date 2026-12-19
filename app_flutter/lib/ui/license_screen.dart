@@ -109,7 +109,7 @@ class LicenseScreen extends StatelessWidget {
               height: backSide,
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: AppRadius.control,
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 Icons.arrow_back_ios_new_rounded,
@@ -301,7 +301,7 @@ class _LicenseDetailPanel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: AppRadius.card,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Column(
@@ -314,7 +314,7 @@ class _LicenseDetailPanel extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   color: AppColors.priorityLow.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   Icons.check_rounded,
@@ -460,7 +460,7 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
                               side: const BorderSide(color: Color(0x33FFFFFF)),
                               shape: RoundedRectangleBorder(
                                 borderRadius:
-                                    BorderRadius.circular(AppRadius.radius),
+                                    BorderRadius.circular(8),
                               ),
                             ),
                             child: Text(tr('关闭')),
@@ -477,7 +477,7 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
                                 foregroundColor: AppColors.ink,
                                 shape: RoundedRectangleBorder(
                                   borderRadius:
-                                      BorderRadius.circular(AppRadius.radius),
+                                      BorderRadius.circular(8),
                                 ),
                               ),
                               child:
@@ -569,7 +569,7 @@ class _StatusStrip extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: AppRadius.card,
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.surfaceBorder),
         ),
         child: Column(
@@ -582,7 +582,7 @@ class _StatusStrip extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   color: iconColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(icon, size: 17, color: iconColor),
               ),
@@ -712,7 +712,7 @@ class _BuyBlock extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
           decoration: BoxDecoration(
             color: AppColors.insetCard,
-            borderRadius: AppRadius.card,
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -736,7 +736,7 @@ class _BuyBlock extends StatelessWidget {
               Center(
                 child: ClipRRect(
                   // 圆角和卡片本身一致：图贴在卡片里，不该出现第二种圆角。
-                  borderRadius: AppRadius.card,
+                  borderRadius: BorderRadius.circular(8),
                   // 先按正方形占好位置——图片是异步解码的，不占位的话卡片
                   // 会先塌一下、再被撑开。
                   child: SizedBox(
@@ -772,7 +772,7 @@ Widget _buyLicenseQrFallback() {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: AppColors.surface,
-      borderRadius: AppRadius.card,
+      borderRadius: BorderRadius.circular(8),
       border: Border.all(color: AppColors.surfaceBorder),
     ),
     child: Text(
@@ -881,7 +881,7 @@ class _ActivateButton extends StatelessWidget {
           backgroundColor: AppColors.ink,
           foregroundColor: AppColors.onInk,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.radius),
+            borderRadius: BorderRadius.circular(8),
           ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
@@ -913,7 +913,7 @@ class _LicenseNotes extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: AppRadius.card,
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.surfaceBorder),
       ),
       child: Column(

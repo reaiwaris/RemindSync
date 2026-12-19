@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:remindsync/data/app_theme_style.dart';
 import 'package:remindsync/data/appearance_access.dart';
+import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/completion_box.dart';
@@ -44,10 +45,12 @@ void main() {
       entitlement: Entitlement.licensed,
       enforced: true,
     );
+    AppPrefs.tapToComplete = false;
     AppearanceAccess.apply();
   });
 
   tearDown(() {
+    AppPrefs.tapToComplete = false;
     LicenseStore.instance.debugClearAccess();
   });
 
@@ -73,7 +76,15 @@ void main() {
     await tester.tap(find.byType(CompletionBox));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(completed, isNull, reason: '退场动画还没走完');
+    // 先让勾出现，卡片这时不动；不然用户会觉得卡片是被直接抹掉的。
+    expect(completed, isNull, reason: '勾选动画还没走完');
+    expect(
+      tester.widget<CompletionBox>(find.byType(CompletionBox)).checked,
+      isTrue,
+      reason: '点击后先看到勾，再退场',
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 40));
     final fade = tester.widget<FadeTransition>(
       find
           .descendant(
@@ -83,6 +94,34 @@ void main() {
           .first,
     );
     expect(fade.opacity.value, lessThan(1.0));
+    await tester.pumpAndSettle();
+    expect(completed, isTrue);
+  });
+
+  testWidgets('打开点击卡片完成后，点整卡先显示勾再完成', (tester) async {
+    AppPrefs.tapToComplete = true;
+    bool? completed;
+    await tester.pumpWidget(_host(
+      cards: [
+        TaskCard(
+          task: _task('tap'),
+          onComplete: (v) => completed = v,
+          onDelete: () {},
+          onEdit: () {},
+        ),
+      ],
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(TaskCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(completed, isNull, reason: '先演勾选动画，不能点一下就消失');
+    expect(
+      tester.widget<CompletionBox>(find.byType(CompletionBox)).checked,
+      isTrue,
+    );
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(completed, isTrue);
   });

@@ -70,7 +70,7 @@ class LicenseCardView extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.licenseCardFor(brightness),
-          borderRadius: AppRadius.card,
+          borderRadius: BorderRadius.circular(8),
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
@@ -385,7 +385,7 @@ class LicenseCompareTable extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.licenseCardFor(brightness),
-        borderRadius: AppRadius.card,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
