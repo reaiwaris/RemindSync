@@ -131,6 +131,8 @@ class LockCardPreference {
   static const String positionKey = 'lock_card_position';
   static const String scopeKey = 'lock_card_scope';
   static const String radiusKey = 'lock_card_radius';
+  static const String opacityKey = 'lock_card_opacity';
+  static const String offsetKey = 'lock_card_offset';
 
   /// 默认：**关**，提前 3 小时。
   ///
@@ -143,9 +145,15 @@ class LockCardPreference {
   /// 默认背景：跟随应用。
   static const LockCardBackground defaultBackground = LockCardBackground.follow;
 
-  /// 锁屏卡片圆角可选的几档（dp）。
+  /// 锁屏卡片圆角可选范围（dp）；设置页用滑杆连续调。
   static const List<int> radiusOptions = <int>[14, 22, 30];
+  static const int minRadius = 8;
+  static const int maxRadius = 40;
   static const int defaultRadius = 22;
+
+  /// 卡片背景透明度（0–100）和纵向位置（0–100，0 最靠上）。
+  static const int defaultOpacity = 100;
+  static const int defaultOffset = 0;
 
   /// 默认位置：顶部（保持旧版本的行为）。
   static const LockCardPosition defaultPosition = LockCardPosition.top;
@@ -164,6 +172,8 @@ class LockCardPreference {
   static int hours = defaultHours;
   static LockCardBackground background = defaultBackground;
   static int radius = defaultRadius;
+  static int opacity = defaultOpacity;
+  static int offset = defaultOffset;
   static LockCardPosition position = defaultPosition;
   static LockCardScope scope = defaultScope;
 
@@ -178,7 +188,15 @@ class LockCardPreference {
     position = positionFromId(await PrefsBackend.read(positionKey));
     final radiusRaw = await PrefsBackend.read(radiusKey);
     final parsedRadius = int.tryParse(radiusRaw ?? '');
-    radius = radiusOptions.contains(parsedRadius) ? parsedRadius! : defaultRadius;
+    radius = parsedRadius != null && parsedRadius >= minRadius && parsedRadius <= maxRadius
+        ? parsedRadius
+        : defaultRadius;
+    final opacityRaw = await PrefsBackend.read(opacityKey);
+    final parsedOpacity = int.tryParse(opacityRaw ?? '');
+    opacity = parsedOpacity == null ? defaultOpacity : parsedOpacity.clamp(0, 100);
+    final offsetRaw = await PrefsBackend.read(offsetKey);
+    final parsedOffset = int.tryParse(offsetRaw ?? '');
+    offset = parsedOffset == null ? defaultOffset : parsedOffset.clamp(0, 100);
     scope = scopeFromId(await PrefsBackend.read(scopeKey));
   }
 
@@ -214,15 +232,19 @@ class LockCardPreference {
     LockCardPosition? position,
     LockCardScope? scope,
     int? radius,
+    int? opacity,
+    int? offset,
   }) async {
     if (enabled != null) LockCardPreference.enabled = enabled;
     if (hours != null) LockCardPreference.hours = hours;
     if (background != null) LockCardPreference.background = background;
     if (position != null) LockCardPreference.position = position;
     if (scope != null) LockCardPreference.scope = scope;
-    if (radius != null && radiusOptions.contains(radius)) {
+    if (radius != null && radius >= minRadius && radius <= maxRadius) {
       LockCardPreference.radius = radius;
     }
+    if (opacity != null) LockCardPreference.opacity = opacity.clamp(0, 100);
+    if (offset != null) LockCardPreference.offset = offset.clamp(0, 100);
     await PrefsBackend.write(
       enabledKey,
       LockCardPreference.enabled ? '1' : '0',
@@ -232,6 +254,8 @@ class LockCardPreference {
     await PrefsBackend.write(positionKey, LockCardPreference.position.id);
     await PrefsBackend.write(scopeKey, LockCardPreference.scope.id);
     await PrefsBackend.write(radiusKey, '${LockCardPreference.radius}');
+    await PrefsBackend.write(opacityKey, '${LockCardPreference.opacity}');
+    await PrefsBackend.write(offsetKey, '${LockCardPreference.offset}');
   }
 }
 
@@ -315,6 +339,8 @@ class LockCardBridge {
       'position': LockCardPreference.position.id,
       'scope': LockCardPreference.scope.id,
       'radius': LockCardPreference.radius,
+      'opacity': LockCardPreference.opacity,
+      'offset': LockCardPreference.offset,
       'dark': AppColors.isDark,
       'tasks': <Map<String, Object?>>[
         for (final task in candidates.take(_maxCandidates))
@@ -359,6 +385,8 @@ class LockCardBridge {
         'position': LockCardPreference.position.id,
         'scope': LockCardPreference.scope.id,
         'radius': LockCardPreference.radius,
+        'opacity': LockCardPreference.opacity,
+        'offset': LockCardPreference.offset,
         'dark': AppColors.isDark,
       });
     } on MissingPluginException {

@@ -41,6 +41,8 @@ object LockCardNotifier {
     private const val STYLE_KEY_POSITION = "position"
     private const val STYLE_KEY_SCOPE = "scope"
     private const val STYLE_KEY_RADIUS = "radius"
+    private const val STYLE_KEY_OPACITY = "opacity"
+    private const val STYLE_KEY_OFFSET = "offset"
 
     /** 闹钟链的动作。 */
     private const val ACTION_TICK = "app.remindsync.lockcard.TICK"
@@ -97,6 +99,12 @@ object LockCardNotifier {
             if (parsed.has("radius")) {
                 writeStyle(context, STYLE_KEY_RADIUS, parsed.optInt("radius", 22).toString())
             }
+            if (parsed.has("opacity")) {
+                writeStyle(context, STYLE_KEY_OPACITY, parsed.optInt("opacity", 100).toString())
+            }
+            if (parsed.has("offset")) {
+                writeStyle(context, STYLE_KEY_OFFSET, parsed.optInt("offset", 0).toString())
+            }
             if (parsed.has("dark")) {
                 writeStyle(context, STYLE_KEY_DARK, if (parsed.optBoolean("dark")) "1" else "0")
             }
@@ -121,11 +129,15 @@ object LockCardNotifier {
         position: String? = null,
         scope: String? = null,
         radius: Int? = null,
+        opacity: Int? = null,
+        offset: Int? = null,
     ) {
         if (!bg.isNullOrEmpty()) writeStyle(context, STYLE_KEY_BG, bg)
         if (!position.isNullOrEmpty()) writeStyle(context, STYLE_KEY_POSITION, position)
         if (!scope.isNullOrEmpty()) writeStyle(context, STYLE_KEY_SCOPE, scope)
         if (radius != null) writeStyle(context, STYLE_KEY_RADIUS, radius.toString())
+        if (opacity != null) writeStyle(context, STYLE_KEY_OPACITY, opacity.toString())
+        if (offset != null) writeStyle(context, STYLE_KEY_OFFSET, offset.toString())
         if (dark != null) writeStyle(context, STYLE_KEY_DARK, if (dark) "1" else "0")
         // 样式变了要强制重画：签名只认内容，不认颜色。
         forgetSignature(context)
@@ -460,10 +472,20 @@ object LockCardNotifier {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_SCOPE, "all") ?: "all"
 
-    /** 锁屏清单的圆角（dp）：14 / 22 / 30。 */
+    /** 锁屏清单的圆角（dp）：8–40 连续可调。 */
     fun radiusOf(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(STYLE_KEY_RADIUS, "22")?.toIntOrNull() ?: 22
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_RADIUS, "22")?.toIntOrNull() ?: 22).coerceIn(8, 40)
+
+    /** 卡片背景透明度：0–100。 */
+    fun opacityOf(context: Context): Int =
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_OPACITY, "100")?.toIntOrNull() ?: 100).coerceIn(0, 100)
+
+    /** 纵向位置：0 最靠上，100 最靠下。 */
+    fun offsetOf(context: Context): Int =
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(STYLE_KEY_OFFSET, "0")?.toIntOrNull() ?: 0).coerceIn(0, 100)
 
     /** 当前语言的一条文案；由 Dart 按语言传过来，原生没有 i18n。 */
     fun stringOf(context: Context, key: String, fallback: String): String {

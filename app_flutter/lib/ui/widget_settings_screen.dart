@@ -56,8 +56,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   String _previewSize = '4x2';
   late bool _lockEnabled;
   late LockCardBackground _lockBackground;
-  late LockCardPosition _lockPosition;
   late int _lockRadius;
+  late int _lockOpacity;
+  late int _lockOffset;
   bool? _overlayAllowed;
   late final AppLifecycleListener _lifecycle;
 
@@ -78,8 +79,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     }
     _lockEnabled = LockCardPreference.enabled;
     _lockBackground = LockCardPreference.background;
-    _lockPosition = LockCardPreference.position;
     _lockRadius = LockCardPreference.radius;
+    _lockOpacity = LockCardPreference.opacity;
+    _lockOffset = LockCardPreference.offset;
     _lifecycle = AppLifecycleListener(
       onResume: () {
         unawaited(_refreshOverlay());
@@ -191,10 +193,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await LockCardBridge.setStyle();
   }
 
-  Future<void> _setLockPosition(LockCardPosition value) async {
+  Future<void> _setLockOpacity(int value) async {
     Haptics.select();
-    setState(() => _lockPosition = value);
-    await LockCardPreference.save(position: value);
+    setState(() => _lockOpacity = value);
+    await LockCardPreference.save(opacity: value);
+    await LockCardBridge.setStyle();
+  }
+
+  Future<void> _setLockOffset(int value) async {
+    Haptics.select();
+    setState(() => _lockOffset = value);
+    await LockCardPreference.save(offset: value);
     await LockCardBridge.setStyle();
   }
 
@@ -571,8 +580,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       LockScreenPreview(
                         tasks: widget.tasks,
                         background: _lockBackground,
-                        position: _lockPosition,
                         radius: _lockRadius,
+                        opacity: _lockOpacity,
+                        offset: _lockOffset,
                       ),
                       if (_overlayAllowed == false) ...[
                         const SizedBox(height: 14),
@@ -623,20 +633,74 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ],
                       const SizedBox(height: 14),
                       _row(
-                        title: tr('位置'),
-                        description: tr('浮层在锁屏上的位置；它不会拦截锁屏触摸'),
-                        control: _pills(
-                          options: [
-                            for (final p in LockCardPosition.values) p.label,
+                        title: tr('背景透明度'),
+                        description: tr('0 完全透明，100 完全不透明；磨砂本身带半透明'),
+                        control: Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: _lockOpacity.toDouble(),
+                                min: 0,
+                                max: 100,
+                                divisions: 20,
+                                activeColor: AppColors.ink,
+                                onChanged: (value) {
+                                  final next = value.round();
+                                  if (next == _lockOpacity) return;
+                                  setState(() => _lockOpacity = next);
+                                },
+                                onChangeEnd: (value) =>
+                                    unawaited(_setLockOpacity(value.round())),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                '$_lockOpacity%',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.inkSecondary,
+                                ),
+                              ),
+                            ),
                           ],
-                          value: _lockPosition.label,
-                          onChanged: (label) {
-                            final picked = LockCardPosition.values.firstWhere(
-                              (p) => p.label == label,
-                              orElse: () => _lockPosition,
-                            );
-                            unawaited(_setLockPosition(picked));
-                          },
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _row(
+                        title: tr('高低位置'),
+                        description: tr('0 最靠上，100 最靠下；浮层不拦截锁屏触摸'),
+                        control: Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: _lockOffset.toDouble(),
+                                min: 0,
+                                max: 100,
+                                divisions: 20,
+                                activeColor: AppColors.ink,
+                                onChanged: (value) {
+                                  final next = value.round();
+                                  if (next == _lockOffset) return;
+                                  setState(() => _lockOffset = next);
+                                },
+                                onChangeEnd: (value) =>
+                                    unawaited(_setLockOffset(value.round())),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                '$_lockOffset%',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.inkSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -660,16 +724,38 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       const SizedBox(height: 14),
                       _row(
                         title: tr('圆角'),
-                        description: tr('锁屏卡片的圆角，单独生效'),
-                        control: _pills(
-                          options: [
-                            for (final r in LockCardPreference.radiusOptions) '$r',
+                        description: tr('拖到合适的大小，预览会同步更新'),
+                        control: Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: _lockRadius.toDouble(),
+                                min: LockCardPreference.minRadius.toDouble(),
+                                max: LockCardPreference.maxRadius.toDouble(),
+                                divisions: LockCardPreference.maxRadius -
+                                    LockCardPreference.minRadius,
+                                activeColor: AppColors.ink,
+                                onChanged: (value) {
+                                  final next = value.round();
+                                  if (next == _lockRadius) return;
+                                  setState(() => _lockRadius = next);
+                                },
+                                onChangeEnd: (value) =>
+                                    unawaited(_setLockRadius(value.round())),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                '$_lockRadius',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.inkSecondary,
+                                ),
+                              ),
+                            ),
                           ],
-                          value: '$_lockRadius',
-                          onChanged: (label) {
-                            final value = int.tryParse(label);
-                            if (value != null) unawaited(_setLockRadius(value));
-                          },
                         ),
                       ),
                       const SizedBox(height: 10),

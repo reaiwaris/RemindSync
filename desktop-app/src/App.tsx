@@ -284,7 +284,11 @@ export function App() {
       <a className="sr-only" href="#main">
         {t('nav.today')}
       </a>
-      <div className="app" data-collapsed={collapsed ? 'true' : 'false'}>
+      <div
+        className="app"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        data-detail={view !== 'calendar' && editingTaskId ? 'true' : 'false'}
+      >
         <aside className="sidebar">
           <div className="sidebar__brand">
             <button type="button" className="iconbtn" aria-label={t('common.more')} onClick={() => setCollapsed(!collapsed)}>
@@ -404,11 +408,7 @@ export function App() {
                 {t('update.available')}
               </button>
             ) : null}
-            <div
-              className="workspace"
-              data-view={view}
-              data-split={view !== 'calendar' && editingTaskId ? 'true' : 'false'}
-            >
+            <div className="workspace" data-view={view}>
             <div className="workspace__main">
             {view === 'today' ? <TodayView /> : null}
             {view === 'lists' ? <ListsView /> : null}
@@ -424,15 +424,17 @@ export function App() {
             {view === 'settings' ? <SettingsView /> : null}
             </div>
 
-              {/* 右栏：点开任务就在这里编辑，不再弹窗。日历页自己已经两栏，不叠加。 */}
-              {view !== 'calendar' && editingTaskId ? (
-                <aside className="workspace__side">
-                  <TaskEditor inline />
-                </aside>
-              ) : null}
             </div>
           </div>
         </main>
+
+        {/* 右栏：点开任务就在这里编辑，不再弹窗。它是 app 网格的第三列，
+            和主内容分开，顶栏与内容列才能一直对齐；日历页自己已经两栏，不叠加。 */}
+        {view !== 'calendar' && editingTaskId ? (
+          <aside className="detail">
+            <TaskEditor inline />
+          </aside>
+        ) : null}
       </div>
 
       {/**

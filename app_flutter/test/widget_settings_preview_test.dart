@@ -61,7 +61,8 @@ void main() {
     expect(find.text('模拟显示'), findsOneWidget);
     expect(find.byType(HomeWidgetPreview), findsOneWidget);
     expect(find.byType(LockScreenPreview), findsOneWidget);
-    expect(find.text('位置'), findsOneWidget);
+    expect(find.text('高低位置'), findsOneWidget);
+    expect(find.text('背景透明度'), findsOneWidget);
     expect(find.text('圆角'), findsWidgets);
     expect(find.text('正在设置 4×2 小组件'), findsOneWidget);
     expect(find.text('最近逾期'), findsWidgets);
@@ -115,8 +116,9 @@ void main() {
               TaskItem(id: 'f1', title: '明天的任务', dueAt: due(1, 9)),
             ],
             background: LockCardBackground.follow,
-            position: LockCardPosition.center,
             radius: 22,
+            opacity: 100,
+            offset: 0,
           ),
         ),
       ),

@@ -3368,7 +3368,7 @@ class _UrgentBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 关闭点击卡片完成时恢复原来的优先级色条；横幅就是这条任务本身。
+            // 关闭点击完成框完成时恢复原来的优先级色条；横幅就是这条任务本身。
             if (!AppearanceAccess.tapToComplete)
               PriorityBar(color: priorityBarColor(task)),
             Expanded(

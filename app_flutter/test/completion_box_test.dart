@@ -116,7 +116,7 @@ void main() {
     expect(completed, isTrue);
   });
 
-  testWidgets('打开点击卡片完成后，点整卡先显示勾再完成', (tester) async {
+  testWidgets('打开点击完成框完成后，点整卡也不会完成', (tester) async {
     AppPrefs.tapToComplete = true;
     bool? completed;
     await tester.pumpWidget(_host(
@@ -132,16 +132,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byType(TaskCard));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(completed, isNull, reason: '先演勾选动画，不能点一下就消失');
+    await tester.pumpAndSettle();
+    expect(completed, isNull, reason: '只有点完成框才算完成，点整卡不能完成');
     expect(
       tester.widget<CompletionBox>(find.byType(CompletionBox)).checked,
-      isTrue,
+      isFalse,
+      reason: '点整卡时框不应该变成勾',
     );
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pumpAndSettle();
-    expect(completed, isTrue);
   });
 
   testWidgets('showCompleteBox: false 时卡片上没有完成框', (tester) async {

@@ -38,6 +38,8 @@ void main() {
     LockCardPreference.position = LockCardPreference.defaultPosition;
     LockCardPreference.scope = LockCardPreference.defaultScope;
     LockCardPreference.radius = LockCardPreference.defaultRadius;
+    LockCardPreference.opacity = LockCardPreference.defaultOpacity;
+    LockCardPreference.offset = LockCardPreference.defaultOffset;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -148,6 +150,8 @@ void main() {
     expect(payload['position'], 'center');
     expect(payload['scope'], 'window');
     expect(payload['radius'], 30);
+    expect(payload['opacity'], LockCardPreference.defaultOpacity);
+    expect(payload['offset'], LockCardPreference.defaultOffset);
     expect(payload['strings']['lockTitle'], '锁屏清单');
   });
 
@@ -278,4 +282,15 @@ void main() {
     expect(LockCardPreference.scopeFromId('nope'), LockCardPreference.defaultScope);
   });
 });
+  test('锁屏圆角、背景透明度和高低位置存了再读回来', () async {
+    await LockCardPreference.save(radius: 31, opacity: 65, offset: 42);
+    LockCardPreference.radius = LockCardPreference.defaultRadius;
+    LockCardPreference.opacity = LockCardPreference.defaultOpacity;
+    LockCardPreference.offset = LockCardPreference.defaultOffset;
+    await LockCardPreference.load();
+    expect(LockCardPreference.radius, 31);
+    expect(LockCardPreference.opacity, 65);
+    expect(LockCardPreference.offset, 42);
+  });
+
 }

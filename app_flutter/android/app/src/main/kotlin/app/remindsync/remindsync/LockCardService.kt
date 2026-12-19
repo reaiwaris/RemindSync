@@ -15,7 +15,9 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -24,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.roundToInt
 
 /**
  * 锁屏清单的**常驻浮层**。
@@ -72,6 +75,24 @@ class LockCardService : Service() {
     private var overlayView: View? = null
     private var overlayAdded = false
 
+    /**
+     * 兜底看门狗：有些 ROM 不派发 USER_PRESENT（或服务刚起来时错过了），
+     * 只靠广播会出现「解锁后卡片还赖在桌面」。每 500ms 对一次键盘锁状态，
+     * 解锁 / 灭屏立刻收起，亮屏且还锁着再补上。
+     */
+    private val guardHandler = Handler(Looper.getMainLooper())
+    private val guardRunnable = object : Runnable {
+        override fun run() {
+            val shouldShow = isInteractive() && isLocked()
+            if (shouldShow && !overlayAdded) {
+                showOverlay()
+            } else if (!shouldShow && overlayAdded) {
+                hideOverlay()
+            }
+            guardHandler.postDelayed(this, 500)
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -103,6 +124,7 @@ class LockCardService : Service() {
             registerReceiver(screenReceiver, filter)
         }
         registered = true
+        guardHandler.post(guardRunnable)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -111,6 +133,7 @@ class LockCardService : Service() {
     }
 
     override fun onDestroy() {
+        guardHandler.removeCallbacks(guardRunnable)
         hideOverlay()
         if (registered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -124,7 +147,7 @@ class LockCardService : Service() {
         if (!android.provider.Settings.canDrawOverlays(this)) return
         val content = LockCardNotifier.contentOf(this, System.currentTimeMillis())
         val view = buildOverlay(content)
-        val params = overlayParams()
+        val params = overlayParams(view)
         runCatching {
             windowManager.addView(view, params)
             overlayView = view
@@ -142,8 +165,23 @@ class LockCardService : Service() {
         overlayView = null
     }
 
-    private fun overlayParams(): WindowManager.LayoutParams {
-        val params = WindowManager.LayoutParams(
+    private fun overlayParams(view: View): WindowManager.LayoutParams {
+        val metrics = resources.displayMetrics
+        // 先按屏幕宽度量一次，知道卡片有多高，才能让「高低」滑杆到底也不会
+        // 把卡片顶出屏幕。窗口本身仍是 MATCH_PARENT / WRAP_CONTENT。
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val cardHeight = view.measuredHeight
+        val topGuard = dp(180)
+        val bottomGuard = dp(24)
+        val available = (metrics.heightPixels - topGuard - cardHeight - bottomGuard)
+            .coerceAtLeast(0)
+        val offset = LockCardNotifier.offsetOf(this)
+        val y = topGuard + (available * offset / 100f).toInt()
+
+        return WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -152,22 +190,10 @@ class LockCardService : Service() {
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
-        )
-        when (LockCardNotifier.positionOf(this)) {
-            "center" -> {
-                params.gravity = Gravity.CENTER
-                params.y = 0
-            }
-            "bottom" -> {
-                params.gravity = Gravity.BOTTOM
-                params.y = 0
-            }
-            else -> {
-                params.gravity = Gravity.TOP
-                params.y = dp(180)
-            }
+        ).apply {
+            gravity = Gravity.TOP
+            this.y = y
         }
-        return params
     }
 
     private fun buildOverlay(content: LockCardNotifier.CardContent): View {
@@ -185,8 +211,11 @@ class LockCardService : Service() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
-            setBackgroundResource(
-                backgroundRes(style, appDark, LockCardNotifier.radiusOf(this@LockCardService)),
+            background = backgroundDrawable(
+                style = style,
+                dark = dark,
+                opacity = LockCardNotifier.opacityOf(this@LockCardService),
+                radius = LockCardNotifier.radiusOf(this@LockCardService),
             )
         }
         addText(card, LockCardNotifier.titleOf(this), 12f, dim, bold = true, topMargin = 0)
@@ -312,33 +341,36 @@ class LockCardService : Service() {
         return root
     }
 
-    private fun backgroundRes(style: String, appDark: Boolean, radius: Int): Int {
-        val dark = when (style) {
-            "light" -> false
-            "dark" -> true
-            else -> appDark
-        }
+    private fun backgroundDrawable(style: String, dark: Boolean, opacity: Int, radius: Int): GradientDrawable {
         val base = when (style) {
-            "none" -> "lock_card_bg_none"
-            "glass" -> if (dark) "lock_card_bg_glass_dark" else "lock_card_bg_glass_light"
-            "light" -> "lock_card_bg_follow_light"
-            "dark" -> "lock_card_bg_follow_dark"
-            else -> if (dark) "lock_card_bg_follow_dark" else "lock_card_bg_follow_light"
+            "light" -> 0xFFF7F7F5.toInt()
+            "dark" -> 0xFF1F1F1F.toInt()
+            "glass" -> if (dark) 0xFF1A1A1A.toInt() else 0xFFFFFFFF.toInt()
+            "none" -> Color.TRANSPARENT
+            else -> if (dark) 0xFF1F1F1F.toInt() else 0xFFF7F7F5.toInt()
         }
-        val suffix = when (radius) {
-            14 -> "_r14"
-            30 -> "_r30"
-            else -> ""
+        val baseAlpha = if (style == "glass") 0.65f else 1f
+        val alphaValue = (opacity / 100f * baseAlpha * 255f).roundToInt().coerceIn(0, 255)
+        val color = Color.argb(
+            alphaValue,
+            Color.red(base),
+            Color.green(base),
+            Color.blue(base),
+        )
+        val border = if (dark) Color.parseColor("#3A3A3A") else Color.parseColor("#E2E2E2")
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radius).toFloat()
+            setColor(color)
+            if (style != "none") {
+                setStroke(dp(1), border)
+            }
         }
-        val resources = resources
-        var id = resources.getIdentifier(base + suffix, "drawable", packageName)
-        if (id == 0) id = resources.getIdentifier(base, "drawable", packageName)
-        return id
     }
 
     private fun isLocked(): Boolean {
         val keyguard = getSystemService(KeyguardManager::class.java) ?: return false
-        return keyguard.isDeviceLocked || keyguard.isKeyguardLocked
+        return keyguard.isKeyguardLocked
     }
 
     private fun isInteractive(): Boolean {

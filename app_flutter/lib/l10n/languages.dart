@@ -1022,6 +1022,13 @@ const Map<String, String> ja = {
   '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'ロック画面上のオーバーレイの位置。ロック画面のタッチを妨げません',
   '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': '最近の期限切れ 2 件と今日の残りを最大 5 件まで常時表示します。「他のアプリの上に表示」を許可してください。このスイッチをオフにしたときだけ隠れます。',
   '锁屏卡片的圆角，单独生效': 'ロック画面カードの角丸。個別に適用されます',
+  '点击完成框完成': '完了ボックスをタップして完了',
+  '打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条': 'オンにするとカード左側に完了ボックスが表示され、ボックスをタップしたときだけ完了します。オフでは色のバーのみ表示されます。',
+  '高低位置': '縦位置',
+  '0 最靠上，100 最靠下；浮层不拦截锁屏触摸': '0 が最も上、100 が最も下です。オーバーレイはロック画面のタッチを妨げません',
+  '背景透明度': '背景の不透明度',
+  '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 が完全に透明、100 が完全不透明です。すりガラスはもともと半透明です',
+  '拖到合适的大小，预览会同步更新': '好みの大きさにドラッグしてください。プレビューも同時に更新されます',
 };
 
 /// Español
@@ -1998,6 +2005,13 @@ const Map<String, String> es = {
   '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Posición de la capa en la pantalla de bloqueo; no bloquea los toques de la pantalla de bloqueo',
   '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Muestra siempre los 2 vencidos más recientes y lo que queda de hoy, hasta 5; permite “Mostrar sobre otras aplicaciones”. Solo se oculta al desactivar este interruptor.',
   '锁屏卡片的圆角，单独生效': 'Radio de las esquinas de la tarjeta de la pantalla de bloqueo; se aplica por separado',
+  '点击完成框完成': 'Toca la casilla para completar',
+  '打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条': 'Si está activado, aparece una casilla a la izquierda y solo al tocarla se completa. Si está desactivado, solo se muestra la barra de color.',
+  '高低位置': 'Posición vertical',
+  '0 最靠上，100 最靠下；浮层不拦截锁屏触摸': '0 es el más alto, 100 el más bajo; la capa no bloquea los toques de la pantalla de bloqueo',
+  '背景透明度': 'Opacidad del fondo',
+  '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 es totalmente transparente, 100 totalmente opaco; el vidrio es translúcido por diseño',
+  '拖到合适的大小，预览会同步更新': 'Arrastra al tamaño que quieras; la vista previa se actualiza al momento',
 };
 
 /// Français
@@ -2984,6 +2998,13 @@ const Map<String, String> fr = {
   '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position de la surcouche sur l’écran de verrouillage ; elle ne bloque pas les touches de l’écran de verrouillage',
   '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Affiche toujours les 2 retards les plus récents et le reste du jour, jusqu’à 5 ; autorisez « Afficher par-dessus les autres applications ». Ne se masque qu’en désactivant cet interrupteur.',
   '锁屏卡片的圆角，单独生效': 'Rayon des coins de la carte de l’écran de verrouillage, appliqué séparément',
+  '点击完成框完成': 'Touchez la case pour terminer',
+  '打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条': 'Activé, une case apparaît à gauche et seul un appui sur celle-ci termine la tâche. Désactivé, seule la barre de couleur s’affiche.',
+  '高低位置': 'Position verticale',
+  '0 最靠上，100 最靠下；浮层不拦截锁屏触摸': '0 est le plus haut, 100 le plus bas ; la surcouche ne bloque pas les touches de l’écran de verrouillage',
+  '背景透明度': 'Opacité de l’arrière-plan',
+  '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 est entièrement transparent, 100 entièrement opaque ; le verre est translucide par nature',
+  '拖到合适的大小，预览会同步更新': 'Faites glisser à la taille souhaitée ; l’aperçu se met à jour en direct',
 };
 
 /// Deutsch
@@ -3959,6 +3980,13 @@ const Map<String, String> de = {
   '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position der Überlagerung auf dem Sperrbildschirm; sie blockiert keine Berührungen',
   '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Zeigt die 2 zuletzt überfälligen und die heute offenen Einträge immer an, bis zu 5; erlaube „Über anderen Apps anzeigen“. Nur das Ausschalten dieses Schalters blendet sie aus.',
   '锁屏卡片的圆角，单独生效': 'Eckenradius der Sperrbildschirm-Karte, separat angewendet',
+  '点击完成框完成': 'Zum Abschließen das Kästchen antippen',
+  '打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条': 'Aktiviert erscheint links ein Kästchen; nur ein Tippen darauf schließt ab. Deaktiviert wird nur der Farbbalken angezeigt.',
+  '高低位置': 'Vertikale Position',
+  '0 最靠上，100 最靠下；浮层不拦截锁屏触摸': '0 ist ganz oben, 100 ganz unten; die Überlagerung blockiert keine Berührungen',
+  '背景透明度': 'Hintergrund-Deckkraft',
+  '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 ist vollständig transparent, 100 vollständig deckend; Glas ist von Natur aus durchscheinend',
+  '拖到合适的大小，预览会同步更新': 'Auf die gewünschte Größe ziehen; die Vorschau aktualisiert sich sofort',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

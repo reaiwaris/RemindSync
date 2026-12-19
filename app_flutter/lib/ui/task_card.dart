@@ -35,11 +35,12 @@ import 'theme.dart';
 /// detail sheet a tap used to open. The row always returns to its place — a
 /// left swipe never leaves a card hanging open.
 ///
-/// Tapping the row completes it only when the user turns on 「设置 → 外观 →
-/// 点击卡片完成」. In that mode the card shows the theme-specific completion box
-/// on the left (and no color bar); the box first plays a short check animation,
-/// then the same collapse + fade + particle exit as a swipe. With the setting
-/// off the box is hidden again and the left color bar returns.
+/// Completing by tap happens only on the theme-specific completion box, never by
+/// tapping the card body. When the user turns on 「设置 → 外观 → 点击完成框完成」,
+/// the card shows that box on the left (and no color bar); the box first plays a
+/// short check animation, then the same collapse + fade + particle exit as a
+/// swipe. With the setting off the box is hidden again and the left color bar
+/// returns. Tapping the card body never completes the task.
 ///
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
@@ -475,19 +476,15 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
     });
   }
 
-  /// 点整张卡片：只有在「设置 → 外观 → 点击卡片完成」打开时才完成。
+  /// 点整张卡片只负责「把滑出去的卡收回来」，绝不完成任务。
   ///
-  /// 有完成框的页面才允许这样；最近完成 / 最近删除这些页面把完成框藏掉了，
-  /// 点卡片也不该完成任务。
+  /// 用户明确要求完成只发生在左边的方框上；点标题、空白处都可能会误触，
+  /// 尤其是卡片在列表里滚动、手指刚离开的时候。
   void _onCardTap() {
     if (_busy) return;
     if (_pos.value.abs() > 0.5) {
       unawaited(_settleTo(0));
-      return;
     }
-    if (!widget.showCompleteBox) return;
-    if (!AppearanceAccess.tapToComplete) return;
-    unawaited(_completeByBox());
   }
 
   /// 点完成框：和右滑完成走同一套退场（粒子 + 收缩 + 淡出），但没有横向飞出
@@ -688,21 +685,26 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 只有「点击卡片完成」模式才出现完成框；关闭时回到原来的
+                    // 只有「点击完成框完成」模式才出现完成框；关闭时回到原来的
                     // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
                     if (widget.showCompleteBox && AppearanceAccess.tapToComplete)
-                      CompletionBox(
-                        checked: task.done || _boxCheckedFlash,
-                        onTap: _busy ? null : () => unawaited(_completeByBox()),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: CompletionBox(
+                          checked: task.done || _boxCheckedFlash,
+                          onTap: _busy
+                              ? null
+                              : () => unawaited(_completeByBox()),
+                        ),
                       ),
-                    // 关闭「点击卡片完成」时保留原来的优先级色条；打开后去掉色条，
-                    // 复选框和文字之间留出更从容的呼吸。
+                    // 关闭「点击完成框完成」时保留原来的优先级色条；打开后去掉
+                    // 色条，复选框和文字之间留出更从容的呼吸。
                     if (!AppearanceAccess.tapToComplete)
                       PriorityBar(color: _barColor),
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                            AppearanceAccess.tapToComplete ? 14 : 10,
+                            AppearanceAccess.tapToComplete ? 4 : 10,
                             AppearanceAccess.compact ? 7 : 10,
                             14,
                             AppearanceAccess.compact ? 7 : 10),
@@ -842,7 +844,7 @@ class PriorityBar extends StatelessWidget {
 
   /// 色条自身的宽度，以及它距卡片左边的距离。
   static const double _width = 9;
-  static const double _leftGap = 7;
+  static const double _leftGap = 14;
 
   /// 卡片圆角在色条左边缘处的纵向偏移。
   static double _arcInset(double radius) {
@@ -951,8 +953,8 @@ class _MetaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pieces = <Widget>[];
 
-    // 点击卡片完成模式下没有色条，优先级收成一颗小圆点，放在元信息最前面；
-    // 普通模式（关闭点击卡片完成）已经有左侧色条，不再重复。
+    // 点击完成框完成模式下没有色条，优先级收成一颗小圆点，放在元信息最前面；
+    // 普通模式（关闭点击完成框完成）已经有左侧色条，不再重复。
     if (AppearanceAccess.tapToComplete && task.priority != Priority.none) {
       pieces.add(Container(
         width: 7,

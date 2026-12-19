@@ -418,14 +418,16 @@ class LockScreenPreview extends StatelessWidget {
     super.key,
     required this.tasks,
     required this.background,
-    required this.position,
     required this.radius,
+    required this.opacity,
+    required this.offset,
   });
 
   final List<TaskItem> tasks;
   final LockCardBackground background;
-  final LockCardPosition position;
   final int radius;
+  final int opacity;
+  final int offset;
 
   @override
   Widget build(BuildContext context) {
@@ -439,15 +441,19 @@ class LockScreenPreview extends StatelessWidget {
     };
     final ink = Color(dark ? 0xFFF2F2F2 : 0xFF151515);
     final inkDim = Color(dark ? 0xFFB6B6B6 : 0xFF5C5C5C);
-    final cardColor = switch (background) {
+    final baseColor = switch (background) {
       LockCardBackground.light => const Color(0xFFF7F7F5),
       LockCardBackground.dark => const Color(0xFF1F1F1F),
       LockCardBackground.none => Colors.transparent,
-      LockCardBackground.glass => Color(dark ? 0xFF1A1A1A : 0xFFFFFFFF)
-          .withValues(alpha: 0.65),
+      LockCardBackground.glass => Color(dark ? 0xFF1A1A1A : 0xFFFFFFFF),
       LockCardBackground.follow =>
         Color(dark ? 0xFF1F1F1F : 0xFFF7F7F5),
     };
+    final opacityFactor = (opacity.clamp(0, 100) / 100) *
+        (background == LockCardBackground.glass ? 0.65 : 1.0);
+    final cardColor = background == LockCardBackground.none
+        ? Colors.transparent
+        : baseColor.withValues(alpha: opacityFactor);
     final border = switch (background) {
       LockCardBackground.none => Colors.transparent,
       _ => dark ? const Color(0xFF3A3A3A) : const Color(0xFFE2E2E2),
@@ -514,16 +520,7 @@ class LockScreenPreview extends StatelessWidget {
       ),
     );
 
-    final alignment = switch (position) {
-      LockCardPosition.top => Alignment.topCenter,
-      LockCardPosition.center => Alignment.center,
-      LockCardPosition.bottom => Alignment.bottomCenter,
-    };
-    final padding = switch (position) {
-      LockCardPosition.top => const EdgeInsets.fromLTRB(10, 96, 10, 20),
-      LockCardPosition.center => const EdgeInsets.fromLTRB(10, 20, 10, 20),
-      LockCardPosition.bottom => const EdgeInsets.fromLTRB(10, 20, 10, 18),
-    };
+    final vertical = -1 + 2 * (offset.clamp(0, 100) / 100);
 
     return _PreviewStage(
       child: LayoutBuilder(
@@ -591,9 +588,16 @@ class LockScreenPreview extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Align(
-                      alignment: alignment,
-                      child: Padding(padding: padding, child: card),
+                    Positioned.fill(
+                      top: 108,
+                      bottom: 14,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Align(
+                          alignment: Alignment(0, vertical),
+                          child: card,
+                        ),
+                      ),
                     ),
                   ],
                 ),

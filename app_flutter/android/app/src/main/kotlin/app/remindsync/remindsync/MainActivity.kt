@@ -147,7 +147,9 @@ class MainActivity : FlutterActivity() {
                         val position = call.argument<String>("position")
                         val scope = call.argument<String>("scope")
                         val radius = call.argument<Number>("radius")?.toInt() ?: 22
-                        LockCardNotifier.setStyle(applicationContext, bg, dark, position, scope, radius)
+                        val opacity = call.argument<Number>("opacity")?.toInt() ?: 100
+                        val offset = call.argument<Number>("offset")?.toInt() ?: 0
+                        LockCardNotifier.setStyle(applicationContext, bg, dark, position, scope, radius, opacity, offset)
                         result.success(true)
                     }
                     "resume" -> {

@@ -183,9 +183,10 @@ export function TaskCard({
           <Check size={16} strokeWidth={3} />
         </button>
 
+        <span className="task__priority" aria-hidden />
+
         <div className="task__body">
           <div className="task__title">
-            {task.priority !== 'none' ? <i className="task__dot" aria-hidden /> : null}
             <span>{task.title || t('task.untitled')}</span>
           </div>
           {/*

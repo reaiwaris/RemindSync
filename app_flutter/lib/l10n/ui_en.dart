@@ -352,4 +352,11 @@ const Map<String, String> uiEn = {
   '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position of the overlay on the lock screen; it does not block lock-screen touches',
   '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Always shows the 2 most recent overdue items and today’s remaining tasks, up to 5; allow “Display over other apps”. Only turning this switch off hides it.',
   '锁屏卡片的圆角，单独生效': 'Corner radius of the lock-screen card, applied separately',
+  '点击完成框完成': 'Tap the box to complete',
+  '打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条': 'When on, a completion box appears on the left; only tapping the box completes the task. When off, the color bar is shown instead.',
+  '高低位置': 'Vertical position',
+  '0 最靠上，100 最靠下；浮层不拦截锁屏触摸': '0 is highest, 100 is lowest; the overlay does not block lock-screen touches',
+  '背景透明度': 'Background opacity',
+  '0 完全透明，100 完全不透明；磨砂本身带半透明': '0 is fully transparent, 100 fully opaque; glass is translucent by design',
+  '拖到合适的大小，预览会同步更新': 'Drag to the size you like; the preview updates as you drag',
 };

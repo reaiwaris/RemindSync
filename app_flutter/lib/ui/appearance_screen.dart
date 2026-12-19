@@ -368,8 +368,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         const SizedBox(height: _gap),
         _switchRow(
-          title: tr('点击卡片完成'),
-          description: tr('打开后点任务卡任意位置也能完成；左边完成框仍然保留'),
+          title: tr('点击完成框完成'),
+          description: tr('打开后卡片左侧显示完成框，点完成框才算完成；关闭时只显示颜色条'),
           value: _tapToComplete,
           onChanged: (value) async {
             await AppPrefs.setTapToComplete(value);
