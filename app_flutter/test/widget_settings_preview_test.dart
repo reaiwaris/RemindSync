@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/lock_card.dart';
@@ -10,16 +11,21 @@ import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/widget_preview.dart';
 import 'package:remindsync/ui/widget_settings_screen.dart';
 
-TaskItem _task(String id, int hour, {String title = '一件事'}) => TaskItem(
-      id: id,
-      title: title,
-      dueAt: DateTime(2026, 12, 19, hour),
-    );
+TaskItem _task(String id, int hour,
+    {String title = '一件事', int daysAgo = 0}) {
+  final now = DateTime.now();
+  return TaskItem(
+    id: id,
+    title: title,
+    dueAt: DateTime(now.year, now.month, now.day - daysAgo, hour),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     LicenseStore.instance.debugSetAccess(
       entitlement: Entitlement.licensed,
       enforced: true,
@@ -45,6 +51,7 @@ void main() {
           tasks: [
             _task('a', 18, title: '写周报'),
             _task('b', 20, title: '取快递'),
+            _task('c', 19, title: '昨天的任务', daysAgo: 1),
           ],
         ),
       ),
@@ -54,7 +61,76 @@ void main() {
     expect(find.text('模拟显示'), findsOneWidget);
     expect(find.byType(HomeWidgetPreview), findsOneWidget);
     expect(find.byType(LockScreenPreview), findsOneWidget);
-    expect(find.text('显示范围'), findsOneWidget);
+    expect(find.text('位置'), findsOneWidget);
     expect(find.text('圆角'), findsWidgets);
+    expect(find.text('正在设置 4×2 小组件'), findsOneWidget);
+    expect(find.text('最近逾期'), findsWidgets);
+    expect(find.text('今天还剩'), findsWidgets);
   });
+  testWidgets('2×2、4×2、4×4 的背景各自保存，不会互相覆盖', (tester) async {
+    tester.view.physicalSize = const Size(1200, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(home: WidgetSettingsScreen(tasks: [_task('a', 18)])),
+    );
+    await tester.pumpAndSettle();
+
+    // 当前是 4×2，改成深色。
+    await tester.tap(find.text('深色').first);
+    await tester.pumpAndSettle();
+    var prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('widget_4x2_background'), 'dark');
+
+    // 切到 2×2 再改浅色，只写 2×2 自己的键。
+    await tester.tap(find.text('2×2').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('浅色').first);
+    await tester.pumpAndSettle();
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('widget_2x2_background'), 'light');
+    expect(prefs.getString('widget_4x2_background'), 'dark',
+        reason: '4×2 的设置不能被 2×2 覆盖');
+  });
+
+  testWidgets('锁屏预览只放最近逾期两条，下面接今天还剩，不提前显示明天', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    DateTime due(int daysFromToday, int hour) => DateTime(
+        now.year, now.month, now.day + daysFromToday, hour);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LockScreenPreview(
+            tasks: [
+              TaskItem(id: 'o1', title: '更早逾期', dueAt: due(-1, 8)),
+              TaskItem(id: 'o2', title: '昨天九点', dueAt: due(-1, 9)),
+              TaskItem(id: 'o3', title: '昨天十点', dueAt: due(-1, 10)),
+              TaskItem(id: 't1', title: '今天六点', dueAt: due(0, 18)),
+              TaskItem(id: 't2', title: '今天八点', dueAt: due(0, 20)),
+              TaskItem(id: 'f1', title: '明天的任务', dueAt: due(1, 9)),
+            ],
+            background: LockCardBackground.follow,
+            position: LockCardPosition.center,
+            radius: 22,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('最近逾期'), findsOneWidget);
+    expect(find.text('今天还剩'), findsOneWidget);
+    expect(find.text('昨天十点'), findsOneWidget);
+    expect(find.text('昨天九点'), findsOneWidget);
+    expect(find.text('更早逾期'), findsNothing, reason: '逾期只放最近两条');
+    expect(find.text('今天六点'), findsOneWidget);
+    expect(find.text('今天八点'), findsOneWidget);
+    expect(find.text('明天的任务'), findsNothing, reason: '不按提前量把明天的提前放进来');
+  });
+
 }

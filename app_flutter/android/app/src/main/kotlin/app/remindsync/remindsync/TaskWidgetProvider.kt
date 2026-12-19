@@ -152,7 +152,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_root, pending)
-            applyStyle(context, views, layout, readStyle(context))
+            applyStyle(context, views, layout, readStyle(context, layout))
             return views
         }
 
@@ -163,13 +163,22 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val radius: Int,
         )
 
-        private fun readStyle(context: Context): WidgetStyle {
+        private fun readStyle(context: Context, layout: Int): WidgetStyle {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val background = prefs.getString("flutter.widget_background", "system") ?: "system"
-            val rawFrost = prefs.getString("flutter.widget_frost", "70")?.toIntOrNull() ?: 70
+            val size = when (layout) {
+                R.layout.widget_tasks_1x4 -> "1x4"
+                R.layout.widget_tasks_2x2 -> "2x2"
+                R.layout.widget_tasks_4x2 -> "4x2"
+                else -> "4x4"
+            }
+            fun pref(key: String): String? =
+                prefs.getString("flutter.widget_${size}_$key", null)
+                    ?: prefs.getString("flutter.widget_$key", null)
+            val background = pref("background") ?: "system"
+            val rawFrost = pref("frost")?.toIntOrNull() ?: 70
             val frost = (rawFrost / 10) * 10
-            val showPriority = prefs.getString("flutter.widget_show_priority", "1") != "0"
-            val rawRadius = prefs.getString("flutter.widget_radius", "18")?.toIntOrNull() ?: 18
+            val showPriority = (pref("show_priority") ?: "1") != "0"
+            val rawRadius = pref("radius")?.toIntOrNull() ?: 18
             return WidgetStyle(
                 background = if (background in setOf("system", "light", "dark", "glass")) background else "system",
                 frost = if (frost in 10..90) frost else 70,

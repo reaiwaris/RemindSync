@@ -418,21 +418,19 @@ class LockScreenPreview extends StatelessWidget {
     super.key,
     required this.tasks,
     required this.background,
-    required this.hours,
-    required this.scope,
+    required this.position,
     required this.radius,
   });
 
   final List<TaskItem> tasks;
   final LockCardBackground background;
-  final int hours;
-  final LockCardScope scope;
+  final LockCardPosition position;
   final int radius;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final lockedRows = _lockRows(tasks, now);
+    final content = _lockContent(tasks, now);
     final appDark = AppColors.isDark;
     final dark = switch (background) {
       LockCardBackground.light => false,
@@ -454,12 +452,56 @@ class LockScreenPreview extends StatelessWidget {
       LockCardBackground.none => Colors.transparent,
       _ => dark ? const Color(0xFF3A3A3A) : const Color(0xFFE2E2E2),
     };
-    final rows = lockedRows.isEmpty
-        ? <_PreviewRow?>[null]
-        : [for (final row in lockedRows.take(5)) row];
+
+    Widget sectionLabel(String text) => Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 1),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: inkDim,
+            ),
+          ),
+        );
+
+    final children = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Text(
+          tr('锁屏清单'),
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: inkDim,
+          ),
+        ),
+      ),
+    ];
+    if (content.overdue.isNotEmpty) {
+      children.add(sectionLabel(tr('最近逾期')));
+      for (final row in content.overdue) {
+        children.add(_LockRow(row: row, ink: ink, inkDim: inkDim));
+      }
+    }
+    if (content.today.isNotEmpty) {
+      children.add(sectionLabel(tr('今天还剩')));
+      for (final row in content.today) {
+        children.add(_LockRow(row: row, ink: ink, inkDim: inkDim));
+      }
+    }
+    if (content.overdue.isEmpty && content.today.isEmpty) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: Text(
+          tr('今天没有待办'),
+          style: TextStyle(fontSize: 11, color: inkDim),
+        ),
+      ));
+    }
 
     final card = Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(radius.toDouble()),
@@ -468,30 +510,20 @@ class LockScreenPreview extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 3),
-            child: Text(
-              tr('锁屏清单'),
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: inkDim,
-              ),
-            ),
-          ),
-          for (final row in rows)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _LockRow(
-                row: row,
-                ink: ink,
-                inkDim: inkDim,
-              ),
-            ),
-        ],
+        children: children,
       ),
     );
+
+    final alignment = switch (position) {
+      LockCardPosition.top => Alignment.topCenter,
+      LockCardPosition.center => Alignment.center,
+      LockCardPosition.bottom => Alignment.bottomCenter,
+    };
+    final padding = switch (position) {
+      LockCardPosition.top => const EdgeInsets.fromLTRB(10, 96, 10, 20),
+      LockCardPosition.center => const EdgeInsets.fromLTRB(10, 20, 10, 20),
+      LockCardPosition.bottom => const EdgeInsets.fromLTRB(10, 20, 10, 18),
+    };
 
     return _PreviewStage(
       child: LayoutBuilder(
@@ -500,71 +532,70 @@ class LockScreenPreview extends StatelessWidget {
           return Center(
             child: SizedBox(
               width: width,
-              height: 340,
+              height: 380,
               child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF3A4A70),
-                  Color(0xFF172033),
-                  Color(0xFF080C14),
-                ],
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x44000000),
-                  blurRadius: 18,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: 44,
-                  left: 0,
-                  right: 0,
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.lock_outline_rounded,
-                        size: 16,
-                        color: Colors.white70,
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        '09:41',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w300,
-                          color: Colors.white,
-                          height: 1.05,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tr('{month}月{day}日',
-                            args: {'month': '${now.month}', 'day': '${now.day}'}),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.white70,
-                        ),
-                      ),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF3A4A70),
+                      Color(0xFF172033),
+                      Color(0xFF080C14),
                     ],
                   ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x44000000),
+                      blurRadius: 18,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
                 ),
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 100, 10, 20),
-                    child: card,
-                  ),
-                ),
-              ],
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: 44,
+                      left: 0,
+                      right: 0,
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 16,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            '09:41',
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w300,
+                              color: Colors.white,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            tr('{month}月{day}日', args: {
+                              'month': '${now.month}',
+                              'day': '${now.day}',
+                            }),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Align(
+                      alignment: alignment,
+                      child: Padding(padding: padding, child: card),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -574,8 +605,14 @@ class LockScreenPreview extends StatelessWidget {
     );
   }
 
-  List<_PreviewRow> _lockRows(List<TaskItem> tasks, DateTime now) {
-    final horizon = now.add(Duration(hours: hours));
+  /// 与原生一致：最近逾期的两条（今天以前的），下面今天还剩的待办；
+  /// 总共最多五条，不按提前小时数筛。
+  ({List<_PreviewRow> overdue, List<_PreviewRow> today}) _lockContent(
+    List<TaskItem> tasks,
+    DateTime now,
+  ) {
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
     final far = now.add(const Duration(days: 60));
     final pending = <TaskItem>[
       for (final task in tasks)
@@ -583,21 +620,33 @@ class LockScreenPreview extends StatelessWidget {
           for (final occurrence in WidgetBridge.projectOccurrence(task, now))
             if (!occurrence.dueAt!.isAfter(far)) occurrence,
     ];
-    final filtered = scope == LockCardScope.window
-        ? pending.where((task) => !task.dueAt!.isAfter(horizon)).toList()
-        : pending;
-    filtered.sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
-    return [
-      for (final task in filtered.take(5))
-        () {
-          final map = WidgetBridge.rowFor(task, now);
-          return _PreviewRow(
-            title: (map['title'] as String?) ?? tr('未命名任务'),
-            meta: (map['meta'] as String?) ?? '',
-            priorityColor: _PreviewData._hex(map['priorityColor'] as String?),
-          );
-        }(),
-    ];
+
+    _PreviewRow rowOf(TaskItem task) {
+      final map = WidgetBridge.rowFor(task, now);
+      return _PreviewRow(
+        title: (map['title'] as String?) ?? tr('未命名任务'),
+        meta: (map['meta'] as String?) ?? '',
+        priorityColor: _PreviewData._hex(map['priorityColor'] as String?),
+      );
+    }
+
+    final overdueTasks = pending
+        .where((task) => task.dueAt!.isBefore(today))
+        .toList()
+      ..sort((a, b) => b.dueAt!.compareTo(a.dueAt!));
+    final overdue = overdueTasks.take(2).map(rowOf).toList();
+
+    final todayTasks = pending
+        .where((task) =>
+            !task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
+        .toList()
+      ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    final todayRows = todayTasks
+        .take((5 - overdue.length).clamp(0, 5))
+        .map(rowOf)
+        .toList();
+
+    return (overdue: overdue, today: todayRows);
   }
 }
 
@@ -615,53 +664,47 @@ class _LockRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (row == null) {
-      return Row(
-        children: [
-          Expanded(
-            child: Text(
-              tr('今天没有待办'),
-              style: TextStyle(fontSize: 11, color: inkDim),
-            ),
-          ),
-        ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          tr('今天没有待办'),
+          style: TextStyle(fontSize: 11, color: inkDim),
+        ),
       );
     }
-    return Row(
-      children: [
-        Container(
-          width: 6,
-          height: 26,
-          margin: const EdgeInsets.only(right: 8),
-          decoration: BoxDecoration(
-            color: row!.priorityColor,
-            borderRadius: BorderRadius.circular(3),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 24,
+            margin: const EdgeInsets.only(right: 9),
+            decoration: BoxDecoration(
+              color: row!.priorityColor,
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                row!.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: ink,
-                ),
+          Expanded(
+            child: Text(
+              row!.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: ink,
               ),
-              const SizedBox(height: 1),
-              Text(
-                row!.meta,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, color: inkDim),
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          Text(
+            row!.meta,
+            maxLines: 1,
+            style: TextStyle(fontSize: 10, color: inkDim),
+          ),
+        ],
+      ),
     );
   }
 }

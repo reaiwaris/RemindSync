@@ -10,29 +10,13 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * 锁屏上的那张**待办卡片**（数据与时机）。
+ * 锁屏清单（数据和内容分组）。
  *
- * ## 它是什么
+ * 内容由 [LockCardService] 的常驻浮层绘制：最近逾期 2 条 + 今天还剩的待办，
+ * 最多五条；没有应用图标 / 名称，不会折叠，也不拦截锁屏触摸。第三方应用
+ * 不能直接画进系统锁屏时钟 / 小组件层，常驻浮层是通用做法。
  *
- * 锁屏上的待办清单，画成一条**系统通知**里的自定义卡片：最多五条，
- * 样式是色胶囊 + 标题 + 时间。默认显示「所有待办」里最近五条，也可以只显示
- * 「提前量内」的。它属于锁屏通知层，不再创建盖在锁屏上的页面。
- *
- * ## 为什么是通知
- *
- * 用户要的是「直接在锁屏上看到」，而不是先看到一个独立页面、关掉它才能
- * 操作锁屏。系统不允许第三方直接画进锁屏时钟 / 小组件层；通知是最稳、
- * 所有 ROM 都支持的方式。内容由 [LockCardNotification] 自绘，圆角和底色
- * 仍由设置决定。
- *
- * ## 数据从哪来
- *
- * Dart 把候选任务和提前量推过来（`app.remindsync/lockcard` 通道）。窗口怎么算、
- * 显示哪五条、什么时候该变，都在这里算——因为「过了 3 小时该收起」这件事必须
- * 在没有应用运行时也发生。
- *
- * 闹钟链（[scheduleNext]）就是为这件事排的：每次到一个「窗口会变」的时刻醒来，
- * 重算一次、让页面对一遍，再排下一次。
+ * 跨天时闹钟链会醒来，重算「最近逾期 / 今天还剩」并更新浮层。
  */
 object LockCardNotifier {
 
@@ -80,6 +64,14 @@ object LockCardNotifier {
         val barColor: Int,
         val highlight: Boolean,
     )
+
+    /** 锁屏清单的两段：最近逾期的两条，加上今天还没做完的。 */
+    data class CardContent(
+        val overdue: List<CardRow>,
+        val today: List<CardRow>,
+    ) {
+        val rows: List<CardRow> get() = overdue + today
+    }
 
     // —— 对外的入口 ——
 
@@ -145,7 +137,7 @@ object LockCardNotifier {
         sync(context)
     }
 
-    /** 关掉：收起卡片、撤掉闹钟、停掉服务。 */
+    /** 关掉：收起浮层、撤掉闹钟、停掉常驻服务。 */
     fun cancel(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -154,7 +146,8 @@ object LockCardNotifier {
             .remove(KEY_PENDING)
             .apply()
         cancelAlarm(context)
-        LockCardNotification.cancel(context)
+        LockCardService.stop(context)
+        cancelLegacyNotifications(context)
     }
 
     /**
@@ -165,7 +158,21 @@ object LockCardNotifier {
      * 没反应的条目。
      */
     fun deleteLegacyChannel(context: Context) {
-        LockCardNotification.deleteLegacyChannels(context)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            manager?.deleteNotificationChannel("remindsync_lock_card")
+            manager?.deleteNotificationChannel("lock_card_service")
+            manager?.deleteNotificationChannel("lock_card_list")
+            manager?.deleteNotificationChannel("lock_card_list_v2")
+        }
+        cancelLegacyNotifications(context)
+    }
+
+    /** 1.86.69 / 1.86.70 留下的锁屏通知 ID，升级后清掉。 */
+    fun cancelLegacyNotifications(context: Context) {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager?.cancel(20260902)
+        manager?.cancel(20260903)
     }
 
     /**
@@ -178,19 +185,13 @@ object LockCardNotifier {
         val payload = readPayload(context)
         if (payload == null) {
             cancelAlarm(context)
-            LockCardNotification.cancel(context)
+            LockCardService.stop(context)
             return
         }
-        val now = System.currentTimeMillis()
-        val rows = rowsOf(context, now)
-        val signature = signatureOf(rows)
-        if (signature != readSignature(context)) {
-            writeSignature(context, signature)
-        }
-        // 锁屏清单是一条系统通知：每次同步都把它刷新成当前内容；没内容就收起。
-        LockCardNotification.show(context, rows)
-        val tasks = payload.optJSONArray("tasks") ?: JSONArray()
-        scheduleNext(context, tasks, hoursOf(context), now)
+        // 常驻服务负责在锁屏上挂一个不拦截触摸的浮层；它会自己听亮屏 / 解锁。
+        // 服务启动时顺便刷新一次当前内容。
+        LockCardService.start(context)
+        scheduleMidnight(context, System.currentTimeMillis())
     }
 
     /** 标 / 清「还没给用户看过的新内容」。 */
@@ -215,44 +216,69 @@ object LockCardNotifier {
     }
 
     /**
-     * 现在该显示哪几行。空列表 = 什么都不显示。
+     * 锁屏上显示的内容：最多两条「最近逾期」（今天以前的），
+     * 下方是「今天还剩」的未完成待办；总共最多五条。
      *
-     * 窗口里 = 逾期未完成 + 提前量之内到点的。逾期的也算：它当然是要做的，
-     * 只是晚了。
+     * 不再按提前小时数筛：今天的内容直接显示，不要求用户先等几个小时。
      */
-    fun rowsOf(context: Context, now: Long): List<CardRow> {
-        val payload = readPayload(context) ?: return emptyList()
-        val hours = hoursOf(context)
-        val horizon = now + hours * HOUR_MILLIS
-        val onlyWindow = scopeOf(context) == "window"
-        val tasks = payload.optJSONArray("tasks") ?: return emptyList()
+    fun contentOf(context: Context, now: Long): CardContent {
+        val payload = readPayload(context) ?: return CardContent(emptyList(), emptyList())
+        val tasks = payload.optJSONArray("tasks") ?: return CardContent(emptyList(), emptyList())
         val strings = payload.optJSONObject("strings") ?: JSONObject()
 
-        val eligible = ArrayList<JSONObject>()
+        val startOfToday = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val startOfTomorrow = Calendar.getInstance().apply {
+            timeInMillis = startOfToday
+            add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
+
+        val all = ArrayList<JSONObject>()
         for (index in 0 until tasks.length()) {
             val task = tasks.optJSONObject(index) ?: continue
             val due = task.optLong("dueAt", 0L)
-            if (due <= 0L) continue
-            if (onlyWindow && due > horizon) continue
-            eligible.add(task)
+            if (due > 0L) all.add(task)
         }
-        val highlightIndex = 0
-        return eligible.take(5).mapIndexed { index, task ->
-            val custom = task.optString("priorityColor")
-            val bar = if (custom.startsWith("#") && custom.length == 7) {
-                runCatching { Color.parseColor(custom) }.getOrNull()
-                    ?: if (isDarkStyle(context)) INK_DARK else INK_LIGHT
-            } else {
-                if (isDarkStyle(context)) INK_DARK else INK_LIGHT
+        val overdueTasks = all
+            .filter { it.optLong("dueAt", 0L) < startOfToday }
+            .sortedByDescending { it.optLong("dueAt", 0L) }
+            .take(2)
+        val todaySlots = (5 - overdueTasks.size).coerceAtLeast(0)
+        val todayTasks = all
+            .filter {
+                val due = it.optLong("dueAt", 0L)
+                due >= startOfToday && due < startOfTomorrow
             }
-            CardRow(
+            .sortedBy { it.optLong("dueAt", 0L) }
+            .take(todaySlots)
+
+        fun row(task: JSONObject, highlight: Boolean): CardRow {
+            val custom = task.optString("priorityColor")
+            val fallback = if (isDarkStyle(context)) INK_DARK else INK_LIGHT
+            val bar = if (custom.startsWith("#") && custom.length == 7) {
+                runCatching { Color.parseColor(custom) }.getOrNull() ?: fallback
+            } else {
+                fallback
+            }
+            return CardRow(
                 title = task.optString("title"),
                 time = timeTextOf(task, now, strings),
                 barColor = bar,
-                highlight = index == highlightIndex,
+                highlight = highlight,
             )
         }
+
+        val overdue = overdueTasks.mapIndexed { index, task -> row(task, index == 0) }
+        val today = todayTasks.mapIndexed { index, task -> row(task, overdue.isEmpty() && index == 0) }
+        return CardContent(overdue, today)
     }
+
+    fun rowsOf(context: Context, now: Long): List<CardRow> = contentOf(context, now).rows
 
     // —— 时间列 ——
 
@@ -340,31 +366,25 @@ object LockCardNotifier {
      * 取最近的那个排上。到点后 [LockCardReceiver] 再跑一遍 [sync]，重新算、
      * 刷新小组件、重新排——链就这么自己延续下去，不需要应用参与。
      */
-    private fun scheduleNext(context: Context, tasks: JSONArray, hours: Int, now: Long) {
+    /** 内容按「今天」分组，跨天才会变；每天零点醒一次重算。 */
+    private fun scheduleMidnight(context: Context, now: Long) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = tickPending(context)
-
-        var next = Long.MAX_VALUE
-        for (index in 0 until tasks.length()) {
-            val task = tasks.optJSONObject(index) ?: continue
-            val due = task.optLong("dueAt", 0L)
-            if (due <= 0L) continue
-            val enter = due - hours * HOUR_MILLIS
-            if (enter > now && enter < next) next = enter
-            if (due > now && due < next) next = due
-        }
-        if (next == Long.MAX_VALUE) {
-            manager.cancel(pending)
-            return
-        }
+        val next = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, 1)
+        }.timeInMillis
         try {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
         } catch (_: SecurityException) {
-            // 没有精确闹钟权限：退化成不精确的，最多晚几分钟。
             try {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
             } catch (_: Exception) {
-                // 连不精确的都不行：这一轮就没有下次了，等应用下次同步再说。
+                // 没有下次就等应用再同步。
             }
         }
     }
@@ -445,12 +465,14 @@ object LockCardNotifier {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(STYLE_KEY_RADIUS, "22")?.toIntOrNull() ?: 22
 
-    /** 通知标题：由 Dart 按当前语言传过来；原生没有 i18n。 */
-    fun titleOf(context: Context): String {
-        val payload = readPayload(context) ?: return "锁屏清单"
-        return payload.optJSONObject("strings")?.optString("lockTitle", "锁屏清单")
-            ?: "锁屏清单"
+    /** 当前语言的一条文案；由 Dart 按语言传过来，原生没有 i18n。 */
+    fun stringOf(context: Context, key: String, fallback: String): String {
+        val payload = readPayload(context) ?: return fallback
+        return payload.optJSONObject("strings")?.optString(key, fallback) ?: fallback
     }
+
+    /** 通知标题 / 浮层标题。 */
+    fun titleOf(context: Context): String = stringOf(context, "lockTitle", "锁屏清单")
 
     /** 应用现在是深色还是浅色（Dart 那边算好推过来的）。 */
     fun isDarkStyle(context: Context): Boolean =

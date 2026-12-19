@@ -343,4 +343,13 @@ const Map<String, String> uiEn = {
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Adjust background, radius and the lock-screen list; the preview updates live',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Preview with the current background, radius, frost and priority settings; data comes from your current tasks',
   '通知权限未开启，锁屏清单不会出现': 'Notifications are not allowed, so the lock-screen list will not appear',
+  '最近逾期': 'Recent overdue',
+  '今天还剩': 'Left today',
+  '正在设置 {size} 小组件': 'Setting up the {size} widget',
+  '1×4 保持原来的圆角，不受这里影响': 'The 1×4 keeps its original corner radius; this setting does not affect it',
+  '常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起': 'Always show the 2 most recent overdue items and today’s remaining tasks; only turning this switch off hides them',
+  '需要允许显示在其他应用上层，否则锁屏清单不会出现': 'Allow displaying over other apps, otherwise the lock-screen list will not appear',
+  '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position of the overlay on the lock screen; it does not block lock-screen touches',
+  '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Always shows the 2 most recent overdue items and today’s remaining tasks, up to 5; allow “Display over other apps”. Only turning this switch off hides it.',
+  '锁屏卡片的圆角，单独生效': 'Corner radius of the lock-screen card, applied separately',
 };

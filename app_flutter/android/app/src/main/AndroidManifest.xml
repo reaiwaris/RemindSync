@@ -100,6 +100,16 @@
             android:name=".QuickReminderReceiver"
             android:exported="false" />
 
+        <!-- 锁屏清单：常驻浮层服务。不是页面也不是通知，锁屏可继续操作。 -->
+        <service
+            android:name=".LockCardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="在锁屏上常驻显示今天的清单，浮层不拦截锁屏触摸" />
+        </service>
+
         <!-- 锁屏上的待办卡片：闹钟链的闹钟落到这里，醒一次重算一次窗口。
              开机那条：重启之后系统把闹钟清空了，得重排一次。 -->
         <receiver
@@ -108,6 +118,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

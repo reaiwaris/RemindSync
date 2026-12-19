@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
-import '../data/reminder_service.dart';
 import '../data/widget_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
@@ -45,42 +46,122 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     '4x4': '4×4',
   };
 
-  late String _background;
-  late int _frost;
-  late bool _showPriority;
-  late int _widgetRadius;
+  static const _permissionChannel =
+      MethodChannel('app.remindsync/reminder');
+
+  final Map<String, String> _backgrounds = <String, String>{};
+  final Map<String, int> _frosts = <String, int>{};
+  final Map<String, bool> _showPriorities = <String, bool>{};
+  final Map<String, int> _radii = <String, int>{};
   String _previewSize = '4x2';
   late bool _lockEnabled;
-  late int _lockHours;
   late LockCardBackground _lockBackground;
-  late LockCardScope _lockScope;
+  late LockCardPosition _lockPosition;
   late int _lockRadius;
-  bool? _notificationsAllowed;
+  bool? _overlayAllowed;
+  late final AppLifecycleListener _lifecycle;
+
+  String get _background => _backgrounds[_previewSize] ?? AppPrefs.widgetBackground;
+  int get _frost => _frosts[_previewSize] ?? AppPrefs.widgetFrost;
+  bool get _showPriority =>
+      _showPriorities[_previewSize] ?? AppPrefs.widgetShowPriority;
+  int get _widgetRadius => _radii[_previewSize] ?? AppPrefs.widgetRadius;
 
   @override
   void initState() {
     super.initState();
-    _background = AppPrefs.widgetBackground;
-    _frost = AppPrefs.widgetFrost;
-    _showPriority = AppPrefs.widgetShowPriority;
-    _widgetRadius = AppPrefs.widgetRadius;
+    for (final size in _sizeLabels.keys) {
+      _backgrounds[size] = AppPrefs.widgetBackground;
+      _frosts[size] = AppPrefs.widgetFrost;
+      _showPriorities[size] = AppPrefs.widgetShowPriority;
+      _radii[size] = AppPrefs.widgetRadius;
+    }
     _lockEnabled = LockCardPreference.enabled;
-    _lockHours = LockCardPreference.hours;
     _lockBackground = LockCardPreference.background;
-    _lockScope = LockCardPreference.scope;
+    _lockPosition = LockCardPreference.position;
     _lockRadius = LockCardPreference.radius;
-    unawaited(_refreshNotificationsPermission());
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        unawaited(_refreshOverlay());
+        if (_lockEnabled) unawaited(LockCardBridge.sync(widget.tasks));
+      },
+    );
+    unawaited(_loadWidgetStyles());
+    unawaited(_refreshOverlay());
   }
 
-  Future<void> _refreshNotificationsPermission() async {
-    final allowed = await ReminderService.notificationsEnabled();
-    if (!mounted) return;
-    setState(() => _notificationsAllowed = allowed);
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
-  Future<void> _requestLockNotifications() async {
-    await ReminderService.requestNotifications();
-    await _refreshNotificationsPermission();
+  /// 每个尺寸单独一套背景 / 磨砂 / 圆角 / 优先级色条；旧版全局值作为默认。
+  Future<void> _loadWidgetStyles() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var changed = false;
+      for (final size in _sizeLabels.keys) {
+        final bg = prefs.getString('widget_${size}_background');
+        if (bg == 'system' || bg == 'light' || bg == 'dark' || bg == 'glass') {
+          _backgrounds[size] = bg!;
+          changed = true;
+        }
+        final frost = int.tryParse(prefs.getString('widget_${size}_frost') ?? '');
+        if (frost != null) {
+          _frosts[size] = frost.clamp(10, 90);
+          changed = true;
+        }
+        final priority = prefs.getString('widget_${size}_show_priority');
+        if (priority != null) {
+          _showPriorities[size] = priority != '0';
+          changed = true;
+        }
+        final radius = int.tryParse(prefs.getString('widget_${size}_radius') ?? '');
+        if (radius != null && AppPrefs.widgetRadiusOptions.contains(radius)) {
+          _radii[size] = radius;
+          changed = true;
+        }
+      }
+      if (!changed || !mounted) return;
+      setState(() {});
+    } catch (_) {
+      // 测试环境没有原生 SharedPreferences 时保留全局默认值。
+    }
+  }
+
+  Future<void> _saveWidgetPref(String key, String value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('widget_${_previewSize}_$key', value);
+    } catch (_) {
+      // 页面里仍然立即生效；原生下次刷新会重新读取。
+    }
+  }
+
+  Future<void> _refreshOverlay() async {
+    if (!PlatformCaps.supportsLockCard) return;
+    try {
+      final allowed =
+          await _permissionChannel.invokeMethod<bool>('canOverlay') ?? false;
+      if (!mounted) return;
+      setState(() => _overlayAllowed = allowed);
+    } on Object {
+      if (!mounted) return;
+      setState(() => _overlayAllowed = false);
+    }
+  }
+
+  Future<void> _requestOverlay() async {
+    Haptics.select();
+    if (!PlatformCaps.supportsLockCard) return;
+    try {
+      await _permissionChannel.invokeMethod<void>('requestOverlay');
+    } on Object {
+      // 系统设置打不开时，页面还写着该去哪儿开。
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await _refreshOverlay();
     if (_lockEnabled) await LockCardBridge.sync(widget.tasks);
   }
 
@@ -89,18 +170,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     setState(() => _lockEnabled = value);
     await LockCardPreference.save(enabled: value);
     if (value) {
-      // 锁屏清单现在是系统通知，先把通知权限要到手（Android 13+ 可能弹一次）。
-      await _requestLockNotifications();
+      await LockCardBridge.sync(widget.tasks);
+      if (_overlayAllowed != true) unawaited(_requestOverlay());
     } else {
       await LockCardBridge.cancel();
     }
-  }
-
-  Future<void> _setLockHours(int hours) async {
-    Haptics.select();
-    setState(() => _lockHours = hours);
-    await LockCardPreference.save(hours: hours);
-    await LockCardBridge.setHours(hours);
   }
 
   Future<void> _setLockBackground(LockCardBackground value) async {
@@ -117,10 +191,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await LockCardBridge.setStyle();
   }
 
-  Future<void> _setLockScope(LockCardScope value) async {
+  Future<void> _setLockPosition(LockCardPosition value) async {
     Haptics.select();
-    setState(() => _lockScope = value);
-    await LockCardPreference.save(scope: value);
+    setState(() => _lockPosition = value);
+    await LockCardPreference.save(position: value);
     await LockCardBridge.setStyle();
   }
 
@@ -130,27 +204,27 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
 
   Future<void> _setBackground(String value) async {
     Haptics.select();
-    setState(() => _background = value);
-    await AppPrefs.setWidgetBackground(value);
+    setState(() => _backgrounds[_previewSize] = value);
+    await _saveWidgetPref('background', value);
     unawaited(_refresh());
   }
 
   Future<void> _setFrost(int value) async {
-    setState(() => _frost = value);
-    await AppPrefs.setWidgetFrost(value);
+    setState(() => _frosts[_previewSize] = value);
+    await _saveWidgetPref('frost', '$value');
   }
 
   Future<void> _setShowPriority(bool value) async {
     Haptics.select();
-    setState(() => _showPriority = value);
-    await AppPrefs.setWidgetShowPriority(value);
+    setState(() => _showPriorities[_previewSize] = value);
+    await _saveWidgetPref('show_priority', value ? '1' : '0');
     unawaited(_refresh());
   }
 
   Future<void> _setWidgetRadius(int value) async {
     Haptics.select();
-    setState(() => _widgetRadius = value);
-    await AppPrefs.setWidgetRadius(value);
+    setState(() => _radii[_previewSize] = value);
+    await _saveWidgetPref('radius', '$value');
     unawaited(_refresh());
   }
 
@@ -345,6 +419,18 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   ]),
                   const SizedBox(height: 14),
                   _card([
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        tr('正在设置 {size} 小组件',
+                            args: {'size': _sizeLabels[_previewSize]!}),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkSecondary,
+                        ),
+                      ),
+                    ),
                     _row(
                       title: tr('背景'),
                       description: tr('跟随主题时，小组件和系统的浅色 / 深色一起变'),
@@ -361,10 +447,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    _row(
-                      title: tr('圆角'),
-                      description: tr('只影响 2×2、4×2、4×4；1×4 保持原来的样式'),
+                    if (_previewSize != '1x4') ...[
+                      const SizedBox(height: 18),
+                      _row(
+                        title: tr('圆角'),
+                        description: tr('1×4 保持原来的圆角，不受这里影响'),
                       control: _pills(
                         options: [
                           for (final r in AppPrefs.widgetRadiusOptions) '$r',
@@ -376,6 +463,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         },
                       ),
                     ),
+                    ],
                     const SizedBox(height: 18),
                     _row(
                       title: tr('磨砂程度'),
@@ -395,7 +483,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                   ? (value) {
                                       final next = value.round();
                                       if (next == _frost) return;
-                                      setState(() => _frost = next);
+                                      setState(() => _frosts[_previewSize] = next);
                                     }
                                   : null,
                               onChangeEnd: _background == 'glass'
@@ -461,7 +549,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  tr('点亮锁屏时，把接下来最多五条待办一起列出来'),
+                                  tr('常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -483,11 +571,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       LockScreenPreview(
                         tasks: widget.tasks,
                         background: _lockBackground,
-                        hours: _lockHours,
-                        scope: _lockScope,
+                        position: _lockPosition,
                         radius: _lockRadius,
                       ),
-                      if (_notificationsAllowed == false) ...[
+                      if (_overlayAllowed == false) ...[
                         const SizedBox(height: 14),
                         Container(
                           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -498,14 +585,14 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.notifications_off_outlined,
+                                Icons.window_outlined,
                                 size: 16,
                                 color: AppColors.inkSecondary,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  tr('通知权限未开启，锁屏清单不会出现'),
+                                  tr('需要允许显示在其他应用上层，否则锁屏清单不会出现'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -516,8 +603,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                               const SizedBox(width: 8),
                               GestureDetector(
                                 behavior: HitTestBehavior.opaque,
-                                onTap: () =>
-                                    unawaited(_requestLockNotifications()),
+                                onTap: () => unawaited(_requestOverlay()),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 4, vertical: 4),
@@ -537,19 +623,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ],
                       const SizedBox(height: 14),
                       _row(
-                        title: tr('显示范围'),
-                        description: tr('「所有待办」显示接下来五条；「提前量内」只看快进入提醒窗口的'),
+                        title: tr('位置'),
+                        description: tr('浮层在锁屏上的位置；它不会拦截锁屏触摸'),
                         control: _pills(
                           options: [
-                            for (final item in LockCardScope.values) item.label,
+                            for (final p in LockCardPosition.values) p.label,
                           ],
-                          value: _lockScope.label,
+                          value: _lockPosition.label,
                           onChanged: (label) {
-                            final picked = LockCardScope.values.firstWhere(
-                              (item) => item.label == label,
-                              orElse: () => _lockScope,
+                            final picked = LockCardPosition.values.firstWhere(
+                              (p) => p.label == label,
+                              orElse: () => _lockPosition,
                             );
-                            unawaited(_setLockScope(picked));
+                            unawaited(_setLockPosition(picked));
                           },
                         ),
                       ),
@@ -574,7 +660,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       const SizedBox(height: 14),
                       _row(
                         title: tr('圆角'),
-                        description: tr('锁屏通知卡片的圆角，单独生效'),
+                        description: tr('锁屏卡片的圆角，单独生效'),
                         control: _pills(
                           options: [
                             for (final r in LockCardPreference.radiusOptions) '$r',
@@ -586,31 +672,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      _row(
-                        title: tr('提前多久显示'),
-                        description: tr('到点前这么久，卡片开始显示这一条'),
-                        control: _pills(
-                          options: [
-                            for (final hours
-                                in LockCardPreference.hoursOptions)
-                              tr('{h} 小时', args: {'h': '$hours'}),
-                          ],
-                          value: tr('{h} 小时',
-                              args: {'h': '$_lockHours'}),
-                          onChanged: (label) {
-                            final hours = LockCardPreference.hoursOptions
-                                .firstWhere(
-                              (h) => tr('{h} 小时', args: {'h': '$h'}) == label,
-                              orElse: () => _lockHours,
-                            );
-                            unawaited(_setLockHours(hours));
-                          },
-                        ),
-                      ),
                       const SizedBox(height: 10),
                       Text(
-                        tr('最多五条，显示在锁屏通知里；若看不到，请允许通知并在系统设置里开启锁屏通知。'),
+                        tr('常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。'),
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.5,

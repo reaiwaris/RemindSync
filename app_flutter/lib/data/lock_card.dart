@@ -283,17 +283,29 @@ class LockCardBridge {
     final hours = LockCardPreference.hours;
     final far = now.add(const Duration(days: _horizonDays));
 
-    final candidates = <TaskItem>[];
+    final startOfToday = DateTime(now.year, now.month, now.day);
+    final upcoming = <TaskItem>[];
+    final overdue = <TaskItem>[];
     for (final task in tasks) {
       if (task.done || task.dueAt == null) continue;
       for (final occurrence in WidgetBridge.projectOccurrence(task, now)) {
         final due = occurrence.dueAt!;
-        // 逾期的也留着：它当然是要做的，只是晚了。
         if (due.isAfter(far)) continue;
-        candidates.add(occurrence);
+        // 今天及以后的任务留着：原生跨天时还要靠它们算「今天还剩」。
+        // 逾期只带最近 10 条；锁屏只会显示其中最近 2 条。
+        if (due.isBefore(startOfToday)) {
+          overdue.add(occurrence);
+        } else {
+          upcoming.add(occurrence);
+        }
       }
     }
-    candidates.sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    upcoming.sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    overdue.sort((a, b) => b.dueAt!.compareTo(a.dueAt!));
+    final candidates = <TaskItem>[
+      ...upcoming.take(_maxCandidates - 10),
+      ...overdue.take(10),
+    ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
 
     final payload = jsonEncode(<String, Object?>{
       'hours': hours,
@@ -311,6 +323,9 @@ class LockCardBridge {
       // 原生那边没有 i18n：时间行的格式串在这里翻好传过去。
       'strings': <String, String>{
         'lockTitle': tr('锁屏清单'),
+        'overdue': tr('最近逾期'),
+        'today': tr('今天还剩'),
+        'empty': tr('今天没有待办'),
         'tomorrow': tr('明天 {clock}'),
         'date': tr('{month}月{day}日 {clock}'),
       },

@@ -10,7 +10,8 @@ import android.content.Intent
  * 醒来的理由只有两个：
  *
  *  * [ACTION_TICK]：闹钟链自己排的——某条待办进入窗口了，或者某条到点了。
- *  * 开机（[Intent.ACTION_BOOT_COMPLETED]）：重启之后系统把闹钟清空了，得重排。
+ *  * 开机（[Intent.ACTION_BOOT_COMPLETED]）/ 应用更新（[Intent.ACTION_MY_PACKAGE_REPLACED]）：
+ *    系统清空了闹钟或旧服务没有启动，得重排并重启常驻浮层。
  *
  * 它做的事只有一件：[LockCardNotifier.sync]——重算窗口、刷新小组件、排下一次。
  * 链是这么自己延续下去的，不需要应用参与。

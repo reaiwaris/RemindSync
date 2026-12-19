@@ -1013,6 +1013,15 @@ const Map<String, String> ja = {
   '调好背景、圆角和锁屏清单，预览会立刻更新': '背景・角丸・ロック画面リストを調整すると、プレビューがすぐに更新されます',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': '現在の背景・角丸・ぼかし・優先度設定で描画。データは今のタスクから取得します',
   '通知权限未开启，锁屏清单不会出现': '通知が許可されていないため、ロック画面リストは表示されません',
+  '最近逾期': '最近の期限切れ',
+  '今天还剩': '今日の残り',
+  '正在设置 {size} 小组件': '{size} ウィジェットを設定中',
+  '1×4 保持原来的圆角，不受这里影响': '1×4 は元の角丸を保ち、この設定の影響を受けません',
+  '常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起': '最近の期限切れ 2 件と今日の残りを常時表示します。このスイッチをオフにしたときだけ隠れます',
+  '需要允许显示在其他应用上层，否则锁屏清单不会出现': '他のアプリの上に表示することを許可してください。許可しないとロック画面のリストは表示されません',
+  '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'ロック画面上のオーバーレイの位置。ロック画面のタッチを妨げません',
+  '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': '最近の期限切れ 2 件と今日の残りを最大 5 件まで常時表示します。「他のアプリの上に表示」を許可してください。このスイッチをオフにしたときだけ隠れます。',
+  '锁屏卡片的圆角，单独生效': 'ロック画面カードの角丸。個別に適用されます',
 };
 
 /// Español
@@ -1980,6 +1989,15 @@ const Map<String, String> es = {
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Ajusta el fondo, el radio y la lista de bloqueo; la vista previa se actualiza al momento',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vista previa con el fondo, el radio, el desenfoque y la prioridad actuales; los datos vienen de tus tareas',
   '通知权限未开启，锁屏清单不会出现': 'No se permiten notificaciones, así que la lista de la pantalla de bloqueo no aparecerá',
+  '最近逾期': 'Vencidas recientes',
+  '今天还剩': 'Queda hoy',
+  '正在设置 {size} 小组件': 'Configurando el widget {size}',
+  '1×4 保持原来的圆角，不受这里影响': 'El 1×4 conserva su radio original; este ajuste no le afecta',
+  '常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起': 'Muestra siempre los 2 vencidos más recientes y lo que queda de hoy; solo se oculta al desactivar este interruptor',
+  '需要允许显示在其他应用上层，否则锁屏清单不会出现': 'Permite mostrar sobre otras aplicaciones; de lo contrario, la lista de la pantalla de bloqueo no aparecerá',
+  '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Posición de la capa en la pantalla de bloqueo; no bloquea los toques de la pantalla de bloqueo',
+  '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Muestra siempre los 2 vencidos más recientes y lo que queda de hoy, hasta 5; permite “Mostrar sobre otras aplicaciones”. Solo se oculta al desactivar este interruptor.',
+  '锁屏卡片的圆角，单独生效': 'Radio de las esquinas de la tarjeta de la pantalla de bloqueo; se aplica por separado',
 };
 
 /// Français
@@ -2957,6 +2975,15 @@ const Map<String, String> fr = {
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Réglez l\'arrière-plan, l\'arrondi et la liste d\'écran de verrouillage ; l\'aperçu se met à jour instantanément',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Aperçu avec les réglages actuels d\'arrière-plan, d\'arrondi, de flou et de priorité ; les données viennent de vos tâches',
   '通知权限未开启，锁屏清单不会出现': 'Les notifications ne sont pas autorisées, la liste de l\'écran de verrouillage n\'apparaîtra pas',
+  '最近逾期': 'En retard récemment',
+  '今天还剩': 'Reste aujourd\'hui',
+  '正在设置 {size} 小组件': 'Réglage du widget {size}',
+  '1×4 保持原来的圆角，不受这里影响': 'Le 1×4 garde son rayon d’origine ; ce réglage ne l’affecte pas',
+  '常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起': 'Affiche toujours les 2 retards les plus récents et le reste du jour ; ne se masque qu’en désactivant cet interrupteur',
+  '需要允许显示在其他应用上层，否则锁屏清单不会出现': 'Autorisez l’affichage par-dessus les autres applications, sinon la liste de l’écran de verrouillage n’apparaîtra pas',
+  '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position de la surcouche sur l’écran de verrouillage ; elle ne bloque pas les touches de l’écran de verrouillage',
+  '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Affiche toujours les 2 retards les plus récents et le reste du jour, jusqu’à 5 ; autorisez « Afficher par-dessus les autres applications ». Ne se masque qu’en désactivant cet interrupteur.',
+  '锁屏卡片的圆角，单独生效': 'Rayon des coins de la carte de l’écran de verrouillage, appliqué séparément',
 };
 
 /// Deutsch
@@ -3923,6 +3950,15 @@ const Map<String, String> de = {
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Passe Hintergrund, Radius und Sperrbildschirm-Liste an; die Vorschau wird sofort aktualisiert',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vorschau mit den aktuellen Einstellungen für Hintergrund, Radius, Unschärfe und Priorität; die Daten stammen aus deinen Aufgaben',
   '通知权限未开启，锁屏清单不会出现': 'Benachrichtigungen sind nicht erlaubt, daher erscheint die Sperrbildschirm-Liste nicht',
+  '最近逾期': 'Kürzlich überfällig',
+  '今天还剩': 'Heute offen',
+  '正在设置 {size} 小组件': '{size}-Widget wird eingerichtet',
+  '1×4 保持原来的圆角，不受这里影响': '1×4 behält seinen ursprünglichen Radius; diese Einstellung gilt nicht dafür',
+  '常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起': 'Zeigt die 2 zuletzt überfälligen und die heute offenen Einträge immer an; nur das Ausschalten dieses Schalters blendet sie aus',
+  '需要允许显示在其他应用上层，否则锁屏清单不会出现': 'Erlaube das Anzeigen über anderen Apps, sonst erscheint die Sperrbildschirm-Liste nicht',
+  '浮层在锁屏上的位置；它不会拦截锁屏触摸': 'Position der Überlagerung auf dem Sperrbildschirm; sie blockiert keine Berührungen',
+  '常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。': 'Zeigt die 2 zuletzt überfälligen und die heute offenen Einträge immer an, bis zu 5; erlaube „Über anderen Apps anzeigen“. Nur das Ausschalten dieses Schalters blendet sie aus.',
+  '锁屏卡片的圆角，单独生效': 'Eckenradius der Sperrbildschirm-Karte, separat angewendet',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
