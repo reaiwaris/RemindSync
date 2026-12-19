@@ -55,6 +55,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   late LockCardBackground _lockBackground;
   late LockCardScope _lockScope;
   late int _lockRadius;
+  bool? _notificationsAllowed;
 
   @override
   void initState() {
@@ -68,6 +69,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     _lockBackground = LockCardPreference.background;
     _lockScope = LockCardPreference.scope;
     _lockRadius = LockCardPreference.radius;
+    unawaited(_refreshNotificationsPermission());
+  }
+
+  Future<void> _refreshNotificationsPermission() async {
+    final allowed = await ReminderService.notificationsEnabled();
+    if (!mounted) return;
+    setState(() => _notificationsAllowed = allowed);
+  }
+
+  Future<void> _requestLockNotifications() async {
+    await ReminderService.requestNotifications();
+    await _refreshNotificationsPermission();
+    if (_lockEnabled) await LockCardBridge.sync(widget.tasks);
   }
 
   Future<void> _setLockEnabled(bool value) async {
@@ -76,11 +90,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await LockCardPreference.save(enabled: value);
     if (value) {
       // 锁屏清单现在是系统通知，先把通知权限要到手（Android 13+ 可能弹一次）。
-      if (!await ReminderService.notificationsEnabled()) {
-        await ReminderService.requestNotifications();
-      }
-      // 直接推当前任务，不能只让原生 resume——关闭时快照已经被删掉了。
-      await LockCardBridge.sync(widget.tasks);
+      await _requestLockNotifications();
     } else {
       await LockCardBridge.cancel();
     }
@@ -477,6 +487,54 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         scope: _lockScope,
                         radius: _lockRadius,
                       ),
+                      if (_notificationsAllowed == false) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                          decoration: BoxDecoration(
+                            color: AppColors.settingsSurfaceRaised,
+                            borderRadius: AppRadius.control,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.notifications_off_outlined,
+                                size: 16,
+                                color: AppColors.inkSecondary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr('通知权限未开启，锁屏清单不会出现'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: AppColors.inkSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () =>
+                                    unawaited(_requestLockNotifications()),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 4),
+                                  child: Text(
+                                    tr('去授权'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       _row(
                         title: tr('显示范围'),

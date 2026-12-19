@@ -342,4 +342,5 @@ const Map<String, String> uiEn = {
   '背景、圆角、锁屏清单与模拟显示': 'Background, radius, lock-screen list and preview',
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Adjust background, radius and the lock-screen list; the preview updates live',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Preview with the current background, radius, frost and priority settings; data comes from your current tasks',
+  '通知权限未开启，锁屏清单不会出现': 'Notifications are not allowed, so the lock-screen list will not appear',
 };

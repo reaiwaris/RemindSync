@@ -27,7 +27,7 @@ import androidx.core.app.NotificationManagerCompat
  */
 object LockCardNotification {
 
-    private const val CHANNEL_ID = "lock_card_list"
+    private const val CHANNEL_ID = "lock_card_list_v2"
     private const val CHANNEL_NAME = "锁屏清单"
     private const val NOTIFICATION_ID = 20260903
 
@@ -90,17 +90,40 @@ object LockCardNotification {
             .setSilent(true)
             .setShowWhen(false)
             .setWhen(0L)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setLocalOnly(true)
             .setAutoCancel(false)
             .build()
 
-        runCatching {
-            val manager = NotificationManagerCompat.from(context)
+        val manager = NotificationManagerCompat.from(context)
+        val posted = runCatching {
             manager.cancel(OLD_SERVICE_NOTIFICATION_ID)
             manager.notify(NOTIFICATION_ID, notification)
+        }.isSuccess
+        // 极少数 ROM 会对自定义 RemoteViews 严格校验；失败时退回到普通通知，
+        // 至少让锁屏上看到清单，而不是「什么都没有」。
+        if (!posted) {
+            val lines = rows.joinToString("\n") { "• ${it.title}  ${it.time}" }
+            val plain = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_reminder)
+                .setContentTitle(title)
+                .setContentText(rows.first().title)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setShowWhen(false)
+                .setWhen(0L)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_EVENT)
+                .setLocalOnly(true)
+                .setAutoCancel(false)
+                .build()
+            runCatching { manager.notify(NOTIFICATION_ID, plain) }
         }
     }
 
@@ -120,6 +143,8 @@ object LockCardNotification {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.deleteNotificationChannel(OLD_SERVICE_CHANNEL)
             manager.deleteNotificationChannel(OLD_LEGACY_CHANNEL)
+            // 1.86.69 的锁屏渠道是 LOW；低优先级在部分 ROM 的锁屏上会被折叠/隐藏。
+            manager.deleteNotificationChannel("lock_card_list")
         }
     }
 
@@ -129,7 +154,7 @@ object LockCardNotification {
         val channel = NotificationChannel(
             CHANNEL_ID,
             CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = "在锁屏通知里显示接下来要做的待办"
             lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC

@@ -36,10 +36,10 @@ import 'theme.dart';
 /// left swipe never leaves a card hanging open.
 ///
 /// Tapping the row completes it only when the user turns on 「设置 → 外观 →
-/// 点击卡片完成」. Completion is the little checkbox on the left (theme-specific);
-/// the box runs a short check animation first, then the same collapse + fade +
-/// particle exit as a swipe, so the card does not vanish the instant it is
-/// tapped.
+/// 点击卡片完成」. In that mode the card shows the theme-specific completion box
+/// on the left (and no color bar); the box first plays a short check animation,
+/// then the same collapse + fade + particle exit as a swipe. With the setting
+/// off the box is hidden again and the left color bar returns.
 ///
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
@@ -688,7 +688,9 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.showCompleteBox)
+                    // 只有「点击卡片完成」模式才出现完成框；关闭时回到原来的
+                    // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
+                    if (widget.showCompleteBox && AppearanceAccess.tapToComplete)
                       CompletionBox(
                         checked: task.done || _boxCheckedFlash,
                         onTap: _busy ? null : () => unawaited(_completeByBox()),

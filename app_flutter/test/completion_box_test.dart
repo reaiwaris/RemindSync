@@ -54,7 +54,7 @@ void main() {
     LicenseStore.instance.debugClearAccess();
   });
 
-  testWidgets('点整张卡片不会完成，只有点完成框才完成', (tester) async {
+  testWidgets('关闭点击卡片完成：不出现完成框，点卡片也不会完成', (tester) async {
     bool? completed;
     await tester.pumpWidget(_host(
       cards: [
@@ -68,11 +68,29 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.byType(CompletionBox), findsOneWidget);
+    expect(find.byType(CompletionBox), findsNothing,
+        reason: '关闭点击完成后卡片前面不要出现方框');
     await tester.tap(find.byType(TaskCard));
     await tester.pumpAndSettle();
-    expect(completed, isNull, reason: '点整张卡片不再算完成，只收起滑开的卡片');
+    expect(completed, isNull, reason: '关闭时点整张卡片不算完成');
+  });
 
+  testWidgets('打开点击卡片完成：出现完成框，点框先显示勾再完成', (tester) async {
+    AppPrefs.tapToComplete = true;
+    bool? completed;
+    await tester.pumpWidget(_host(
+      cards: [
+        TaskCard(
+          task: _task('box'),
+          onComplete: (v) => completed = v,
+          onDelete: () {},
+          onEdit: () {},
+        ),
+      ],
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CompletionBox), findsOneWidget);
     await tester.tap(find.byType(CompletionBox));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -127,6 +145,7 @@ void main() {
   });
 
   testWidgets('showCompleteBox: false 时卡片上没有完成框', (tester) async {
+    AppPrefs.tapToComplete = true;
     await tester.pumpWidget(_host(
       cards: [
         TaskCard(

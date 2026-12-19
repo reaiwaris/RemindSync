@@ -1012,6 +1012,7 @@ const Map<String, String> ja = {
   '背景、圆角、锁屏清单与模拟显示': '背景・角丸・ロック画面リスト・プレビュー',
   '调好背景、圆角和锁屏清单，预览会立刻更新': '背景・角丸・ロック画面リストを調整すると、プレビューがすぐに更新されます',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': '現在の背景・角丸・ぼかし・優先度設定で描画。データは今のタスクから取得します',
+  '通知权限未开启，锁屏清单不会出现': '通知が許可されていないため、ロック画面リストは表示されません',
 };
 
 /// Español
@@ -1978,6 +1979,7 @@ const Map<String, String> es = {
   '背景、圆角、锁屏清单与模拟显示': 'Fondo, radio, lista de bloqueo y vista previa',
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Ajusta el fondo, el radio y la lista de bloqueo; la vista previa se actualiza al momento',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vista previa con el fondo, el radio, el desenfoque y la prioridad actuales; los datos vienen de tus tareas',
+  '通知权限未开启，锁屏清单不会出现': 'No se permiten notificaciones, así que la lista de la pantalla de bloqueo no aparecerá',
 };
 
 /// Français
@@ -2954,6 +2956,7 @@ const Map<String, String> fr = {
   '背景、圆角、锁屏清单与模拟显示': 'Arrière-plan, arrondi, liste d\'écran de verrouillage et aperçu',
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Réglez l\'arrière-plan, l\'arrondi et la liste d\'écran de verrouillage ; l\'aperçu se met à jour instantanément',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Aperçu avec les réglages actuels d\'arrière-plan, d\'arrondi, de flou et de priorité ; les données viennent de vos tâches',
+  '通知权限未开启，锁屏清单不会出现': 'Les notifications ne sont pas autorisées, la liste de l\'écran de verrouillage n\'apparaîtra pas',
 };
 
 /// Deutsch
@@ -3919,6 +3922,7 @@ const Map<String, String> de = {
   '背景、圆角、锁屏清单与模拟显示': 'Hintergrund, Radius, Sperrbildschirm-Liste und Vorschau',
   '调好背景、圆角和锁屏清单，预览会立刻更新': 'Passe Hintergrund, Radius und Sperrbildschirm-Liste an; die Vorschau wird sofort aktualisiert',
   '按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办': 'Vorschau mit den aktuellen Einstellungen für Hintergrund, Radius, Unschärfe und Priorität; die Daten stammen aus deinen Aufgaben',
+  '通知权限未开启，锁屏清单不会出现': 'Benachrichtigungen sind nicht erlaubt, daher erscheint die Sperrbildschirm-Liste nicht',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。
