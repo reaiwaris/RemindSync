@@ -227,7 +227,8 @@ void main() {
 
       expect(find.text('主题样式'), findsOneWidget);
       for (final style in AppThemeStyle.values) {
-        expect(find.byKey(ValueKey('theme_style_${style.name}')), findsOneWidget,
+        expect(
+            find.byKey(ValueKey('theme_style_${style.name}')), findsOneWidget,
             reason: '缺少主题卡「${style.name}」');
         expect(find.text(themeStyleLabel(style)), findsOneWidget);
       }
@@ -248,7 +249,7 @@ void main() {
       // 取色口径已经换成复古：暖米色底、深棕墨、复古圆角。
       expect(AppColors.page, const Color(0xFFF2E7D4));
       expect(AppColors.ink, const Color(0xFF33261A));
-      expect(AppRadius.radius, 10);
+      expect(AppRadius.radius, 4);
       // 持久化：存的是英文 id，重启后能原样读回。
       expect(await _storedThemeStyle(), 'retro');
     });
@@ -266,7 +267,6 @@ void main() {
       }
     });
   });
-
 }
 
 /// 从存储里读回主题风格（模拟重启后 [AppThemeStylePreference.load] 拿到的值）。

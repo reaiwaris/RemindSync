@@ -32,6 +32,8 @@ void main() {
       write: (key, value) async => memory[key] = value,
     );
     // 默认是关的（见 defaultEnabled 的注释）；这一组测的是「开着的时候」的行为。
+    // 锁屏功能默认关闭；这个文件专门验证功能代码，所以临时打开。
+    LockCardBridge.featureEnabled = true;
     LockCardPreference.enabled = true;
     LockCardPreference.hours = LockCardPreference.defaultHours;
     LockCardPreference.background = LockCardPreference.defaultBackground;
@@ -225,7 +227,7 @@ void main() {
     test('存了再读回来，还是那一档', () async {
       await LockCardPreference.save(enabled: false, hours: 6);
       // 默认是关的（见 defaultEnabled 的注释）；这一组测的是「开着的时候」的行为。
-    LockCardPreference.enabled = true;
+      LockCardPreference.enabled = true;
       LockCardPreference.hours = LockCardPreference.defaultHours;
 
       await LockCardPreference.load();
@@ -262,26 +264,30 @@ void main() {
 
     test('底色的 id 认不出来就用「跟随应用」', () async {
       expect(LockCardPreference.defaultBackground, LockCardBackground.follow);
-      expect(LockCardPreference.backgroundFromId('blur'), LockCardBackground.follow);
-      expect(LockCardPreference.backgroundFromId(null), LockCardBackground.follow);
-      expect(LockCardPreference.backgroundFromId('glass'), LockCardBackground.glass);
+      expect(LockCardPreference.backgroundFromId('blur'),
+          LockCardBackground.follow);
+      expect(
+          LockCardPreference.backgroundFromId(null), LockCardBackground.follow);
+      expect(LockCardPreference.backgroundFromId('glass'),
+          LockCardBackground.glass);
     });
-  
-  test('锁屏位置和显示范围存了再读回来', () async {
-    await LockCardPreference.save(
-      position: LockCardPosition.bottom,
-      scope: LockCardScope.window,
-    );
-    LockCardPreference.position = LockCardPreference.defaultPosition;
-    LockCardPreference.scope = LockCardPreference.defaultScope;
-    await LockCardPreference.load();
-    expect(LockCardPreference.position, LockCardPosition.bottom);
-    expect(LockCardPreference.scope, LockCardScope.window);
-    expect(LockCardPreference.positionFromId('nope'),
-        LockCardPreference.defaultPosition);
-    expect(LockCardPreference.scopeFromId('nope'), LockCardPreference.defaultScope);
+
+    test('锁屏位置和显示范围存了再读回来', () async {
+      await LockCardPreference.save(
+        position: LockCardPosition.bottom,
+        scope: LockCardScope.window,
+      );
+      LockCardPreference.position = LockCardPreference.defaultPosition;
+      LockCardPreference.scope = LockCardPreference.defaultScope;
+      await LockCardPreference.load();
+      expect(LockCardPreference.position, LockCardPosition.bottom);
+      expect(LockCardPreference.scope, LockCardScope.window);
+      expect(LockCardPreference.positionFromId('nope'),
+          LockCardPreference.defaultPosition);
+      expect(LockCardPreference.scopeFromId('nope'),
+          LockCardPreference.defaultScope);
+    });
   });
-});
   test('锁屏圆角、背景透明度和高低位置存了再读回来', () async {
     await LockCardPreference.save(radius: 31, opacity: 65, offset: 42);
     LockCardPreference.radius = LockCardPreference.defaultRadius;
@@ -292,5 +298,12 @@ void main() {
     expect(LockCardPreference.opacity, 65);
     expect(LockCardPreference.offset, 42);
   });
-
+  test('功能默认停用时只清掉旧浮层，不推任务', () async {
+    LockCardBridge.featureEnabled = false;
+    await LockCardBridge.sync([
+      TaskItem(id: 'a', title: '暂时不要', dueAt: now),
+    ]);
+    expect(calls.where((c) => c.method == 'update'), isEmpty);
+    expect(calls.where((c) => c.method == 'cancel'), hasLength(1));
+  });
 }

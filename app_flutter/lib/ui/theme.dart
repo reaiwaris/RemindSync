@@ -43,7 +43,8 @@ class AppColors {
   static bool get isDark => _dark;
 
   /// 当前明暗。锁屏提醒页在自己的引擎里，只能用 [pickFor] 自己取。
-  static Brightness get brightness => _dark ? Brightness.dark : Brightness.light;
+  static Brightness get brightness =>
+      _dark ? Brightness.dark : Brightness.light;
 
   static Color _pick(Color light, Color dark) => _dark ? dark : light;
 
@@ -245,7 +246,8 @@ class AppColors {
   ///
   /// 同样跟随背景透明度，但下限更高，保证按钮压在照片上也还是一个实心圆。
   static Color get settingsSurfaceRaised => glassEnabled
-      ? glassFill(_raisedBase, glassLargeAlpha, minAlpha: settingsRaisedMinAlpha)
+      ? glassFill(_raisedBase, glassLargeAlpha,
+          minAlpha: settingsRaisedMinAlpha)
       : _raisedBase;
 
   /// 设置页卡片上的文字颜色。
@@ -278,10 +280,18 @@ class AppColors {
 
   /// 卡片描边宽度：复古 1.5，纸张 1，简洁 0（无描边、只靠表面灰分家）。
   static double get cardBorderWidth => switch (_style) {
-        AppThemeStyle.retro => 1.5,
+        AppThemeStyle.retro => 2.0,
         AppThemeStyle.paper => 1.0,
         AppThemeStyle.classic => 1.0,
         AppThemeStyle.minimal => 0.0,
+      };
+
+  /// 任务卡的上下内边距：复古/纸张舒展，简洁更紧凑。
+  static double get taskCardVerticalPadding => switch (_style) {
+        AppThemeStyle.retro => 12,
+        AppThemeStyle.paper => 12,
+        AppThemeStyle.minimal => 8,
+        AppThemeStyle.classic => 10,
       };
 
   /// 卡片画不画那圈描边：简洁主题不画（无装饰）。
@@ -296,20 +306,35 @@ class AppColors {
         return _dark
             ? const [
                 BoxShadow(
-                  color: Color(0x99000000),
-                  offset: Offset(2, 2),
+                  color: Color(0xAA000000),
+                  offset: Offset(4, 4),
                   blurRadius: 0,
                 ),
               ]
             : const [
                 BoxShadow(
-                  color: Color(0x553A2E25),
-                  offset: Offset(2, 2),
+                  color: Color(0x663A2E25),
+                  offset: Offset(4, 4),
                   blurRadius: 0,
                 ),
               ];
-      case AppThemeStyle.classic:
       case AppThemeStyle.paper:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  offset: Offset(0, 2),
+                  blurRadius: 6,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x142E261C),
+                  offset: Offset(0, 2),
+                  blurRadius: 6,
+                ),
+              ];
+      case AppThemeStyle.classic:
       case AppThemeStyle.minimal:
         return const <BoxShadow>[];
     }
@@ -504,17 +529,23 @@ class AppColors {
 
   /// 同上，但明暗由调用方给：锁屏提醒页在自己的引擎里，读不到全局 [_dark]。
   static Color priorityHighFor(Brightness brightness) =>
-      priorityHighOverride ?? pickFor(brightness, const Color(0xFFE5484D), const Color(0xFFE5484D));
+      priorityHighOverride ??
+      pickFor(brightness, const Color(0xFFE5484D), const Color(0xFFE5484D));
   static Color priorityMediumFor(Brightness brightness) =>
-      priorityMediumOverride ?? pickFor(brightness, const Color(0xFFF0A020), const Color(0xFFF0A020));
+      priorityMediumOverride ??
+      pickFor(brightness, const Color(0xFFF0A020), const Color(0xFFF0A020));
   static Color priorityLowFor(Brightness brightness) =>
-      priorityLowOverride ?? pickFor(brightness, const Color(0xFF6B9BE5), const Color(0xFF6B9BE5));
+      priorityLowOverride ??
+      pickFor(brightness, const Color(0xFF6B9BE5), const Color(0xFF6B9BE5));
   static Color priorityNoneFor(Brightness brightness) =>
-      priorityNoneOverride ?? pickFor(brightness, const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
+      priorityNoneOverride ??
+      pickFor(brightness, const Color(0xFFC9C9C9), const Color(0xFF4A4A4E));
 
-  static Brightness get _brightness => _dark ? Brightness.dark : Brightness.light;
+  static Brightness get _brightness =>
+      _dark ? Brightness.dark : Brightness.light;
 
-  static Color get overdueMark => _pick(const Color(0xFFF0A020), const Color(0xFFF0A020));
+  static Color get overdueMark =>
+      _pick(const Color(0xFFF0A020), const Color(0xFFF0A020));
 }
 
 /// Named text styles so screens do not sprinkle magic numbers.
@@ -524,7 +555,10 @@ class AppColors {
 class AppText {
   /// 复古主题的「衬线标题」：只给标题 / 分组标题用，正文仍是系统无衬线。
   static String? get _titleFamily =>
-      AppColors.themeStyle == AppThemeStyle.retro ? 'serif' : null;
+      AppColors.themeStyle == AppThemeStyle.retro ||
+              AppColors.themeStyle == AppThemeStyle.paper
+          ? 'serif'
+          : null;
 
   /// 20dp, heavy. The header is two short lines ("清单" over the date), not a
   /// billboard: 30dp overflowed the design and the date line had to be shrunk to match.
@@ -621,7 +655,9 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
   // takes `theme` and `darkTheme`), so setting the global flag in here would mean the
   // second call always wins and the app would be stuck in one mode.
   final dark = brightness == Brightness.dark;
-  final base = dark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);
+  final base = dark
+      ? ThemeData.dark(useMaterial3: true)
+      : ThemeData.light(useMaterial3: true);
   return base.copyWith(
     // 底交给背景层：主题自己不再画实底，切页面时不会先闪一下黑/白。
     scaffoldBackgroundColor: AppColors.canvas,
@@ -652,12 +688,12 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
         TargetPlatform.android: const PredictiveBackPageTransitionsBuilder(
           fallbackColor: Colors.transparent,
         ),
-        TargetPlatform.fuchsia:
-            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
-        TargetPlatform.linux:
-            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
-        TargetPlatform.windows:
-            const ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent),
+        TargetPlatform.fuchsia: const ZoomPageTransitionsBuilder(
+            backgroundColor: Colors.transparent),
+        TargetPlatform.linux: const ZoomPageTransitionsBuilder(
+            backgroundColor: Colors.transparent),
+        TargetPlatform.windows: const ZoomPageTransitionsBuilder(
+            backgroundColor: Colors.transparent),
       },
     ),
     // The app draws its own controls; Material's ripples and dividers would fight
@@ -713,7 +749,8 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
 /// is open.
 double topInset(BuildContext context) => MediaQuery.of(context).padding.top;
 
-double bottomInset(BuildContext context) => MediaQuery.of(context).padding.bottom;
+double bottomInset(BuildContext context) =>
+    MediaQuery.of(context).padding.bottom;
 
 /// Height of the docked bottom bar: 72dp of content plus whatever the system reserves
 /// for its gesture pill or navigation buttons. Screens pad their lists by this so the
@@ -754,7 +791,6 @@ double contentBottomPadding(BuildContext context) {
   return rail ? AppGap.gapLg : bottomBarHeight(context) + AppGap.gapSm;
 }
 
-
 /// 全应用的间距刻度。
 ///
 /// 所有 `SizedBox(height: …)`、`padding` 里的空隙都从这四档里取，不要再写
@@ -793,9 +829,10 @@ class AppRadius {
 
   /// 当前风格实际生效的圆角。
   static double get radius => switch (AppColors.themeStyle) {
-        AppThemeStyle.retro => 10,
-        AppThemeStyle.paper => 12,
-        AppThemeStyle.minimal => 6,
+        // 复古像票根：硬边、方角；纸张更圆润；简洁接近直角。
+        AppThemeStyle.retro => 4,
+        AppThemeStyle.paper => 14,
+        AppThemeStyle.minimal => 2,
         AppThemeStyle.classic => base,
       };
 

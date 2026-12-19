@@ -411,8 +411,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         builder: (context, constraints) {
           final columns = constraints.maxWidth < 420 ? 2 : 4;
           const gap = 8.0;
-          final width =
-              (constraints.maxWidth - gap * (columns - 1)) / columns;
+          final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
           return Wrap(
             spacing: gap,
             runSpacing: gap,
@@ -435,18 +434,18 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final palette = themeStylePreview(style, dark: dark);
     final outerRadius = switch (style) {
       AppThemeStyle.retro => 5.0,
-      AppThemeStyle.paper => 7.0,
+      AppThemeStyle.paper => 9.0,
       AppThemeStyle.minimal => 3.0,
       AppThemeStyle.classic => 8.0,
     };
     final cardRadius = switch (style) {
       AppThemeStyle.retro => 4.0,
-      AppThemeStyle.paper => 6.0,
+      AppThemeStyle.paper => 12.0,
       AppThemeStyle.minimal => 2.0,
       AppThemeStyle.classic => 7.0,
     };
     final borderWidth = switch (style) {
-      AppThemeStyle.retro => 1.4,
+      AppThemeStyle.retro => 1.8,
       AppThemeStyle.paper => 1.0,
       AppThemeStyle.classic => 1.0,
       AppThemeStyle.minimal => 0.0,
@@ -470,9 +469,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           curve: Curves.easeOut,
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: selected
-                ? AppColors.settingsSurfaceRaised
-                : Colors.transparent,
+            color:
+                selected ? AppColors.settingsSurfaceRaised : Colors.transparent,
             borderRadius: AppRadius.control,
             border: Border.all(
               color: selected ? AppColors.ink : AppColors.surfaceBorder,
@@ -495,17 +493,26 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                       color: palette.card,
                       borderRadius: BorderRadius.circular(cardRadius),
                       border: borderWidth > 0
-                          ? Border.all(color: palette.border, width: borderWidth)
+                          ? Border.all(
+                              color: palette.border, width: borderWidth)
                           : null,
                       boxShadow: style == AppThemeStyle.retro
                           ? [
                               BoxShadow(
                                 color: palette.ink.withValues(alpha: 0.35),
-                                offset: const Offset(1.5, 1.5),
+                                offset: const Offset(2.5, 2.5),
                                 blurRadius: 0,
                               ),
                             ]
-                          : null,
+                          : style == AppThemeStyle.paper
+                              ? [
+                                  BoxShadow(
+                                    color: palette.ink.withValues(alpha: 0.12),
+                                    offset: const Offset(0, 1.5),
+                                    blurRadius: 3,
+                                  ),
+                                ]
+                              : null,
                     ),
                     child: Row(
                       children: [
@@ -529,10 +536,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                                   fontSize: 13.5,
                                   height: 1.05,
                                   fontWeight: glyphWeight,
-                                  fontFamily:
-                                      style == AppThemeStyle.retro
-                                          ? 'serif'
-                                          : null,
+                                  fontFamily: style == AppThemeStyle.retro ||
+                                          style == AppThemeStyle.paper
+                                      ? 'serif'
+                                      : null,
                                   color: palette.ink,
                                 ),
                               ),
@@ -555,8 +562,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (selected) ...[
-                    Icon(Icons.check_rounded,
-                        size: 13, color: AppColors.ink),
+                    Icon(Icons.check_rounded, size: 13, color: AppColors.ink),
                     const SizedBox(width: 2),
                   ],
                   Flexible(
@@ -850,16 +856,16 @@ class AppearanceSegmented extends StatelessWidget {
                       // 只有字号字重的 TextStyle，字体会掉回系统默认，
                       // 和页面上其它文字不是一个字。合并一下才对得上。
                       style: DefaultTextStyle.of(context).style.merge(
-                        TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: option == value
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: option == value
-                              ? AppColors.onInk
-                              : AppColors.inkSecondary,
-                        ),
-                      ),
+                            TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: option == value
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: option == value
+                                  ? AppColors.onInk
+                                  : AppColors.inkSecondary,
+                            ),
+                          ),
                       child: Text(
                         option,
                         maxLines: 1,
@@ -1129,8 +1135,7 @@ class _BackgroundSectionState extends State<BackgroundSection> {
                   Row(
                     children: [
                       Text(
-                        tr('背景模糊 {v}',
-                            args: {'v': bg.blur.toStringAsFixed(0)}),
+                        tr('背景模糊 {v}', args: {'v': bg.blur.toStringAsFixed(0)}),
                         style: TextStyle(fontSize: 12.5, color: AppColors.ink),
                       ),
                       Expanded(
@@ -1141,72 +1146,72 @@ class _BackgroundSectionState extends State<BackgroundSection> {
                           divisions: 24,
                           activeColor: AppColors.ink,
                           onChanged: (value) => bg.setBlur(value),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                // 第二个旋钮：卡片/弹窗有多「实」。
-                // 模糊固定 8 —— 糊得一样，透出多少才是强弱。
-                Row(
-                  children: [
-                    Text(
-                      tr('小卡片不透明度 {v}%', args: {
-                        'v': '${(bg.cardOpacity * 100).round()}',
-                      }),
-                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: bg.cardOpacity,
-                        min: 0.20,
-                        max: 0.90,
-                        divisions: 14,
-                        activeColor: AppColors.ink,
-                        onChanged: (value) => bg.setCardOpacity(value),
+                    ],
+                  ),
+                  // 第二个旋钮：卡片/弹窗有多「实」。
+                  // 模糊固定 8 —— 糊得一样，透出多少才是强弱。
+                  Row(
+                    children: [
+                      Text(
+                        tr('小卡片不透明度 {v}%', args: {
+                          'v': '${(bg.cardOpacity * 100).round()}',
+                        }),
+                        style: TextStyle(fontSize: 12.5, color: AppColors.ink),
                       ),
-                    ),
-                  ],
-                ),
-                Text(
-                  tr('越小越透：30% 已经能看清背后的照片，90% 只透一点。'),
-                  style:
-                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Text(
-                      tr('大卡片不透明度 {v}%', args: {
-                        'v': '${(bg.largeOpacity * 100).round()}',
-                      }),
-                      style: TextStyle(fontSize: 12.5, color: AppColors.ink),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: bg.largeOpacity,
-                        min: 0.50,
-                        max: 0.90,
-                        divisions: 16,
-                        activeColor: AppColors.ink,
-                        onChanged: (value) => bg.setLargeOpacity(value),
+                      Expanded(
+                        child: Slider(
+                          value: bg.cardOpacity,
+                          min: 0.20,
+                          max: 0.90,
+                          divisions: 14,
+                          activeColor: AppColors.ink,
+                          onChanged: (value) => bg.setCardOpacity(value),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                Text(
-                  tr('大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。'),
-                  style:
-                      TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
-                ),
-                const SizedBox(height: 4),
-                AppearanceMiniButton(
-                  label: tr('移除背景'),
-                  onTap: () async {
-                    await bg.clear();
-                    if (!mounted) return;
-                    setState(() {});
-                  },
-                ),
+                    ],
+                  ),
+                  Text(
+                    tr('越小越透：30% 已经能看清背后的照片，90% 只透一点。'),
+                    style:
+                        TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(
+                        tr('大卡片不透明度 {v}%', args: {
+                          'v': '${(bg.largeOpacity * 100).round()}',
+                        }),
+                        style: TextStyle(fontSize: 12.5, color: AppColors.ink),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: bg.largeOpacity,
+                          min: 0.50,
+                          max: 0.90,
+                          divisions: 16,
+                          activeColor: AppColors.ink,
+                          onChanged: (value) => bg.setLargeOpacity(value),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    tr('大卡片指弹窗、底部栏、快速添加；50% 以下字会看不清，所以不到更低。'),
+                    style:
+                        TextStyle(fontSize: 11.5, color: AppColors.inkTertiary),
+                  ),
+                  const SizedBox(height: 4),
+                  AppearanceMiniButton(
+                    label: tr('移除背景'),
+                    onTap: () async {
+                      await bg.clear();
+                      if (!mounted) return;
+                      setState(() {});
+                    },
+                  ),
                 ],
               ],
             ],
@@ -1216,6 +1221,7 @@ class _BackgroundSectionState extends State<BackgroundSection> {
     );
   }
 }
+
 /// 「恢复默认」图标（Mage Icons：循环箭头）。
 const String appearanceResetIcon =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.75 6.75h-12a4 4 0 0 0-4 4v2m16-1v2a4 4 0 0 1-4 4h-12"/><path d="m16.75 9.75l3-3l-3-3m-10 11l-3 3l3 3"/></g></svg>';

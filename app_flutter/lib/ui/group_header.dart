@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/app_theme_style.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'theme.dart';
@@ -46,69 +47,136 @@ class TaskGroupHeader extends StatelessWidget {
     final range = showRange ? _rangeOf(group.tasks) : null;
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
+    final style = AppColors.themeStyle;
+    final serif = style == AppThemeStyle.retro || style == AppThemeStyle.paper;
+    final labelStyle = TextStyle(
+      fontSize: switch (style) {
+        AppThemeStyle.retro => 15,
+        AppThemeStyle.paper => 15,
+        AppThemeStyle.minimal => 12,
+        AppThemeStyle.classic => 14,
+      },
+      fontWeight: switch (style) {
+        AppThemeStyle.paper => FontWeight.w500,
+        AppThemeStyle.minimal => FontWeight.w700,
+        _ => FontWeight.w700,
+      },
+      fontFamily: serif ? 'serif' : null,
+      height: 1.2,
+      letterSpacing: switch (style) {
+        AppThemeStyle.minimal => 1.1,
+        AppThemeStyle.retro => 0.5,
+        AppThemeStyle.paper => 0.2,
+        AppThemeStyle.classic => 0.2,
+      },
+      color: overdue
+          ? AppColors.overdueMark
+          : (style == AppThemeStyle.classic
+              ? AppColors.inkSecondary
+              : AppColors.ink),
+    );
+    final rangeStyle = TextStyle(
+      fontSize: style == AppThemeStyle.minimal ? 11 : 12,
+      fontWeight:
+          style == AppThemeStyle.retro ? FontWeight.w600 : FontWeight.w500,
+      fontFamily: serif ? 'serif' : null,
+      fontStyle:
+          style == AppThemeStyle.paper ? FontStyle.italic : FontStyle.normal,
+      color: AppColors.inkTertiary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final rawLabel = Text(group.label, style: labelStyle);
+    final label = style == AppThemeStyle.retro
+        ? Container(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: labelStyle.color!.withValues(alpha: 0.55),
+                  width: 1.5,
+                ),
+              ),
+            ),
+            padding: const EdgeInsets.only(bottom: 2),
+            child: rawLabel,
+          )
+        : rawLabel;
+
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        label,
+        const SizedBox(width: 8),
+        _countPill(group.tasks.length),
+        const Spacer(),
+        if (range != null) Text(range, style: rangeStyle),
+      ],
+    );
+
+    final rule = switch (style) {
+      AppThemeStyle.retro => Container(
+          height: 2,
+          color: AppColors.ink.withValues(alpha: 0.28),
+        ),
+      AppThemeStyle.paper => Container(
+          height: 1,
+          color: AppColors.surfaceBorder,
+        ),
+      AppThemeStyle.classic || AppThemeStyle.minimal => null,
+    };
+
     return Padding(
       // **上方不留内边距**：上方那 8 由它前面那个元素给出——列表顶边、置顶
       // 横幅，或者上一组最后一张卡的 bottom。标题自己再补一格就叠成 16，
       // 和下方的 8 不对称（用户说的「上方下方一律 8」）。
       //
       // 下方留一格（[AppMetrics.rowGap]）：标题 → 它下面第一张卡。
-      //
-      // 于是每个组标题**上方 8、下方 8**，第一组也不特例——「今日」上面和
-      // 「逾期」上面因此一样高，用户要的「视觉平衡」就是这一句。
       padding: const EdgeInsets.only(
         left: 4,
         right: 4,
         bottom: AppMetrics.rowGap,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            group.label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-              // 中文标题不需要大字距，0.2 只是让「近十五日」这种长一点的
-              // 词不至于挤在一起。
-              letterSpacing: 0.2,
-              color: overdue ? AppColors.overdueMark : AppColors.inkSecondary,
-            ),
-          ),
-          const SizedBox(width: 8),
-          _countPill(group.tasks.length),
-          const Spacer(),
-          if (range != null)
-            Text(
-              range,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppColors.inkTertiary,
-                // 等宽数字：几组叠在一起时日期对得齐，不会一行宽一行窄。
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          row,
+          if (rule != null) ...[
+            const SizedBox(height: 4),
+            rule,
+          ],
         ],
       ),
     );
   }
 
-  /// 件数做成一颗小胶囊：一眼能数出来，不会看漏。
+  /// 件数：默认和纸张是圆胶囊；复古是方章；简洁是直角细框。
   Widget _countPill(int count) {
+    final style = AppColors.themeStyle;
+    final outlined =
+        style == AppThemeStyle.paper || style == AppThemeStyle.minimal;
+    final radius = switch (style) {
+      AppThemeStyle.retro || AppThemeStyle.minimal => 2.0,
+      AppThemeStyle.paper || AppThemeStyle.classic => 999.0,
+    };
     return Container(
-      // 最小宽度让「1」和「12」的胶囊看着一样宽，一组一组的更整齐。
       constraints: const BoxConstraints(minWidth: 20),
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.chipFill,
-        borderRadius: BorderRadius.circular(999),
+        color: outlined ? Colors.transparent : AppColors.chipFill,
+        borderRadius: BorderRadius.circular(radius),
+        border: outlined
+            ? Border.all(
+                color: style == AppThemeStyle.minimal
+                    ? AppColors.inkTertiary.withValues(alpha: 0.65)
+                    : AppColors.surfaceBorder,
+                width: 1,
+              )
+            : null,
       ),
       child: Text(
         '$count',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: style == AppThemeStyle.minimal ? 10 : 11,
           fontWeight: FontWeight.w700,
           height: 1.3,
           color: AppColors.inkMeta,

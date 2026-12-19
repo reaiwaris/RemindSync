@@ -46,8 +46,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     '4x4': '4×4',
   };
 
-  static const _permissionChannel =
-      MethodChannel('app.remindsync/reminder');
+  static const _permissionChannel = MethodChannel('app.remindsync/reminder');
+
+  /// 锁屏清单暂时停用；保留整块界面代码，恢复时改回 true。
+  static const bool _lockScreenFeatureEnabled = false;
 
   final Map<String, String> _backgrounds = <String, String>{};
   final Map<String, int> _frosts = <String, int>{};
@@ -62,7 +64,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   bool? _overlayAllowed;
   late final AppLifecycleListener _lifecycle;
 
-  String get _background => _backgrounds[_previewSize] ?? AppPrefs.widgetBackground;
+  String get _background =>
+      _backgrounds[_previewSize] ?? AppPrefs.widgetBackground;
   int get _frost => _frosts[_previewSize] ?? AppPrefs.widgetFrost;
   bool get _showPriority =>
       _showPriorities[_previewSize] ?? AppPrefs.widgetShowPriority;
@@ -109,7 +112,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           _backgrounds[size] = bg!;
           changed = true;
         }
-        final frost = int.tryParse(prefs.getString('widget_${size}_frost') ?? '');
+        final frost =
+            int.tryParse(prefs.getString('widget_${size}_frost') ?? '');
         if (frost != null) {
           _frosts[size] = frost.clamp(10, 90);
           changed = true;
@@ -119,7 +123,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           _showPriorities[size] = priority != '0';
           changed = true;
         }
-        final radius = int.tryParse(prefs.getString('widget_${size}_radius') ?? '');
+        final radius =
+            int.tryParse(prefs.getString('widget_${size}_radius') ?? '');
         if (radius != null && AppPrefs.widgetRadiusOptions.contains(radius)) {
           _radii[size] = radius;
           changed = true;
@@ -260,7 +265,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
                 decoration: BoxDecoration(
                   color: option == value
                       ? AppColors.ink
@@ -314,8 +320,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         const SizedBox(height: 16),
         Text(tr('桌面小组件'), style: AppText.pageTitle),
         const SizedBox(height: 3),
-        Text(tr('调好背景、圆角和锁屏清单，预览会立刻更新'),
-            style: AppText.pageSubtitle),
+        Text(tr('调好背景、圆角和小组件尺寸，预览会立刻更新'), style: AppText.pageSubtitle),
       ],
     );
   }
@@ -461,17 +466,18 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       _row(
                         title: tr('圆角'),
                         description: tr('1×4 保持原来的圆角，不受这里影响'),
-                      control: _pills(
-                        options: [
-                          for (final r in AppPrefs.widgetRadiusOptions) '$r',
-                        ],
-                        value: '$_widgetRadius',
-                        onChanged: (label) {
-                          final value = int.tryParse(label);
-                          if (value != null) unawaited(_setWidgetRadius(value));
-                        },
+                        control: _pills(
+                          options: [
+                            for (final r in AppPrefs.widgetRadiusOptions) '$r',
+                          ],
+                          value: '$_widgetRadius',
+                          onChanged: (label) {
+                            final value = int.tryParse(label);
+                            if (value != null)
+                              unawaited(_setWidgetRadius(value));
+                          },
+                        ),
                       ),
-                    ),
                     ],
                     const SizedBox(height: 18),
                     _row(
@@ -492,7 +498,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                   ? (value) {
                                       final next = value.round();
                                       if (next == _frost) return;
-                                      setState(() => _frosts[_previewSize] = next);
+                                      setState(
+                                          () => _frosts[_previewSize] = next);
                                     }
                                   : null,
                               onChangeEnd: _background == 'glass'
@@ -533,12 +540,14 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         Switch(
                           value: _showPriority,
                           activeThumbColor: AppColors.ink,
-                          onChanged: (value) => unawaited(_setShowPriority(value)),
+                          onChanged: (value) =>
+                              unawaited(_setShowPriority(value)),
                         ),
                       ],
                     ),
                   ]),
-                  if (PlatformCaps.supportsLockCard &&
+                  if (_lockScreenFeatureEnabled &&
+                      PlatformCaps.supportsLockCard &&
                       AppearanceAccess.allowed) ...[
                     const SizedBox(height: 14),
                     _card([

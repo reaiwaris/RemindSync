@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 
+import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
 import '../data/license.dart';
 import '../data/platform_caps.dart';
@@ -80,6 +81,7 @@ class TaskCard extends StatefulWidget {
     if (!isCompletedOn(task, target)) return task;
     return task.copyWith(done: true, completedAt: target);
   }
+
   final ValueChanged<bool> onComplete;
   final VoidCallback onDelete;
   final VoidCallback onEdit;
@@ -443,7 +445,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
       showCompletionBurst(
         context,
         rect,
-        color: widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
+        color:
+            widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
       );
     }
 
@@ -515,7 +518,8 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
       showCompletionBurst(
         context,
         rect,
-        color: widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
+        color:
+            widget.effective.done ? AppColors.inkMeta : AppColors.priorityLow,
       );
     }
     unawaited(_pop.forward(from: 0));
@@ -681,58 +685,98 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                     : null,
                 boxShadow: AppColors.cardShadow,
               ),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 只有「点击完成框完成」模式才出现完成框；关闭时回到原来的
-                    // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
-                    if (widget.showCompleteBox && AppearanceAccess.tapToComplete)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: CompletionBox(
-                          checked: task.done || _boxCheckedFlash,
-                          onTap: _busy
-                              ? null
-                              : () => unawaited(_completeByBox()),
+              foregroundDecoration: AppColors.themeStyle ==
+                      AppThemeStyle.minimal
+                  ? BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: AppColors.inkTertiary.withValues(alpha: 0.45),
+                          width: 1,
                         ),
                       ),
-                    // 关闭「点击完成框完成」时保留原来的优先级色条；打开后去掉
-                    // 色条，复选框和文字之间留出更从容的呼吸。
-                    if (!AppearanceAccess.tapToComplete)
-                      PriorityBar(color: _barColor),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                            AppearanceAccess.tapToComplete ? 4 : 10,
-                            AppearanceAccess.compact ? 7 : 10,
-                            14,
-                            AppearanceAccess.compact ? 7 : 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              task.title,
-                              style: task.done
-                                  ? AppText.cardTitle.copyWith(
-                                      color: AppColors.inkSecondary,
-                                      decoration: TextDecoration.lineThrough,
-                                      decorationColor: AppColors.inkTertiary,
-                                    )
-                                  : AppText.cardTitle,
-                              // 长标题最多两行；一行时还是原来的紧凑卡片。
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              child: Stack(
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 只有「点击完成框完成」模式才出现完成框；关闭时回到原来的
+                        // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
+                        if (widget.showCompleteBox &&
+                            AppearanceAccess.tapToComplete)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: CompletionBox(
+                              checked: task.done || _boxCheckedFlash,
+                              onTap: _busy
+                                  ? null
+                                  : () => unawaited(_completeByBox()),
                             ),
-                            const SizedBox(height: 3),
-                            _MetaRow(task: task),
-                          ],
+                          ),
+                        // 关闭「点击完成框完成」时保留原来的优先级色条；打开后去掉
+                        // 色条，复选框和文字之间留出更从容的呼吸。
+                        if (!AppearanceAccess.tapToComplete)
+                          PriorityBar(color: _barColor),
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                                AppearanceAccess.tapToComplete ? 4 : 10,
+                                AppearanceAccess.compact
+                                    ? 7
+                                    : AppColors.taskCardVerticalPadding,
+                                14,
+                                AppearanceAccess.compact
+                                    ? 7
+                                    : AppColors.taskCardVerticalPadding),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  task.title,
+                                  style: task.done
+                                      ? AppText.cardTitle.copyWith(
+                                          color: AppColors.inkSecondary,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                          decorationColor:
+                                              AppColors.inkTertiary,
+                                        )
+                                      : AppText.cardTitle,
+                                  // 长标题最多两行；一行时还是原来的紧凑卡片。
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 3),
+                                _MetaRow(task: task),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (AppColors.themeStyle == AppThemeStyle.retro)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                  math.max(1, AppRadius.radius - 4)),
+                              border: Border.all(
+                                color: AppColors.ink.withValues(alpha: 0.28),
+                                width: 1,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
@@ -844,7 +888,7 @@ class PriorityBar extends StatelessWidget {
 
   /// 色条自身的宽度，以及它距卡片左边的距离。
   static const double _width = 9;
-  static const double _leftGap = 14;
+  static const double _leftGap = 7;
 
   /// 卡片圆角在色条左边缘处的纵向偏移。
   static double _arcInset(double radius) {
@@ -876,7 +920,8 @@ class PriorityBar extends StatelessWidget {
 }
 
 /// The action that slides in under a card: just the icon, no button box.
-class _ActionBlock extends StatelessWidget {  const _ActionBlock({
+class _ActionBlock extends StatelessWidget {
+  const _ActionBlock({
     super.key,
     required this.svg,
     required this.tooltip,
@@ -939,14 +984,16 @@ class _MetaRow extends StatelessWidget {
         : ' ~ ${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
 
     if (day == today) return '$hm$range';
-    if (day == today.subtract(const Duration(days: 1))) return tr('昨天 {hm}', args: {'hm': hm});
-    if (day == today.add(const Duration(days: 1))) return tr('明天 {hm}', args: {'hm': hm});
+    if (day == today.subtract(const Duration(days: 1)))
+      return tr('昨天 {hm}', args: {'hm': hm});
+    if (day == today.add(const Duration(days: 1)))
+      return tr('明天 {hm}', args: {'hm': hm});
     return tr('{month}月{day}日 {hm}{range}', args: {
-          'month': '${due.month}',
-          'day': '${due.day}',
-          'hm': hm,
-          'range': range,
-        });
+      'month': '${due.month}',
+      'day': '${due.day}',
+      'hm': hm,
+      'range': range,
+    });
   }
 
   @override
@@ -973,7 +1020,8 @@ class _MetaRow extends StatelessWidget {
           size: AppMetrics.cardMetaIcon, color: AppColors.priorityLow));
       pieces.add(_text(_completedLabel(completedAt), AppText.cardMeta));
       if (task.tags.isNotEmpty) {
-        pieces.add(AppIcon(AppIcons.tag, size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
+        pieces.add(AppIcon(AppIcons.tag,
+            size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
         pieces.add(_text('${task.tags.length}', AppText.cardMeta));
       }
       return _row(pieces);
@@ -1020,7 +1068,8 @@ class _MetaRow extends StatelessWidget {
 
     if (task.tags.isNotEmpty) {
       // 清单已经移除：这一行显示标签图标和标签数量。
-      pieces.add(AppIcon(AppIcons.tag, size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
+      pieces.add(AppIcon(AppIcons.tag,
+          size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
       pieces.add(_text('${task.tags.length}', AppText.cardMeta));
     }
 
@@ -1060,11 +1109,12 @@ class _MetaRow extends StatelessWidget {
     final hm =
         '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
     if (day == today) return tr('{hm} 完成', args: {'hm': hm});
-    if (day == today.subtract(const Duration(days: 1))) return tr('昨天 {hm} 完成', args: {'hm': hm});
+    if (day == today.subtract(const Duration(days: 1)))
+      return tr('昨天 {hm} 完成', args: {'hm': hm});
     return tr('{month}月{day}日 {hm} 完成', args: {
-        'month': '${at.month}',
-        'day': '${at.day}',
-        'hm': hm,
-      });
+      'month': '${at.month}',
+      'day': '${at.day}',
+      'hm': hm,
+    });
   }
 }

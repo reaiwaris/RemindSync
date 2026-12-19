@@ -21,6 +21,9 @@ import java.util.Calendar
 object LockCardNotifier {
 
     /** 原生自己的偏好：快照、提前小时数、样式、上次渲染的签名。 */
+    /** 锁屏清单暂时停用；恢复时和 Dart 侧 featureEnabled 一起改回 true。 */
+    private const val FEATURE_ENABLED = false
+
     private const val PREFS = "remindsync_lockcard"
     private const val KEY_PAYLOAD = "payload"
     private const val KEY_HOURS = "hours"
@@ -198,6 +201,12 @@ object LockCardNotifier {
      * 时弹出来。没有任务了就停掉，连带那条「正在运行」的通知一起消失。
      */
     fun sync(context: Context) {
+        if (!FEATURE_ENABLED) {
+            cancelAlarm(context)
+            cancelKeepAlive(context)
+            LockCardService.stop(context)
+            return
+        }
         val payload = readPayload(context)
         if (payload == null) {
             cancelAlarm(context)

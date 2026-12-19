@@ -49,6 +49,7 @@ import 'sync_status_dialog.dart';
 /// 只有四个词：没配好/还没成功过、正在跑、刚跑成功、跑失败了。用户打开同步页
 /// 想知道的就是这四件事之一，其余细节（上次几点、检查结果）在下面两行。
 enum SyncPageState { idle, syncing, synced, failed }
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -385,7 +386,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _theme = tr('浅色');
 
   String _language = tr('简体中文');
-
 
   final TextEditingController _deviceName = TextEditingController();
 
@@ -928,8 +928,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           widget.lastSyncAt == null
               ? tr('还没同步过')
               : syncMomentValue(widget.lastSyncAt!)),
-      _subInfoRow(
-          tr('上次检查'), syncCheckValue(widget.lastCheckAt, widget.lastCheckResult)),
+      _subInfoRow(tr('上次检查'),
+          syncCheckValue(widget.lastCheckAt, widget.lastCheckResult)),
     ];
   }
 
@@ -951,9 +951,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(
                 tr('这段时间没遇到问题'),
                 style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: AppColors.inkSecondary),
+                    fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
               ),
             ),
           ],
@@ -1019,8 +1017,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
         if (snapshot.hasError) {
           return Text(
-            tr('读不到其他设备：{error}',
-                args: {'error': '${snapshot.error}'}),
+            tr('读不到其他设备：{error}', args: {'error': '${snapshot.error}'}),
             style: TextStyle(
                 fontSize: 12.5, height: 1.5, color: AppColors.inkSecondary),
           );
@@ -1063,7 +1060,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? Icons.smartphone_rounded
                   : Icons.devices_rounded,
               size: 16,
-              color: device.isCurrent ? AppColors.onInk : AppColors.inkSecondary,
+              color:
+                  device.isCurrent ? AppColors.onInk : AppColors.inkSecondary,
             ),
           ),
           const SizedBox(width: 10),
@@ -1134,7 +1132,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         title: Text(tr('从设备列表里删除？')),
         content: Text(
-          tr('只会删掉「{name}」在网盘上的那条在场记录，它下次同步时还会重新出现。'
+          tr(
+              '只会删掉「{name}」在网盘上的那条在场记录，它下次同步时还会重新出现。'
               '这不是吊销：那台设备手上的钥匙仍然有效。真要让它不能再同步，'
               '请用上面的「生成 12 词」换一把新钥匙。',
               args: {'name': device.name}),
@@ -1348,20 +1347,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               child: SizedBox(
                                 height: SettingsMetrics.rowHeight,
                                 child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
                                     Expanded(
                                       child: Text(
                                         localeLabel(option),
                                         style: TextStyle(
-                                            fontSize: 15,
-                                            color: AppColors.ink),
+                                            fontSize: 15, color: AppColors.ink),
                                       ),
                                     ),
                                     if (option == appLocale.value)
                                       Icon(Icons.check_rounded,
-                                          size: SettingsMetrics.trailingIconSize,
+                                          size:
+                                              SettingsMetrics.trailingIconSize,
                                           color: AppColors.ink),
                                   ],
                                 ),
@@ -1384,7 +1382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SettingsRow(
                         title: tr('桌面小组件'),
                         icon: AppIcons.cards,
-                        summary: tr('背景、圆角、锁屏清单与模拟显示'),
+                        summary: tr('背景、圆角、小组件与模拟显示'),
                         onTap: _openWidgetSettings,
                       ),
                   ],
@@ -1409,32 +1407,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // 网页版没有系统通知（浏览器里也没有「杀掉应用还会响」的
                 // 本地通知），整张通知卡片连同权限入口一起隐藏。
                 if (PlatformCaps.supportsNotifications)
-                SettingsGroup(
-                  children: [
-                    SettingsRow(
-                      title: tr('settings.notifications'),
-                      icon: AppIcons.bell,
-                      expandable: true,
-                      expanded: _expanded == _notificationsCard,
-                      onTap: () => _toggleCard(_notificationsCard),
-                      showDivider: false,
-                      child: _buildNotificationsBody(),
-                    ),
-                    // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
-                    // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
-                    // 这一行就是点了完全没反应。
-                    //
-                    // iOS 上没有「逐项权限」这回事：系统要用的时候自己弹窗询问，
-                    // 九项 Android 权限一项都不成立，画出来只会让人以为坏了。
-                    if (PlatformCaps.supportsPermissionsPage)
+                  SettingsGroup(
+                    children: [
                       SettingsRow(
-                        title: tr('权限'),
-                        icon: AppIcons.shieldCheck,
-                        summary: tr('通知、闹钟、后台等'),
-                        onTap: _openPermissions,
+                        title: tr('settings.notifications'),
+                        icon: AppIcons.bell,
+                        expandable: true,
+                        expanded: _expanded == _notificationsCard,
+                        onTap: () => _toggleCard(_notificationsCard),
+                        showDivider: false,
+                        child: _buildNotificationsBody(),
                       ),
-                  ],
-                ),
+                      // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
+                      // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
+                      // 这一行就是点了完全没反应。
+                      //
+                      // iOS 上没有「逐项权限」这回事：系统要用的时候自己弹窗询问，
+                      // 九项 Android 权限一项都不成立，画出来只会让人以为坏了。
+                      if (PlatformCaps.supportsPermissionsPage)
+                        SettingsRow(
+                          title: tr('权限'),
+                          icon: AppIcons.shieldCheck,
+                          summary: tr('通知、闹钟、后台等'),
+                          onTap: _openPermissions,
+                        ),
+                    ],
+                  ),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -1469,7 +1467,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       showDivider: false,
                       // 有新版本时，箭头左边亮一个小红点：不用点进去找，
                       // 打开设置就知道「有新版了」。
-                      trailingBadge: _hasNewVersion ? const _NewVersionDot() : null,
+                      trailingBadge:
+                          _hasNewVersion ? const _NewVersionDot() : null,
                     ),
                   ],
                 ),
@@ -1530,7 +1529,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         width: SettingsMetrics.iconSize,
                         height: SettingsMetrics.iconSize,
                         child: AppIcon(AppIcons.chart,
-                            size: SettingsMetrics.iconSize, color: AppColors.ink),
+                            size: SettingsMetrics.iconSize,
+                            color: AppColors.ink),
                       ),
                       const SizedBox(width: SettingsMetrics.iconGap),
                       Expanded(
@@ -1630,14 +1630,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: SettingsMetrics.iconGap),
               Expanded(
                 child: Text(label,
-                    style: TextStyle(
-                        fontSize: 15, color: AppColors.settingsInk)),
+                    style:
+                        TextStyle(fontSize: 15, color: AppColors.settingsInk)),
               ),
               if (value != null) ...[
                 Text(value,
                     style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.settingsInkSecondary)),
+                        fontSize: 13, color: AppColors.settingsInkSecondary)),
                 const SizedBox(width: 8),
               ],
               SizedBox(
@@ -1738,6 +1737,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
     );
   }
+
   /// 同步密钥输入框：默认打码，右侧显示/复制。
   ///
   /// 抽出来是因为它有两个位置：有 vault 时独占一行；空网盘时在「已经有别的
@@ -2123,7 +2123,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-
   /// AI 智能录入：「加号」走哪条路，以及接口怎么填。
   ///
   /// 密钥只留在本机：它不进网盘同步（同步只搬外观那几个数字），也不给作者。
@@ -2261,9 +2260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() {
       _aiTesting = false;
-      _aiLabel = error == null
-          ? '✓ ${tr('连接正常')}'
-          : _aiErrorText(error);
+      _aiLabel = error == null ? '✓ ${tr('连接正常')}' : _aiErrorText(error);
     });
   }
 
@@ -2341,9 +2338,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Expanded(
                 child: _SecondaryButton(
                   label: _settingPassphrase ? tr('正在设置…') : tr('设置主口令'),
-                  onPressed: _settingPassphrase || widget.onSetPassphrase == null
-                      ? null
-                      : _setPassphrase,
+                  onPressed:
+                      _settingPassphrase || widget.onSetPassphrase == null
+                          ? null
+                          : _setPassphrase,
                 ),
               ),
             ],
@@ -2422,7 +2420,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
           title: Text(tr('重建失败')),
-          content: Text('$error', style: const TextStyle(fontSize: 14.5, height: 1.5)),
+          content: Text('$error',
+              style: const TextStyle(fontSize: 14.5, height: 1.5)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -2462,8 +2461,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextField(
                 controller: first,
                 obscureText: true,
-                decoration: InputDecoration(
-                    labelText: tr('主口令'), errorText: error),
+                decoration:
+                    InputDecoration(labelText: tr('主口令'), errorText: error),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -2656,8 +2655,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (dialogContext, setDialogState) => AlertDialog(
           backgroundColor: AppColors.canvas,
           surfaceTintColor: Colors.transparent,
-          shape:
-              RoundedRectangleBorder(borderRadius: AppRadius.sheet),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
           title: Text(title ?? tr('新的同步密钥')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2947,8 +2945,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _UpdateDialogAction(
                 label: tr('立即更新'),
                 primary: true,
-                onPressed: () => Navigator.of(dialogContext)
-                    .pop(_UpdateChoice.installNow),
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(_UpdateChoice.installNow),
               ),
               const SizedBox(height: _updateDialogButtonGap),
             ],
@@ -3008,8 +3006,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final path = await bridge.downloadPath(fileName);
       if (path == null || path.isEmpty) {
-        download =
-            const ApkDownloadResult.failed(ApkDownloadFailure.storage);
+        download = const ApkDownloadResult.failed(ApkDownloadFailure.storage);
       } else {
         download = await downloader.download(
           url: Uri.parse(apkUrl),
@@ -3047,14 +3044,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     UpdateCheckResult result,
   ) async {
     final message = switch (failure) {
-      ApkDownloadFailure.timeout =>
-        tr('下载超时，网络不太稳定。可以打开下载页用浏览器下载。'),
-      ApkDownloadFailure.storage =>
-        tr('保存安装包失败，请检查存储空间后重试；也可以打开下载页用浏览器下载。'),
-      ApkDownloadFailure.http =>
-        tr('服务器暂时没有返回安装包，请稍后重试；也可以打开下载页用浏览器下载。'),
-      ApkDownloadFailure.empty =>
-        tr('下载到的安装包是空的，请稍后重试；也可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.timeout => tr('下载超时，网络不太稳定。可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.storage => tr('保存安装包失败，请检查存储空间后重试；也可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.http => tr('服务器暂时没有返回安装包，请稍后重试；也可以打开下载页用浏览器下载。'),
+      ApkDownloadFailure.empty => tr('下载到的安装包是空的，请稍后重试；也可以打开下载页用浏览器下载。'),
       _ => tr('下载失败，请检查网络后重试；也可以打开下载页用浏览器下载。'),
     };
     final open = await showDialog<bool>(
@@ -3226,7 +3219,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-
 /// 已排好的提醒：按时间排序，一条一行。
 ///
 /// 用户点进来要回答的问题只有一个——「哪些提醒真的排上了」。
@@ -3350,7 +3342,6 @@ class ScheduledRemindersPage extends StatelessWidget {
     });
   }
 }
-
 
 const double _updateDialogPadding = 20;
 
@@ -4009,7 +4000,6 @@ class _SecondaryButton extends StatelessWidget {
   }
 }
 
-
 ///
 /// 和「语言」那张卡用的是同一种写法（点一行就切，不做分段控件）——
 /// 两个选项用分段控件会挤成两半，还得再解释每半边是什么意思。
@@ -4077,7 +4067,6 @@ class _DangerButton extends StatelessWidget {
     );
   }
 }
-
 
 class _StatusRow extends StatelessWidget {
   const _StatusRow({
@@ -4188,17 +4177,16 @@ RemindSync 使用手册
 
 五、外观
 1. 设置 → 外观：默认 / 复古 / 纸张 / 简洁 四套整体主题，浅色 / 深色 / 跟随系统即时切换。
-2. 圆角、底栏、背景、密度、动画、震动反馈都在同一页；四套主题的完成框样式也各不相同。
+2. 四套主题会整体改变配色、圆角、描边、阴影、标题字体、卡片内边距、分组标题、件数胶囊和完成框：
+   默认保持中性扁平；复古是粗边、方角、硬阴影与衬线；纸张是圆润纸面、细边、软阴影与衬线；
+   简洁是直角无边框、底部分隔线、紧凑排版。
+3. 圆角、底栏、背景、密度、动画、震动反馈都在同一页。
 
 六、桌面小组件（Android）
 1. 长按桌面 → 小组件 → RemindSync，可选 1×4 / 4×2 / 4×4；每种尺寸都有自己的一套
    背景、磨砂、圆角和优先级色条设置，在 设置 → 桌面小组件 里选中尺寸后单独调。
 2. 1×4 显示最近一件事；4×2 显示最近一件事和下一件事；4×4 显示最近一件和接下来三件。
 3. 数据变化后组件自动刷新；系统也保证至少每 30 分钟刷新一次。
-4. 锁屏清单也在同一页：打开后以常驻浮层显示在锁屏上，不是通知，不需要先关页面；
-   最近逾期 2 条 + 今天还剩的待办，最多五条，不按提前小时数筛。圆角、背景透明度、
-   高低位置都用滑杆调，位置越往上越靠近时钟；需允许「显示在其他应用上层」；
-   浮层不拦截锁屏触摸，只有关闭开关才会收起。
 
 七、备份与迁移
 1. 设置 → 关于 → 导出，会把全部任务导出为 JSON 文本，可复制保存。
@@ -4210,8 +4198,6 @@ RemindSync 使用手册
    以及网盘目录是否都指向 dav/remindsync。
 3. 小组件显示「打开一次 RemindSync」：说明数据还没写进快照，打开应用几秒即可。
 """;
-
-
 
 /// 但箭头朝右——点开的是独立页面（或触发一次动作），不是就地展开。
 ///
@@ -4248,49 +4234,49 @@ class _AboutLink extends StatelessWidget {
           padding: const EdgeInsets.symmetric(
               horizontal: SettingsMetrics.rowPadding),
           child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              SizedBox(
-                width: SettingsMetrics.iconSize,
-                height: SettingsMetrics.iconSize,
-                child: AppIcon(icon!,
-                    size: SettingsMetrics.iconSize, color: AppColors.ink),
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                SizedBox(
+                  width: SettingsMetrics.iconSize,
+                  height: SettingsMetrics.iconSize,
+                  child: AppIcon(icon!,
+                      size: SettingsMetrics.iconSize, color: AppColors.ink),
+                ),
+                const SizedBox(width: SettingsMetrics.iconGap),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink),
+                ),
               ),
-              const SizedBox(width: SettingsMetrics.iconGap),
+              if (busy)
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.inkSecondary,
+                  ),
+                )
+              else
+                SizedBox(
+                  width: SettingsMetrics.trailingIconSize,
+                  height: SettingsMetrics.trailingIconSize,
+                  child: Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: SettingsMetrics.trailingIconSize,
+                    color: AppColors.inkTertiary,
+                  ),
+                ),
             ],
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink),
-              ),
-            ),
-            if (busy)
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.inkSecondary,
-                ),
-              )
-            else
-              SizedBox(
-                width: SettingsMetrics.trailingIconSize,
-                height: SettingsMetrics.trailingIconSize,
-                child: Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: SettingsMetrics.trailingIconSize,
-                  color: AppColors.inkTertiary,
-                ),
-              ),
-          ],
-        ),
+          ),
         ),
       ),
     );
@@ -4339,46 +4325,46 @@ class _AboutFold extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: SettingsMetrics.rowPadding),
                 child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[
-                    SizedBox(
-                      width: SettingsMetrics.iconSize,
-                      height: SettingsMetrics.iconSize,
-                      child: AppIcon(icon!,
-                          size: SettingsMetrics.iconSize, color: ink),
-                    ),
-                    const SizedBox(width: SettingsMetrics.iconGap),
-                  ],
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: ink),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    turns: expanded ? 0.25 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: SizedBox(
-                      width: SettingsMetrics.trailingIconSize,
-                      height: SettingsMetrics.trailingIconSize,
-                      child: Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: SettingsMetrics.trailingIconSize,
-                        color: AppColors.inkTertiary,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      SizedBox(
+                        width: SettingsMetrics.iconSize,
+                        height: SettingsMetrics.iconSize,
+                        child: AppIcon(icon!,
+                            size: SettingsMetrics.iconSize, color: ink),
+                      ),
+                      const SizedBox(width: SettingsMetrics.iconGap),
+                    ],
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: ink),
                       ),
                     ),
-                  ),
-                ],
+                    AnimatedRotation(
+                      turns: expanded ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: SizedBox(
+                        width: SettingsMetrics.trailingIconSize,
+                        height: SettingsMetrics.trailingIconSize,
+                        child: Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: SettingsMetrics.trailingIconSize,
+                          color: AppColors.inkTertiary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         ),
         AnimatedCrossFade(
           firstChild: const SizedBox(width: double.infinity),
@@ -4551,7 +4537,8 @@ class _VibrationPatternSheet extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    StrongVibrationPatterns.descriptionOf(pattern),
+                                    StrongVibrationPatterns.descriptionOf(
+                                        pattern),
                                     style: TextStyle(
                                       fontSize: 12,
                                       height: 1.4,
@@ -4773,8 +4760,8 @@ class _SettingsSubPage extends StatelessWidget {
               children: [
                 Expanded(
                   child: ListView(
-                    padding: EdgeInsets.fromLTRB(
-                        20, topInset(context) + 6, 20, 20),
+                    padding:
+                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 20),
                     children: [
                       // ListView 的 children 会被**横向拉伸**：直接放
                       // RoundBackButton 会让那颗 42dp 的按钮变成整行宽的一条
@@ -4863,6 +4850,7 @@ Widget _subGroup(String title, List<Widget> children) {
     ],
   );
 }
+
 /// 可折叠的一块：标题行 + 箭头，点开才显示内容。
 ///
 /// **整块都能点**：收起的时候，点标题、点下面那行说明、点卡片里的空白处，
@@ -4933,9 +4921,7 @@ Widget _subFold({
               Text(
                 summary,
                 style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.4,
-                    color: AppColors.inkTertiary),
+                    fontSize: 12.5, height: 1.4, color: AppColors.inkTertiary),
               ),
             ],
             AnimatedCrossFade(
@@ -4965,6 +4951,7 @@ Widget _fixedBar(BuildContext context, Widget child) {
     child: SizedBox(width: double.infinity, height: 50, child: child),
   );
 }
+
 /// 「同步」独立页。
 class _SyncPage extends StatelessWidget {
   const _SyncPage({required this.owner});
@@ -4976,9 +4963,7 @@ class _SyncPage extends StatelessWidget {
     final configured = owner._syncConfigured;
     return _SettingsSubPage(
       title: tr('settings.sync'),
-      subtitle: configured
-          ? tr('网盘、同步密钥与设备')
-          : tr('还没配置网盘，先填下面的地址与账号'),
+      subtitle: configured ? tr('网盘、同步密钥与设备') : tr('还没配置网盘，先填下面的地址与账号'),
       tick: owner._pageTick,
       // 「立即同步」贴在底部常驻：它是这一页唯一的主操作，不该埋在表单末尾
       // 让人往下滑着找。跑的时候按钮自己变「正在同步…」并禁用，防止反复点。
@@ -5011,8 +4996,7 @@ class _SyncPage extends StatelessWidget {
                   ),
                 )
               else
-                Icon(Icons.sync_rounded,
-                    size: 18, color: AppColors.onInk),
+                Icon(Icons.sync_rounded, size: 18, color: AppColors.onInk),
               const SizedBox(width: 8),
               Text(owner._syncBusy ? tr('正在同步…') : tr('立即同步')),
             ],
@@ -5031,9 +5015,7 @@ class _SyncPage extends StatelessWidget {
         ],
         _subFold(
           title: tr('网盘设置'),
-          summary: configured
-              ? tr('地址、账号、应用密码、同步目录与设备名称')
-              : tr('第一次使用：先填这里'),
+          summary: configured ? tr('地址、账号、应用密码、同步目录与设备名称') : tr('第一次使用：先填这里'),
           open: owner._syncSetupOpen,
           onTap: owner._toggleSyncSetup,
           children: [
@@ -5057,6 +5039,7 @@ class _SyncPage extends StatelessWidget {
     );
   }
 }
+
 /// 「关于」独立页。
 class _AboutPage extends StatelessWidget {
   const _AboutPage({required this.owner});
@@ -5101,9 +5084,7 @@ class _AboutPage extends StatelessWidget {
                         Icon(Icons.refresh_rounded,
                             size: 18, color: AppColors.ink),
                       const SizedBox(width: 8),
-                      Text(owner._checkingUpdate
-                          ? tr('正在检查更新…')
-                          : tr('检查更新')),
+                      Text(owner._checkingUpdate ? tr('正在检查更新…') : tr('检查更新')),
                     ],
                   ),
                 ),

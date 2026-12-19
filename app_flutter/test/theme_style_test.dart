@@ -147,26 +147,26 @@ void main() {
     expect(AppColors.ink, const Color(0xFFFFFFFF));
   });
 
-  test('圆角跟随风格：默认跟设置，复古 10、纸张 12、简洁 6', () {
+  test('圆角跟随风格：默认跟设置，复古 4、纸张 14、简洁 2', () {
     AppRadius.base = 18;
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     expect(AppRadius.radius, 18, reason: '默认主题跟随用户在设置里调的圆角');
     AppColors.applyThemeStyle(AppThemeStyle.retro);
-    expect(AppRadius.radius, 10);
-    expect(AppRadius.card, BorderRadius.circular(10));
+    expect(AppRadius.radius, 4);
+    expect(AppRadius.card, BorderRadius.circular(4));
     AppColors.applyThemeStyle(AppThemeStyle.paper);
-    expect(AppRadius.radius, 12);
+    expect(AppRadius.radius, 14);
     AppColors.applyThemeStyle(AppThemeStyle.minimal);
-    expect(AppRadius.radius, 6);
+    expect(AppRadius.radius, 2);
   });
 
-  test('复古标题是衬线；简洁正文小一号；纸张标题常规字重', () {
+  test('复古和纸张标题是衬线；简洁正文小一号', () {
     AppColors.applyThemeStyle(AppThemeStyle.retro);
     expect(AppText.pageTitle.fontFamily, 'serif');
     expect(AppText.cardTitle.fontFamily, 'serif');
     AppColors.applyThemeStyle(AppThemeStyle.paper);
     expect(AppText.pageTitle.fontWeight, FontWeight.w500);
-    expect(AppText.pageTitle.fontFamily, isNull);
+    expect(AppText.pageTitle.fontFamily, 'serif');
     AppColors.applyThemeStyle(AppThemeStyle.minimal);
     expect(AppText.cardMeta.fontSize, 12);
     expect(AppText.body.fontSize, 13);

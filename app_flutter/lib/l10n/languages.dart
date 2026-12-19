@@ -1032,6 +1032,8 @@ const Map<String, String> ja = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、4×2、4×4。',
   '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'ロック画面のリストが表示されない場合は、システム設定 → アプリ → RemindSync で「ロック画面に表示」「バックグラウンド表示」「自動起動」を許可し、電池最適化をオフにしてください。',
   '系统设置': 'システム設定',
+  '调好背景、圆角和小组件尺寸，预览会立刻更新': '背景・角丸・ウィジェットサイズを調整すると、プレビューがすぐに更新されます',
+  '背景、圆角、小组件与模拟显示': '背景・角丸・ウィジェット・プレビュー',
 };
 
 /// Español
@@ -2018,6 +2020,8 @@ const Map<String, String> es = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4, 4×2, 4×4.',
   '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Si la lista de la pantalla de bloqueo sigue sin aparecer, permite «Mostrar en la pantalla de bloqueo», «Mostrar ventanas emergentes en segundo plano» e «Inicio automático» para RemindSync en Ajustes → Aplicaciones, y desactiva la optimización de batería.',
   '系统设置': 'Ajustes del sistema',
+  '调好背景、圆角和小组件尺寸，预览会立刻更新': 'Ajusta el fondo, las esquinas y el tamaño del widget; la vista previa se actualiza al momento',
+  '背景、圆角、小组件与模拟显示': 'Fondo, esquinas, widgets y vista previa',
 };
 
 /// Français
@@ -3014,6 +3018,8 @@ const Map<String, String> fr = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4, 4×2, 4×4.',
   '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Si la liste de l’écran de verrouillage n’apparaît toujours pas, autorisez « Afficher sur l’écran de verrouillage », « Afficher les fenêtres en arrière-plan » et « Démarrage automatique » pour RemindSync dans Paramètres → Applications, et désactivez l’optimisation de la batterie.',
   '系统设置': 'Paramètres système',
+  '调好背景、圆角和小组件尺寸，预览会立刻更新': 'Réglez l’arrière-plan, les coins et la taille du widget ; l’aperçu se met à jour immédiatement',
+  '背景、圆角、小组件与模拟显示': 'Arrière-plan, coins, widgets et aperçu',
 };
 
 /// Deutsch
@@ -3999,6 +4005,8 @@ const Map<String, String> de = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4, 4×2, 4×4.',
   '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'Wenn die Sperrbildschirm-Liste weiterhin nicht erscheint, erlaube RemindSync in den Systemeinstellungen → Apps „Auf Sperrbildschirm anzeigen“, „Im Hintergrund anzeigen“ und „Autostart“ und deaktiviere die Akku-Optimierung.',
   '系统设置': 'Systemeinstellungen',
+  '调好背景、圆角和小组件尺寸，预览会立刻更新': 'Hintergrund, Ecken und Widget-Größe anpassen; die Vorschau aktualisiert sich sofort',
+  '背景、圆角、小组件与模拟显示': 'Hintergrund, Ecken, Widgets und Vorschau',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

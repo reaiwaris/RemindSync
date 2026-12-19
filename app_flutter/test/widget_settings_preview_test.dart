@@ -11,8 +11,7 @@ import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/widget_preview.dart';
 import 'package:remindsync/ui/widget_settings_screen.dart';
 
-TaskItem _task(String id, int hour,
-    {String title = '一件事', int daysAgo = 0}) {
+TaskItem _task(String id, int hour, {String title = '一件事', int daysAgo = 0}) {
   final now = DateTime.now();
   return TaskItem(
     id: id,
@@ -60,13 +59,12 @@ void main() {
 
     expect(find.text('模拟显示'), findsOneWidget);
     expect(find.byType(HomeWidgetPreview), findsOneWidget);
-    expect(find.byType(LockScreenPreview), findsOneWidget);
-    expect(find.text('高低位置'), findsOneWidget);
-    expect(find.text('背景透明度'), findsOneWidget);
+    expect(find.byType(LockScreenPreview), findsNothing,
+        reason: '锁屏清单暂时停用，设置页不显示');
+    expect(find.text('高低位置'), findsNothing);
+    expect(find.text('背景透明度'), findsNothing);
     expect(find.text('圆角'), findsWidgets);
     expect(find.text('正在设置 4×2 小组件'), findsOneWidget);
-    expect(find.text('最近逾期'), findsWidgets);
-    expect(find.text('今天还剩'), findsWidgets);
   });
   testWidgets('1×4、4×2、4×4 的背景各自保存，不会互相覆盖', (tester) async {
     tester.view.physicalSize = const Size(1200, 7200);
@@ -101,8 +99,8 @@ void main() {
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
     final now = DateTime.now();
-    DateTime due(int daysFromToday, int hour) => DateTime(
-        now.year, now.month, now.day + daysFromToday, hour);
+    DateTime due(int daysFromToday, int hour) =>
+        DateTime(now.year, now.month, now.day + daysFromToday, hour);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -135,5 +133,4 @@ void main() {
     expect(find.text('今天八点'), findsOneWidget);
     expect(find.text('明天的任务'), findsNothing, reason: '不按提前量把明天的提前放进来');
   });
-
 }

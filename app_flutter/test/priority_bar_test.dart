@@ -78,6 +78,14 @@ void main() {
     expect(large.bottom, greaterThan(small.bottom));
   });
 
+  testWidgets('默认状态下色条贴近左边，保持以前的 7dp 内缩', (tester) async {
+    addTearDown(() => AppRadius.base = 8);
+    AppRadius.base = 8;
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    expect(barMargin(tester).left, 7.0);
+  });
+
   testWidgets('缩进有上下限：小圆角不贴死、大圆角不至于把色条缩没', (tester) async {
     addTearDown(() => AppRadius.base = 8);
 

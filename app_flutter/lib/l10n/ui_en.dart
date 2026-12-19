@@ -362,4 +362,6 @@ const Map<String, String> uiEn = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。': 'Long-press the home screen → Widgets → RemindSync. Sizes: 1×4, 4×2, 4×4.',
   '锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。': 'If the lock-screen list still does not appear, allow “Show on lock screen”, “Display pop-ups in background” and “Autostart” for RemindSync in System settings → Apps, and turn off battery optimization.',
   '系统设置': 'System settings',
+  '调好背景、圆角和小组件尺寸，预览会立刻更新': 'Adjust the background, corners and widget size; the preview updates immediately',
+  '背景、圆角、小组件与模拟显示': 'Background, corners, widgets and previews',
 };

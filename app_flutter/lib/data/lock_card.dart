@@ -188,12 +188,15 @@ class LockCardPreference {
     position = positionFromId(await PrefsBackend.read(positionKey));
     final radiusRaw = await PrefsBackend.read(radiusKey);
     final parsedRadius = int.tryParse(radiusRaw ?? '');
-    radius = parsedRadius != null && parsedRadius >= minRadius && parsedRadius <= maxRadius
+    radius = parsedRadius != null &&
+            parsedRadius >= minRadius &&
+            parsedRadius <= maxRadius
         ? parsedRadius
         : defaultRadius;
     final opacityRaw = await PrefsBackend.read(opacityKey);
     final parsedOpacity = int.tryParse(opacityRaw ?? '');
-    opacity = parsedOpacity == null ? defaultOpacity : parsedOpacity.clamp(0, 100);
+    opacity =
+        parsedOpacity == null ? defaultOpacity : parsedOpacity.clamp(0, 100);
     final offsetRaw = await PrefsBackend.read(offsetKey);
     final parsedOffset = int.tryParse(offsetRaw ?? '');
     offset = parsedOffset == null ? defaultOffset : parsedOffset.clamp(0, 100);
@@ -263,6 +266,10 @@ class LockCardPreference {
 class LockCardBridge {
   LockCardBridge._();
 
+  /// 锁屏清单暂时停用：UI 隐藏、启动时清掉旧快照并停掉常驻服务。
+  /// 以后恢复时把这个开关改回 true 即可，原生侧也有一份同名开关。
+  static bool featureEnabled = false;
+
   static const MethodChannel _channel =
       MethodChannel('app.remindsync/lockcard');
 
@@ -299,6 +306,10 @@ class LockCardBridge {
     // 网页版没有锁屏卡片：不整理快照、也不碰原生通道。
     if (kIsWeb) return;
     _lastTasks = List<TaskItem>.of(tasks);
+    if (!featureEnabled) {
+      await cancel();
+      return;
+    }
     if (!LockCardPreference.enabled || !AppearanceAccess.allowed) {
       await cancel();
       return;
@@ -366,7 +377,7 @@ class LockCardBridge {
 
   /// 只改了提前小时数：不用重推任务列表，原生那边改个数字自己重算。
   static Future<void> setHours(int hours) async {
-    if (kIsWeb) return;
+    if (kIsWeb || !featureEnabled) return;
     try {
       await _channel.invokeMethod<void>('setHours', hours);
     } on MissingPluginException {
@@ -378,7 +389,7 @@ class LockCardBridge {
 
   /// 只改了样式（背景档位 / 明暗）：不用重推任务列表。
   static Future<void> setStyle() async {
-    if (kIsWeb) return;
+    if (kIsWeb || !featureEnabled) return;
     try {
       await _channel.invokeMethod<void>('setStyle', <String, Object?>{
         'bg': LockCardPreference.background.id,
@@ -400,6 +411,10 @@ class LockCardBridge {
   /// 原生用旧的空列表 resume）。只有任务列表从未推过时才退回原生 resume。
   static Future<void> resume() async {
     if (kIsWeb) return;
+    if (!featureEnabled) {
+      await cancel();
+      return;
+    }
     if (LockCardPreference.enabled && _lastTasks.isNotEmpty) {
       await sync(_lastTasks);
       return;

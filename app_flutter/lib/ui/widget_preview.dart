@@ -209,7 +209,10 @@ class _UnifiedWidgetCard extends StatelessWidget {
       );
     }
     final rows = switch (size) {
-      '4x2' => <_PreviewRow?>[data.hero, data.rows.isEmpty ? null : data.rows[0]],
+      '4x2' => <_PreviewRow?>[
+          data.hero,
+          data.rows.isEmpty ? null : data.rows[0]
+        ],
       _ => <_PreviewRow?>[
           data.hero,
           data.rows.isEmpty ? null : data.rows[0],
@@ -363,8 +366,7 @@ class LockScreenPreview extends StatelessWidget {
       LockCardBackground.dark => const Color(0xFF1F1F1F),
       LockCardBackground.none => Colors.transparent,
       LockCardBackground.glass => Color(dark ? 0xFF1A1A1A : 0xFFFFFFFF),
-      LockCardBackground.follow =>
-        Color(dark ? 0xFF1F1F1F : 0xFFF7F7F5),
+      LockCardBackground.follow => Color(dark ? 0xFF1F1F1F : 0xFFF7F7F5),
     };
     final opacityFactor = (opacity.clamp(0, 100) / 100) *
         (background == LockCardBackground.glass ? 0.65 : 1.0);
@@ -562,10 +564,8 @@ class LockScreenPreview extends StatelessWidget {
             !task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
         .toList()
       ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
-    final todayRows = todayTasks
-        .take((5 - overdue.length).clamp(0, 5))
-        .map(rowOf)
-        .toList();
+    final todayRows =
+        todayTasks.take((5 - overdue.length).clamp(0, 5)).map(rowOf).toList();
 
     return (overdue: overdue, today: todayRows);
   }
@@ -684,14 +684,17 @@ class _PreviewData {
 
     final pending = <TaskItem>[
       for (final task in tasks)
-        if (!task.done && task.dueAt != null) ...WidgetBridge.projectOccurrence(task, now),
+        if (!task.done && task.dueAt != null)
+          ...WidgetBridge.projectOccurrence(task, now),
     ]..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
     final todayAll = pending
         .where((task) =>
             !task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
         .toList();
-    final overdue = todayAll.where((task) => task.dueAt!.isBefore(now)).toList();
-    final upcoming = todayAll.where((task) => !task.dueAt!.isBefore(now)).toList();
+    final overdue =
+        todayAll.where((task) => task.dueAt!.isBefore(now)).toList();
+    final upcoming =
+        todayAll.where((task) => !task.dueAt!.isBefore(now)).toList();
 
     final heroTask = upcoming.isNotEmpty
         ? upcoming.first
