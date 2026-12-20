@@ -26,8 +26,8 @@
 
 | 平台 | 技术栈 | 源码目录 | 当前版本 |
 |---|---|---|---|
-| Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.97 |
-| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.75 |
+| Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.3.98 |
+| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.76 |
 | iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | 与安卓共用同一套代码，需在 macOS 上构建 |
 
 ---
@@ -38,8 +38,8 @@
 
 | 平台 | 文件 |
 |---|---|
-| Android | [`RemindSync-1.86.75-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.75/RemindSync-1.86.75-android.apk) |
-| Windows | [`RemindSync-1.3.97-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.97/RemindSync-1.3.97-win-x64.zip) |
+| Android | [`RemindSync-1.86.76-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.76/RemindSync-1.86.76-android.apk) |
+| Windows | [`RemindSync-1.3.98-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.3.98/RemindSync-1.3.98-win-x64.zip) |
 
 **浏览器体验版**（与桌面端同一套界面；数据只存在你的浏览器本地，提醒走浏览器通知）：<https://reaiwaris.github.io/RemindSync/remindsync/app/>
 

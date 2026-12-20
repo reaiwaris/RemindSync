@@ -387,4 +387,5 @@ const Map<String, String> uiEn = {
   '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Stays on the screen edge: tap for today and overdue, drag to snap left or right; the bottom 1/8 is off limits.',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Allow display over other apps, or the quick button will not appear',
   '去允许': 'Allow',
+  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Swipe a task to the right in the popup to complete it; editing is not available here.',
 };

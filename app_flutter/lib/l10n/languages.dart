@@ -1219,6 +1219,7 @@ const Map<String, String> ja = {
   '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': '画面の端に常駐：タップで今日と期限超過を表示、ドラッグで左右に吸着、下 1/8 には置けません。',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': '他のアプリの上に表示することを許可してください。許可しないとクイックボタンは表示されません',
   '去允许': '許可する',
+  '在弹窗里向右滑动任务可以完成，不能编辑。': 'ポップアップ内でタスクを右にスワイプすると完了できます（編集はできません）。',
 };
 
 /// Español
@@ -2534,6 +2535,7 @@ const Map<String, String> es = {
   '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Queda en el borde: toca para ver hoy y lo vencido, arrastra para fijarlo a izquierda o derecha; el 1/8 inferior está prohibido.',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Permite mostrar sobre otras aplicaciones; de lo contrario, el botón rápido no aparecerá',
   '去允许': 'Permitir',
+  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Desliza una tarea hacia la derecha en el popup para completarla; aquí no se puede editar.',
 };
 
 /// Français
@@ -3872,6 +3874,7 @@ const Map<String, String> fr = {
   '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Reste sur le bord : touchez pour voir aujourd’hui et les retards, faites glisser pour l’aimanter à gauche ou à droite ; le 1/8 inférieur est interdit.',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Autorisez l’affichage par-dessus les autres applications, sinon le bouton rapide n’apparaîtra pas',
   '去允许': 'Autoriser',
+  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Balayez une tâche vers la droite dans le popup pour la terminer ; la modification n’est pas disponible ici.',
 };
 
 /// Deutsch
@@ -5199,6 +5202,7 @@ const Map<String, String> de = {
   '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Bleibt am Bildschirmrand: tippen für Heute und Überfälliges, ziehen zum Andocken links oder rechts; das untere 1/8 ist gesperrt.',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Erlaube das Anzeigen über anderen Apps, sonst erscheint die Schnelltaste nicht',
   '去允许': 'Erlauben',
+  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Wische eine Aufgabe im Popup nach rechts, um sie zu erledigen; Bearbeiten ist hier nicht möglich.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

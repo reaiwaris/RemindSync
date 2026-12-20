@@ -208,9 +208,11 @@ export function OnboardingView() {
           <Button variant="primary" block loading={busy} onClick={() => void useNow()}>
             {t('onboarding.instant')}
           </Button>
-          <Button variant="secondary" block disabled={busy} onClick={() => setMode('restore')}>
-            {t('onboarding.restore_choice')}
-          </Button>
+          {!isStaticSite ? (
+            <Button variant="secondary" block disabled={busy} onClick={() => setMode('restore')}>
+              {t('onboarding.restore_choice')}
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

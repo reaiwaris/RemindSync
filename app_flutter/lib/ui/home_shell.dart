@@ -321,6 +321,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _announce(tr('已添加 {n} 条', args: {'n': '${pending.length}'}));
   }
 
+  /// 悬浮按钮弹窗里的添加/滑动完成都先落原生队列；这里统一收口。
+  Future<void> _drainQuickButtonEvents() async {
+    await _drainQuickAddQueue();
+    await _drainQuickCompletions();
+  }
+
+  Future<void> _drainQuickCompletions() async {
+    final ids = await QuickButtonBridge.popCompletions();
+    for (final id in ids) {
+      final task = _tasks.where((item) => item.id == id).firstOrNull;
+      if (task == null || task.done) continue;
+      _complete(task, true);
+    }
+  }
+
   /// 看一眼剪贴板，有值得问的东西就浮一张卡片出来。
   ///
   /// 只在「进应用」和「回到前台」时看，不在页面里反复读——剪贴板是别人的东西，
@@ -415,6 +430,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         unawaited(checkForNewVersion());
       });
     }
+    QuickButtonBridge.installHandler(_drainQuickButtonEvents);
     _startup();
     _refreshPermissions();
     _loadSettings();
@@ -428,7 +444,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(_askForNotifications());
       // 剪贴板也要等第一帧之后再看：进应用时抓一次，看看有没有刚复制的东西。
       unawaited(_checkClipboard());
-      unawaited(_drainQuickAddQueue());
+      unawaited(_drainQuickButtonEvents());
     });
   }
 
@@ -526,6 +542,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // 锁屏提醒页上按的「完成 / 稍后」，回到前台补执行。
       unawaited(_drainStrongActions());
       unawaited(QuickButtonBridge.resume());
+      unawaited(_drainQuickButtonEvents());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {

@@ -161,27 +161,41 @@ class MainActivity : FlutterActivity() {
             }
 
         // 屏幕边缘的悬浮快捷按钮：Dart 推来今天/逾期快照，原生浮层自己画。
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/quickbutton")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "update" -> {
-                        val payload = call.arguments as? String
-                        if (payload != null) {
-                            QuickButtonService.update(applicationContext, payload)
-                        }
-                        result.success(true)
+        val quickButtonChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "app.remindsync/quickbutton",
+        )
+        quickButtonChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "update" -> {
+                    val payload = call.arguments as? String
+                    if (payload != null) {
+                        QuickButtonService.update(applicationContext, payload)
                     }
-                    "cancel" -> {
-                        QuickButtonService.cancel(applicationContext)
-                        result.success(true)
-                    }
-                    "resume" -> {
-                        QuickButtonService.resume(applicationContext)
-                        result.success(true)
-                    }
-                    else -> result.notImplemented()
+                    result.success(true)
                 }
+                "cancel" -> {
+                    QuickButtonService.cancel(applicationContext)
+                    result.success(true)
+                }
+                "resume" -> {
+                    QuickButtonService.resume(applicationContext)
+                    result.success(true)
+                }
+                "popCompletions" -> {
+                    val file = java.io.File(filesDir, "pending_quick_completions.json")
+                    val text = if (file.exists()) file.readText() else "[]"
+                    runCatching { file.delete() }
+                    result.success(text)
+                }
+                else -> result.notImplemented()
             }
+        }
+        QuickButtonService.dartRefresh = {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { quickButtonChannel.invokeMethod("pending", null) }
+            }
+        }
 
         // 「检查更新」里的「打开下载页」：用系统浏览器打开 Gitee 的 release 页。
         // 返回 false 表示没有浏览器 / 地址不合法，Dart 侧给 toast 兜底。
@@ -435,6 +449,7 @@ class MainActivity : FlutterActivity() {
         SpeechBridge.detach()
         AudioBridge.detach()
         FileBridge.detach()
+        QuickButtonService.dartRefresh = null
         super.onDestroy()
     }
 
@@ -491,4 +506,5 @@ class MainActivity : FlutterActivity() {
     }
     /** 本应用的无障碍服务是否已经在系统里打开。 */
     private fun isAccessibilityOn(): Boolean = AppPermissions.accessibilityEnabled(this)
+
 }

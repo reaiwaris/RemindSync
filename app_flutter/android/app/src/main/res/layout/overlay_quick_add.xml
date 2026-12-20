@@ -27,15 +27,19 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView
+            <EditText
                 android:id="@+id/oa_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@android:color/transparent"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
+                android:inputType="none"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:text="去乌市"
                 android:textColor="@color/qa_title"
+                android:textColorHint="@color/qa_meta"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -95,5 +99,16 @@
             android:textColor="@color/qa_button_text"
             android:textSize="16sp"
             android:textStyle="bold" />
+        <TextView
+            android:id="@+id/oa_close"
+            android:layout_width="32dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:background="@android:color/transparent"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="×"
+            android:textColor="@color/qa_meta"
+            android:textSize="22sp" />
     </LinearLayout>
 </FrameLayout>

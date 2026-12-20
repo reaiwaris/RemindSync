@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'preferences.dart';
+import '../ui/theme.dart';
 import 'widget_bridge.dart';
 
 /// 手机边缘悬浮快捷按钮的数据桥。
@@ -46,19 +47,56 @@ class QuickButtonBridge {
         .toList()
       ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
     List<Map<String, Object?>> rows(List<TaskItem> items) => [
-          for (final task in items.take(40)) WidgetBridge.rowFor(task, now),
+          for (final task in items.take(40))
+            <String, Object?>{...WidgetBridge.rowFor(task, now), 'id': task.id},
         ];
     final payload = jsonEncode(<String, Object?>{
       'today': rows(todayTasks),
       'overdue': rows(overdue),
       'strings': <String, String>{
-        'today': tr('今天'),
+        'next': tr('接下来'),
         'overdue': tr('逾期'),
         'empty': tr('今天没有待办'),
       },
+      'dark': AppColors.isDark,
       'at': now.millisecondsSinceEpoch,
     });
     await _push('update', payload);
+  }
+
+  static Future<void> Function()? _onPending;
+  static bool _handlerInstalled = false;
+
+  /// 原生在弹窗里完成/添加后通知 Flutter 去消费队列。装一次就够了。
+  static void installHandler(Future<void> Function() handler) {
+    _onPending = handler;
+    if (_handlerInstalled) return;
+    _handlerInstalled = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'pending') {
+        await _onPending?.call();
+      }
+      return null;
+    });
+  }
+
+  /// 取回用户在悬浮弹窗里向右滑完成的任务 id（读完即清）。
+  static Future<List<String>> popCompletions() async {
+    if (kIsWeb) return const [];
+    try {
+      final raw = await _channel.invokeMethod<String>('popCompletions');
+      if (raw == null || raw.trim().isEmpty || raw.trim() == '[]') {
+        return const [];
+      }
+      final list = jsonDecode(raw);
+      if (list is! List) return const [];
+      return [
+        for (final entry in list)
+          if (entry is String && entry.isNotEmpty) entry,
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   static Future<void> cancel() async {

@@ -195,7 +195,9 @@ export function SettingsView() {
   const trialStartedAt = useApp((s) => s.trialStartedAt);
   const now = useApp((s) => s.now);
   const entitlement = useMemo(() => appStore.entitlementStatus, [license, trialStartedAt, now]);
-  const appearanceLocked = !entitlement.canCustomizeAppearance;
+  // Online experience is not a licensed install: appearance stays usable and
+  // only the four experience sections below are rendered.
+  const appearanceLocked = !isStaticSite && !entitlement.canCustomizeAppearance;
 
   // 「查看恢复码」的逻辑整块移除：12 词只在手机上生成，电脑端只负责输入。
   // 留一个空壳会让人以为这里还能拿到原码。
@@ -204,6 +206,7 @@ export function SettingsView() {
     <div className="content__inner">
       {/* On a phone the tab bar carries only Today / Lists / Settings, so the
           remaining screens are reached from here. */}
+      {!isStaticSite ? (
       <section className="section mobile-only">
         <div className="section__head">{t('settings.more_views')}</div>
         <div className="viewgrid">
@@ -225,6 +228,7 @@ export function SettingsView() {
           </button>
         </div>
       </section>
+      ) : null}
 
       <section className="section" data-appearance-locked={appearanceLocked ? 'true' : 'false'}>
         <div className="section__head">{t('settings.appearance')}</div>
@@ -652,10 +656,14 @@ export function SettingsView() {
         </div>
       </section>
 
-      <SyncSection />
-      {SHOW_SECURITY && <VaultSection />}
-      <SelfTestSection />
-      <DesktopSection />
+      {!isStaticSite && (
+        <>
+          <SyncSection />
+          {SHOW_SECURITY && <VaultSection />}
+          <SelfTestSection />
+          <DesktopSection />
+        </>
+      )}
       {SHOW_AI && <AiSection />}
       <BackupSection />
 
@@ -700,54 +708,58 @@ export function SettingsView() {
         </section>
       ) : null}
 
-      <DeviceNameSection />
-
-      <section className="section">
-        <div className="section__head">{t('settings.danger_zone')}</div>
-        <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
-          <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('settings.wipe_desc')}</div>
-          <div>
-            <Button
-              variant="danger"
-              small
-              onClick={() => {
-                if (window.confirm(t('settings.wipe_confirm'))) void appStore.wipeLocal();
-              }}
-            >
-              {t('settings.wipe')}
-            </Button>
-          </div>
-
-        </div>
-      </section>
-
-      {/* 支持作者：和「危险操作」同级，默认收起。 */}
-      <section className="section">
-        <div className="panel stack" style={{ gap: 'var(--space-2)' }}>
-          <details>
-            <summary style={{ cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
-              {t('support.title')}
-            </summary>
-            <div className="stack" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-              <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
-                {t('support.hint')}
-              </div>
-              <img
-                src="./images/support.png"
-                alt={t('support.title')}
-                style={{
-                  width: '100%',
-                  maxWidth: 420,
-                  borderRadius: 'var(--radius-control)',
-                  border: '1px solid var(--border-default)',
+      {!isStaticSite ? (
+        <>
+        <DeviceNameSection />
+  
+        <section className="section">
+          <div className="section__head">{t('settings.danger_zone')}</div>
+          <div className="panel stack" style={{ gap: 'var(--space-3)' }}>
+            <div className="dim" style={{ fontSize: 'var(--fs-caption)' }}>{t('settings.wipe_desc')}</div>
+            <div>
+              <Button
+                variant="danger"
+                small
+                onClick={() => {
+                  if (window.confirm(t('settings.wipe_confirm'))) void appStore.wipeLocal();
                 }}
-              />
+              >
+                {t('settings.wipe')}
+              </Button>
             </div>
-          </details>
-        </div>
-      </section>
-
-      <LicenseSection />
+  
+          </div>
+        </section>
+  
+        {/* 支持作者：和「危险操作」同级，默认收起。 */}
+        <section className="section">
+          <div className="panel stack" style={{ gap: 'var(--space-2)' }}>
+            <details>
+              <summary style={{ cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
+                {t('support.title')}
+              </summary>
+              <div className="stack" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+                <div className="dim" style={{ fontSize: 'var(--fs-micro)' }}>
+                  {t('support.hint')}
+                </div>
+                <img
+                  src="./images/support.png"
+                  alt={t('support.title')}
+                  style={{
+                    width: '100%',
+                    maxWidth: 420,
+                    borderRadius: 'var(--radius-control)',
+                    border: '1px solid var(--border-default)',
+                  }}
+                />
+              </div>
+            </details>
+          </div>
+        </section>
+  
+        <LicenseSection />
+        </>
+      ) : null}
 
       <section className="section">
         <div className="section__head">{t('settings.about')}</div>

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +15,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -39,6 +41,8 @@ object QuickAddOverlay {
     private var batch: List<QuickTask> = emptyList()
     private var due: Calendar = Calendar.getInstance()
     private var remindMinutes: Int = 5
+    private var onClosed: (() -> Unit)? = null
+    private var editableTitle = false
 
     private val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val clock = SimpleDateFormat("HH:mm", Locale.US)
@@ -54,8 +58,26 @@ object QuickAddOverlay {
         showCandidates(context, listOf(parsed))
     }
 
+    /** 边缘悬浮按钮的加号：空白标题、不自动消失，保存后通知 Flutter 落库。 */
+    fun showNew(context: Context, onClosed: (() -> Unit)? = null) {
+        val at = System.currentTimeMillis() + 60 * 60 * 1000L
+        showCandidates(
+            context,
+            listOf(QuickTask("", at)),
+            editable = true,
+            autoHideMs = null,
+            onClosed = onClosed,
+        )
+    }
+
     /** 一张卡最多收下一批候选（多行文字拆出来的多条任务）。 */
-    fun showCandidates(context: Context, tasks: List<QuickTask>) {
+    fun showCandidates(
+        context: Context,
+        tasks: List<QuickTask>,
+        editable: Boolean = false,
+        autoHideMs: Long? = 5_000L,
+        onClosed: (() -> Unit)? = null,
+    ) {
         if (tasks.isEmpty()) return
         val firstTask = tasks.first()
         if (!Settings.canDrawOverlays(context)) {
@@ -75,6 +97,8 @@ object QuickAddOverlay {
             return
         }
         dismiss()
+        this.onClosed = onClosed
+        editableTitle = editable
         batch = tasks
         task = firstTask
         due = Calendar.getInstance().apply { timeInMillis = firstTask.at }
@@ -82,8 +106,17 @@ object QuickAddOverlay {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val v = LayoutInflater.from(context).inflate(R.layout.overlay_quick_add, null)
 
-        val title = v.findViewById<TextView>(R.id.oa_title)
-        title.setText(firstTask.title)
+        val title = v.findViewById<EditText>(R.id.oa_title)
+        if (editable) {
+            title.setText("")
+            title.hint = label(context, "newTitle", "输入待办标题")
+            title.inputType = InputType.TYPE_CLASS_TEXT
+        } else {
+            title.setText(firstTask.title)
+            title.inputType = InputType.TYPE_NULL
+            title.isFocusable = false
+            title.isFocusableInTouchMode = false
+        }
 
         val noteView = v.findViewById<TextView>(R.id.oa_note)
         val more = tasks.size - 1
@@ -106,6 +139,9 @@ object QuickAddOverlay {
         val bellButton = v.findViewById<TextView>(R.id.oa_remind)
         val add = v.findViewById<TextView>(R.id.oa_add)
         add.text = label(context, "add", "添加")
+        val close = v.findViewById<TextView>(R.id.oa_close)
+        close.text = label(context, "close", "×")
+        close.setOnClickListener { dismiss() }
 
 
         fun refresh() {
@@ -147,8 +183,9 @@ object QuickAddOverlay {
         }
 
 
-        // 点标题本身也打开时间选择：设计稿上只有一行字，没有输入框。
-        title.setOnClickListener { timeButton.performClick() }
+        // 剪贴板识别出的标题不可改，点标题打开时间选择；
+        // 悬浮窗加号是空白标题，保留输入光标和键盘。
+        if (!editable) title.setOnClickListener { timeButton.performClick() }
 
         add.setOnClickListener {
             val text = title.text.toString().trim()
@@ -179,6 +216,7 @@ object QuickAddOverlay {
                     .replace("{n}", items.size.toString())
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            QuickButtonService.requestDartRefresh()
             dismiss()
         }
 
@@ -192,13 +230,19 @@ object QuickAddOverlay {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = 160
+            if (editable) {
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
         }
 
-        // 5 秒没人理就自己收起来：这是一条「顺手的建议」，不该一直挡着。
-        val hideLater = Runnable { dismiss() }
-        android.os.Handler(android.os.Looper.getMainLooper())
-            .postDelayed(hideLater, 5_000L)
-        autoHide = hideLater
+        // 剪贴板识别卡 5 秒没人理就收起；加号打开的输入卡等用户操作。
+        if (autoHideMs != null && autoHideMs > 0) {
+            val hideLater = Runnable { dismiss() }
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed(hideLater, autoHideMs)
+            autoHide = hideLater
+        }
 
         try {
             wm.addView(v, lp)
@@ -218,6 +262,13 @@ object QuickAddOverlay {
                 .setDuration(320L)
                 .setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
                 .start()
+            if (editable) {
+                v.post {
+                    title.requestFocus()
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
         } catch (error: Exception) {
             Toast.makeText(context, "弹不出悬浮窗：${error.message}", Toast.LENGTH_LONG).show()
         }
@@ -237,6 +288,10 @@ object QuickAddOverlay {
         view = null
         params = null
         batch = emptyList()
+        editableTitle = false
+        val closed = onClosed
+        onClosed = null
+        closed?.invoke()
     }
 
     /** 追加到队列文件；Flutter 端读完会清空。 */

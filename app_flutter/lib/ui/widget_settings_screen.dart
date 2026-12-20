@@ -631,6 +631,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                     color: AppColors.inkTertiary,
                                   ),
                                 ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tr('在弹窗里向右滑动任务可以完成，不能编辑。'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: AppColors.inkTertiary,
+                                  ),
+                                ),
                               ],
                             ),
                           ),

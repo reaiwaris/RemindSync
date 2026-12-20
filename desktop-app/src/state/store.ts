@@ -341,9 +341,9 @@ export class AppStore {
     // 「及时同步」默认开：只有明确存成 false 才关。
     const quickSync = (await store.getMeta<boolean>(MetaKey.quickSync)) !== false;
     const storedWebdav = (await store.getMeta<WebdavConfig>(MetaKey.webdav)) ?? null;
-    // 静态网站没有本机中继：以前保存过的 relay 配置也要切回直连，否则保存后
-    // 会把请求发到同源的 /dav，托管商回 405 Not Allowed。
-    const webdav = storedWebdav && isStaticSite ? { ...storedWebdav, mode: 'direct' as const } : storedWebdav;
+    // The public site is an online demo: it never connects to WebDAV, even if an
+    // older localStorage profile had a drive saved. Full apps keep their config.
+    const webdav = isStaticSite ? null : storedWebdav;
     // 局域网设置坏掉时回到「默认关」，绝不让一行 JSON 挡住启动。
     const lanSettings = normalizeLanSettings(await store.getMeta<LanSettings>(MetaKey.lan));
     const manifest = (await store.getMeta<Manifest>(MetaKey.manifest)) ?? null;
@@ -624,12 +624,14 @@ export class AppStore {
 
   /** 全功能（同步、外观自定义、强提醒）能不能用：试用期内或已激活。 */
   get fullAccess(): boolean {
-    return this.entitlementStatus.fullAccess;
+    // The public site is an online demo only: no license activation and no
+    // WebDAV. Treat the experience as unrestricted so appearance/backup are usable.
+    return isStaticSite || this.entitlementStatus.fullAccess;
   }
 
   /** 外观自定义（主题/语言之外的观感选项）要不要激活。 */
   get appearanceAllowed(): boolean {
-    return this.entitlementStatus.canCustomizeAppearance;
+    return isStaticSite || this.entitlementStatus.canCustomizeAppearance;
   }
 
   /** Run the crypto side of first-time setup. Returns the recovery words to show. */

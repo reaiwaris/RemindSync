@@ -141,6 +141,17 @@ describe('two-device sync', () => {
     expect((await b.store.outboxAll()).length).toBe(0);
   });
 
+  it('restores a missing remote vault when the manifest is proven readable', async () => {
+    const cfg = await seededConfig();
+    const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
+    await createTask(a, 'keep me');
+    await a.engine.syncNow('test');
+    mock.files.delete(`/${cfg.root}/${PATHS.vault}`);
+    expect(await fetchRemoteVault(cfg)).toBeNull();
+    await a.engine.syncNow('test');
+    expect(await fetchRemoteVault(cfg)).toEqual(vault);
+  });
+
   it('does not upload or apply legacy folder/list documents', async () => {
     const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);

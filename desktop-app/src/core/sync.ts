@@ -661,7 +661,7 @@ export class SyncEngine {
     }
     await this.maybePresence();
     await this.pullPresence();
-    await this.checkVault();
+    await this.checkVault(pulled.remote != null);
     return { bytes: pulled.bytes + pushed.bytes, ops: pulled.ops + pushed.ops };
   }
 
@@ -1057,19 +1057,38 @@ export class SyncEngine {
    * the phone's 12 words, which adopts that vault and keeps every device on one
    * key. We never decide on our own which key the account should have.
    */
-  private async checkVault(): Promise<void> {
+  private async checkVault(manifestRead: boolean): Promise<void> {
     const client = this.client;
     const vault = this.opts.getVault();
     if (!client || !vault) return;
     const localJson = JSON.stringify(vault);
     const raw = await client.get(PATHS.vault).catch(() => null);
     if (!raw || raw.length === 0) {
-      // 网盘上还没有密钥文件。**电脑端不创建。**
+      // 网盘上还没有密钥文件。**只有证明本机这份就是网盘数据的主密钥时**，
+      // 才把本机 vault 补传回去。
       //
-      // 谁先创建 vault.bin，谁就决定了这个账号的主密钥。手机端那条路自带
-      // 「创建第一份」的流程和 12 词展示；电脑端没有这个流程，它一手建出来的
-      // 是一把用户从没见过、也抄不下来的钥匙——接着手机端再想创建就会被
-      // 「网盘上已经有别人的密钥」挡住。所以这里只报告，不写。
+      // 证据是本轮已经用本机密钥成功解开了网盘 manifest：错钥匙解不开它。
+      // 这修的是「手机端同步正常、电脑端一连网盘就报 vault.bin 不存在」——
+      // 本机是从手机恢复来的 vault，但服务器上的 vault.bin 丢了；补传同一份
+      // 不会引入新主密钥，也不会覆盖别人的 vault（If-None-Match 保证）。
+      // 如果 manifest 都读不出来，仍然只报告、不写，避免新装电脑用一把随机
+      // 钥匙覆盖手机端。
+      if (manifestRead) {
+        try {
+          await client.put(PATHS.vault, JSON.stringify(vault), { ifNoneMatch: true });
+          await this.opts.store.setMeta('vaultFingerprint', localJson);
+          return;
+        } catch (error) {
+          const again = await client.get(PATHS.vault).catch(() => null);
+          if (!again || again.length === 0) throw new VaultMissingError();
+          if (new TextDecoder().decode(again) !== localJson) {
+            this.log('sync.log.conflict', { reason: 'vault' }, 'warn');
+            throw new VaultMismatchError();
+          }
+          await this.opts.store.setMeta('vaultFingerprint', localJson);
+          return;
+        }
+      }
       throw new VaultMissingError();
     }
     const remoteJson = new TextDecoder().decode(raw);
