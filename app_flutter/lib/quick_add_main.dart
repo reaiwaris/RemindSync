@@ -134,12 +134,24 @@ class _QuickAddHostState extends State<QuickAddHost> {
       title: '',
       dueAt: _defaultDueAt(),
     );
-    await showQuickAdd(
+    final opening = showQuickAdd(
       context,
       draft: draft,
       onSave: (task) => _saveFuture = _save(task),
       onAiDrafts: _saveAiDrafts,
     );
+    // The independent activity becomes touchable a moment after its first
+    // frame. Ask the IME to rise as soon as the composer's field has focus, so
+    // the shortcut opens straight into typing.
+    Future<void>.delayed(
+      const Duration(milliseconds: 160),
+      () => _raiseKeyboard(),
+    );
+    Future<void>.delayed(
+      const Duration(milliseconds: 380),
+      () => _raiseKeyboard(),
+    );
+    await opening;
     final pending = _saveFuture;
     if (pending != null) {
       try {
@@ -150,6 +162,13 @@ class _QuickAddHostState extends State<QuickAddHost> {
     }
     if (!mounted) return;
     await _close();
+  }
+
+  void _raiseKeyboard() {
+    if (!mounted) return;
+    SystemChannels.textInput
+        .invokeMethod<void>('TextInput.show')
+        .catchError((_) {});
   }
 
   Future<void> _save(TaskItem task) async {

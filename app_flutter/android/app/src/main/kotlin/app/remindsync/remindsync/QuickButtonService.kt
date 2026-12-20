@@ -62,6 +62,7 @@ class QuickButtonService : Service() {
         private const val ACTION_OPEN = "app.remindsync.quickbutton.OPEN"
         const val ACTION_KEEP_ALIVE = "app.remindsync.quickbutton.KEEP_ALIVE"
         private const val REQUEST_KEEP_ALIVE = 20261221
+        private const val REQUEST_RESTART_SOON = 20261222
         private const val COMPLETIONS_FILE = "pending_quick_completions.json"
 
         /** MainActivity 装上：原生完成/添加后让 Flutter 读队列并刷新。 */
@@ -143,6 +144,30 @@ class QuickButtonService : Service() {
             }
         }
 
+        /** 划掉最近任务后几秒再确认一次：进程真被 ROM 收了也能把悬浮服务拉回来。 */
+        private fun scheduleRestartSoon(context: Context) {
+            val manager = context.getSystemService(AlarmManager::class.java) ?: return
+            val intent = Intent(context, QuickButtonBootReceiver::class.java).setAction(ACTION_KEEP_ALIVE)
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REQUEST_RESTART_SOON,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val at = SystemClock.elapsedRealtime() + 3_000L
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
+                        manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+                    } else {
+                        manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+                    }
+                } else {
+                    manager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending)
+                }
+            }
+        }
+
         private fun cancelKeepAlive(context: Context) {
             val manager = context.getSystemService(AlarmManager::class.java) ?: return
             val intent = Intent(context, QuickButtonBootReceiver::class.java).setAction(ACTION_KEEP_ALIVE)
@@ -153,6 +178,13 @@ class QuickButtonService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             runCatching { manager.cancel(pending) }
+            val restart = PendingIntent.getBroadcast(
+                context,
+                REQUEST_RESTART_SOON,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            runCatching { manager.cancel(restart) }
         }
 
         fun stop(context: Context) {
@@ -224,8 +256,10 @@ class QuickButtonService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // 划掉最近任务时，按钮仍应该留在屏幕上。
+        // 划掉最近任务时，按钮仍应该留在屏幕上；几秒后再确认一次，
+        // 防止 ROM 顺手把服务进程一起清掉。
         resume(applicationContext)
+        scheduleRestartSoon(applicationContext)
         super.onTaskRemoved(rootIntent)
     }
 

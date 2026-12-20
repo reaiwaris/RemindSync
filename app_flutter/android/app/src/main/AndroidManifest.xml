@@ -42,7 +42,7 @@
             android:noHistory="true"
             android:theme="@style/QuickAddTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-            android:windowSoftInputMode="stateVisible|adjustResize" />
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
         <!-- 强提醒的锁屏页：独立的 FlutterActivity，跑的是应用原本那个提醒页
              （同样的配色、上滑关闭、右滑完成），只渲染提醒本身，不加载主界面，
              也不会把任务列表带到锁屏上。showWhenLocked 只挂在这一页上。 -->
