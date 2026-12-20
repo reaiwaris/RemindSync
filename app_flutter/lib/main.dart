@@ -151,6 +151,8 @@ class _BootstrapState extends State<_Bootstrap> {
     // 杀掉后台再打开会变回默认关。
     AppPrefs.quickButtonEnabled =
         (await PrefsBackend.read('quick_button_enabled')) == '1';
+    AppPrefs.quickButtonPriorityColor =
+        (await PrefsBackend.read('quick_button_priority')) == '1';
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);
     // 悬浮卡在原生侧绘制，文案要跟着应用语言走。
     // 「识别来源」现在只剩一个开关（复制）；输入框 / 屏幕那两条已经删掉，

@@ -57,14 +57,18 @@ class QuickButtonBridge {
     final payload = jsonEncode(<String, Object?>{
       'today': rows(todayTasks),
       'overdue': rows(overdue),
+      'items': rows(pending),
       'strings': <String, String>{
         'next': tr('接下来'),
+        'focus': tr('最该关注'),
+        'remaining': tr('今日剩余'),
         'overdue': tr('逾期'),
-        'empty': tr('今天没有待办'),
+        'empty': tr('无清单'),
         'done': tr('{title} 已标记完成'),
         'undo': tr('撤回'),
       },
       'dark': AppColors.isDark,
+      'priorityButton': AppPrefs.quickButtonPriorityColor,
       'theme': <String, Object?>{
         'sheet': _hex(AppColors.sheet),
         'sheetCard': _hex(AppColors.sheetCard),

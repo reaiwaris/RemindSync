@@ -58,6 +58,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   String _previewSize = '4x2';
   late bool _lockEnabled;
   late bool _quickButtonEnabled;
+  late bool _quickButtonPriority;
   late LockCardBackground _lockBackground;
   late int _lockRadius;
   late int _lockOpacity;
@@ -84,6 +85,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     }
     _lockEnabled = LockCardPreference.enabled;
     _quickButtonEnabled = AppPrefs.quickButtonEnabled;
+    _quickButtonPriority = AppPrefs.quickButtonPriorityColor;
     _lockBackground = LockCardPreference.background;
     _lockRadius = LockCardPreference.radius;
     _lockOpacity = LockCardPreference.opacity;
@@ -193,6 +195,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     } else {
       await QuickButtonBridge.cancel();
     }
+  }
+
+  Future<void> _setQuickButtonPriority(bool value) async {
+    Haptics.select();
+    setState(() => _quickButtonPriority = value);
+    await AppPrefs.setQuickButtonPriorityColor(value);
+    if (_quickButtonEnabled) await QuickButtonBridge.sync(widget.tasks);
   }
 
   Future<void> _setLockEnabled(bool value) async {
@@ -624,7 +633,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  tr('手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。'),
+                                  tr('手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -651,6 +660,37 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           ),
                         ],
                       ),
+                      if (_quickButtonEnabled) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                tr('按钮优先级配色'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ),
+                            Switch(
+                              value: _quickButtonPriority,
+                              activeThumbColor: AppColors.ink,
+                              onChanged: (value) =>
+                                  unawaited(_setQuickButtonPriority(value)),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          tr('开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: AppColors.inkTertiary,
+                          ),
+                        ),
+                      ],
                       if (_overlayAllowed == false && _quickButtonEnabled) ...[
                         const SizedBox(height: 12),
                         Container(

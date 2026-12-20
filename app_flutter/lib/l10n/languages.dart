@@ -101,6 +101,14 @@ const Map<String, String> zhHant = {
   '中': '中',
   '低': '低',
   '不': '無',
+  '最该关注': '最該關注',
+  '今日剩余': '今日剩餘',
+  '无清单': '無清單',
+  '按钮优先级配色': '按鈕優先級配色',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      '開啟後按鈕背景顯示「最該關注」裡離現在最快任務的優先級顏色；沒有可關注任務時保持黑色。',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      '手機邊緣常駐：點一下看今天、最該關注和今日剩餘，拖動後吸附左右邊緣；拖到底部 1/8 可關閉。',
 };
 
 /// 日本語
@@ -1216,10 +1224,19 @@ const Map<String, String> ja = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。':
       'ホーム画面の空白を長押し → ウィジェット → RemindSync。サイズは 1×4、4×2。',
   '悬浮快捷按钮': 'フローティングクイックボタン',
-  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': '画面の端に常駐：タップで今日と期限超過を表示、ドラッグで左右に吸着、下 1/8 には置けません。',
+  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。':
+      '画面の端に常駐：タップで今日と期限超過を表示、ドラッグで左右に吸着、下 1/8 には置けません。',
   '需要允许显示在其他应用上层，否则快捷按钮不会出现': '他のアプリの上に表示することを許可してください。許可しないとクイックボタンは表示されません',
   '去允许': '許可する',
   '在弹窗里向右滑动任务可以完成，不能编辑。': 'ポップアップ内でタスクを右にスワイプすると完了できます（編集はできません）。',
+  '最该关注': '今すぐ確認',
+  '今日剩余': '今日の残り',
+  '无清单': 'タスクなし',
+  '按钮优先级配色': 'ボタンの優先度カラー',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      'オンにすると、ボタンの背景が「今すぐ確認」で最も近いタスクの優先度カラーになります。対象がなければ黒のままです。',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      '画面端に常駐：タップで今日・今すぐ確認・今日の残りを表示。ドラッグで左右の端に吸着し、下部 1/8 へドラッグすると閉じます。',
 };
 
 /// Español
@@ -2532,10 +2549,21 @@ const Map<String, String> es = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。':
       'Mantén pulsado un hueco del inicio → Widgets → RemindSync. Tamaños: 1×4 y 4×2.',
   '悬浮快捷按钮': 'Botón rápido flotante',
-  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Queda en el borde: toca para ver hoy y lo vencido, arrastra para fijarlo a izquierda o derecha; el 1/8 inferior está prohibido.',
-  '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Permite mostrar sobre otras aplicaciones; de lo contrario, el botón rápido no aparecerá',
+  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。':
+      'Queda en el borde: toca para ver hoy y lo vencido, arrastra para fijarlo a izquierda o derecha; el 1/8 inferior está prohibido.',
+  '需要允许显示在其他应用上层，否则快捷按钮不会出现':
+      'Permite mostrar sobre otras aplicaciones; de lo contrario, el botón rápido no aparecerá',
   '去允许': 'Permitir',
-  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Desliza una tarea hacia la derecha en el popup para completarla; aquí no se puede editar.',
+  '在弹窗里向右滑动任务可以完成，不能编辑。':
+      'Desliza una tarea hacia la derecha en el popup para completarla; aquí no se puede editar.',
+  '最该关注': 'Atención ahora',
+  '今日剩余': 'Resto de hoy',
+  '无清单': 'Sin tareas',
+  '按钮优先级配色': 'Color de prioridad del botón',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      'Al activarlo, el fondo del botón usa el color de prioridad de la tarea más próxima en Atención ahora; si no hay ninguna, queda negro.',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      'Vive en el borde: toca para ver Hoy, Atención ahora y Resto de hoy; al arrastrar se ajusta al borde izquierdo/derecho; arrastra a la franja inferior 1/8 para cerrarlo.',
 };
 
 /// Français
@@ -3871,10 +3899,21 @@ const Map<String, String> fr = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。':
       'Appui long sur un espace vide → Widgets → RemindSync. Tailles : 1×4 et 4×2.',
   '悬浮快捷按钮': 'Bouton rapide flottant',
-  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Reste sur le bord : touchez pour voir aujourd’hui et les retards, faites glisser pour l’aimanter à gauche ou à droite ; le 1/8 inférieur est interdit.',
-  '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Autorisez l’affichage par-dessus les autres applications, sinon le bouton rapide n’apparaîtra pas',
+  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。':
+      'Reste sur le bord : touchez pour voir aujourd’hui et les retards, faites glisser pour l’aimanter à gauche ou à droite ; le 1/8 inférieur est interdit.',
+  '需要允许显示在其他应用上层，否则快捷按钮不会出现':
+      'Autorisez l’affichage par-dessus les autres applications, sinon le bouton rapide n’apparaîtra pas',
   '去允许': 'Autoriser',
-  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Balayez une tâche vers la droite dans le popup pour la terminer ; la modification n’est pas disponible ici.',
+  '在弹窗里向右滑动任务可以完成，不能编辑。':
+      'Balayez une tâche vers la droite dans le popup pour la terminer ; la modification n’est pas disponible ici.',
+  '最该关注': 'À traiter maintenant',
+  '今日剩余': 'Reste de la journée',
+  '无清单': 'Aucune tâche',
+  '按钮优先级配色': 'Couleur de priorité du bouton',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      'Une fois activé, le fond du bouton utilise la couleur de priorité de la tâche la plus proche dans À traiter maintenant ; il reste noir sans tâche concernée.',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      'Reste sur le bord : touchez pour Aujourd’hui, À traiter maintenant et Reste de la journée ; glissez pour l’aimanter au bord gauche/droit ; glissez dans le 1/8 inférieur pour le fermer.',
 };
 
 /// Deutsch
@@ -5199,10 +5238,21 @@ const Map<String, String> de = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。':
       'Startbildschirm lange drücken → Widgets → RemindSync. Größen: 1×4 und 4×2.',
   '悬浮快捷按钮': 'Schwebende Schnelltaste',
-  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Bleibt am Bildschirmrand: tippen für Heute und Überfälliges, ziehen zum Andocken links oder rechts; das untere 1/8 ist gesperrt.',
-  '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Erlaube das Anzeigen über anderen Apps, sonst erscheint die Schnelltaste nicht',
+  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。':
+      'Bleibt am Bildschirmrand: tippen für Heute und Überfälliges, ziehen zum Andocken links oder rechts; das untere 1/8 ist gesperrt.',
+  '需要允许显示在其他应用上层，否则快捷按钮不会出现':
+      'Erlaube das Anzeigen über anderen Apps, sonst erscheint die Schnelltaste nicht',
   '去允许': 'Erlauben',
-  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Wische eine Aufgabe im Popup nach rechts, um sie zu erledigen; Bearbeiten ist hier nicht möglich.',
+  '在弹窗里向右滑动任务可以完成，不能编辑。':
+      'Wische eine Aufgabe im Popup nach rechts, um sie zu erledigen; Bearbeiten ist hier nicht möglich.',
+  '最该关注': 'Jetzt wichtig',
+  '今日剩余': 'Rest des Tages',
+  '无清单': 'Keine Aufgaben',
+  '按钮优先级配色': 'Prioritätsfarbe der Schaltfläche',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      'Wenn aktiviert, nutzt der Schaltflächen-Hintergrund die Prioritätsfarbe der nächsten Aufgabe in „Jetzt wichtig“; ohne passende Aufgabe bleibt er schwarz.',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      'Bleibt am Bildschirmrand: Tippen für Heute, Jetzt wichtig und Rest des Tages; Ziehen lässt es am linken/rechten Rand einrasten; in das untere Achtel ziehen schließt es.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

@@ -127,10 +127,16 @@ class AppPrefs {
 
   /// 手机边缘的悬浮快捷按钮：默认关，开启后需要悬浮窗权限。
   static bool quickButtonEnabled = false;
+  static bool quickButtonPriorityColor = false;
 
   static Future<void> setQuickButtonEnabled(bool value) async {
     quickButtonEnabled = value;
     await _save('quick_button_enabled', value);
+  }
+
+  static Future<void> setQuickButtonPriorityColor(bool value) async {
+    quickButtonPriorityColor = value;
+    await _save('quick_button_priority', value);
   }
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
@@ -289,6 +295,8 @@ class AppPrefs {
       tapToComplete = await readBool('tap_to_complete') ?? tapToComplete;
       quickButtonEnabled =
           await readBool('quick_button_enabled') ?? quickButtonEnabled;
+      quickButtonPriorityColor =
+          await readBool('quick_button_priority') ?? quickButtonPriorityColor;
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;

@@ -42,6 +42,7 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 /**
@@ -194,6 +195,7 @@ class QuickButtonService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var buttonView: View? = null
+    private var buttonIcon: ImageView? = null
     private var buttonParams: WindowManager.LayoutParams? = null
     private var popupRoot: FrameLayout? = null
     private var popupSheet: LinearLayout? = null
@@ -223,7 +225,20 @@ class QuickButtonService : Service() {
     private var closeView: View? = null
     private var closeParams: WindowManager.LayoutParams? = null
     private var closeHot = false
+    private var sectionOverdue = JSONArray()
+    private var sectionFocus = JSONArray()
+    private var sectionRemaining = JSONArray()
     private val main = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (payload.length() == 0) return
+            val before = sectionSignature()
+            reclassifySections()
+            updateButtonPriorityColor()
+            if (popupRoot != null && before != sectionSignature()) refreshPopupContent()
+            main.postDelayed(this, 30_000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -238,7 +253,9 @@ class QuickButtonService : Service() {
             stopSelf()
             return
         }
+        reclassifySections()
         showButton()
+        main.postDelayed(ticker, 30_000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -247,6 +264,8 @@ class QuickButtonService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        reclassifySections()
+        updateButtonPriorityColor()
         if (isLandscape()) {
             hideCloseTarget()
             removeButton()
@@ -290,6 +309,7 @@ class QuickButtonService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(ticker)
         main.removeCallbacksAndMessages(null)
         snapAnimator?.cancel()
         hideCloseTarget()
@@ -304,6 +324,62 @@ class QuickButtonService : Service() {
         val raw = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PAYLOAD, null) ?: return JSONObject()
         return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+    }
+
+    private fun sortedRows(rows: MutableList<JSONObject>): JSONArray {
+        rows.sortBy { it.optLong("dueAt", Long.MAX_VALUE) }
+        return JSONArray(rows)
+    }
+
+    private fun sectionSignature(): String {
+        fun one(rows: JSONArray): String = buildString {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                append(row.optString("id"))
+                append(':')
+                append(row.optLong("dueAt"))
+                append(';')
+            }
+        }
+        return one(sectionOverdue) + '|' + one(sectionFocus) + '|' + one(sectionRemaining)
+    }
+
+    /** 每次按当前时间重新分：逾期 / 未来两小时「最该关注」/ 之后到今晚的「今日剩余」。 */
+    private fun reclassifySections() {
+        val now = System.currentTimeMillis()
+        val focusEnd = now + 2 * 60 * 60 * 1000L
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val tomorrow = cal.timeInMillis
+        val overdue = mutableListOf<JSONObject>()
+        val focus = mutableListOf<JSONObject>()
+        val remaining = mutableListOf<JSONObject>()
+        val items = payload.optJSONArray("items")
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val row = items.optJSONObject(i) ?: continue
+                val due = row.optLong("dueAt", 0L)
+                if (due <= 0L) continue
+                when {
+                    due < now -> overdue.add(row)
+                    due <= focusEnd -> focus.add(row)
+                    due < tomorrow -> remaining.add(row)
+                }
+            }
+        } else {
+            val oldOverdue = payload.optJSONArray("overdue") ?: JSONArray()
+            val oldToday = payload.optJSONArray("today") ?: JSONArray()
+            for (i in 0 until oldOverdue.length()) oldOverdue.optJSONObject(i)?.let { overdue.add(it) }
+            for (i in 0 until oldToday.length()) oldToday.optJSONObject(i)?.let { remaining.add(it) }
+        }
+        sectionOverdue = sortedRows(overdue)
+        sectionFocus = sortedRows(focus)
+        sectionRemaining = sortedRows(remaining)
     }
 
     private fun canOverlay(): Boolean = android.provider.Settings.canDrawOverlays(this)
@@ -367,6 +443,7 @@ class QuickButtonService : Service() {
         runCatching { windowManager.removeViewImmediate(view) }
         buttonView = null
         buttonParams = null
+        buttonIcon = null
     }
 
     private fun buttonWidth(note: Boolean): Int = dp(52)
@@ -374,19 +451,45 @@ class QuickButtonService : Service() {
 
     private fun buildButton(): View {
         return FrameLayout(this).apply {
+            val icon = ImageView(this@QuickButtonService).apply {
+                setImageResource(R.drawable.ic_quick_check)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(11), dp(7), dp(11), dp(7))
+            }
+            buttonIcon = icon
             addView(
-                ImageView(this@QuickButtonService).apply {
-                    setImageResource(R.drawable.ic_quick_check)
-                    scaleType = ImageView.ScaleType.CENTER_INSIDE
-                    setPadding(dp(11), dp(7), dp(11), dp(7))
-                },
+                icon,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ),
             )
             background = buttonBackground(note = true)
+            updateButtonIconTint()
         }
+    }
+
+    private fun buttonFillColor(): Int {
+        val fallback = Color.parseColor("#242422")
+        if (!payload.optBoolean("priorityButton", false)) return fallback
+        // 最该关注 = 接下来的两小时；按开始时间升序，第一条就是离现在最近的。
+        val row = sectionFocus.optJSONObject(0) ?: return fallback
+        val raw = row.optString("priorityColor")
+        if (!raw.startsWith("#")) return fallback
+        return runCatching { Color.parseColor(raw) }.getOrDefault(fallback)
+    }
+
+    private fun buttonIconTint(): Int =
+        if (Color.luminance(buttonFillColor()) > 0.62f) Color.BLACK else Color.WHITE
+
+    private fun updateButtonIconTint() {
+        buttonIcon?.setColorFilter(buttonIconTint())
+    }
+
+    private fun updateButtonPriorityColor() {
+        val view = buttonView ?: return
+        view.background = buttonBackground(note = !dragging)
+        updateButtonIconTint()
     }
 
     private fun buttonBackground(note: Boolean): GradientDrawable {
@@ -402,7 +505,7 @@ class QuickButtonService : Service() {
             } else {
                 cornerRadius = dp(26).toFloat()
             }
-            setColor(Color.parseColor("#242422"))
+            setColor(buttonFillColor())
             setStroke(dp(1), Color.parseColor("#3A3A37"))
         }
     }
@@ -457,6 +560,7 @@ class QuickButtonService : Service() {
                         params.x = cx - params.width / 2
                         params.y = cy - params.height / 2
                         view.background = buttonBackground(note = false)
+                        updateButtonIconTint()
                         showCloseTarget()
                         clampDrag(params)
                         // 形态变化后以当前位置为新的拖动起点，避免手指一动就跳。
@@ -619,6 +723,7 @@ class QuickButtonService : Service() {
         val startW = params.width
         val startH = params.height
         view.background = buttonBackground(note = true)
+        updateButtonIconTint()
         val animator = ValueAnimator.ofFloat(0f, 1f)
         animator.duration = 240
         animator.interpolator = DecelerateInterpolator()
@@ -662,6 +767,7 @@ class QuickButtonService : Service() {
             else (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
             params.y = params.y.coerceIn(0, maxY(params.height))
             view.background = buttonBackground(note = true)
+            updateButtonIconTint()
             runCatching { windowManager.updateViewLayout(view, params) }
         }
     }
@@ -712,6 +818,7 @@ class QuickButtonService : Service() {
                 if (back && event.action == KeyEvent.ACTION_UP) hidePopup()
                 back
             }
+            setOnClickListener { hidePopup() }
         }
 
         val glass = popupTheme?.optBoolean("glassEnabled", false) == true
@@ -728,6 +835,8 @@ class QuickButtonService : Service() {
                     .coerceAtLeast(dp(4)),
             )
             elevation = dp(12).toFloat()
+            isClickable = true
+            setOnClickListener { }
         }
 
         val handleHost = FrameLayout(this).apply {
@@ -760,6 +869,7 @@ class QuickButtonService : Service() {
             orientation = LinearLayout.VERTICAL
         }
         popupContent = content
+        reclassifySections()
         populatePopupContent(content)
         scroll.addView(
             content,
@@ -915,6 +1025,7 @@ class QuickButtonService : Service() {
     private fun refreshPopupContent() {
         if (popupRoot == null || popupClosing) return
         val content = popupContent ?: return
+        reclassifySections()
         populatePopupContent(content)
         updatePopupHeight(true)
     }
@@ -968,52 +1079,71 @@ class QuickButtonService : Service() {
         val inkSecondary =
             themeColor("inkSecondary", if (dark) 0xFFA6A6A6.toInt() else 0xFF8A8A8A.toInt())
         val inkMeta = themeColor("inkMeta", if (dark) 0xFF8E8E93.toInt() else 0xFF9A9A94.toInt())
+        val inkTertiary =
+            themeColor("inkTertiary", if (dark) 0xFF6E6E6E.toInt() else 0xFFB0B0B0.toInt())
         val overdueMark = themeColor("overdueMark", 0xFFF0A020.toInt())
         val chipFill = themeColor("chipFill", if (dark) 0xFF32323A.toInt() else 0xFFEDEDED.toInt())
         val strings = payload.optJSONObject("strings") ?: JSONObject()
-        val overdue = payload.optJSONArray("overdue") ?: JSONArray()
-        val today = payload.optJSONArray("today") ?: JSONArray()
+        val emptyText = strings.optString("empty", "无清单")
+        val sections = listOf(
+            Triple(strings.optString("overdue", "逾期"), overdueMark, sectionOverdue),
+            Triple(strings.optString("focus", "最该关注"), ink, sectionFocus),
+            Triple(strings.optString("remaining", "今日剩余"), inkSecondary, sectionRemaining),
+        )
+        sections.forEachIndexed { index, (label, color, rows) ->
+            addSectionLabel(parent, label, color, rows.length(), inkMeta, chipFill)
+            if (rows.length() == 0) {
+                addEmptySection(parent, emptyText, inkTertiary, inkMeta)
+            } else {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    parent.addView(
+                        taskCard(
+                            row,
+                            overdue = index == 0,
+                            ink = ink,
+                            inkMeta = inkMeta,
+                            overdueMark = overdueMark,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
-        if (overdue.length() == 0 && today.length() == 0) {
-            addText(
-                parent,
-                strings.optString("empty", "今天没有待办"),
-                14f,
-                inkMeta,
-                bold = false,
-                topMargin = 18,
-            )
-            return
+    private fun addEmptySection(parent: LinearLayout, text: String, iconColor: Int, textColor: Int) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(14))
         }
-        // One group per real state: an empty 逾期 must not get its own heading.
-        if (overdue.length() > 0) {
-            addSectionLabel(
-                parent,
-                strings.optString("overdue", "逾期"),
-                overdueMark,
-                overdue.length(),
-                inkMeta,
-                chipFill,
-            )
-            for (i in 0 until overdue.length()) {
-                val row = overdue.optJSONObject(i) ?: continue
-                parent.addView(taskCard(row, overdue = true, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
-            }
-        }
-        if (today.length() > 0) {
-            addSectionLabel(
-                parent,
-                strings.optString("next", "接下来"),
-                inkSecondary,
-                today.length(),
-                inkMeta,
-                chipFill,
-            )
-            for (i in 0 until today.length()) {
-                val row = today.optJSONObject(i) ?: continue
-                parent.addView(taskCard(row, overdue = false, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
-            }
-        }
+        box.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_qa_empty)
+                setColorFilter(iconColor)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            },
+            LinearLayout.LayoutParams(dp(34), dp(34)),
+        )
+        box.addView(
+            TextView(this).apply {
+                this.text = text
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(textColor)
+                includeFontPadding = false
+            },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) },
+        )
+        parent.addView(
+            box,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
     }
 
     private fun addSectionLabel(
@@ -1234,6 +1364,8 @@ class QuickButtonService : Service() {
         pendingUndoPayload = payload.toString()
         pendingUndoId = id
         removeFromPayload(id)
+        reclassifySections()
+        updateButtonPriorityColor()
         val template = payload.optJSONObject("strings")?.optString("done", "{title} 已标记完成")
             ?: "{title} 已标记完成"
         showPopupToast(template.replace("{title}", title)) { undoPendingCompletion() }
@@ -1260,12 +1392,14 @@ class QuickButtonService : Service() {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_PAYLOAD, payload.toString())
                 .apply()
+            reclassifySections()
+            updateButtonPriorityColor()
             refreshPopupContent()
         }
     }
 
     private fun removeFromPayload(id: String) {
-        for (key in arrayOf("today", "overdue")) {
+        for (key in arrayOf("items", "today", "overdue")) {
             val old = payload.optJSONArray(key) ?: continue
             val next = JSONArray()
             for (i in 0 until old.length()) {

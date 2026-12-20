@@ -384,8 +384,19 @@ const Map<String, String> uiEn = {
   '长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。':
       'Long-press the home screen → Widgets → RemindSync. Sizes: 1×4 and 4×2.',
   '悬浮快捷按钮': 'Floating quick button',
-  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。': 'Stays on the screen edge: tap for today and overdue, drag to snap left or right; the bottom 1/8 is off limits.',
-  '需要允许显示在其他应用上层，否则快捷按钮不会出现': 'Allow display over other apps, or the quick button will not appear',
+  '手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。':
+      'Stays on the screen edge: tap for today and overdue, drag to snap left or right; the bottom 1/8 is off limits.',
+  '需要允许显示在其他应用上层，否则快捷按钮不会出现':
+      'Allow display over other apps, or the quick button will not appear',
   '去允许': 'Allow',
-  '在弹窗里向右滑动任务可以完成，不能编辑。': 'Swipe a task to the right in the popup to complete it; editing is not available here.',
+  '在弹窗里向右滑动任务可以完成，不能编辑。':
+      'Swipe a task to the right in the popup to complete it; editing is not available here.',
+  '最该关注': 'Focus now',
+  '今日剩余': 'Rest of today',
+  '无清单': 'No tasks',
+  '按钮优先级配色': 'Button priority color',
+  '开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。':
+      'When on, the button background uses the priority color of the soonest task in Focus now; it stays black when there is no such task.',
+  '手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。':
+      'Lives at the screen edge: tap for Today, Focus now and Rest of today; drag and it snaps to the left/right edge; drag into the bottom 1/8 to close.',
 };
