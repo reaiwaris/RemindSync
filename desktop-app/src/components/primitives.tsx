@@ -262,15 +262,17 @@ export function Panel({
   children,
   footer,
   onClose,
+  className,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
+  className?: string;
 }) {
   const t = useT();
   return (
-    <div className="sheet sheet--inline" role="region" aria-label={title}>
+    <div className={`sheet sheet--inline${className ? ` ${className}` : ''}`} role="region" aria-label={title}>
       <div className="sheet__head">
         <h2 className="sheet__title">{title}</h2>
         <div className="topbar__spacer" />
@@ -290,12 +292,14 @@ export function Modal({
   footer,
   onClose,
   labelledBy,
+  className,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
   labelledBy?: string;
+  className?: string;
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
@@ -325,7 +329,7 @@ export function Modal({
 
   return (
     <div className="overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} aria-labelledby={labelledBy} tabIndex={-1} ref={ref}>
+      <div className={`sheet${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title} aria-labelledby={labelledBy} tabIndex={-1} ref={ref}>
         <div className="sheet__head">
           <h2 className="sheet__title" id={labelledBy}>
             {title}

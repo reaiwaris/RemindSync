@@ -114,6 +114,7 @@ const Map<String, String> zhHant = {
       '手機邊緣常駐：點一下看逾期和接下來，拖動後吸附左右邊緣；拖到底部 1/8 可關閉。',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       '開啟後按鈕背景顯示「接下來」中未來兩小時裡離現在最快任務的優先級顏色；沒有時保持黑色。',
+  '像素': '像素',
 };
 
 /// 日本語
@@ -1246,6 +1247,7 @@ const Map<String, String> ja = {
       '画面端に常駐：タップで期限切れと次を表示。ドラッグで左右の端に吸着し、下部 1/8 へドラッグすると閉じます。',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'オンにすると、ボタンの背景が「次」のうち今後 2 時間で最も近いタスクの優先度カラーになります。対象がなければ黒のままです。',
+  '像素': 'ピクセル',
 };
 
 /// Español
@@ -2577,6 +2579,7 @@ const Map<String, String> es = {
       'Vive en el borde: toca para Ver atrasadas y A continuación; al arrastrar se ajusta al borde izquierdo/derecho; arrastra a la franja inferior 1/8 para cerrarlo.',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Al activarlo, el fondo del botón usa el color de prioridad de la tarea más próxima en A continuación dentro de las próximas dos horas; si no hay ninguna, queda negro.',
+  '像素': 'Píxel',
 };
 
 /// Français
@@ -3931,6 +3934,7 @@ const Map<String, String> fr = {
       'Reste sur le bord : touchez pour En retard et Ensuite ; glissez pour l’aimanter au bord gauche/droit ; glissez dans le 1/8 inférieur pour le fermer.',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Une fois activé, le fond du bouton utilise la couleur de priorité de la tâche la plus proche dans Ensuite au cours des deux prochaines heures ; il reste noir sans tâche concernée.',
+  '像素': 'Pixel',
 };
 
 /// Deutsch
@@ -5274,6 +5278,7 @@ const Map<String, String> de = {
       'Bleibt am Bildschirmrand: Tippen für Überfällig und Als Nächstes; Ziehen lässt es am linken/rechten Rand einrasten; in das untere Achtel ziehen schließt es.',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Wenn aktiviert, nutzt der Schaltflächen-Hintergrund die Prioritätsfarbe der nächsten Aufgabe in „Als Nächstes“ innerhalb der nächsten zwei Stunden; ohne passende Aufgabe bleibt er schwarz.',
+  '像素': 'Pixel',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

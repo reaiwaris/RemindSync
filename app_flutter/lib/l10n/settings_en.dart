@@ -63,10 +63,10 @@ final Map<String, String> settingsEn = {
   '免责声明与授权': 'Terms & license',
   '这一页讲清三件事：代码怎么授权、你的数据归谁、出问题谁负责。':
       'Three things: how the code is licensed, where your data lives, and who '
-      'is responsible when something goes wrong.',
+          'is responsible when something goes wrong.',
   '网盘由你自己提供：用境内服务器和域名时，ICP 备案等合规义务需自行完成。':
       'The drive is yours: if it runs on a mainland-China server and domain, '
-      'the ICP filing and other compliance duties are yours to complete.',
+          'the ICP filing and other compliance duties are yours to complete.',
   '关于': 'About',
   '我的数据': 'My data',
   '版本': 'Version',
@@ -78,8 +78,7 @@ final Map<String, String> settingsEn = {
       'Can’t reach the update server — check your connection and try again',
   '更新服务器没响应（超时），稍后再试':
       'The update server didn’t respond in time — try again later',
-  '更新服务器返回 {code}，稍后再试':
-      'The update server returned {code} — try again later',
+  '更新服务器返回 {code}，稍后再试': 'The update server returned {code} — try again later',
   '更新服务器返回的内容看不懂，稍后再试':
       'The update server sent something unreadable — try again later',
   '发现新版本': 'Update available',
@@ -88,8 +87,7 @@ final Map<String, String> settingsEn = {
   '稍后': 'Later',
   '立即更新': 'Update now',
   '正在下载 {percent}%': 'Downloading {percent}%',
-  '下载完成后会打开系统安装界面。':
-      'The system installer opens when the download finishes.',
+  '下载完成后会打开系统安装界面。': 'The system installer opens when the download finishes.',
   '这个版本没有应用内安装包，会用浏览器打开下载页。':
       'This release has no in-app installer — the download page opens in your browser.',
   '已取消下载': 'Download cancelled',
@@ -180,18 +178,22 @@ final Map<String, String> settingsEn = {
   '数据同步状态': 'Sync status',
   '从列表里删除': 'Remove from list',
   '从设备列表里删除？': 'Remove this device from the list?',
-  '只会删掉「{name}」在网盘上的那条在场记录，它下次同步时还会重新出现。这不是吊销：那台设备手上的钥匙仍然有效。真要让它不能再同步，请用上面的「生成 12 词」换一把新钥匙。': 'This only deletes the presence record for “{name}” on the drive; it will show up again the next time that device syncs. It is not a revocation — the key on that device still works. To stop it from syncing, use “Generate 12 words” above to switch to a new key.',
+  '只会删掉「{name}」在网盘上的那条在场记录，它下次同步时还会重新出现。这不是吊销：那台设备手上的钥匙仍然有效。真要让它不能再同步，请用上面的「生成 12 词」换一把新钥匙。':
+      'This only deletes the presence record for “{name}” on the drive; it will show up again the next time that device syncs. It is not a revocation — the key on that device still works. To stop it from syncing, use “Generate 12 words” above to switch to a new key.',
   '同步失败': 'Sync failed',
   '确定': 'OK',
   '重建网盘密钥文件': 'Rebuild the sync key file',
   '重建网盘上的密钥文件？': 'Rebuild the key file on the drive?',
-  '会生成一把新钥匙并覆盖网盘上现有的密钥文件：本机任务不丢、会整份重传，其它设备原来的 12 词立刻作废。': 'This creates a new key and overwrites the key file on the drive. Tasks on this phone are kept and uploaded again; the old twelve words stop working on every other device.',
+  '会生成一把新钥匙并覆盖网盘上现有的密钥文件：本机任务不丢、会整份重传，其它设备原来的 12 词立刻作废。':
+      'This creates a new key and overwrites the key file on the drive. Tasks on this phone are kept and uploaded again; the old twelve words stop working on every other device.',
   '重建': 'Rebuild',
   '重建失败': 'Rebuild failed',
   '给新密钥设一个主口令': 'Set a passphrase for the new key',
-  '至少 8 位，自己记得住就行。它和下面生成的 12 词都能打开同一份数据。': 'At least 8 characters, just something you will remember. It and the twelve words below open the same data.',
+  '至少 8 位，自己记得住就行。它和下面生成的 12 词都能打开同一份数据。':
+      'At least 8 characters, just something you will remember. It and the twelve words below open the same data.',
   '两次输入不一致': 'The two entries do not match',
-  '网盘上的密钥文件已被别的设备换掉、本机这把钥匙打不开它时才用。': 'Use this only when another device has replaced the key file on the drive and this device\'s key no longer opens it.',
+  '网盘上的密钥文件已被别的设备换掉、本机这把钥匙打不开它时才用。':
+      'Use this only when another device has replaced the key file on the drive and this device\'s key no longer opens it.',
   '已重建 · {clock}': 'Rebuilt · {clock}',
   '已重建，但任务还没上传：{msg}': 'Rebuilt, but tasks are not uploaded yet: {msg}',
   '没能生成：{error}': 'Could not generate: {error}',
@@ -360,8 +362,7 @@ final Map<String, String> settingsEn = {
   '本地待办照常，其余暂时收起': 'Local tasks keep working, the rest is on hold',
   '永久全功能可用：同步、强提醒、外观自定义都已解锁。':
       'Everything is unlocked for good: sync, strong reminders and custom appearance.',
-  '一次付费，永久使用；不联网也能用':
-      'Pay once, use it forever — works offline too',
+  '一次付费，永久使用；不联网也能用': 'Pay once, use it forever — works offline too',
   '功能对比': 'What you get',
   '购买说明': 'Before you buy',
   '一次付费，永久使用，没有订阅、没有续费。':
@@ -525,8 +526,7 @@ final Map<String, String> settingsEn = {
   '一次买断': 'One-time purchase',
   '永久使用': 'use forever',
   '全部功能已解锁': 'Everything is unlocked',
-  '同步 · 强提醒 · 外观自定义':
-      'Sync · strong reminders · custom appearance',
+  '同步 · 强提醒 · 外观自定义': 'Sync · strong reminders · custom appearance',
   '爱发电': 'Afdian',
   '·扫码支持': '·Scan to support',
   '普通\\激活': 'Free\\Activated',
@@ -559,12 +559,9 @@ final Map<String, String> settingsEn = {
   '圆角': 'Corner radius',
   '卡片、弹窗、列表的圆角大小': 'Corner rounding of cards, dialogs and lists',
   '紧凑模式一行能塞下更多内容': 'Compact mode fits more on one line',
-  '页面切换、卡片浮起时的那点动效':
-      'The little animations on page changes and card lifts',
-  '按钮、下拉、滑动这些操作要不要震一下':
-      'Whether taps, pulls and swipes buzz',
-  '清单和日历按哪一天算一周的开头':
-      'Which day starts the week in lists and calendar',
+  '页面切换、卡片浮起时的那点动效': 'The little animations on page changes and card lifts',
+  '按钮、下拉、滑动这些操作要不要震一下': 'Whether taps, pulls and swipes buzz',
+  '清单和日历按哪一天算一周的开头': 'Which day starts the week in lists and calendar',
   '恢复默认': 'Reset to default',
   // —— 强提醒的震动节奏 ——
   '震动节奏': 'Vibration pattern',
@@ -576,10 +573,8 @@ final Map<String, String> settingsEn = {
   '闹钟': 'Alarm',
   '由弱到强三段递进，最容易把人叫醒':
       'Three stages from soft to loud — the one that wakes people up',
-  '一重一轻两下，像心跳一下一下地敲':
-      'One strong beat and one soft, tapping like a heartbeat',
-  '密集的短脉冲，马达弱的机型也听得见':
-      'Dense short pulses, noticeable even with a weak motor',
+  '一重一轻两下，像心跳一下一下地敲': 'One strong beat and one soft, tapping like a heartbeat',
+  '密集的短脉冲，马达弱的机型也听得见': 'Dense short pulses, noticeable even with a weak motor',
   '两下一组、一组比一组响，像闹钟一样':
       'Two pulses per group, each group louder — like an alarm',
   '试听': 'Preview',
@@ -595,10 +590,8 @@ final Map<String, String> settingsEn = {
   '提前多久显示': 'How far ahead',
   '到点前这么久，卡片开始显示这一条':
       'The card starts showing this todo this long before it is due',
-  '到点前这么久，卡片就挂上锁屏':
-      'The card goes up this long before a todo is due',
-  '窗口里最多显示两条；没有待办时卡片空着':
-      'At most two todos; with none, the card stays empty',
+  '到点前这么久，卡片就挂上锁屏': 'The card goes up this long before a todo is due',
+  '窗口里最多显示两条；没有待办时卡片空着': 'At most two todos; with none, the card stays empty',
   '窗口里最多两条；同一条只提示一次，上滑收起、点一下进应用':
       'At most two todos; each one is shown once — swipe up to dismiss, tap to open the app',
   '提示出现时，锁屏时钟会临时让位一次，上滑就回去。':
@@ -637,7 +630,7 @@ final Map<String, String> settingsEn = {
       'No drive set up yet — fill in the address and account below',
   '地址、账号、应用密码、同步目录与设备名称':
       'Address, account, app password, folder and device name',
-  '第一次使用：先填这里': 'First time: fill this in',  // —— 同步 / 关于两页 ——
+  '第一次使用：先填这里': 'First time: fill this in', // —— 同步 / 关于两页 ——
   '网盘、同步密钥与设备': 'Drive, sync key and devices',
   '版本、设备与授权说明': 'Version, devices and licence notes',
   '网盘信息': 'Drive details',
@@ -668,4 +661,5 @@ final Map<String, String> settingsEn = {
   '打开后点一下任务卡就能完成；关闭时只能用左右滑动':
       'When on, tapping a task card completes it; when off, only swiping does',
   '强提醒震动频率': 'Strong reminder vibration pattern',
+  '像素': 'Pixel',
 };

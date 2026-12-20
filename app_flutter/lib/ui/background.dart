@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/app_theme_style.dart';
 import '../data/appearance_sync.dart';
 import '../data/license.dart';
 import '../data/platform_caps.dart';
@@ -39,7 +40,8 @@ class AppBackground extends ChangeNotifier {
   bool get enabled => (_path ?? '').isNotEmpty;
 
   /// 背景自定义现在能不能用（和外观自定义同一道闸门）。
-  bool get customizationAllowed => LicenseStore.instance.policy.appearanceAllowed;
+  bool get customizationAllowed =>
+      LicenseStore.instance.policy.appearanceAllowed;
 
   /// 界面实际该不该画背景图。
   ///
@@ -63,7 +65,6 @@ class AppBackground extends ChangeNotifier {
   /// 生效值：降级后回到默认模糊 8，存储的 [_blur] 不变。
   double get effectiveBlur => customizationAllowed ? _blur : 8;
 
-
   /// 卡片/弹窗那层的模糊：跟背景同步，单独开一个入口会让人困惑。
   double get cardBlur => _blur;
 
@@ -80,7 +81,8 @@ class AppBackground extends ChangeNotifier {
   double get largeOpacity => _largeOpacity;
 
   /// 生效值：降级后回到默认 0.80。
-  double get effectiveLargeOpacity => customizationAllowed ? _largeOpacity : 0.80;
+  double get effectiveLargeOpacity =>
+      customizationAllowed ? _largeOpacity : 0.80;
 
   /// 背景图的平均亮度（0 暗 – 1 亮）。用来决定压暗多少：
   /// 亮图压得多一点，暗图少一点，文字在任何照片上都读得清。
@@ -118,11 +120,11 @@ class AppBackground extends ChangeNotifier {
       }
       final blurRaw = await PrefsBackend.read(_blurKey);
       _blur = (double.tryParse(blurRaw ?? '') ?? _blur).clamp(0.0, 24.0);
-    AppBackgroundSync.blur = _blur;
+      AppBackgroundSync.blur = _blur;
       await _measureLuminance();
       final alphaRaw = await PrefsBackend.read(_cardOpacityKey);
       AppBackgroundSync.cardAlpha = _cardOpacity;
-    _cardOpacity =
+      _cardOpacity =
           (double.tryParse(alphaRaw ?? '') ?? _cardOpacity).clamp(0.10, 0.80);
     } on Object {
       // 读不到就当没有背景。
@@ -130,15 +132,16 @@ class AppBackground extends ChangeNotifier {
     notifyListeners();
   }
 
-
   /// 把图片缩成 1×1 读一个像素，就知道整体亮不亮——比逐像素扫快得多。
   Future<void> _measureLuminance() async {
     final bytes = await backgroundReadBytes(_path ?? '');
     if (bytes == null) return;
     try {
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1, targetHeight: 1);
+      final codec = await ui.instantiateImageCodec(bytes,
+          targetWidth: 1, targetHeight: 1);
       final frame = await codec.getNextFrame();
-      final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final data =
+          await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (data == null) return;
       final r = data.getUint8(0) / 255;
       final g = data.getUint8(1) / 255;
@@ -182,7 +185,8 @@ class AppBackground extends ChangeNotifier {
     return true;
   }
 
-  Future<void> setTransform({required double scale, required Offset offset}) async {
+  Future<void> setTransform(
+      {required double scale, required Offset offset}) async {
     _scale = scale.clamp(1.0, 4.0);
     _offset = offset;
     await _saveTransform();
@@ -211,14 +215,16 @@ class AppBackground extends ChangeNotifier {
     _largeOpacity = value.clamp(0.50, 0.90);
     AppColors.glassLargeAlpha = _largeOpacity;
     AppBackgroundSync.largeAlpha = _largeOpacity;
-    await PrefsBackend.write(_largeOpacityKey, _largeOpacity.toStringAsFixed(2));
+    await PrefsBackend.write(
+        _largeOpacityKey, _largeOpacity.toStringAsFixed(2));
     notifyListeners();
   }
 
   /// 授权变化后让背景层重画：生效值可能从「用户那张」变成「默认没有背景」。
   void refresh() => notifyListeners();
 
-  Future<void> clear() async {    _path = null;
+  Future<void> clear() async {
+    _path = null;
     _scale = 1;
     _offset = Offset.zero;
     await PrefsBackend.write(_pathKey, '');
@@ -236,6 +242,31 @@ class AppBackground extends ChangeNotifier {
 /// 铺满整屏的背景层：图片 + 模糊 + 压暗。
 ///
 /// 放在 `Scaffold` 的 body 下面（Stack 底层），页面本身保留半透明底色，
+/// 像素主题的底层点阵/棋盘纹：只画在页面空白处，卡片和文字盖在上面。
+class _PixelPatternPainter extends CustomPainter {
+  const _PixelPatternPainter({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = (dark ? Colors.white : Colors.black).withValues(alpha: 0.055);
+    final paint = Paint()..color = ink;
+    const cell = 16.0;
+    for (double y = 0; y < size.height; y += cell) {
+      for (double x = 0; x < size.width; x += cell) {
+        if (((x / cell).round() + (y / cell).round()).isEven) {
+          canvas.drawRect(Rect.fromLTWH(x, y, 1.5, 1.5), paint);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelPatternPainter oldDelegate) =>
+      oldDelegate.dark != dark;
+}
+
 /// 这样卡片能透出背景，读起来又不会花。
 class BackgroundLayer extends StatelessWidget {
   const BackgroundLayer({super.key, this.child});
@@ -256,6 +287,22 @@ class BackgroundLayer extends StatelessWidget {
         if (!enabled) {
           AppColors.glassCardAlpha = 0.80;
           AppColors.glassLargeAlpha = 0.80;
+          if (AppColors.themeStyle == AppThemeStyle.pixel) {
+            return ColoredBox(
+              color: AppColors.page,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: CustomPaint(
+                      painter: _PixelPatternPainter(dark: AppColors.isDark),
+                    ),
+                  ),
+                  if (child != null) child!,
+                ],
+              ),
+            );
+          }
           return ColoredBox(color: AppColors.page, child: child);
         }
         final size = MediaQuery.sizeOf(context);
@@ -311,8 +358,8 @@ class BackgroundLayer extends StatelessWidget {
             // 两种主题用同一个公式：0.30 + 0.32 × 亮度。
             // 之前浅色用了 0.52 起，白纱太重，整屏发白、看不到照片。
             ColoredBox(
-              color: (AppColors.isDark ? Colors.black : Colors.white)
-                  .withValues(
+              color:
+                  (AppColors.isDark ? Colors.black : Colors.white).withValues(
                 alpha: AppColors.isDark
                     ? (0.30 + 0.32 * bg.imageLuminance).clamp(0.30, 0.50)
                     // 浅色再压轻一档：白纱一重整屏就发白，照片完全看不出。
@@ -326,7 +373,6 @@ class BackgroundLayer extends StatelessWidget {
     );
   }
 }
-
 
 /// 一块「磨砂玻璃」：圆角裁剪 + 卡片模糊 + 半透明底色。
 ///
@@ -445,10 +491,12 @@ class GlassSurface extends StatelessWidget {
     //    后面的清单卡片透出来叠成重影——用户要的是「加遮布」。
     final useBlur = frost ? true : bg.effectiveEnabled;
     if (!useBlur) {
-      return SizedBox(height: height, child: ClipRRect(
-        borderRadius: shape,
-        child: inner,
-      ));
+      return SizedBox(
+          height: height,
+          child: ClipRRect(
+            borderRadius: shape,
+            child: inner,
+          ));
     }
 
     return SizedBox(
@@ -601,10 +649,8 @@ class BottomScrollEdge extends StatelessWidget {
   /// smootherstep：6u⁵−15u⁴+10u³。
   ///
   /// 两端的一阶、二阶导都是 0，所以用它做插值不会在起点或终点留一道痕。
-  static double _smootherstep(double u) =>
-      u * u * u * (u * (u * 6 - 15) + 10);
+  static double _smootherstep(double u) => u * u * u * (u * (u * 6 - 15) + 10);
 }
-
 
 /// 调整背景：拖动挪位置、双指/滑杆缩放、底部调模糊。
 class BackgroundEditorPage extends StatefulWidget {
@@ -668,7 +714,8 @@ class _BackgroundEditorPageState extends State<BackgroundEditorPage> {
                   onScaleUpdate: (details) {
                     setState(() {
                       _scale = (_startScale * details.scale).clamp(1.0, 4.0);
-                      _offset = _startOffset + (details.localFocalPoint - _startFocal);
+                      _offset = _startOffset +
+                          (details.localFocalPoint - _startFocal);
                       _clampOffset(size);
                     });
                   },

@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -226,6 +227,9 @@ class QuickButtonService : Service() {
     private var closeView: View? = null
     private var closeParams: WindowManager.LayoutParams? = null
     private var closeHot = false
+    private var dragFramePosted = false
+    private var dragTargetX = 0
+    private var dragTargetY = 0
     private var sectionOverdue = JSONArray()
     private var sectionFocus = JSONArray()
     private var sectionNext = JSONArray()
@@ -234,6 +238,21 @@ class QuickButtonService : Service() {
     private var flashAnimator: ValueAnimator? = null
     private val acknowledgedFlash = mutableSetOf<String>()
     private val main = Handler(Looper.getMainLooper())
+    private val dragFrameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            dragFramePosted = false
+            val view = buttonView ?: return
+            val params = buttonParams ?: return
+            if (!dragging) return
+            params.x = dragTargetX
+            params.y = dragTargetY
+            clampDrag(params)
+            dragTargetX = params.x
+            dragTargetY = params.y
+            runCatching { windowManager.updateViewLayout(view, params) }
+            updateCloseTarget(params)
+        }
+    }
     private val ticker = object : Runnable {
         override fun run() {
             if (payload.length() == 0) return
@@ -325,6 +344,7 @@ class QuickButtonService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(ticker)
         main.removeCallbacks(flashTicker)
+        Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         main.removeCallbacksAndMessages(null)
         stopFlashAnimation()
         snapAnimator?.cancel()
@@ -443,9 +463,10 @@ class QuickButtonService : Service() {
     private fun startFlashAnimation() {
         if (flashAnimator?.isRunning == true) return
         val view = buttonView ?: return
-        flashAnimator = ValueAnimator.ofFloat(1f, 0.35f, 1f).apply {
-            duration = 1800
+        flashAnimator = ValueAnimator.ofFloat(1f, 0.45f).apply {
+            duration = 900
             repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { view.alpha = it.animatedValue as Float }
             start()
@@ -502,6 +523,7 @@ class QuickButtonService : Service() {
             windowManager.addView(view, params)
             buttonView = view
             buttonParams = params
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             view.setOnTouchListener(buttonTouch())
             view.alpha = 0f
             view.scaleX = 0.82f
@@ -635,6 +657,8 @@ class QuickButtonService : Service() {
                     downRawY = event.rawY
                     startX = params.x
                     startY = params.y
+                    dragTargetX = params.x
+                    dragTargetY = params.y
                     dragging = false
                     true
                 }
@@ -656,27 +680,33 @@ class QuickButtonService : Service() {
                         // 形态变化后以当前位置为新的拖动起点，避免手指一动就跳。
                         startX = params.x
                         startY = params.y
+                        dragTargetX = params.x
+                        dragTargetY = params.y
                         downRawX = event.rawX
                         downRawY = event.rawY
                     }
                     if (dragging) {
-                        params.x = startX + (event.rawX - downRawX).toInt()
-                        params.y = startY + (event.rawY - downRawY).toInt()
-                        // 拖动时球比便签宽，按当前的球宽算边界。
-                        if (params.width != buttonWidth(false)) {
-                            params.width = buttonWidth(false)
-                            params.height = buttonHeight(false)
-                            view.background = buttonBackground(note = false)
+                        // 合并到下一帧再移动悬浮窗：手指事件比刷新快时不会一抖一抖。
+                        dragTargetX = startX + (event.rawX - downRawX).toInt()
+                        dragTargetY = startY + (event.rawY - downRawY).toInt()
+                        if (!dragFramePosted) {
+                            dragFramePosted = true
+                            Choreographer.getInstance().postFrameCallback(dragFrameCallback)
                         }
-                        clampDrag(params)
-                        runCatching { windowManager.updateViewLayout(view, params) }
-                        updateCloseTarget(params)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {
                         dragging = false
+                        if (dragFramePosted) {
+                            dragFramePosted = false
+                            Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
+                            params.x = dragTargetX
+                            params.y = dragTargetY
+                            clampDrag(params)
+                            runCatching { windowManager.updateViewLayout(view, params) }
+                        }
                         val close = event.actionMasked == MotionEvent.ACTION_UP && inCloseZone(params)
                         hideCloseTarget()
                         if (close) {
@@ -751,11 +781,10 @@ class QuickButtonService : Service() {
         closeHot = hot
         view.background = closeTargetBackground(hot)
         view.alpha = if (hot) 1f else 0.62f
-        view.animate()
-            .scaleX(if (hot) 1.16f else 1f)
-            .scaleY(if (hot) 1.16f else 1f)
-            .setDuration(120)
-            .start()
+        // 不再放大到窗口外；窗口大小就是红圈边界，放大时边缘会被裁掉。
+        view.animate().cancel()
+        view.scaleX = 1f
+        view.scaleY = 1f
     }
 
     private fun hideCloseTarget() {
@@ -879,6 +908,12 @@ class QuickButtonService : Service() {
     private fun sheetHeightMax(): Int {
         val h = resources.displayMetrics.heightPixels
         return (h - statusTopInset() - dp(8)).coerceAtLeast(h / 2)
+    }
+
+    private fun themedTitleTypeface(): Typeface = when {
+        popupTheme?.optBoolean("pixel", false) == true -> Typeface.MONOSPACE
+        popupTheme?.optBoolean("serif", false) == true -> Typeface.SERIF
+        else -> Typeface.DEFAULT
     }
 
     private fun themeColor(key: String, fallback: Int): Int {
@@ -1299,10 +1334,7 @@ class QuickButtonService : Service() {
             this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(color)
-            setTypeface(
-                if (popupTheme?.optBoolean("serif", false) == true) Typeface.SERIF else typeface,
-                Typeface.BOLD,
-            )
+            setTypeface(themedTitleTypeface(), Typeface.BOLD)
             includeFontPadding = false
         }
         row.addView(
@@ -1409,10 +1441,7 @@ class QuickButtonService : Service() {
                 text = row.optString("title")
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, titleSize)
                 setTextColor(ink)
-                setTypeface(
-                    if (popupTheme?.optBoolean("serif", false) == true) Typeface.SERIF else typeface,
-                    Typeface.BOLD,
-                )
+                setTypeface(themedTitleTypeface(), Typeface.BOLD)
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 includeFontPadding = false
@@ -1503,8 +1532,8 @@ class QuickButtonService : Service() {
 
     private fun flashCard(card: View) {
         card.post {
-            val pulse = ValueAnimator.ofFloat(1f, 0.3f, 1f, 0.3f, 1f)
-            pulse.duration = 1400
+            val pulse = ValueAnimator.ofFloat(1f, 0.3f, 1f, 0.3f, 1f, 0.3f, 1f)
+            pulse.duration = 1800
             pulse.interpolator = AccelerateDecelerateInterpolator()
             pulse.addUpdateListener { card.alpha = it.animatedValue as Float }
             pulse.start()

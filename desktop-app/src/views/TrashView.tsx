@@ -1,6 +1,7 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useT } from '../i18n/useT';
+import { askConfirm } from '../state/confirm';
 import { appStore, useApp } from '../state/store';
 import { Button, EmptyState } from '../components/primitives';
 
@@ -38,7 +39,19 @@ export function TrashView() {
         <header className="section__head">{t('trash.title')}</header>
         {(
           rows.length > 0 ? (
-            <Button variant="text" onClick={() => void appStore.purgeTrash()}>
+            <Button
+              variant="text"
+              onClick={() => {
+                void askConfirm({
+                  title: t('trash.purge_all'),
+                  message: t('trash.purge_confirm'),
+                  confirmLabel: t('trash.purge_all'),
+                  danger: true,
+                }).then((ok) => {
+                  if (ok) void appStore.purgeTrash();
+                });
+              }}
+            >
               <Trash2 size={15} />
               {t('trash.purge_all')}
             </Button>

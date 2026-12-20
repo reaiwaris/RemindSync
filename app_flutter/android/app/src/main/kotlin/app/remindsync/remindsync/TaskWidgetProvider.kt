@@ -167,7 +167,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             // 4×2 的底色和圆角都在 root 上；1×4 保持原来的小卡。
             if (unified) {
                 views.setInt(
-                    R.id.widget_root,
+                    R.id.widget_bg_view,
                     "setBackgroundResource",
                     widgetRootBgRes(context, style),
                 )

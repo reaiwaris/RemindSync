@@ -32,6 +32,7 @@ import { TaskEditor } from './components/TaskEditor';
 import { QuickAdd } from './components/QuickAdd';
 import { SpotlightTour } from './components/SpotlightTour';
 import { IconButton, Modal, SyncIndicator, Toasts } from './components/primitives';
+import { ConfirmHost } from './components/ConfirmHost';
 import { formatDate } from './core/time';
 import { notificationPermission, notificationSupported, registerServiceWorker } from './core/reminders';
 import { desktopAvailable, onDesktopCommand, reportDesktopStartup } from './desktop';
@@ -349,7 +350,7 @@ export function App() {
               <div className="topbar__sub">{formatDate(Date.now(), locale, 'full')}</div>
             </div>
             <div className="topbar__spacer" />
-            <div className="row" style={{ gap: 'var(--space-1)' }}>
+            <div className="row" style={{ gap: 'var(--space-3)' }}>
               {/* Theme and language live in Settings on a phone — two more icons in
                   the bar only add noise there. */}
               <span className="desktop-only">
@@ -482,6 +483,7 @@ export function App() {
         </Modal>
       ) : null}
       <Toasts />
+      <ConfirmHost />
       {/* 首次进入主界面的聚光灯引导；看过之后自己隐藏，可从设置重新打开。 */}
       <SpotlightTour />
     </>

@@ -4,7 +4,7 @@
 /// ——页面底色、卡片底色 / 描边 / 圆角 / 阴影、文字颜色与字体、分割线、底栏、
 /// 输入框、弹窗和强调色。深浅两种模式在每一套风格里都要能正常工作。
 ///
-/// 只存一个英文 id（`classic` / `retro` / `paper` / `minimal`），跨语言稳定；
+/// 只存一个英文 id（`classic` / `retro` / `paper` / `pixel`），跨语言稳定；
 /// 读不到或值损坏时回落到「默认」，用户的界面不会因为一个坏值而变得认不出来。
 library;
 
@@ -25,8 +25,8 @@ enum AppThemeStyle {
   /// 近白纸色、墨黑、极细线、无阴影、常规字重标题。
   paper,
 
-  /// 纯白 / 细线、极小圆角、无阴影、高对比、正文小一号。
-  minimal,
+  /// 像素 / 方块：直角、粗描边、硬阴影、点阵底纹和等宽标题。
+  pixel,
 }
 
 /// 出厂默认风格。
@@ -44,7 +44,7 @@ String themeStyleLabel(AppThemeStyle style) => switch (style) {
       AppThemeStyle.classic => tr('默认'),
       AppThemeStyle.retro => tr('复古'),
       AppThemeStyle.paper => tr('纸张'),
-      AppThemeStyle.minimal => tr('简洁'),
+      AppThemeStyle.pixel => tr('像素'),
     };
 
 /// 主题卡上那张小预览用到的几个颜色。
@@ -124,20 +124,20 @@ AppThemePreview themeStylePreview(
               border: Color(0xFFE3DDD0),
               accent: Color(0xFFE5484D),
             );
-    case AppThemeStyle.minimal:
+    case AppThemeStyle.pixel:
       return dark
           ? const AppThemePreview(
-              page: Color(0xFF000000),
-              card: Color(0xFF141414),
-              ink: Color(0xFFFFFFFF),
-              border: Color(0xFF262626),
+              page: Color(0xFF0C0C0B),
+              card: Color(0xFF151514),
+              ink: Color(0xFFF5F5ED),
+              border: Color(0xFF4A4A44),
               accent: Color(0xFFE5484D),
             )
           : const AppThemePreview(
-              page: Color(0xFFFFFFFF),
-              card: Color(0xFFF5F5F5),
-              ink: Color(0xFF000000),
-              border: Color(0xFFE5E5E5),
+              page: Color(0xFFF2F2E9),
+              card: Color(0xFFF4F4EB),
+              ink: Color(0xFF121212),
+              border: Color(0xFFC9C9BB),
               accent: Color(0xFFE5484D),
             );
   }
@@ -161,6 +161,7 @@ class AppThemeStylePreference {
   static AppThemeStyle fromId(String? id) {
     for (final style in AppThemeStyle.values) {
       if (style.name == id) return style;
+      if (style == AppThemeStyle.pixel && id == 'minimal') return style;
     }
     return defaultAppThemeStyle;
   }

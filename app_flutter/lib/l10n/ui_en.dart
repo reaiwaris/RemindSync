@@ -404,4 +404,5 @@ const Map<String, String> uiEn = {
       'Lives at the screen edge: tap for Overdue and Next; drag and it snaps to the left/right edge; drag into the bottom 1/8 to close.',
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'When on, the button background uses the priority color of the soonest task due within the next two hours; it stays black when there is none.',
+  '像素': 'Pixel',
 };

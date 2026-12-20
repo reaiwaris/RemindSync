@@ -686,7 +686,7 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                 boxShadow: AppColors.cardShadow,
               ),
               foregroundDecoration: AppColors.themeStyle ==
-                      AppThemeStyle.minimal
+                      AppThemeStyle.pixel
                   ? BoxDecoration(
                       border: Border(
                         bottom: BorderSide(

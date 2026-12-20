@@ -167,13 +167,13 @@ void main() {
     final classic = decorationFor(AppThemeStyle.classic);
     final retro = decorationFor(AppThemeStyle.retro);
     final paper = decorationFor(AppThemeStyle.paper);
-    final minimal = decorationFor(AppThemeStyle.minimal);
+    final pixel = decorationFor(AppThemeStyle.pixel);
 
     expect(classic.borderRadius, BorderRadius.circular(7));
     expect(retro.borderRadius, BorderRadius.circular(3));
     expect(retro.boxShadow, isNotEmpty);
     expect(paper.shape, BoxShape.circle);
-    expect(minimal.borderRadius, BorderRadius.circular(2));
+    expect(pixel.borderRadius, BorderRadius.circular(0));
     expect(classic.border, isNot(paper.border));
   });
 }

@@ -37,6 +37,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useT } from '../i18n/useT';
+import { askConfirm } from '../state/confirm';
 import { appStore, useApp } from '../state/store';
 import { Button, Field, Modal, Picker, Segmented, Switch } from '../components/primitives';
 import { restartSpotlightTour } from '../components/SpotlightTour';
@@ -721,7 +722,14 @@ export function SettingsView() {
                 variant="danger"
                 small
                 onClick={() => {
-                  if (window.confirm(t('settings.wipe_confirm'))) void appStore.wipeLocal();
+                  void askConfirm({
+                    title: t('settings.wipe'),
+                    message: t('settings.wipe_confirm'),
+                    confirmLabel: t('settings.wipe'),
+                    danger: true,
+                  }).then((ok) => {
+                    if (ok) void appStore.wipeLocal();
+                  });
                 }}
               >
                 {t('settings.wipe')}
@@ -1266,7 +1274,13 @@ function SyncSection() {
                 small
                 variant="text"
                 onClick={() => {
-                  if (window.confirm(t('sync.reset_confirm'))) void appStore.resetSync();
+                  void askConfirm({
+                    title: t('sync.reset'),
+                    message: t('sync.reset_confirm'),
+                    confirmLabel: t('common.reset'),
+                  }).then((ok) => {
+                    if (ok) void appStore.resetSync();
+                  });
                 }}
               >
                 {t('sync.reset')}
@@ -1715,7 +1729,14 @@ function LicenseSection() {
                 small
                 variant="danger"
                 onClick={() => {
-                  if (window.confirm(t('license.deactivate_confirm'))) void appStore.deactivateLicense();
+                  void askConfirm({
+                    title: t('license.deactivate'),
+                    message: t('license.deactivate_confirm'),
+                    confirmLabel: t('license.deactivate'),
+                    danger: true,
+                  }).then((ok) => {
+                    if (ok) void appStore.deactivateLicense();
+                  });
                 }}
               >
                 {t('license.deactivate')}
@@ -2451,8 +2472,13 @@ function BackupSection() {
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (!file || passphrase.length < 6) return;
-              void file.text().then((text) => {
-                if (!window.confirm(t('backup.import_confirm'))) return;
+              void file.text().then(async (text) => {
+                const ok = await askConfirm({
+                  title: t('backup.import'),
+                  message: t('backup.import_confirm'),
+                  confirmLabel: t('common.continue'),
+                });
+                if (!ok) return;
                 setBusy(true);
                 void appStore
                   .importBackup(text, passphrase)

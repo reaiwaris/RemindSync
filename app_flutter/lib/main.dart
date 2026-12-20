@@ -123,7 +123,7 @@ class _BootstrapState extends State<_Bootstrap> {
     await LicenseStore.instance.load();
     await AppBackground.instance.load();
     await PriorityColors.load();
-    // 整体视觉风格（默认 / 复古 / 纸张 / 简洁）。和圆角、颜色一样必须在建首页
+    // 整体视觉风格（默认 / 复古 / 纸张 / 像素）。和圆角、颜色一样必须在建首页
     // 之前读好，否则第一帧会用默认风格画一遍再跳成用户选的那套。
     await AppThemeStylePreference.load();
     await loadLocale();
@@ -288,7 +288,7 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     appThemeMode.value = widget.initialThemeMode;
     appThemeMode.addListener(_onThemeChanged);
     appRadius.addListener(_onRadiusChanged);
-    // 整体风格（默认 / 复古 / 纸张 / 简洁）：外观页一改，整棵树立刻换一套
+    // 整体风格（默认 / 复古 / 纸张 / 像素）：外观页一改，整棵树立刻换一套
     // 颜色、字体和圆角，不用重启。
     appThemeStyle.addListener(_onThemeStyleChanged);
     // 激活 / 退出激活之后：外观的生效值要跟着换，整棵树重画一次。

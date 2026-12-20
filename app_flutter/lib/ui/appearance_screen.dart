@@ -20,7 +20,7 @@ import 'toast_overlay.dart';
 /// 文字加滑杆，用户要上下翻很久才找得到自己那一条，而且没有一句说明告诉她
 /// 「这一条改的是什么」。
 ///
-/// 现在它是**一页**：顶部四张整体主题卡（默认 / 复古 / 纸张 / 简洁），下面按
+/// 现在它是**一页**：顶部四张整体主题卡（默认 / 复古 / 纸张 / 像素），下面按
 /// 盒子分组：
 ///
 ///  1. **外观**：底栏、背景、界面（圆角 / 密度 / 动画 / 震动反馈）、
@@ -53,7 +53,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   late bool _weekStartsOnMonday = AppPrefs.weekStartsOnMonday;
   late bool _tapToComplete = AppearanceAccess.tapToComplete;
 
-  /// 当前整体风格（默认 / 复古 / 纸张 / 简洁）。
+  /// 当前整体风格（默认 / 复古 / 纸张 / 像素）。
   late AppThemeStyle _themeStyle = AppearanceAccess.themeStyle;
 
   @override
@@ -435,25 +435,25 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final outerRadius = switch (style) {
       AppThemeStyle.retro => 5.0,
       AppThemeStyle.paper => 9.0,
-      AppThemeStyle.minimal => 3.0,
+      AppThemeStyle.pixel => 0.0,
       AppThemeStyle.classic => 8.0,
     };
     final cardRadius = switch (style) {
       AppThemeStyle.retro => 4.0,
       AppThemeStyle.paper => 12.0,
-      AppThemeStyle.minimal => 2.0,
+      AppThemeStyle.pixel => 0.0,
       AppThemeStyle.classic => 7.0,
     };
     final borderWidth = switch (style) {
       AppThemeStyle.retro => 1.8,
       AppThemeStyle.paper => 1.0,
       AppThemeStyle.classic => 1.0,
-      AppThemeStyle.minimal => 0.0,
+      AppThemeStyle.pixel => 2.0,
     };
     final glyphWeight = switch (style) {
       AppThemeStyle.retro => FontWeight.w700,
       AppThemeStyle.paper => FontWeight.w500,
-      AppThemeStyle.minimal => FontWeight.w600,
+      AppThemeStyle.pixel => FontWeight.w800,
       AppThemeStyle.classic => FontWeight.w800,
     };
     return Semantics(
@@ -496,7 +496,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                           ? Border.all(
                               color: palette.border, width: borderWidth)
                           : null,
-                      boxShadow: style == AppThemeStyle.retro
+                      boxShadow: style == AppThemeStyle.retro ||
+                              style == AppThemeStyle.pixel
                           ? [
                               BoxShadow(
                                 color: palette.ink.withValues(alpha: 0.35),
@@ -536,10 +537,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                                   fontSize: 13.5,
                                   height: 1.05,
                                   fontWeight: glyphWeight,
-                                  fontFamily: style == AppThemeStyle.retro ||
-                                          style == AppThemeStyle.paper
-                                      ? 'serif'
-                                      : null,
+                                  fontFamily: switch (style) {
+                                    AppThemeStyle.retro ||
+                                    AppThemeStyle.paper =>
+                                      'serif',
+                                    AppThemeStyle.pixel => 'monospace',
+                                    AppThemeStyle.classic => null,
+                                  },
                                   color: palette.ink,
                                 ),
                               ),

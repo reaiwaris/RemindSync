@@ -48,23 +48,27 @@ class TaskGroupHeader extends StatelessWidget {
     // 逾期是状态，不是分类：给它一点颜色，用户一眼就知道这段要赶紧处理。
     final overdue = group.label == tr('逾期');
     final style = AppColors.themeStyle;
-    final serif = style == AppThemeStyle.retro || style == AppThemeStyle.paper;
+    final family = switch (style) {
+      AppThemeStyle.retro || AppThemeStyle.paper => 'serif',
+      AppThemeStyle.pixel => 'monospace',
+      AppThemeStyle.classic => null,
+    };
     final labelStyle = TextStyle(
       fontSize: switch (style) {
         AppThemeStyle.retro => 15,
         AppThemeStyle.paper => 15,
-        AppThemeStyle.minimal => 12,
+        AppThemeStyle.pixel => 12,
         AppThemeStyle.classic => 14,
       },
       fontWeight: switch (style) {
         AppThemeStyle.paper => FontWeight.w500,
-        AppThemeStyle.minimal => FontWeight.w700,
+        AppThemeStyle.pixel => FontWeight.w700,
         _ => FontWeight.w700,
       },
-      fontFamily: serif ? 'serif' : null,
+      fontFamily: family,
       height: 1.2,
       letterSpacing: switch (style) {
-        AppThemeStyle.minimal => 1.1,
+        AppThemeStyle.pixel => 1.1,
         AppThemeStyle.retro => 0.5,
         AppThemeStyle.paper => 0.2,
         AppThemeStyle.classic => 0.2,
@@ -76,10 +80,10 @@ class TaskGroupHeader extends StatelessWidget {
               : AppColors.ink),
     );
     final rangeStyle = TextStyle(
-      fontSize: style == AppThemeStyle.minimal ? 11 : 12,
+      fontSize: style == AppThemeStyle.pixel ? 11 : 12,
       fontWeight:
           style == AppThemeStyle.retro ? FontWeight.w600 : FontWeight.w500,
-      fontFamily: serif ? 'serif' : null,
+      fontFamily: family,
       fontStyle:
           style == AppThemeStyle.paper ? FontStyle.italic : FontStyle.normal,
       color: AppColors.inkTertiary,
@@ -121,7 +125,7 @@ class TaskGroupHeader extends StatelessWidget {
           height: 1,
           color: AppColors.surfaceBorder,
         ),
-      AppThemeStyle.classic || AppThemeStyle.minimal => null,
+      AppThemeStyle.classic || AppThemeStyle.pixel => null,
     };
 
     return Padding(
@@ -152,9 +156,9 @@ class TaskGroupHeader extends StatelessWidget {
   Widget _countPill(int count) {
     final style = AppColors.themeStyle;
     final outlined =
-        style == AppThemeStyle.paper || style == AppThemeStyle.minimal;
+        style == AppThemeStyle.paper || style == AppThemeStyle.pixel;
     final radius = switch (style) {
-      AppThemeStyle.retro || AppThemeStyle.minimal => 2.0,
+      AppThemeStyle.retro || AppThemeStyle.pixel => 2.0,
       AppThemeStyle.paper || AppThemeStyle.classic => 999.0,
     };
     return Container(
@@ -166,7 +170,7 @@ class TaskGroupHeader extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: outlined
             ? Border.all(
-                color: style == AppThemeStyle.minimal
+                color: style == AppThemeStyle.pixel
                     ? AppColors.inkTertiary.withValues(alpha: 0.65)
                     : AppColors.surfaceBorder,
                 width: 1,
@@ -176,7 +180,7 @@ class TaskGroupHeader extends StatelessWidget {
       child: Text(
         '$count',
         style: TextStyle(
-          fontSize: style == AppThemeStyle.minimal ? 10 : 11,
+          fontSize: style == AppThemeStyle.pixel ? 10 : 11,
           fontWeight: FontWeight.w700,
           height: 1.3,
           color: AppColors.inkMeta,

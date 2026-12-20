@@ -112,8 +112,8 @@ class AppColors {
           _pick(const Color(0xFFFCF4E4), const Color(0xFF2B2016)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFFFFDF8), const Color(0xFF201C16)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFF5F5F5), const Color(0xFF141414)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFF4F4EB), const Color(0xFF151514)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFF7F7F5), const Color(0xFF17171A)),
       };
@@ -123,8 +123,8 @@ class AppColors {
           _pick(const Color(0xFFFCF4E4), const Color(0xFF2B2016)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFFFFDF8), const Color(0xFF201C16)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF121212)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFFFFFFF), const Color(0xFF1D1D1B)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF1E1E22)),
       };
@@ -134,8 +134,8 @@ class AppColors {
           _pick(const Color(0xFFEFE1CB), const Color(0xFF261C13)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFF1ECE1), const Color(0xFF1B1712)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFF0F0F0), const Color(0xFF0D0D0D)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFECECE2), const Color(0xFF10100F)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFEDEDED), const Color(0xFF141417)),
       };
@@ -145,8 +145,8 @@ class AppColors {
           _pick(const Color(0xFFEADBC2), const Color(0xFF3A2C1F)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFF0EBE1), const Color(0xFF28231C)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFECECE2), const Color(0xFF232321)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFDEDEDE), const Color(0xFF141417)),
       };
@@ -156,8 +156,8 @@ class AppColors {
           _pick(const Color(0xFFEADBC2), const Color(0xFF3A2C1F)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFF0EBE1), const Color(0xFF28231C)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFF2F2F2), const Color(0xFF1A1A1A)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFE6E6DA), const Color(0xFF262622)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFE4E4E4), const Color(0xFF2A2A30)),
       };
@@ -169,8 +169,8 @@ class AppColors {
           _pick(const Color(0xFF33261A), const Color(0xFFF0E2CC)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFF24211C), const Color(0xFFF2EEE6)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFF000000), const Color(0xFFFFFFFF)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFF121212), const Color(0xFFF5F5ED)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFF0A0A0A), const Color(0xFFF2F2F2)),
       };
@@ -181,8 +181,8 @@ class AppColors {
           _pick(const Color(0xFF6A5641), const Color(0xFFCFBC9F)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFF5E574B), const Color(0xFFBCB4A5)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFF4D4D4D), const Color(0xFFB3B3B3)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFF4C4C45), const Color(0xFFC7C7B9)),
         AppThemeStyle.classic => glassEnabled
             ? _pick(const Color(0xFF5E5E5E), const Color(0xFFC9C9C9))
             : _pick(const Color(0xFF8A8A8A), const Color(0xFFA6A6A6)),
@@ -193,8 +193,8 @@ class AppColors {
           _pick(const Color(0xFF94816A), const Color(0xFFB29C7E)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFF9C9589), const Color(0xFF7E7668)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFF737373), const Color(0xFF8A8A8A)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFF88887B), const Color(0xFF8E8E80)),
         AppThemeStyle.classic => glassEnabled
             ? _pick(const Color(0xFF7A7A7A), const Color(0xFFAFAFAF))
             : _pick(const Color(0xFFB0B0B0), const Color(0xFF6E6E6E)),
@@ -269,8 +269,8 @@ class AppColors {
           _pick(const Color(0xFFAC9472), const Color(0xFF6A543C)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFE3DDD0), const Color(0xFF352F26)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFE5E5E5), const Color(0xFF262626)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFC9C9BB), const Color(0xFF4A4A44)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFEDEDEA), const Color(0xFF2A2A2E)),
       };
@@ -278,28 +278,28 @@ class AppColors {
   /// 是否仍是出厂默认风格（默认风格不加额外的卡片外框，保持原来的扁平样）。
   static bool get isClassicStyle => _style == AppThemeStyle.classic;
 
-  /// 卡片描边宽度：复古 1.5，纸张 1，简洁 0（无描边、只靠表面灰分家）。
+  /// 卡片描边宽度：复古/像素 2，纸张/默认 1。
   static double get cardBorderWidth => switch (_style) {
         AppThemeStyle.retro => 2.0,
         AppThemeStyle.paper => 1.0,
         AppThemeStyle.classic => 1.0,
-        AppThemeStyle.minimal => 0.0,
+        AppThemeStyle.pixel => 2.0,
       };
 
-  /// 任务卡的上下内边距：复古/纸张舒展，简洁更紧凑。
+  /// 任务卡的上下内边距：复古/纸张舒展，像素/默认更紧凑。
   static double get taskCardVerticalPadding => switch (_style) {
         AppThemeStyle.retro => 12,
         AppThemeStyle.paper => 12,
-        AppThemeStyle.minimal => 8,
+        AppThemeStyle.pixel => 10,
         AppThemeStyle.classic => 10,
       };
 
-  /// 卡片画不画那圈描边：简洁主题不画（无装饰）。
-  static bool get showCardBorder => _style != AppThemeStyle.minimal;
+  /// 卡片画不画那圈描边。
+  static bool get showCardBorder => true;
 
-  /// 卡片外框的阴影：只有复古有（硬阴影，offset 2,2，无模糊）。
+  /// 卡片外框的阴影：复古/像素是硬阴影，纸张是软阴影。
   ///
-  /// 纸张 / 简洁都明确「无阴影」；默认保持原来的无阴影扁平。
+  /// 默认保持原来的无阴影扁平。
   static List<BoxShadow> get cardShadow {
     switch (_style) {
       case AppThemeStyle.retro:
@@ -334,8 +334,23 @@ class AppColors {
                   blurRadius: 6,
                 ),
               ];
+      case AppThemeStyle.pixel:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0xAA000000),
+                  offset: Offset(3, 3),
+                  blurRadius: 0,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x33121212),
+                  offset: Offset(3, 3),
+                  blurRadius: 0,
+                ),
+              ];
       case AppThemeStyle.classic:
-      case AppThemeStyle.minimal:
         return const <BoxShadow>[];
     }
   }
@@ -351,8 +366,8 @@ class AppColors {
           _pick(const Color(0xFF8E7450), const Color(0xFF6B543B)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFDAD4C7), const Color(0xFF36312A)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFD9D9D9), const Color(0xFF303030)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFB9B9AA), const Color(0xFF56564E)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFDDDCD7), const Color(0xFF3A3A40)),
       };
@@ -380,8 +395,23 @@ class AppColors {
                 ),
               ];
       case AppThemeStyle.paper:
-      case AppThemeStyle.minimal:
         return const <BoxShadow>[];
+      case AppThemeStyle.pixel:
+        return _dark
+            ? const [
+                BoxShadow(
+                  color: Color(0xAA000000),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x26121212),
+                  offset: Offset(2, 2),
+                  blurRadius: 0,
+                ),
+              ];
       case AppThemeStyle.classic:
         return _dark
             ? const [
@@ -406,8 +436,8 @@ class AppColors {
           _pick(const Color(0xFF8C7860), const Color(0xFFAA9479)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFF8E877B), const Color(0xFF948B7C)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFF666666), const Color(0xFF999999)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFF6E6E63), const Color(0xFFA0A093)),
         AppThemeStyle.classic => glassEnabled
             ? _pick(const Color(0xFF6A6A66), const Color(0xFFB4B4B8))
             : _pick(const Color(0xFF9A9A94), const Color(0xFF8E8E93)),
@@ -428,8 +458,8 @@ class AppColors {
           _pick(const Color(0xFFDCCBB1), const Color(0xFF463723)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFE9E3D7), const Color(0xFF2B261F)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFE5E5E5), const Color(0xFF1F1F1F)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFD2D2C4), const Color(0xFF2F2F2B)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFE8E8E8), const Color(0xFF2C2C30)),
       };
@@ -443,8 +473,8 @@ class AppColors {
           _pick(const Color(0xFFEADBC0), const Color(0xFF3A2C1E)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFEFE9DD), const Color(0xFF27231C)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFF0F0F0), const Color(0xFF222222)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFE8E8DA), const Color(0xFF2E2E29)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFEDEDED), const Color(0xFF32323A)),
       };
@@ -456,14 +486,15 @@ class AppColors {
           _pick(const Color(0xFFF2E7D4), const Color(0xFF1E1711)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFF8F4EA), const Color(0xFF171410)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFF2F2E9), const Color(0xFF0C0C0B)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFFFFFFF), const Color(0xFF0A0A0A)),
       };
 
   /// 主界面的画布：开了自定义背景就透明，让背景图透上来。
-  static Color get canvas => glassEnabled ? Colors.transparent : page;
+  static Color get canvas =>
+      glassEnabled || _style == AppThemeStyle.pixel ? Colors.transparent : page;
 
   /// 压在 [ink] 色块上的文字颜色（选中态胶囊）。
   static Color get onInk => switch (_style) {
@@ -471,8 +502,8 @@ class AppColors {
           _pick(const Color(0xFFFCF4E4), const Color(0xFF1E1711)),
         AppThemeStyle.paper =>
           _pick(const Color(0xFFFFFDF8), const Color(0xFF14110D)),
-        AppThemeStyle.minimal =>
-          _pick(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        AppThemeStyle.pixel =>
+          _pick(const Color(0xFFF5F5ED), const Color(0xFF121212)),
         AppThemeStyle.classic =>
           _pick(const Color(0xFFF7F7F5), const Color(0xFF0A0A0A)),
       };
@@ -554,11 +585,14 @@ class AppColors {
 /// palette-dependent colour, so it cannot be a `const` value.
 class AppText {
   /// 复古主题的「衬线标题」：只给标题 / 分组标题用，正文仍是系统无衬线。
-  static String? get _titleFamily =>
-      AppColors.themeStyle == AppThemeStyle.retro ||
-              AppColors.themeStyle == AppThemeStyle.paper
-          ? 'serif'
-          : null;
+  static String? get _titleFamily => switch (AppColors.themeStyle) {
+        AppThemeStyle.retro || AppThemeStyle.paper => 'serif',
+        AppThemeStyle.pixel => 'monospace',
+        AppThemeStyle.classic => null,
+      };
+
+  static String? get _bodyFamily =>
+      AppColors.themeStyle == AppThemeStyle.pixel ? 'monospace' : null;
 
   /// 20dp, heavy. The header is two short lines ("清单" over the date), not a
   /// billboard: 30dp overflowed the design and the date line had to be shrunk to match.
@@ -567,7 +601,7 @@ class AppText {
         fontWeight: switch (AppColors.themeStyle) {
           AppThemeStyle.retro => FontWeight.w700,
           AppThemeStyle.paper => FontWeight.w500,
-          AppThemeStyle.minimal => FontWeight.w700,
+          AppThemeStyle.pixel => FontWeight.w700,
           AppThemeStyle.classic => FontWeight.w800,
         },
         height: 1.2,
@@ -582,7 +616,7 @@ class AppText {
         fontWeight: switch (AppColors.themeStyle) {
           AppThemeStyle.retro => FontWeight.w600,
           AppThemeStyle.paper => FontWeight.w400,
-          AppThemeStyle.minimal => FontWeight.w400,
+          AppThemeStyle.pixel => FontWeight.w400,
           AppThemeStyle.classic => FontWeight.w800,
         },
         height: 1.35,
@@ -595,7 +629,7 @@ class AppText {
         fontWeight: switch (AppColors.themeStyle) {
           AppThemeStyle.retro => FontWeight.w600,
           AppThemeStyle.paper => FontWeight.w400,
-          AppThemeStyle.minimal => FontWeight.w500,
+          AppThemeStyle.pixel => FontWeight.w500,
           AppThemeStyle.classic => FontWeight.w400,
         },
         fontFamily: _titleFamily,
@@ -609,7 +643,7 @@ class AppText {
         fontWeight: switch (AppColors.themeStyle) {
           AppThemeStyle.retro => FontWeight.w600,
           AppThemeStyle.paper => FontWeight.w500,
-          AppThemeStyle.minimal => FontWeight.w600,
+          AppThemeStyle.pixel => FontWeight.w600,
           AppThemeStyle.classic => FontWeight.w600,
         },
         height: 1.2,
@@ -618,17 +652,19 @@ class AppText {
       );
 
   static TextStyle get cardMeta => TextStyle(
-        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 12 : 13,
+        fontSize: AppColors.themeStyle == AppThemeStyle.pixel ? 12 : 13,
         fontWeight: FontWeight.w400,
         height: 1.3,
+        fontFamily: _bodyFamily,
         color: AppColors.inkMeta,
       );
 
   /// Body copy in sheets and settings: 14, with 16 for section leads.
   static TextStyle get body => TextStyle(
-        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 13 : 14,
+        fontSize: AppColors.themeStyle == AppThemeStyle.pixel ? 13 : 14,
         fontWeight: FontWeight.w400,
         height: 1.45,
+        fontFamily: _bodyFamily,
         color: AppColors.ink,
       );
 
@@ -644,8 +680,9 @@ class AppText {
 
   /// Field text inside white (raised) inputs.
   static TextStyle get field => TextStyle(
-        fontSize: AppColors.themeStyle == AppThemeStyle.minimal ? 14 : 15,
+        fontSize: AppColors.themeStyle == AppThemeStyle.pixel ? 14 : 15,
         fontWeight: FontWeight.w400,
+        fontFamily: _bodyFamily,
         color: AppColors.ink,
       );
 }
@@ -832,7 +869,7 @@ class AppRadius {
         // 复古像票根：硬边、方角；纸张更圆润；简洁接近直角。
         AppThemeStyle.retro => 4,
         AppThemeStyle.paper => 14,
-        AppThemeStyle.minimal => 2,
+        AppThemeStyle.pixel => 0,
         AppThemeStyle.classic => base,
       };
 

@@ -432,14 +432,14 @@ function EditorSheet({
 
   return inline ? (
     <>
-      <Panel title={sheetTitle} onClose={onClose} footer={footer}>
+      <Panel title={sheetTitle} onClose={onClose} footer={footer} className="sheet--editor">
         {body}
       </Panel>
       {dialog}
     </>
   ) : (
     <>
-      <Modal title={sheetTitle} onClose={onClose} footer={footer}>
+      <Modal title={sheetTitle} onClose={onClose} footer={footer} className="sheet--editor">
         {body}
       </Modal>
       {dialog}

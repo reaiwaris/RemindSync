@@ -11,6 +11,7 @@
 import { useCallback, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Cloud, Power } from 'lucide-react';
 import { useT } from '../i18n/useT';
+import { askConfirm } from '../state/confirm';
 import { appStore, useApp } from '../state/store';
 import { Button, Field, Segmented, Switch } from '../components/primitives';
 import { isRecoveryWellFormed, normalizeRecovery } from '../core/crypto';
@@ -438,9 +439,16 @@ export function UnlockView() {
                 small
                 variant="danger"
                 onClick={() => {
-                  if (!window.confirm(t('auth.reset_confirm'))) return;
-                  setResetting(true);
-                  void appStore.wipeLocal().finally(() => setResetting(false));
+                  void askConfirm({
+                    title: t('auth.reset_local'),
+                    message: t('auth.reset_confirm'),
+                    confirmLabel: t('common.continue'),
+                    danger: true,
+                  }).then((ok) => {
+                    if (!ok) return;
+                    setResetting(true);
+                    void appStore.wipeLocal().finally(() => setResetting(false));
+                  });
                 }}
               >
                 {t('auth.reset_local')}

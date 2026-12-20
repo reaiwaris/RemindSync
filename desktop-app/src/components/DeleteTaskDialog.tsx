@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
-import { Button, Modal } from './primitives';
+import { Button, Modal, Picker } from './primitives';
 import { formatMonthDay } from '../core/time';
 import type { DeleteScope } from '../core/delete';
 import type { Task } from '../core/types';
@@ -34,6 +34,7 @@ export function DeleteTaskDialog({
   const t = useT();
   const locale = useApp((s) => s.locale);
   const [busy, setBusy] = useState<DeleteScope | null>(null);
+  const [scope, setScope] = useState<DeleteScope>('thisOne');
   const day = dayAt ?? Date.now();
 
   async function run(scope: DeleteScope): Promise<void> {
@@ -48,33 +49,38 @@ export function DeleteTaskDialog({
     }
   }
 
+  const hint =
+    scope === 'thisOne'
+      ? t('task.delete_scope.this_one_hint', { date: formatMonthDay(day, locale) })
+      : t('task.delete_scope.series_hint');
+
   return (
     <Modal
       title={t('task.delete_scope.title')}
       onClose={onClose}
       footer={
-        <Button variant="text" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
+        <>
+          <Button variant="text" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" loading={busy !== null} onClick={() => void run(scope)}>
+            {scope === 'thisOne' ? t('task.delete_scope.this_one') : t('task.delete_scope.series')}
+          </Button>
+        </>
       }
     >
-      <div className="stack" style={{ gap: 'var(--space-4)' }}>
-        {/* 推荐项放前面，并且是主按钮：大多数时候用户只想少掉这一次。 */}
-        <div>
-          <Button variant="primary" block loading={busy === 'thisOne'} onClick={() => void run('thisOne')}>
-            {t('task.delete_scope.this_one')}
-          </Button>
-          <div className="dim" style={{ fontSize: 'var(--fs-caption)', marginTop: 'var(--space-2)' }}>
-            {t('task.delete_scope.this_one_hint', { date: formatMonthDay(day, locale) })}
-          </div>
-        </div>
-        <div>
-          <Button block loading={busy === 'series'} onClick={() => void run('series')}>
-            {t('task.delete_scope.series')}
-          </Button>
-          <div className="dim" style={{ fontSize: 'var(--fs-caption)', marginTop: 'var(--space-2)' }}>
-            {t('task.delete_scope.series_hint')}
-          </div>
+      <div className="stack" style={{ gap: 'var(--space-3)' }}>
+        <Picker<DeleteScope>
+          value={scope}
+          label={t('task.delete_scope.title')}
+          onChange={setScope}
+          options={[
+            { value: 'thisOne', label: t('task.delete_scope.this_one') },
+            { value: 'series', label: t('task.delete_scope.series') },
+          ]}
+        />
+        <div className="dim" style={{ fontSize: 'var(--fs-caption)', lineHeight: 1.6 }}>
+          {hint}
         </div>
       </div>
     </Modal>

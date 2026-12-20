@@ -106,7 +106,7 @@ BoxDecoration completionBoxDecoration(
     AppThemeStyle.classic => AppColors.inkTertiary,
     AppThemeStyle.retro => AppColors.ink,
     AppThemeStyle.paper => AppColors.surfaceBorder,
-    AppThemeStyle.minimal => AppColors.inkTertiary,
+    AppThemeStyle.pixel => AppColors.inkTertiary,
   };
   switch (style) {
     case AppThemeStyle.classic:
@@ -130,10 +130,10 @@ BoxDecoration completionBoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: checked ? ink : border, width: 1.2),
       );
-    case AppThemeStyle.minimal:
+    case AppThemeStyle.pixel:
       return BoxDecoration(
         color: checked ? ink : Colors.transparent,
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: BorderRadius.circular(0),
         border: Border.all(color: checked ? ink : border, width: 1.2),
       );
   }

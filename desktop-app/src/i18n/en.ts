@@ -326,6 +326,7 @@ export const en: Record<LocaleKey, string> = {
   'trash.empty_hint': 'Deleted tasks show up here for one day.',
   'trash.restore': 'Restore',
   'trash.purge_all': 'Empty',
+  'trash.purge_confirm': 'Empty every task in Recently deleted? This cannot be undone.',
   'trash.left_hours': '{n} h left',
   'trash.left_minutes': '{n} min left',
   'trash.left_soon': 'Clearing soon',

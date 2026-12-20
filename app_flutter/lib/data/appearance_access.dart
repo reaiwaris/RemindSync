@@ -54,7 +54,7 @@ class AppearanceAccess {
   static bool get tapToComplete =>
       allowed ? AppPrefs.tapToComplete : defaultTapToComplete;
 
-  /// 生效值：整体视觉风格（默认 / 复古 / 纸张 / 简洁）。
+  /// 生效值：整体视觉风格（默认 / 复古 / 纸张 / 像素）。
   ///
   /// 试用到期后回到出厂默认「默认」主题，用户选的那一套原样留在本地，
   /// 激活以后自动恢复。

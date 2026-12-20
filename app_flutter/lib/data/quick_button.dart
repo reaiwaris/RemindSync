@@ -91,6 +91,7 @@ class QuickButtonBridge {
         'showBorder': AppColors.showCardBorder,
         'serif': AppColors.themeStyle == AppThemeStyle.retro ||
             AppColors.themeStyle == AppThemeStyle.paper,
+        'pixel': AppColors.themeStyle == AppThemeStyle.pixel,
         'floatingTabBar': AppearanceAccess.floatingTabBar,
         'floatingBarRadius': AppearanceAccess.floatingBarRadius,
         'floatingBarHeight': AppMetrics.floatingBarHeight,
@@ -99,7 +100,7 @@ class QuickButtonBridge {
         'floatingBarBorder': _hex(AppColors.floatingBarBorder),
         'titleSize':
             AppColors.themeStyle == AppThemeStyle.classic ? 17.0 : 16.0,
-        'metaSize': AppColors.themeStyle == AppThemeStyle.minimal ? 12.0 : 13.0,
+        'metaSize': AppColors.themeStyle == AppThemeStyle.pixel ? 12.0 : 13.0,
       },
       'at': now.millisecondsSinceEpoch,
     });

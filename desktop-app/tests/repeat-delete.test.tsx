@@ -381,6 +381,8 @@ describe('删除入口（界面）', () => {
     render(<TaskCard task={task()} onOpen={() => undefined} dayAt={DAY2} />);
 
     fireEvent.click(document.querySelector('.task__action--danger') as HTMLButtonElement);
+    fireEvent.click(await screen.findByRole('button', { name: label('task.delete_scope.title') }));
+    fireEvent.click(await screen.findByRole('option', { name: label('task.delete_scope.series') }));
     fireEvent.click(await screen.findByRole('button', { name: label('task.delete_scope.series') }));
 
     await waitFor(() => expect(spy).toHaveBeenCalledWith(TASK_ID, 'series', DAY2));

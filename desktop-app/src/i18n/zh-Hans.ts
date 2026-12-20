@@ -324,6 +324,7 @@ export const zhHans = {
   'trash.empty_hint': '删掉的任务会在这里留一天。',
   'trash.restore': '恢复',
   'trash.purge_all': '清空',
+  'trash.purge_confirm': '清空「最近删除」里的全部任务？清空后无法恢复。',
   'trash.left_hours': '还剩 {n} 小时',
   'trash.left_minutes': '还剩 {n} 分钟',
   'trash.left_soon': '即将清除',

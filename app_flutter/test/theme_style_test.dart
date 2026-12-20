@@ -69,11 +69,11 @@ void main() {
         const Color(0xFF24211C),
         const Color(0xFFE3DDD0),
       ],
-      AppThemeStyle.minimal: [
-        const Color(0xFFFFFFFF),
-        const Color(0xFFF5F5F5),
-        const Color(0xFF000000),
-        const Color(0xFFE5E5E5),
+      AppThemeStyle.pixel: [
+        const Color(0xFFF2F2E9),
+        const Color(0xFFF4F4EB),
+        const Color(0xFF121212),
+        const Color(0xFFC9C9BB),
       ],
     };
     for (final entry in expected.entries) {
@@ -142,12 +142,12 @@ void main() {
     expect(AppColors.page, const Color(0xFF171410));
     expect(AppColors.ink, const Color(0xFFF2EEE6));
 
-    AppColors.applyThemeStyle(AppThemeStyle.minimal);
-    expect(AppColors.page, const Color(0xFF000000));
-    expect(AppColors.ink, const Color(0xFFFFFFFF));
+    AppColors.applyThemeStyle(AppThemeStyle.pixel);
+    expect(AppColors.page, const Color(0xFF0C0C0B));
+    expect(AppColors.ink, const Color(0xFFF5F5ED));
   });
 
-  test('圆角跟随风格：默认跟设置，复古 4、纸张 14、简洁 2', () {
+  test('圆角跟随风格：默认跟设置，复古 4、纸张 14、像素 0', () {
     AppRadius.base = 18;
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     expect(AppRadius.radius, 18, reason: '默认主题跟随用户在设置里调的圆角');
@@ -156,20 +156,22 @@ void main() {
     expect(AppRadius.card, BorderRadius.circular(4));
     AppColors.applyThemeStyle(AppThemeStyle.paper);
     expect(AppRadius.radius, 14);
-    AppColors.applyThemeStyle(AppThemeStyle.minimal);
-    expect(AppRadius.radius, 2);
+    AppColors.applyThemeStyle(AppThemeStyle.pixel);
+    expect(AppRadius.radius, 0);
   });
 
-  test('复古和纸张标题是衬线；简洁正文小一号', () {
+  test('复古和纸张标题是衬线；像素正文小一号并使用等宽字', () {
     AppColors.applyThemeStyle(AppThemeStyle.retro);
     expect(AppText.pageTitle.fontFamily, 'serif');
     expect(AppText.cardTitle.fontFamily, 'serif');
     AppColors.applyThemeStyle(AppThemeStyle.paper);
     expect(AppText.pageTitle.fontWeight, FontWeight.w500);
     expect(AppText.pageTitle.fontFamily, 'serif');
-    AppColors.applyThemeStyle(AppThemeStyle.minimal);
+    AppColors.applyThemeStyle(AppThemeStyle.pixel);
     expect(AppText.cardMeta.fontSize, 12);
     expect(AppText.body.fontSize, 13);
+    expect(AppText.pageTitle.fontFamily, 'monospace');
+    expect(AppText.body.fontFamily, 'monospace');
     AppColors.applyThemeStyle(AppThemeStyle.classic);
     expect(AppText.cardMeta.fontSize, 13);
     expect(AppText.body.fontSize, 14);
@@ -178,7 +180,8 @@ void main() {
   test('风格存的是英文 id，读回能还原；坏值回默认', () async {
     expect(AppThemeStylePreference.fromId('retro'), AppThemeStyle.retro);
     expect(AppThemeStylePreference.fromId('paper'), AppThemeStyle.paper);
-    expect(AppThemeStylePreference.fromId('minimal'), AppThemeStyle.minimal);
+    expect(AppThemeStylePreference.fromId('minimal'), AppThemeStyle.pixel);
+    expect(AppThemeStylePreference.fromId('pixel'), AppThemeStyle.pixel);
     expect(AppThemeStylePreference.fromId(null), AppThemeStyle.classic);
     expect(AppThemeStylePreference.fromId('乱码'), AppThemeStyle.classic);
 
@@ -204,13 +207,13 @@ void main() {
       'tapToComplete': true,
     }));
     expect(changed, isTrue);
-    expect(AppThemeStylePreference.selected, AppThemeStyle.minimal);
+    expect(AppThemeStylePreference.selected, AppThemeStyle.pixel);
     expect(AppPrefs.tapToComplete, isTrue);
-    expect(memory[AppThemeStylePreference.key], 'minimal');
+    expect(memory[AppThemeStylePreference.key], 'pixel');
     expect(memory['tap_to_complete'], '1');
     // 同步完立刻生效（激活状态下）：取色口径和通知器都换到新风格。
-    expect(AppColors.themeStyle, AppThemeStyle.minimal);
-    expect(appThemeStyle.value, AppThemeStyle.minimal);
+    expect(AppColors.themeStyle, AppThemeStyle.pixel);
+    expect(appThemeStyle.value, AppThemeStyle.pixel);
   });
 
   test('整体风格在没激活时降级回「默认」，激活后自动恢复', () {
