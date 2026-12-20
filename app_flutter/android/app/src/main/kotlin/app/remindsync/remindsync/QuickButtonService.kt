@@ -317,8 +317,10 @@ class QuickButtonService : Service() {
         edge = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_EDGE, "right") ?: "right"
         val view = buildButton()
-        val w = buttonWidth(false)
-        val h = buttonHeight(false)
+        // 初始形态就是便签，不能再按拖动时的 52×52 圆球尺寸摆放；
+        // 否则横竖屏切换/重新进入后，按钮会比拖动后宽高一截。
+        val w = buttonWidth(true)
+        val h = buttonHeight(true)
         val params = WindowManager.LayoutParams(
             w,
             h,
@@ -983,30 +985,34 @@ class QuickButtonService : Service() {
             )
             return
         }
-        // 结构固定：先「逾期」，再「接下来」；逾期为空时也保留这一栏。
-        addSectionLabel(
-            parent,
-            strings.optString("overdue", "逾期"),
-            overdueMark,
-            overdue.length(),
-            inkMeta,
-            chipFill,
-        )
-        for (i in 0 until overdue.length()) {
-            val row = overdue.optJSONObject(i) ?: continue
-            parent.addView(taskCard(row, overdue = true, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
+        // One group per real state: an empty 逾期 must not get its own heading.
+        if (overdue.length() > 0) {
+            addSectionLabel(
+                parent,
+                strings.optString("overdue", "逾期"),
+                overdueMark,
+                overdue.length(),
+                inkMeta,
+                chipFill,
+            )
+            for (i in 0 until overdue.length()) {
+                val row = overdue.optJSONObject(i) ?: continue
+                parent.addView(taskCard(row, overdue = true, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
+            }
         }
-        addSectionLabel(
-            parent,
-            strings.optString("next", "接下来"),
-            inkSecondary,
-            today.length(),
-            inkMeta,
-            chipFill,
-        )
-        for (i in 0 until today.length()) {
-            val row = today.optJSONObject(i) ?: continue
-            parent.addView(taskCard(row, overdue = false, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
+        if (today.length() > 0) {
+            addSectionLabel(
+                parent,
+                strings.optString("next", "接下来"),
+                inkSecondary,
+                today.length(),
+                inkMeta,
+                chipFill,
+            )
+            for (i in 0 until today.length()) {
+                val row = today.optJSONObject(i) ?: continue
+                parent.addView(taskCard(row, overdue = false, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
+            }
         }
     }
 
@@ -1314,8 +1320,8 @@ class QuickButtonService : Service() {
         val action = TextView(this).apply {
             text = actionLabel
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Color.WHITE)
-            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setTextColor(Color.parseColor("#BB86FC"))
+            setTypeface(Typeface.create("sans-serif", Typeface.BOLD))
             setPadding(dp(12), dp(4), 0, dp(4))
             includeFontPadding = false
             isClickable = true
