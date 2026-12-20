@@ -171,6 +171,9 @@ class QuickButtonService : Service() {
     private var popupToast: View? = null
     private var popupToastTask: Runnable? = null
     private var popupHeightAnimator: ValueAnimator? = null
+    private var popupPlusSize = 0
+    private var pendingUndoId: String? = null
+    private var pendingUndoPayload: String? = null
     private var popupHeight = 0
     private var popupMinHeight = 0
     private var popupMaxHeight = 0
@@ -184,6 +187,7 @@ class QuickButtonService : Service() {
     private var startX = 0
     private var startY = 0
     private var lastTapAt = 0L
+    private var snapAnimator: ValueAnimator? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -239,6 +243,8 @@ class QuickButtonService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        snapAnimator?.cancel()
+        snapAnimator = null
         hidePopup(restoreButton = false, animate = false)
         removeButton()
         if (instance === this) instance = null
@@ -376,6 +382,8 @@ class QuickButtonService : Service() {
             val params = buttonParams ?: return@OnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    snapAnimator?.cancel()
+                    snapAnimator = null
                     downRawX = event.rawX
                     downRawY = event.rawY
                     startX = params.x
@@ -420,8 +428,6 @@ class QuickButtonService : Service() {
                     if (dragging) {
                         dragging = false
                         snapToEdge(params)
-                        runCatching { windowManager.updateViewLayout(view, params) }
-                        savePosition(params)
                     } else if (event.actionMasked == MotionEvent.ACTION_UP) {
                         val now = System.currentTimeMillis()
                         if (now - lastTapAt > 250) {
@@ -452,11 +458,50 @@ class QuickButtonService : Service() {
         val metrics = resources.displayMetrics
         val center = params.x + params.width / 2
         edge = if (center < metrics.widthPixels / 2) "left" else "right"
-        params.width = buttonWidth(true)
-        params.height = buttonHeight(true)
-        params.x = if (edge == "left") 0 else (metrics.widthPixels - params.width).coerceAtLeast(0)
-        params.y = params.y.coerceIn(0, maxY(params.height))
-        buttonView?.background = buttonBackground(note = true)
+        val targetW = buttonWidth(true)
+        val targetH = buttonHeight(true)
+        val targetX = if (edge == "left") 0 else (metrics.widthPixels - targetW).coerceAtLeast(0)
+        val centerY = params.y + params.height / 2
+        val targetY = (centerY - targetH / 2).coerceIn(0, maxY(targetH))
+        val view = buttonView
+        if (view == null) {
+            params.width = targetW
+            params.height = targetH
+            params.x = targetX
+            params.y = targetY
+            savePosition(params)
+            return
+        }
+        snapAnimator?.cancel()
+        val startX = params.x
+        val startY = params.y
+        val startW = params.width
+        val startH = params.height
+        view.background = buttonBackground(note = true)
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        animator.duration = 240
+        animator.interpolator = DecelerateInterpolator()
+        animator.addUpdateListener {
+            val f = it.animatedValue as Float
+            params.width = (startW + (targetW - startW) * f).toInt()
+            params.height = (startH + (targetH - startH) * f).toInt()
+            params.x = (startX + (targetX - startX) * f).toInt()
+            params.y = (startY + (targetY - startY) * f).toInt()
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+        animator.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                params.width = targetW
+                params.height = targetH
+                params.x = targetX
+                params.y = targetY
+                runCatching { windowManager.updateViewLayout(view, params) }
+                savePosition(params)
+                if (snapAnimator === animation) snapAnimator = null
+            }
+        })
+        snapAnimator = animator
+        animator.start()
     }
 
     private fun savePosition(params: WindowManager.LayoutParams) {
@@ -528,12 +573,18 @@ class QuickButtonService : Service() {
             }
         }
 
+        val glass = popupTheme?.optBoolean("glassEnabled", false) == true
+        val sheetColor = if (glass) {
+            themeColor("sheetCard", if (dark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt())
+        } else {
+            themeColor("sheet", if (dark) 0xFF141417.toInt() else 0xFFEDEDED.toInt())
+        }
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = popupSheetBackground(
-                themeColor("sheet", if (dark) 0xFF141417.toInt() else 0xFFEDEDED.toInt()),
-                (popupTheme?.optDouble("sheetRadius", dp(16).toDouble()) ?: dp(16).toDouble())
-                    .toInt().coerceAtLeast(dp(4)),
+                sheetColor,
+                dp((popupTheme?.optDouble("sheetRadius", 16.0) ?: 16.0).roundToInt())
+                    .coerceAtLeast(dp(4)),
             )
             elevation = dp(12).toFloat()
         }
@@ -585,21 +636,60 @@ class QuickButtonService : Service() {
             ),
         )
 
+        val floatingPlus = popupTheme?.optBoolean("floatingTabBar", false) == true
+        val plusSize = if (floatingPlus) {
+            dp((popupTheme?.optDouble("floatingBarHeight", 56.0) ?: 56.0).roundToInt())
+        } else {
+            dp(52)
+        }
+        val plusIconSize = if (floatingPlus) {
+            dp((popupTheme?.optDouble("floatingBarIcon", 26.0) ?: 26.0).roundToInt())
+        } else {
+            dp(28)
+        }
+        val plusPadding = ((plusSize - plusIconSize) / 2).coerceAtLeast(dp(4))
+        val plusColor = if (floatingPlus) {
+            themeColor("ink", if (dark) 0xFFF2F2F2.toInt() else 0xFF0A0A0A.toInt())
+        } else {
+            themeColor("onInk", if (dark) 0xFF0A0A0A.toInt() else 0xFFF7F7F5.toInt())
+        }
+        val plusBg = if (floatingPlus) {
+            val base = themeColor("barGlass", if (dark) 0xFF1E1E22.toInt() else 0xFFFFFFFF.toInt())
+            // App's floating bar GlassSurface keeps at least 72% opacity for frost.
+            val alpha = Color.alpha(base)
+            val frosted = if (alpha >= 255) 184 else maxOf(alpha, 184)
+            Color.argb(frosted, Color.red(base), Color.green(base), Color.blue(base))
+        } else {
+            themeColor("ink", if (dark) 0xFFF2F2F2.toInt() else 0xFF0A0A0A.toInt())
+        }
         val plus = ImageView(this).apply {
             setImageResource(R.drawable.ic_qa_add)
-            setColorFilter(themeColor("onInk", if (dark) 0xFF0A0A0A.toInt() else 0xFFF7F7F5.toInt()))
+            setColorFilter(plusColor)
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(themeColor("ink", if (dark) 0xFFF2F2F2.toInt() else 0xFF0A0A0A.toInt()))
+                shape = if (floatingPlus) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                if (floatingPlus) {
+                    cornerRadius = dp(
+                        (popupTheme?.optDouble("floatingBarRadius", 24.0) ?: 24.0).roundToInt()
+                    ).toFloat()
+                    setStroke(
+                        dp(1),
+                        themeColor(
+                            "floatingBarBorder",
+                            if (dark) 0xFF2A2A2E.toInt() else 0xFFEDEDEA.toInt(),
+                        ),
+                    )
+                }
+                setColor(plusBg)
             }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(plusPadding, plusPadding, plusPadding, plusPadding)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "添加任务"
             setOnClickListener { openAddOverlay() }
         }
+        popupPlusSize = plusSize
         contentHost.addView(
             plus,
-            FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply {
+            FrameLayout.LayoutParams(plusSize, plusSize, Gravity.BOTTOM or Gravity.END).apply {
                 marginEnd = dp(16)
                 bottomMargin = dp(16)
             },
@@ -659,7 +749,9 @@ class QuickButtonService : Service() {
         popupHeightAnimator = null
         popupToastTask?.let { main.removeCallbacks(it) }
         popupToastTask = null
-        popupToast = null
+        // 提示条还开着就关弹窗：这一条完成不再撤回（撤回只活在那 2.5 秒里）。
+        finalizePendingUndo()
+        dismissPopupToast()
         popupClosing = true
         if (!animate || sheet == null) {
             runCatching { windowManager.removeViewImmediate(root) }
@@ -741,34 +833,6 @@ class QuickButtonService : Service() {
         val overdue = payload.optJSONArray("overdue") ?: JSONArray()
         val today = payload.optJSONArray("today") ?: JSONArray()
 
-        if (overdue.length() > 0) {
-            addSectionLabel(
-                parent,
-                strings.optString("overdue", "逾期"),
-                overdueMark,
-                overdue.length(),
-                inkMeta,
-                chipFill,
-            )
-            for (i in 0 until overdue.length()) {
-                val row = overdue.optJSONObject(i) ?: continue
-                parent.addView(taskCard(row, overdue = true, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
-            }
-        }
-        if (today.length() > 0) {
-            addSectionLabel(
-                parent,
-                strings.optString("next", "接下来"),
-                inkSecondary,
-                today.length(),
-                inkMeta,
-                chipFill,
-            )
-            for (i in 0 until today.length()) {
-                val row = today.optJSONObject(i) ?: continue
-                parent.addView(taskCard(row, overdue = false, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
-            }
-        }
         if (overdue.length() == 0 && today.length() == 0) {
             addText(
                 parent,
@@ -778,6 +842,32 @@ class QuickButtonService : Service() {
                 bold = false,
                 topMargin = 18,
             )
+            return
+        }
+        // 结构固定：先「逾期」，再「接下来」；逾期为空时也保留这一栏。
+        addSectionLabel(
+            parent,
+            strings.optString("overdue", "逾期"),
+            overdueMark,
+            overdue.length(),
+            inkMeta,
+            chipFill,
+        )
+        for (i in 0 until overdue.length()) {
+            val row = overdue.optJSONObject(i) ?: continue
+            parent.addView(taskCard(row, overdue = true, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
+        }
+        addSectionLabel(
+            parent,
+            strings.optString("next", "接下来"),
+            inkSecondary,
+            today.length(),
+            inkMeta,
+            chipFill,
+        )
+        for (i in 0 until today.length()) {
+            val row = today.optJSONObject(i) ?: continue
+            parent.addView(taskCard(row, overdue = false, ink = ink, inkMeta = inkMeta, overdueMark = overdueMark))
         }
     }
 
@@ -860,7 +950,7 @@ class QuickButtonService : Service() {
         inkMeta: Int,
         overdueMark: Int,
     ): View {
-        val radius = (popupTheme?.optDouble("radius", dp(16).toDouble()) ?: dp(16).toDouble()).toFloat()
+        val radius = dp((popupTheme?.optDouble("radius", 16.0) ?: 16.0).roundToInt()).toFloat()
         val surface = themeColor("surface", if (popupDark) 0xFF17171A.toInt() else 0xFFF7F7F5.toInt())
         val border = themeColor("surfaceBorder", if (popupDark) 0xFF2A2A2E.toInt() else 0xFFEDEDEA.toInt())
         val showBorder = popupTheme?.optBoolean("showBorder", true) ?: true
@@ -925,7 +1015,7 @@ class QuickButtonService : Service() {
         val meta = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(3), 0, 0)
         }
         val isOverdue = overdue || row.optBoolean("overdue")
         val metaSize = (popupTheme?.optDouble("metaSize", 13.0) ?: 13.0).toFloat()
@@ -972,6 +1062,12 @@ class QuickButtonService : Service() {
             ),
         )
 
+        card.post {
+            val lp = bar.layoutParams as? LinearLayout.LayoutParams ?: return@post
+            lp.height = (card.height - dp(20)).coerceAtLeast(dp(8))
+            bar.layoutParams = lp
+        }
+
         val id = row.optString("id")
         val checkColor = themeColor("priorityLow", 0xFF6B9BE5.toInt())
         val swipe = SwipeCompleteLayout(id, row.optString("title"), checkColor) { completedId, title ->
@@ -988,13 +1084,39 @@ class QuickButtonService : Service() {
 
     private fun completeFromPopup(id: String, title: String) {
         if (id.isEmpty()) return
-        enqueueCompletion(this, id)
+        // 上一条完成的撤回窗口先结算；再开这一条。
+        finalizePendingUndo()
+        pendingUndoPayload = payload.toString()
+        pendingUndoId = id
         removeFromPayload(id)
         val template = payload.optJSONObject("strings")?.optString("done", "{title} 已标记完成")
             ?: "{title} 已标记完成"
-        showPopupToast(template.replace("{title}", title))
-        requestDartRefresh()
+        showPopupToast(template.replace("{title}", title)) { undoPendingCompletion() }
         refreshPopupContent()
+    }
+
+    private fun finalizePendingUndo() {
+        val id = pendingUndoId ?: return
+        pendingUndoId = null
+        pendingUndoPayload = null
+        enqueueCompletion(this, id)
+        requestDartRefresh()
+    }
+
+    private fun undoPendingCompletion() {
+        val snapshot = pendingUndoPayload
+        pendingUndoId = null
+        pendingUndoPayload = null
+        popupToastTask?.let { main.removeCallbacks(it) }
+        popupToastTask = null
+        dismissPopupToast()
+        if (snapshot != null) {
+            payload = runCatching { JSONObject(snapshot) }.getOrElse { payload }
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_PAYLOAD, payload.toString())
+                .apply()
+            refreshPopupContent()
+        }
     }
 
     private fun removeFromPayload(id: String) {
@@ -1013,54 +1135,82 @@ class QuickButtonService : Service() {
             .apply()
     }
 
-    private fun showPopupToast(message: String) {
+    private fun dismissPopupToast() {
+        popupToast?.let { old -> runCatching { popupRoot?.removeView(old) } }
+        popupToast = null
+    }
+
+    /** 应用内是底部 SnackBar：灰黑底、白字、右侧「撤回」。这里放在加号上方，点整条也能撤回。 */
+    private fun showPopupToast(message: String, onUndo: () -> Unit) {
         val root = popupRoot ?: return
-        popupToast?.let { old -> runCatching { root.removeView(old) } }
         popupToastTask?.let { main.removeCallbacks(it) }
-        val ink = themeColor("ink", 0xFFF2F2F2.toInt())
-        val page = themeColor("page", if (popupDark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt())
-        val radius = (popupTheme?.optDouble("radius", 16.0) ?: 16.0).toFloat()
-        val toast = TextView(this).apply {
-            text = message
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(page)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        dismissPopupToast()
+        val radius = dp((popupTheme?.optDouble("radius", 16.0) ?: 16.0).roundToInt()).toFloat()
+        val actionLabel = payload.optJSONObject("strings")?.optString("undo", "撤回") ?: "撤回"
+        val toast = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = radius
-                setColor(ink)
+                setColor(0xFF212121.toInt())
             }
-            elevation = dp(8).toFloat()
-            alpha = 0f
-            translationY = -dp(24).toFloat()
+            elevation = 0f
+            isClickable = true
+            setOnClickListener { onUndo() }
         }
+        toast.addView(
+            TextView(this).apply {
+                text = message
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(Color.WHITE)
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        val action = TextView(this).apply {
+            text = actionLabel
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(Color.WHITE)
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            setPadding(dp(12), dp(4), 0, dp(4))
+            includeFontPadding = false
+            isClickable = true
+            setOnClickListener { onUndo() }
+        }
+        toast.addView(
+            action,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
         root.addView(
             toast,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP,
+                Gravity.BOTTOM,
             ).apply {
                 leftMargin = dp(16)
                 rightMargin = dp(16)
-                topMargin = statusTopInset() + dp(8)
+                bottomMargin = dp(16) + popupPlusSize + dp(12)
             },
         )
         popupToast = toast
+        toast.alpha = 0f
+        toast.translationY = dp(16).toFloat()
         toast.animate().alpha(1f).translationY(0f).setDuration(180).start()
         val task = Runnable {
-            toast.animate()
-                .alpha(0f)
-                .translationY(-dp(24).toFloat())
-                .setDuration(160)
-                .withEndAction {
-                    runCatching { root.removeView(toast) }
-                    if (popupToast === toast) popupToast = null
-                }
-                .start()
+            finalizePendingUndo()
+            dismissPopupToast()
         }
         popupToastTask = task
-        main.postDelayed(task, 2200)
+        main.postDelayed(task, 2500)
     }
 
     private fun openAddOverlay() {

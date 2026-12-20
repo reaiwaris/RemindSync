@@ -198,15 +198,18 @@ class _UnifiedWidgetCard extends StatelessWidget {
         children: [
           for (var i = 0; i < 5; i++)
             Expanded(
-              child: rows.length > i
-                  ? _UnifiedRow(
-                      row: rows[i],
-                      ink: ink,
-                      inkDim: inkDim,
-                      showPriority: showPriority,
-                      compact: true,
-                    )
-                  : const SizedBox.shrink(),
+              child: Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+                child: rows.length > i
+                    ? _UnifiedRow(
+                        row: rows[i],
+                        ink: ink,
+                        inkDim: inkDim,
+                        showPriority: showPriority,
+                        compact: true,
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ),
         ],
       ),

@@ -147,6 +147,10 @@ class _BootstrapState extends State<_Bootstrap> {
         (await PrefsBackend.read('tap_to_complete')) == '1';
     AppPrefs.clipboardQuickAdd =
         (await PrefsBackend.read('clipboard_quick_add')) != '0';
+    // 边缘悬浮按钮的开关必须在这里读回来：以前只有设置页写、启动时不读，
+    // 杀掉后台再打开会变回默认关。
+    AppPrefs.quickButtonEnabled =
+        (await PrefsBackend.read('quick_button_enabled')) == '1';
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);
     // 悬浮卡在原生侧绘制，文案要跟着应用语言走。
     // 「识别来源」现在只剩一个开关（复制）；输入框 / 屏幕那两条已经删掉，
@@ -178,7 +182,8 @@ class _BootstrapState extends State<_Bootstrap> {
     // 写的时候两边都写。锁屏那个独立引擎读的是同一份（见 strong_reminder_main.dart）。
     final mode = await ThemePreference.load();
     // 全新安装没有这个 key：走 AppPrefs 的默认值（16），不是老代码里写死的 8。
-    final value = double.tryParse(radius ?? '') ?? AppearanceAccess.defaultRadius;
+    final value =
+        double.tryParse(radius ?? '') ?? AppearanceAccess.defaultRadius;
     // 存的是用户选的值；界面用哪个由授权状态决定（降级 → 默认 16）。
     AppPrefs.radius = value;
     // 关键：同时推给全局 notifier。
@@ -265,17 +270,17 @@ class _RemindSyncAppState extends State<RemindSyncApp>
     final isTablet = logical.shortestSide >= 600;
     // 浏览器里不能锁方向；SystemChrome 那套在 Web 上没有对应实现。
     if (!kIsWeb)
-    SystemChrome.setPreferredOrientations(
-      isTablet
-          ? const [
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]
-          : const [
-              DeviceOrientation.portraitUp,
-              DeviceOrientation.portraitDown,
-            ],
-    );
+      SystemChrome.setPreferredOrientations(
+        isTablet
+            ? const [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]
+            : const [
+                DeviceOrientation.portraitUp,
+                DeviceOrientation.portraitDown,
+              ],
+      );
     appRadius.value = widget.initialRadius;
     _mode = widget.initialThemeMode;
     appThemeMode.value = widget.initialThemeMode;

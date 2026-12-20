@@ -7,6 +7,7 @@ import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'preferences.dart';
 import 'app_theme_style.dart';
+import 'appearance_access.dart';
 import '../ui/theme.dart';
 import 'widget_bridge.dart';
 
@@ -38,13 +39,11 @@ class QuickButtonBridge {
         if (!task.done && task.dueAt != null)
           ...WidgetBridge.projectOccurrence(task, now),
     ];
-    final overdue = pending
-        .where((task) => task.dueAt!.isBefore(today))
-        .toList()
+    final overdue = pending.where((task) => task.dueAt!.isBefore(now)).toList()
       ..sort((a, b) => b.dueAt!.compareTo(a.dueAt!));
     final todayTasks = pending
         .where((task) =>
-            !task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
+            !task.dueAt!.isBefore(now) && task.dueAt!.isBefore(tomorrow))
         .toList()
       ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
     List<Map<String, Object?>> rows(List<TaskItem> items) => [
@@ -63,10 +62,13 @@ class QuickButtonBridge {
         'overdue': tr('逾期'),
         'empty': tr('今天没有待办'),
         'done': tr('{title} 已标记完成'),
+        'undo': tr('撤回'),
       },
       'dark': AppColors.isDark,
       'theme': <String, Object?>{
         'sheet': _hex(AppColors.sheet),
+        'sheetCard': _hex(AppColors.sheetCard),
+        'glassEnabled': AppColors.glassEnabled,
         'surface': _hex(AppColors.surface),
         'surfaceBorder': _hex(AppColors.surfaceBorder),
         'ink': _hex(AppColors.ink),
@@ -85,6 +87,12 @@ class QuickButtonBridge {
         'showBorder': AppColors.showCardBorder,
         'serif': AppColors.themeStyle == AppThemeStyle.retro ||
             AppColors.themeStyle == AppThemeStyle.paper,
+        'floatingTabBar': AppearanceAccess.floatingTabBar,
+        'floatingBarRadius': AppearanceAccess.floatingBarRadius,
+        'floatingBarHeight': AppMetrics.floatingBarHeight,
+        'floatingBarIcon': AppMetrics.floatingBarIcon,
+        'barGlass': _hex(AppColors.barGlass),
+        'floatingBarBorder': _hex(AppColors.floatingBarBorder),
         'titleSize':
             AppColors.themeStyle == AppThemeStyle.classic ? 17.0 : 16.0,
         'metaSize': AppColors.themeStyle == AppThemeStyle.minimal ? 12.0 : 13.0,
