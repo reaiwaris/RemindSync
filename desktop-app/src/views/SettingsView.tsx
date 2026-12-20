@@ -838,8 +838,6 @@ function SyncSection() {
   const t = useT();
   const webdav = useApp((s) => s.webdav);
   const sync = useApp((s) => s.sync);
-  // 本机清单数（用于同步诊断）。
-  const listCount = useApp((s) => s.lists.length);
   const devices = useApp((s) => s.devices);
   const locale = useApp((s) => s.locale);
   const license = useApp((s) => s.license);
@@ -1233,11 +1231,6 @@ function SyncSection() {
             {t('sync.bytes')}: <span className="mono">{Math.round(sync.bytesLastRun / 1024)} KB</span>
           </span>
           {sync.nextRetryAt ? <span className="muted">{t('sync.retry_in', { time: new Date(sync.nextRetryAt).toLocaleTimeString() })}</span> : null}
-          {/* 诊断：本机文档里有多少张清单。手机建的清单这里不涨，
-              说明 op 没到；涨了但列表里没有，说明 refreshDocs 没跑。 */}
-          <span className="muted">
-            清单文档: <span className="mono">{listCount}</span>
-          </span>
         </div>
 
         {showLog ? (

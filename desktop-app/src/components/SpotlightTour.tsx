@@ -55,12 +55,6 @@ const STEPS: TourStep[] = [
     bodyKey: 'tour.quick_add.body',
   },
   {
-    id: 'lists',
-    targets: ['[data-tour="nav-lists"]'],
-    titleKey: 'tour.lists.title',
-    bodyKey: 'tour.lists.body',
-  },
-  {
     id: 'calendar',
     targets: ['[data-tour="nav-calendar"]'],
     titleKey: 'tour.calendar.title',

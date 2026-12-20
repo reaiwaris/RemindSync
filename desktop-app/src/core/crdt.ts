@@ -31,7 +31,6 @@ import type {
   Reminder,
   Subtask,
   Task,
-  TaskList,
   TaskSource,
   TaskStatus,
   Uuid,
@@ -46,9 +45,6 @@ export const F = {
   status: 'status',
   completedAt: 'completedAt',
   createdAt: 'createdAt',
-  listId: 'listId',
-  /** 清单的可读名字：光有 id，另一端只能显示一串 UUID。 */
-  listName: 'listName',
   source: 'source',
   /** 强提醒开关（按任务存；未授权时调度层降级为普通通知）。 */
   strongReminder: 'strongReminder',
@@ -57,8 +53,6 @@ export const F = {
   deletedAt: 'deletedAt',
   updatedAt: 'updatedAt',
   reminders: 'reminders',
-  name: 'name',
-  icon: 'icon',
 } as const;
 
 export const tagKey = (name: string) => `tag:${name}`;
@@ -135,7 +129,6 @@ export function rebalance(count: number): string[] {
 /* ------------------------------------------------------------------ */
 
 export const taskDocId = (id: Uuid): DocId => `t:${id}`;
-export const listDocId = (id: Uuid): DocId => `l:${id}`;
 export const isTaskDoc = (id: DocId) => id.startsWith('t:');
 export const docUuid = (id: DocId) => id.slice(2);
 
@@ -251,7 +244,7 @@ export function materializeTask(doc: DocRecord): Task {
   const status = asString(v[F.status], 'todo') as TaskStatus;
   return {
     id: docUuid(doc.id),
-    listId: asString(v[F.listId]),
+    listId: '',
     title: asString(v[F.title], ''),
     notes: asString(v[F.notes], ''),
     due: asDue(v[F.due]),
@@ -274,16 +267,6 @@ export function materializeTask(doc: DocRecord): Task {
   };
 }
 
-export function materializeList(doc: DocRecord): TaskList {
-  return {
-    id: docUuid(doc.id),
-    name: asString(doc.values[F.name]),
-    icon: asString(doc.values[F.icon], 'list'),
-    createdAt: asNumber(doc.values[F.createdAt]),
-    order: asString(doc.values[F.order], firstKey()),
-    deleted: asBool(doc.values[F.deleted]),
-  };
-}
 
 function maxClockMs(doc: DocRecord): number {
   let max = 0;
@@ -344,8 +327,8 @@ export function buildOp(
 /** Field entries that create a brand-new task document. */
 export function createTaskEntries(input: {
   id: Uuid;
-  listId: Uuid;
-  /** 清单名。手机端只认名字，所以电脑端两个都写。 */
+  /** 历史字段：清单系统已移除，仅为旧测试/调用方保留，不再写进文档。 */
+  listId?: Uuid;
   listName?: string;
   title: string;
   notes?: string;
@@ -365,8 +348,6 @@ export function createTaskEntries(input: {
     { key: F.notes, value: input.notes ?? '' },
     { key: F.due, value: input.due ?? null },
     { key: F.recurrence, value: input.recurrence ?? null },
-    { key: F.listId, value: input.listId },
-    { key: F.listName, value: input.listName ?? '' },
     { key: F.priority, value: input.priority ?? 'none' },
     { key: F.status, value: 'todo' },
     { key: F.createdAt, value: input.createdAt },
@@ -396,7 +377,6 @@ export function diffTask(
     priority: Priority;
     status: TaskStatus;
     completedAt: number | null;
-    listId: Uuid;
     order: string;
     deleted: boolean;
     deletedAt: number | null;
@@ -420,7 +400,6 @@ export function diffTask(
   if (next.priority !== undefined) put(F.priority, next.priority, current.priority);
   if (next.status !== undefined) put(F.status, next.status, current.status);
   if (next.completedAt !== undefined) put(F.completedAt, next.completedAt, current.completedAt);
-  if (next.listId !== undefined) put(F.listId, next.listId, current.listId);
   if (next.order !== undefined) put(F.order, next.order, current.order);
   if (next.deleted !== undefined) put(F.deleted, next.deleted, current.deleted);
   if (next.deletedAt !== undefined) put(F.deletedAt, next.deletedAt, current.deletedAt);

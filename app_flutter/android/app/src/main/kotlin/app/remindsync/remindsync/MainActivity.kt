@@ -160,6 +160,29 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // 屏幕边缘的悬浮快捷按钮：Dart 推来今天/逾期快照，原生浮层自己画。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/quickbutton")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "update" -> {
+                        val payload = call.arguments as? String
+                        if (payload != null) {
+                            QuickButtonService.update(applicationContext, payload)
+                        }
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        QuickButtonService.cancel(applicationContext)
+                        result.success(true)
+                    }
+                    "resume" -> {
+                        QuickButtonService.resume(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 「检查更新」里的「打开下载页」：用系统浏览器打开 Gitee 的 release 页。
         // 返回 false 表示没有浏览器 / 地址不合法，Dart 侧给 toast 兜底。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/url")

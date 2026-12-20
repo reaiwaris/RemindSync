@@ -10,7 +10,6 @@ import {
   CalendarCheck,
   CheckCheck,
   Layers,
-  List,
   Menu,
   Monitor,
   Moon,
@@ -24,7 +23,7 @@ import { appStore, useApp } from './state/store';
 import type { ViewName } from './state/store';
 import { useT } from './i18n/useT';
 import { OnboardingView, UnlockView } from './views/OnboardingView';
-import { CompletedView, ListsView, TodayView } from './views/TasksViews';
+import { CompletedView, TodayView } from './views/TasksViews';
 import { CalendarView, SearchView } from './views/CalendarSearchViews';
 import { SettingsView } from './views/SettingsView';
 import { TrashView } from './views/TrashView';
@@ -233,7 +232,7 @@ export function App() {
         event.preventDefault();
         appStore.setQuickAdd(true);
       }
-      const map: Record<string, ViewName> = { '1': 'today', '2': 'lists', '3': 'calendar', '4': 'search', '5': 'dashboard' };
+      const map: Record<string, ViewName> = { '1': 'today', '2': 'calendar', '3': 'search', '4': 'dashboard' };
       if (map[event.key]) {
         event.preventDefault();
         appStore.setView(map[event.key]);
@@ -273,7 +272,6 @@ export function App() {
 
   const nav: Array<{ id: ViewName; label: string; icon: JSX.Element }> = [
     { id: 'today', label: t('nav.today'), icon: <CalendarCheck size={20} /> },
-    { id: 'lists', label: t('nav.lists'), icon: <List size={20} /> },
     { id: 'calendar', label: t('nav.calendar'), icon: <CalendarDays size={20} /> },
     { id: 'search', label: t('nav.search'), icon: <Search size={20} /> },
     { id: 'dashboard', label: t('nav.dashboard'), icon: <BarChart3 size={20} /> },
@@ -411,7 +409,6 @@ export function App() {
             <div className="workspace" data-view={view}>
             <div className="workspace__main">
             {view === 'today' ? <TodayView /> : null}
-            {view === 'lists' ? <ListsView /> : null}
             {view === 'calendar' ? <CalendarView /> : null}
             {view === 'search' ? <SearchView /> : null}
             {view === 'completed' ? <CompletedView /> : null}
@@ -446,16 +443,6 @@ export function App() {
        */}
       <nav className="tabbar" aria-label={t('nav.today')}>
         <div className="tabbar__pill">
-          <button
-            type="button"
-            className="tabbar__item"
-            aria-current={view === 'lists'}
-            aria-label={t('nav.lists')}
-            data-tour="nav-lists"
-            onClick={() => appStore.setView('lists')}
-          >
-            <List size={22} />
-          </button>
           <button
             type="button"
             className="tabbar__item"

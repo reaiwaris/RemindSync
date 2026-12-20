@@ -75,15 +75,6 @@ describe('RemindSync walkthrough', () => {
       expect(document.documentElement.lang).toBe('zh-Hans');
     });
 
-    // 9. 清单页现在只有三段任务（逾期 / 近三日 / 近七日），
-    //    标签筛选搬去了搜索页；这一页不再有第二个输入框。
-    fireEvent.click(screen.getAllByRole('button', { name: '清单' })[0]);
-    await waitFor(() => {
-      // 只有一个输入框（快捷添加），搜索框已经搬走。
-      expect(screen.getAllByPlaceholderText(/说点什么/).length).toBe(1);
-      expect(screen.queryByPlaceholderText(/搜索任务/)).toBeNull();
-    });
-
     // 10. Calendar: 只有月视图，右边一栏是选中那天的清单（不再是周/日视图）。
     fireEvent.click(screen.getAllByRole('button', { name: '日历' })[0]);
     await waitFor(() => {

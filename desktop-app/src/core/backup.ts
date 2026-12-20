@@ -34,7 +34,6 @@ interface BackupFile {
 export interface BackupStats {
   docs: number;
   tasks: number;
-  lists: number;
   bytes: number;
 }
 
@@ -63,7 +62,6 @@ export async function createBackup(
     exportedAt: Date.now(),
     deviceId,
     docs: docs.filter((d) => d.id.startsWith('t:')),
-    lists: docs.filter((d) => d.id.startsWith('l:')),
     manifest: manifest ?? null,
     settings,
   };
@@ -84,9 +82,8 @@ export async function createBackup(
     return {
       text,
       stats: {
-        docs: docs.length,
+        docs: payload.docs.length,
         tasks: payload.docs.length,
-        lists: payload.lists.length,
         bytes: new TextEncoder().encode(text).length,
       },
     };
@@ -97,7 +94,6 @@ export async function createBackup(
 
 export interface RestoreResult {
   tasks: number;
-  lists: number;
   changed: number;
   merged: number;
   exportedAt: number;
@@ -126,7 +122,8 @@ export async function restoreBackup(store: DataStore, text: string, passphrase: 
   }
   if (payload.kind !== 'remindsync-backup') throw new BackupError('backup.import_failed', 'wrong payload kind');
 
-  const incoming = [...(payload.lists ?? []), ...(payload.docs ?? [])];
+  // 旧备份可能带 lists：清单系统已移除，导入时直接忽略。
+  const incoming = [...(payload.docs ?? [])];
   const existing = new Map<string, DocRecord>();
   for (const doc of await store.allDocs()) existing.set(doc.id, doc);
 
@@ -160,7 +157,6 @@ export async function restoreBackup(store: DataStore, text: string, passphrase: 
 
   return {
     tasks: payload.docs?.length ?? 0,
-    lists: payload.lists?.length ?? 0,
     changed,
     merged: incoming.length,
     exportedAt: payload.exportedAt,

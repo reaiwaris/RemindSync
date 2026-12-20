@@ -21,7 +21,6 @@ void main() {
       expect(fields['status'], 'todo');
       expect(fields['source'], 'manual');
       expect(fields['deleted'], false);
-      expect(fields['listId'], '');
       expect(fields.containsKey('due'), isTrue);
       expect(fields.containsKey('recurrence'), isTrue);
       expect(fields.containsKey('order'), isTrue);
@@ -42,19 +41,23 @@ void main() {
     });
 
     test('a repeat rule is the FREQ string the desktop writes', () {
-      expect(taskToFields(const TaskItem(id: 'a', title: 'x'))['recurrence'], isNull);
+      expect(taskToFields(const TaskItem(id: 'a', title: 'x'))['recurrence'],
+          isNull);
       expect(
-        taskToFields(const TaskItem(id: 'a', title: 'x', repeat: RepeatRule.daily))['recurrence'],
+        taskToFields(const TaskItem(
+            id: 'a', title: 'x', repeat: RepeatRule.daily))['recurrence'],
         'FREQ=DAILY',
       );
       expect(
-        taskToFields(const TaskItem(id: 'a', title: 'x', repeat: RepeatRule.yearly))['recurrence'],
+        taskToFields(const TaskItem(
+            id: 'a', title: 'x', repeat: RepeatRule.yearly))['recurrence'],
         'FREQ=YEARLY',
       );
     });
 
     test('a tag is a field of its own', () {
-      final fields = taskToFields(const TaskItem(id: 'a', title: 'x', tags: ['工作', '急']));
+      final fields =
+          taskToFields(const TaskItem(id: 'a', title: 'x', tags: ['工作', '急']));
 
       expect(fields['tag:工作'], isTrue);
       expect(fields['tag:急'], isTrue);
@@ -76,7 +79,6 @@ void main() {
       final task = TaskItem(
         id: 'abc',
         title: '和张总 review 方案',
-        listName: '工作',
         dueAt: DateTime(2026, 10, 21, 9, 30),
         isAllDay: false,
         dueEnd: DateTime(2026, 10, 21, 10, 30),
@@ -96,7 +98,7 @@ void main() {
 
       expect(back, isNotNull);
       expect(back!.title, task.title);
-      expect(back.listName, '工作');
+      expect(back.listName, isNull);
       expect(back.dueAt, task.dueAt);
       expect(back.dueEnd, task.dueEnd);
       expect(back.priority, Priority.high);

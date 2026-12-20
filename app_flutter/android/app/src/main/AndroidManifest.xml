@@ -76,9 +76,9 @@
             android:name=".StrongReminderReceiver"
             android:exported="false" />
 
-        <!-- 桌面小组件：三个尺寸各注册一次，同一个 Provider 类。
+        <!-- 桌面小组件：两个尺寸各注册一次，同一个 Provider 类。
              一次只挂一份 meta-data 只能在选择器里出现一个入口，分开注册
-             才能让用户直接挑 1×4 / 4×2 / 4×4。Provider 内部还会按实际尺寸
+             才能让用户直接挑 1×4 / 4×2。Provider 内部还会按实际尺寸
              再选一次布局，所以用户手动拉伸也能跟着变。 -->
 
         <!-- 无障碍服务：识别「复制」这个动作，把刚复制的那段文字变成任务候选。
@@ -99,6 +99,27 @@
 <receiver
             android:name=".QuickReminderReceiver"
             android:exported="false" />
+
+        <!-- 手机边缘的悬浮快捷按钮：常驻浮层，点击后弹窗看今天与逾期。 -->
+        <service
+            android:name=".QuickButtonService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="在屏幕边缘常驻显示快捷按钮并弹出今天与逾期的待办" />
+        </service>
+
+        <receiver
+            android:name=".QuickButtonBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 锁屏清单：常驻浮层服务。不是页面也不是通知，锁屏可继续操作。 -->
         <service
@@ -154,17 +175,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_tasks_1x4_info" />
-        </receiver>
-        <receiver
-            android:name=".TaskWidget4x4"
-            android:label="RemindSync 4×4"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_tasks_4x4_info" />
         </receiver>
         <receiver
             android:name=".TaskWidget4x2"

@@ -841,6 +841,60 @@ async function applyFirstRunDefaults() {
   }
 }
 
+/**
+ * A newer build must be able to take over from the older version that autostart
+ * left running in the tray. The older process owns Electron's single-instance
+ * lock, so a new copy launched by the user would silently exit. Kill only
+ * hidden peer processes of this app whose version is not newer than ours.
+ */
+function stopOlderHiddenInstances() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  try {
+    // -EncodedCommand avoids PowerShell's quoting rules mangling the CIM filter.
+    const script =
+      'Get-CimInstance Win32_Process -Filter "Name=\'RemindSync.exe\'" | ' +
+      'Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress';
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const raw = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+      { encoding: 'utf8', timeout: 8000, windowsHide: true },
+    ).trim();
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const peers = Array.isArray(parsed) ? parsed : [parsed];
+    const current = String(app.getVersion());
+    const compare = (a, b) => {
+      const x = a.split('.').map(Number);
+      const y = b.split('.').map(Number);
+      for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+        const d = (x[i] || 0) - (y[i] || 0);
+        if (d !== 0) return d;
+      }
+      return 0;
+    };
+    const ids = [];
+    for (const peer of peers) {
+      if (!peer || Number(peer.ProcessId) === process.pid) continue;
+      const executable = String(peer.ExecutablePath || '');
+      if (!executable.toLowerCase().endsWith('remindsync.exe')) continue;
+      const match = /RemindSync-(\d+\.\d+\.\d+)/i.exec(executable);
+      if (!match || compare(match[1], current) >= 0) continue;
+      ids.push(Number(peer.ProcessId));
+    }
+    if (ids.length === 0) return;
+    execFileSync('taskkill', ['/F', ...ids.flatMap((id) => ['/PID', String(id)])], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+    process.stdout.write(`RemindSync desktop: stopped ${ids.length} older instance process(es) before taking the lock\n`);
+  } catch (error) {
+    process.stdout.write(`RemindSync desktop: could not check for older instances (${String(error)})\n`);
+  }
+}
+
+stopOlderHiddenInstances();
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();

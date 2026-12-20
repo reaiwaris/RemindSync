@@ -24,13 +24,7 @@ interface AiDraftState {
   model: string;
 }
 
-export function QuickAdd({
-  listId,
-  autoFocus,
-}: {
-  listId?: string | null;
-  autoFocus?: boolean;
-}) {
+export function QuickAdd({ autoFocus }: { autoFocus?: boolean }) {
   const t = useT();
   const locale = useApp((s) => s.locale);
   const ai = useApp((s) => s.ai);
@@ -53,7 +47,7 @@ export function QuickAdd({
 
   async function create(editAfter: boolean): Promise<void> {
     if (!text.trim()) return;
-    const id = await appStore.addFromParsed(text, listId ?? null);
+    const id = await appStore.addFromParsed(text);
     setText('');
     setOpen(false);
     setAiDraft(null);
@@ -67,7 +61,7 @@ export function QuickAdd({
 
   async function createFromAi(): Promise<void> {
     if (!aiDraft) return;
-    const ids = await appStore.addDrafts(aiDraft.tasks, listId ?? null);
+    const ids = await appStore.addDrafts(aiDraft.tasks);
     setAiDraft(null);
     setText('');
     setOpen(false);

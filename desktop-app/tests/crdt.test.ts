@@ -17,8 +17,6 @@ import {
   expandOccurrences,
   firstKey,
   keyBetween,
-  listDocId,
-  materializeList,
   materializeTask,
   mergeDoc,
   rebalance,
@@ -277,16 +275,7 @@ describe('materialisation', () => {
     expect(sorted.map((task) => task.id)).toEqual(['overdue-new', 'overdue-old', 'upcoming-soon', 'upcoming-later', 'done']);
   });
 
-  it('ignores unknown fields and keeps list metadata intact', () => {
-    const doc = emptyDoc(listDocId('l1'));
-    mutate(DEVICE_A, doc, [
-      { key: 'name', value: '工作' },
-      { key: 'nonsense', value: 42 },
-    ], 1_000_000);
-    const list = materializeList(doc);
-    expect(list.name).toBe('工作');
-    expect(list.id).toBe('l1');
-  });
+
 
   it('merges documents by field clock (backup/snapshot path)', () => {
     const a = makeTask(DEVICE_A, 'server copy').doc;

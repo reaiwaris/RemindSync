@@ -10,7 +10,7 @@ import 'theme.dart';
 ///
 /// 这块不读原生 RemoteViews，而是在设置页里用同样的圆角 / 底色 / 行高 / 文字
 /// 重新画一遍：原生小组件只在桌面上出现，设置页里如果没有预览，用户只能盲调。
-/// 1×4 保持原来的独立小卡；4×2 / 4×4 是 1.86.68 起统一的圆角大卡。
+/// 1×4 保持原来的独立小卡；4×2 是一张圆角列表大卡（最近逾期 + 今天，最多五行）。
 class HomeWidgetPreview extends StatelessWidget {
   const HomeWidgetPreview({
     super.key,
@@ -61,12 +61,8 @@ class HomeWidgetPreview extends StatelessWidget {
       _ => dark ? darkCard : whiteCard,
     };
 
-    final ratio = switch (size) {
-      '1x4' => 250 / 54,
-      '4x2' => 250 / 110,
-      _ => 1.0,
-    };
-    final maxWidth = size == '4x4' ? 220.0 : 236.0;
+    final ratio = size == '1x4' ? 250 / 66 : 250 / 110;
+    const maxWidth = 236.0;
 
     return _PreviewStage(
       height: 260,
@@ -94,7 +90,6 @@ class HomeWidgetPreview extends StatelessWidget {
                         inkDim: inkDim,
                         border: border,
                         showPriority: showPriority,
-                        size: size,
                         radius: radius,
                       ),
               ),
@@ -178,7 +173,6 @@ class _UnifiedWidgetCard extends StatelessWidget {
     required this.inkDim,
     required this.border,
     required this.showPriority,
-    required this.size,
     required this.radius,
   });
 
@@ -188,39 +182,11 @@ class _UnifiedWidgetCard extends StatelessWidget {
   final Color inkDim;
   final Color border;
   final bool showPriority;
-  final String size;
   final int radius;
 
   @override
   Widget build(BuildContext context) {
-    if (data.hero == null) {
-      return Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(radius.toDouble()),
-          border: Border.all(color: border),
-        ),
-        child: Text(
-          tr('今天没有待办'),
-          style: TextStyle(fontSize: 12, color: inkDim),
-        ),
-      );
-    }
-    final rows = switch (size) {
-      '4x2' => <_PreviewRow?>[
-          data.hero,
-          data.rows.isEmpty ? null : data.rows[0]
-        ],
-      _ => <_PreviewRow?>[
-          data.hero,
-          data.rows.isEmpty ? null : data.rows[0],
-          data.rows.length < 2 ? null : data.rows[1],
-          data.rows.length < 3 ? null : data.rows[2],
-        ],
-    };
-
+    final rows = data.list;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
@@ -229,17 +195,18 @@ class _UnifiedWidgetCard extends StatelessWidget {
         border: Border.all(color: border),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          for (final row in rows)
+          for (var i = 0; i < 5; i++)
             Expanded(
-              child: _UnifiedRow(
-                row: row,
-                ink: ink,
-                inkDim: inkDim,
-                showPriority: showPriority,
-                compact: true,
-              ),
+              child: rows.length > i
+                  ? _UnifiedRow(
+                      row: rows[i],
+                      ink: ink,
+                      inkDim: inkDim,
+                      showPriority: showPriority,
+                      compact: true,
+                    )
+                  : const SizedBox.shrink(),
             ),
         ],
       ),
@@ -264,48 +231,31 @@ class _UnifiedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (row == null) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          tr('今天没有待办'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: compact ? 10 : 12,
-            color: inkDim,
-          ),
-        ),
-      );
-    }
+    final r = row;
+    if (r == null) return const SizedBox.shrink();
+    final highlight = r.overdue ? const Color(0xFFF0A020) : ink;
     return Row(
       children: [
-        if (showPriority) _PriorityDots(color: row!.priorityColor),
+        if (showPriority) _PriorityDots(color: r.priorityColor, height: 16),
         Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                row!.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: compact ? 12 : 15,
-                  fontWeight: FontWeight.w700,
-                  color: ink,
-                ),
-              ),
-              Text(
-                row!.meta,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: compact ? 9.5 : 11,
-                  color: inkDim,
-                ),
-              ),
-            ],
+          child: Text(
+            r.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: highlight,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          r.time,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: highlight,
           ),
         ),
       ],
@@ -314,15 +264,16 @@ class _UnifiedRow extends StatelessWidget {
 }
 
 class _PriorityDots extends StatelessWidget {
-  const _PriorityDots({required this.color});
+  const _PriorityDots({required this.color, this.height = 28});
 
   final Color color;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 5,
-      height: 28,
+      height: height,
       margin: const EdgeInsets.only(right: 8),
       decoration: BoxDecoration(
         color: color,
@@ -549,6 +500,8 @@ class LockScreenPreview extends StatelessWidget {
       return _PreviewRow(
         title: (map['title'] as String?) ?? tr('未命名任务'),
         meta: (map['meta'] as String?) ?? '',
+        time: (map['clock'] as String?) ?? '',
+        overdue: map['overdue'] == true,
         priorityColor: _PreviewData._hex(map['priorityColor'] as String?),
       );
     }
@@ -660,11 +613,15 @@ class _PreviewRow {
   const _PreviewRow({
     required this.title,
     required this.meta,
+    required this.time,
+    required this.overdue,
     required this.priorityColor,
   });
 
   final String title;
   final String meta;
+  final String time;
+  final bool overdue;
   final Color priorityColor;
 }
 
@@ -672,10 +629,12 @@ class _PreviewData {
   const _PreviewData({
     required this.hero,
     required this.rows,
+    required this.list,
   });
 
   final _PreviewRow? hero;
   final List<_PreviewRow> rows;
+  final List<_PreviewRow> list;
 
   factory _PreviewData.of(List<TaskItem> tasks) {
     final now = DateTime.now();
@@ -713,6 +672,8 @@ class _PreviewData {
       return _PreviewRow(
         title: (map['title'] as String?) ?? tr('未命名任务'),
         meta: (map['meta'] as String?) ?? '',
+        time: (map['clock'] as String?) ?? '',
+        overdue: map['overdue'] == true,
         priorityColor: _hex(map['priorityColor'] as String?),
       );
     }
@@ -720,6 +681,9 @@ class _PreviewData {
     return _PreviewData(
       hero: heroTask == null ? null : row(heroTask),
       rows: [for (final task in rest.take(3)) row(task)],
+      list: [
+        for (final task in WidgetBridge.widgetListTasks(tasks, now)) row(task),
+      ],
     );
   }
 

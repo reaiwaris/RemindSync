@@ -60,7 +60,8 @@ export interface Subtask {
 
 export interface Task {
   id: Uuid;
-  listId: Uuid;
+  /** 旧数据遗留；清单系统已移除，不再参与同步。 */
+  listId?: Uuid;
   title: string;
   notes: string;
   due: Due | null;
@@ -101,20 +102,12 @@ export interface Task {
   updatedAt: number;
 }
 
-export interface TaskList {
-  id: Uuid;
-  name: string;
-  icon: string;
-  createdAt: number;
-  order: string;
-  deleted: boolean;
-}
 
 /* ------------------------------------------------------------------ */
 /* CRDT document + operations                                          */
 /* ------------------------------------------------------------------ */
 
-export type DocId = string; // "t:<uuid>" | "l:<uuid>"
+export type DocId = string; // 目前只有任务 "t:<uuid>"（旧清单 "l:<uuid>" 已停用）
 
 export interface DocRecord {
   id: DocId;
@@ -418,6 +411,7 @@ export interface BackupPayload {
   exportedAt: number;
   deviceId: DeviceId;
   docs: DocRecord[];
-  lists: DocRecord[];
+  /** 旧备份的清单文档；清单系统已移除，只用于兼容读取。 */
+  lists?: DocRecord[];
   manifest: Manifest | null;
 }

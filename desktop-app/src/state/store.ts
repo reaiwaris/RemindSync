@@ -46,8 +46,6 @@ import {
   diffTask,
   firstKey,
   keyBetween,
-  listDocId,
-  materializeList,
   materializeTask,
   subKey,
   taskDocId,
@@ -98,7 +96,6 @@ import type {
   SelfTestStep,
   SyncState,
   Task,
-  TaskList,
   ThemeMode,
   Toast,
   Vault,
@@ -110,7 +107,6 @@ const DEFAULT_REMINDER_SECS = 300;
 
 export type ViewName =
   | 'today'
-  | 'lists'
   | 'calendar'
   | 'search'
   | 'dashboard'
@@ -134,7 +130,6 @@ export interface AppState {
   /** True once first-run setup (or a restore) has finished. */
   onboarded: boolean;
   tasks: Task[];
-  lists: TaskList[];
   locale: Locale;
   /** 生效主题：未授权时固定为 system，授权后回到用户选择。 */
   theme: ThemeMode;
@@ -160,7 +155,6 @@ export interface AppState {
   quickSync: boolean;
   manifest: Manifest | null;
   view: ViewName;
-  activeListId: string | null;
   editingTaskId: string | null;
   /**
    * 打开详情时正在看的是哪一天（日历传选中那天，其它页面为 null = 今天）。
@@ -227,7 +221,6 @@ export class AppStore {
     trialStartedAt: null,
     onboarded: false,
     tasks: [],
-    lists: [],
     locale: 'zh-Hans',
     theme: 'system',
     resolvedTheme: 'light',
@@ -257,7 +250,6 @@ export class AppStore {
     quickSync: true,
     manifest: null,
     view: 'today',
-    activeListId: null,
     editingTaskId: null,
     editingTaskDayAt: null,
     quickAddOpen: false,
@@ -651,7 +643,6 @@ export class AppStore {
     // 而不是每次查看都重新生成、把用户抄在纸上的旧码作废。
     await this.store.setMeta('recoveryWords', created.recoveryWords.join(' '));
     this.emit({ hasVault: true, locked: false });
-    await this.ensureDefaultLists();
     await this.startEngines();
     /**
      * 第一轮同步失败**不能**把首次设置卡死。
@@ -913,7 +904,16 @@ export class AppStore {
     this.scheduler = null;
     // 锁上就没有指纹了：共享端继续开着只会接受旧的 secret，不如关掉。
     void this.stopLanServer();
-    this.emit({ locked: true, tasks: [], lists: [] });
+    this.emit({ locked: true, tasks: [] });
+  }
+
+  /** Delete legacy folder/list documents and pending list ops from the local DB. */
+  private async purgeLegacyLists(): Promise<void> {
+    for (const doc of await this.store.allDocs()) {
+      if (doc.id.startsWith('l:')) await this.store.deleteDoc(doc.id).catch(() => {});
+    }
+    const legacy = (await this.store.outboxAll()).filter((op) => op.docId.startsWith('l:'));
+    if (legacy.length > 0) await this.store.outboxRemove(legacy.map((op) => op.opId));
   }
 
   private async startEngines(): Promise<void> {
@@ -925,6 +925,7 @@ export class AppStore {
      * 提醒也不排，用户看到的是一个数据全丢的软件。授权的闸门只该拦**网盘**，
      * 不该拦「把自己存在本机的东西读出来」。
      */
+    await this.purgeLegacyLists();
     await this.refreshDocs();
     await this.startScheduler();
 
@@ -1012,136 +1013,20 @@ export class AppStore {
   async refreshDocs(): Promise<void> {
     const docs = await this.store.allDocs();
     const tasks: Task[] = [];
-    const lists: TaskList[] = [];
     for (const doc of docs) {
       if (doc.id.startsWith('t:')) tasks.push(materializeTask(doc));
-      else if (doc.id.startsWith('l:')) {
-        const list = materializeList(doc);
-        // Tombstoned lists stay in the store (so the delete keeps propagating),
-        // but they are gone from the UI.
-        if (!list.deleted) lists.push(list);
-      }
     }
-    lists.sort((a, b) => (a.order === b.order ? a.name.localeCompare(b.name) : a.order < b.order ? -1 : 1));
-    this.emit({ tasks, lists, manifest: (await this.store.getMeta<Manifest>(MetaKey.manifest)) ?? null });
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* Lists                                                             */
-  /* ---------------------------------------------------------------- */
-
-  /**
-   * 把本机所有文档重新推一遍（清单 + 任务，外观偏好除外）。
-   *
-   * ## 为什么需要这个动作
-   *
-   * 手机端只读 oplog、**不读快照**，而旧版本的桌面端会把「被快照覆盖、
-   * 超过 7 天」的 oplog 文件从网盘删掉（见 `sync.ts` 里 `maybeMaintain`
-   * 的注释）。已经删掉的那些，在手机那边就是永久缺失：manifest 的
-   * `oplogIndex` 还留着 id，手机去 GET 一个不存在的文件，失败后静默跳过，
-   * 于是「已同步」但数据从没到过。
-   *
-   * 停掉那个 GC 只能**止血**（以后不丢了），补不回历史。这里把当前所有
-   * 文档按「全字段 update」重新发一遍：字段值原样不变，只是 HLC 变新——
-   * 别的设备按字段级 LWW 会照常应用下来，于是两边重新对齐。
-   *
-   * 不动撤销栈：这不是用户的一次编辑，`history` 里冒出一条「重新上传」很怪。
-   */
-  async reuploadAll(): Promise<number> {
-    const docs = await this.store.allDocs();
-    const ops: Op[] = [];
-    for (const doc of docs) {
-      // 外观偏好走 `s:prefs` 自己的通道（sync.ts 里单独处理），别重复发。
-      if (doc.id.startsWith('s:')) continue;
-      const entries = Object.entries(doc.values).map(([key, value]) => ({ key, value }));
-      // 空文档没有可发的东西（也没有字段时钟可比）。
-      if (entries.length === 0) continue;
-      ops.push(buildOp(this.builder(), doc.id, 'update', entries));
-    }
-    if (ops.length === 0) return 0;
-    // 本地文档也要记下这些新时间戳，否则下一次本地编辑会拿着旧时钟去 diff，
-    // 生成一堆「其实没变」的补丁。
-    await mergeOps(this.store, ops);
-    await this.store.outboxPut(ops);
-    await this.persistClock();
-    await this.refreshDocs();
-    this.engine?.schedule();
-    return ops.length;
-  }
-
-  async ensureDefaultLists(): Promise<void> {
-    if (!this.clock) return;
-    // 首次启动只放一条引导：一个「上手」清单 + 一条 2 小时后到期的任务。
-    // 除此之外不预置任何数据；用户删掉之后也不再重建。
-    if ((await this.store.getMeta<boolean>('onboardingSeeded')) === true) return;
-
-    const order = firstKey();
-    const listId = listDocId(uuid());
-    const now = Date.now();
-
-    await this.applyLocal(
-      buildOp(this.builder(), listId, 'create', [
-        { key: 'name', value: '上手' },
-        { key: 'icon', value: 'list' },
-        { key: 'createdAt', value: now },
-        { key: 'order', value: order },
-        { key: 'deleted', value: false },
-      ]),
-    );
-
-    const taskId = taskDocId(uuid());
-    const dueAt = now + 2 * 60 * 60 * 1000;
-    await this.applyLocal(
-      buildOp(this.builder(), taskId, 'create', [
-        { key: 'title', value: '试试这条任务：左滑编辑，右滑完成' },
-        { key: 'listId', value: listId },
-        { key: 'dueAt', value: dueAt },
-        { key: 'createdAt', value: now },
-        { key: 'priority', value: 'none' },
-        { key: 'completed', value: false },
-        { key: 'deleted', value: false },
-      ]),
-    );
-
-    await this.store.setMeta('onboardingSeeded', true);
-  }
-
-  private builder(): { deviceId: string; clock: HlcClock } {
-    if (!this.clock) throw new Error('clock not ready');
-    return { deviceId: this.state.deviceId, clock: this.clock };
-  }
-
-  async createList(name: string, icon = 'list'): Promise<string> {
-    const id = uuid();
-    const order = keyBetween(this.state.lists.at(-1)?.order ?? null, null) ?? firstKey();
-    const op = buildOp(this.builder(), listDocId(id), 'create', [
-      { key: 'name', value: name },
-      { key: 'icon', value: icon },
-      { key: 'createdAt', value: Date.now() },
-      { key: 'order', value: order },
-      { key: 'deleted', value: false },
-    ]);
-    await this.applyLocal(op);
-    return id;
-  }
-
-  async renameList(id: string, name: string): Promise<void> {
-    const op = buildOp(this.builder(), listDocId(id), 'update', [{ key: 'name', value: name }]);
-    await this.applyLocal(op);
-  }
-
-
-  async deleteList(id: string): Promise<void> {
-    const tasks = this.state.tasks.filter((t) => t.listId === id && !t.deleted);
-    for (const task of tasks) await this.deleteTask(task.id, { silent: true, skipSync: true });
-    const op = buildOp(this.builder(), listDocId(id), 'delete', [{ key: 'deleted', value: true }]);
-    await this.applyLocal(op);
-    this.toast({ messageKey: 'task.toast.deleted' });
+    this.emit({ tasks, manifest: (await this.store.getMeta<Manifest>(MetaKey.manifest)) ?? null });
   }
 
   /* ---------------------------------------------------------------- */
   /* Tasks                                                             */
   /* ---------------------------------------------------------------- */
+
+  private builder(): { deviceId: string; clock: HlcClock } {
+    if (!this.clock) throw new Error('clock not ready');
+    return { deviceId: this.state.deviceId, clock: this.clock };
+  }
 
   private async applyLocal(op: Op, opts: { skipSync?: boolean } = {}): Promise<void> {
     await mergeOps(this.store, [op]);
@@ -1153,15 +1038,14 @@ export class AppStore {
     void this.scheduler?.reschedule().then(() => this.emit({ watched: this.scheduler?.getWatched() ?? [] }));
   }
 
-  nextOrderFor(listId: string | null): string {
-    const scoped = this.state.tasks.filter((t) => !t.deleted && (!listId || t.listId === listId));
+  nextOrderFor(): string {
+    const scoped = this.state.tasks.filter((t) => !t.deleted);
     const first = scoped.reduce<string | null>((min, t) => (min === null || t.order < min ? t.order : min), null);
     return keyBetween(null, first) ?? firstKey();
   }
 
   async addTask(input: {
     title: string;
-    listId?: string | null;
     notes?: string;
     due?: Task['due'];
     priority?: Priority;
@@ -1172,13 +1056,8 @@ export class AppStore {
     source?: Task['source'];
     strongReminder?: boolean;
   }): Promise<string> {
-    const listId = input.listId ?? this.state.activeListId ?? this.state.lists[0]?.id ?? null;
-    if (!listId) {
-      const created = await this.createList('list.inbox');
-      return this.addTask({ ...input, listId: created });
-    }
     const id = uuid();
-    const order = this.nextOrderFor(listId);
+    const order = this.nextOrderFor();
     const subtaskEntries = (input.subtasks ?? []).map((title, index) => ({
       id: uuid(),
       title,
@@ -1191,8 +1070,6 @@ export class AppStore {
       'create',
       createTaskEntries({
         id,
-        listId,
-        listName: this.state.lists.find((list) => list.id === listId)?.name,
         title: input.title.trim() || '—',
         notes: input.notes,
         due: input.due ?? null,
@@ -1381,7 +1258,6 @@ export class AppStore {
     if (!task) return null;
     return this.addTask({
       title: task.title,
-      listId: task.listId,
       notes: task.notes,
       due: task.due,
       priority: task.priority,
@@ -1453,11 +1329,10 @@ export class AppStore {
     return parseInput(text, { now: Date.now(), locale: this.state.locale, tz: currentTimezone() });
   }
 
-  async addFromParsed(text: string, listId?: string | null): Promise<string> {
+  async addFromParsed(text: string): Promise<string> {
     const result = this.parse(text);
     return this.addTask({
       title: result.title.value,
-      listId,
       notes: result.notes?.value,
       due: result.due?.value ?? null,
       tags: result.tags.map((t) => t.value),
@@ -1563,9 +1438,9 @@ export class AppStore {
    * 点几下标签就能在网盘上打出一串 GET；而同步现在只在「数据变了 / 点立即
    * 同步 / 很久没同步后窗口重新获得焦点」时才发生——切页面不是数据变化。
    */
-  setView(view: ViewName, activeListId: string | null = null): void {
+  setView(view: ViewName): void {
     // 切页面时收起右栏：选中的那条任务只属于刚才那一页，不该跟着走到别处。
-    this.emit({ view, activeListId, editingTaskId: null, editingTaskDayAt: null });
+    this.emit({ view, editingTaskId: null, editingTaskDayAt: null });
   }
 
   setEditingTask(id: string | null, dayAt: number | null = null): void {
@@ -1718,7 +1593,6 @@ export class AppStore {
   }
 
   async syncNow(): Promise<void> {
-    await this.ensureListNames();
     await this.engine?.syncNow('manual');
   }
 
@@ -1786,30 +1660,6 @@ export class AppStore {
 
     // 本机也没有 vault：这台就是第一台。createVault 内部会发布并跑第一轮同步。
     return this.createVault(pass);
-  }
-
-  /**
-   * 给老任务补上 `listName`，让手机端能显示清单名而不是一串 UUID。
-   *
-   * 以前文档里只有 `listId`（本机内部的 uuid），手机端拿到它只能原样显示——
-   * 任务行里就出现 `b062b5ef-be8e-4e11-…`。新任务创建时已经两个都写了，
-   * 这里补的是「升级之前就存在」的那些。
-   */
-  private async ensureListNames(): Promise<void> {
-    if (this.state.lists.length === 0) return;
-    const byId = new Map(this.state.lists.map((list) => [list.id, list.name]));
-    for (const task of this.state.tasks) {
-      const doc = await this.store.getDoc(taskDocId(task.id));
-      if (!doc) continue;
-      const existing = doc.values.listName;
-      if (typeof existing === 'string' && existing.length > 0) continue;
-      const name = byId.get(task.listId ?? '');
-      if (!name) continue;
-      const op = buildOp(this.builder(), taskDocId(task.id), 'update', [
-        { key: 'listName', value: name },
-      ]);
-      await this.applyLocal(op);
-    }
   }
 
   async resetSync(): Promise<void> {
@@ -1880,7 +1730,6 @@ export class AppStore {
       hasVault: false,
       locked: true,
       tasks: [],
-      lists: [],
       webdav: null,
       lan: { ...emptyLanState, server: { ...emptyLanServerStatus } },
       quickSync: true,
@@ -2036,7 +1885,7 @@ export class AppStore {
   }
 
   /** Create one task per AI draft (used by the quick-add confirm card). */
-  async addDrafts(drafts: AiTaskDraft[], listId?: string | null): Promise<string[]> {
+  async addDrafts(drafts: AiTaskDraft[]): Promise<string[]> {
     const ids: string[] = [];
     for (const draft of drafts) {
       /**
@@ -2057,7 +1906,6 @@ export class AppStore {
       ids.push(
         await this.addTask({
           title: draft.title.trim(),
-          listId: listId ?? null,
           notes: draft.notes ?? undefined,
           due: draft.dueAt
             ? { at: draft.dueAt, isAllDay: draft.isAllDay === true, tz: currentTimezone() }
@@ -2257,10 +2105,8 @@ export class AppStore {
    */
   async createTestReminder(secondsFromNow = 60): Promise<string> {
     const at = Date.now() + Math.max(10, secondsFromNow) * 1000;
-    const listId = this.state.lists.find((list) => !list.deleted)?.id ?? null;
     const id = await this.addTask({
       title: this.state.locale === 'zh-Hans' ? '测试提醒（可以删掉）' : 'Test reminder (safe to delete)',
-      listId,
       due: { at, isAllDay: false, tz: currentTimezone() },
       reminders: [{ id: uuid(), offsetSecs: 0, absolute: null, firedAt: null }],
       source: 'manual',

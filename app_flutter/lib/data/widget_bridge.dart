@@ -81,7 +81,7 @@ class WidgetBridge {
       }
     }
 
-    // 4×4 额外要一条「最近的逾期」和最近三条。
+    // 旧的 hero/rows 字段仍留给 1×4 与旧快照兼容；4×2 专用 list 见下。
     final nearestOverdue = overdueToday.isEmpty ? null : overdueToday.last;
     final rows = <Map<String, Object?>>[
       for (final task
@@ -103,7 +103,8 @@ class WidgetBridge {
     final snapshot = <String, Object?>{
       'hero': hero == null ? null : rowFor(hero, now),
       'kind': kind,
-      'overdueHero': nearestOverdue == null ? null : rowFor(nearestOverdue, now),
+      'overdueHero':
+          nearestOverdue == null ? null : rowFor(nearestOverdue, now),
       'othersCount': rows.length,
       'othersText': _othersText(
           todayAll.where((task) => !identical(task, hero)).toList()),
@@ -113,6 +114,10 @@ class WidgetBridge {
       'overdueCount': overdueToday.length,
       'todayPendingCount': todayAll.length,
       'rows': rows,
+      // 4×2 的列表：最近逾期（最多两条）+ 今天按时间排，最多五条。
+      'list': [
+        for (final task in widgetListTasks(tasks, now)) rowFor(task, now),
+      ],
       // 小组件里的固定文案：Kotlin 没有 i18n，这些由 Flutter 翻译好传过去。
       'strings': <String, String>{
         'emptyApp': tr('打开一次 RemindSync'),
@@ -133,6 +138,30 @@ class WidgetBridge {
       // 快照写不上就不写：小组件显示上一次的内容，比整页崩掉好。
     }
     await push(payload);
+  }
+
+  /// 4×2 小组件那五行：最近逾期的两条在前，再接今天按时间排的，最多五条。
+  /// 预览和原生快照共用这一份，避免两边显示的条数或顺序不一样。
+  static List<TaskItem> widgetListTasks(List<TaskItem> tasks, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final pending = <TaskItem>[
+      for (final task in tasks)
+        if (!task.done && task.dueAt != null) ...projectOccurrence(task, now),
+    ];
+    final overdue = pending
+        .where((task) => task.dueAt!.isBefore(today))
+        .toList()
+      ..sort((a, b) => b.dueAt!.compareTo(a.dueAt!));
+    final todayAll = pending
+        .where((task) =>
+            !task.dueAt!.isBefore(today) &&
+            task.dueAt!.isBefore(today.add(const Duration(days: 1))))
+        .toList()
+      ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    return <TaskItem>[
+      ...overdue.take(2),
+      ...todayAll,
+    ].take(5).toList();
   }
 
   /// 把一条任务投影到它在组件里代表的那一次。
@@ -185,6 +214,7 @@ class WidgetBridge {
         'priority': task.priority.name,
         'priorityColor': priorityColorHex(task.priority),
         'overdue': task.dueAt!.isBefore(now),
+        'clock': clockFor(task.dueAt!),
         // 原生那边要自己算「这一条现在在不在窗口里」，得知道它到底几点到点。
         'dueAt': task.dueAt!.millisecondsSinceEpoch,
         // 重复规则的名字（已翻译）：原生那边拼时间行时也要它。

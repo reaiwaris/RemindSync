@@ -45,6 +45,9 @@ class PlatformCaps {
   /// 锁屏待办卡片（原生 Activity + 悬浮窗权限）。
   static bool get supportsLockCard => isAndroid;
 
+  /// 手机边缘的悬浮快捷按钮（原生悬浮窗）。
+  static bool get supportsQuickButton => isAndroid;
+
   /// 跨应用 / 后台剪贴板识别与悬浮快捷卡（Android 无障碍服务）。
   ///
   /// 网页版不读系统剪贴板（浏览器会在没有用户手势时拒绝，且会弹权限提示），

@@ -155,14 +155,12 @@ function Section({
   title,
   tasks,
   onOpen,
-  showList,
   dayAtFor,
 }: {
   title: string;
   tasks: Task[];
   /** 打开详情时带上这一行代表的那一天：勾选 / 删「这一次」都只动那天。 */
   onOpen: (id: string, dayAt?: number) => void;
-  showList?: boolean;
   /** 已完成列表按天展开，同一任务会有多行：每行要知道自己代表哪一天。 */
   dayAtFor?: (task: Task) => number | undefined;
 }) {
@@ -185,7 +183,6 @@ function Section({
                 task={task}
                 selected={false}
                 onOpen={(id) => onOpen(id, dayAt)}
-                showList={showList}
                 dayAt={dayAt}
               />
             );
@@ -201,7 +198,6 @@ export function TodayView() {
   const t = useT();
   const groups = useWindows();
   const openEditor = (id: string, dayAt?: number) => appStore.setEditingTask(id, dayAt ?? null);
-  const activeListId = useApp((s) => s.activeListId);
 
   const openCount =
     groups.overdue.length + groups.today.length + groups.next3.length;
@@ -209,7 +205,7 @@ export function TodayView() {
   return (
     <div className="content__inner">
       <div style={{ marginBottom: 'var(--space-5)' }}>
-        <QuickAdd listId={activeListId} autoFocus={false} />
+        <QuickAdd autoFocus={false} />
       </div>
 
       {openCount === 0 && groups.completed.length === 0 ? (
@@ -233,42 +229,6 @@ export function TodayView() {
       <Section title={t('today.next_three_days')} tasks={groups.next3} onOpen={openEditor} />
       <Section title={t('today.next_seven_days')} tasks={groups.next7} onOpen={openEditor} />
       {/* 这一页不放已完成：完成的事有自己的入口，天天挂在下面只会把今天的事推走。 */}
-    </div>
-  );
-}
-
-export function ListsView() {
-  const t = useT();
-  const openEditor = (id: string, dayAt?: number) => appStore.setEditingTask(id, dayAt ?? null);
-  const windows = useWindows();
-
-  const total =
-    windows.overdue.length +
-    windows.next3.length +
-    windows.next7.length +
-    windows.next15.length;
-
-  return (
-    <div className="content__inner">
-      {/* 这一页只有三段任务：近七天逾期 → 近三日 → 近七日。
-          搜索和标签筛选都在「搜索」页，这里不再放第二个输入框。 */}
-      {/* 和下面的数据留 10px。 */}
-      <div style={{ marginBottom: 10 }}>
-        <QuickAdd />
-      </div>
-
-      {total === 0 && windows.completed.length === 0 ? (
-        <EmptyState
-          icon={<CheckCircle size={48} strokeWidth={1.5} />}
-          title={t('task.empty.title')}
-          subtitle={t('task.empty.subtitle')}
-        />
-      ) : null}
-
-      <Section title={t('today.overdue')} tasks={windows.overdue} onOpen={openEditor} />
-      <Section title={t('today.next_three_days')} tasks={windows.next3} onOpen={openEditor} />
-      <Section title={t('today.next_seven_days')} tasks={windows.next7} onOpen={openEditor} />
-      <Section title={t('today.next_fifteen_days')} tasks={windows.next15} onOpen={openEditor} />
     </div>
   );
 }
@@ -343,9 +303,9 @@ export function CompletedView() {
           subtitle={t('task.empty.subtitle')}
         />
       ) : null}
-      <Section title={t('today.today')} tasks={groups.today} onOpen={openEditor} showList dayAtFor={dayAtFor} />
-      <Section title={t('today.next_seven_days')} tasks={groups.week} onOpen={openEditor} showList dayAtFor={dayAtFor} />
-      <Section title={t('list.all')} tasks={groups.older.slice(0, 200)} onOpen={openEditor} showList dayAtFor={dayAtFor} />
+      <Section title={t('today.today')} tasks={groups.today} onOpen={openEditor} dayAtFor={dayAtFor} />
+      <Section title={t('today.next_seven_days')} tasks={groups.week} onOpen={openEditor} dayAtFor={dayAtFor} />
+      <Section title={t('list.all')} tasks={groups.older.slice(0, 200)} onOpen={openEditor} dayAtFor={dayAtFor} />
     </div>
   );
 }

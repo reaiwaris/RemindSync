@@ -21,7 +21,7 @@ import org.json.JSONObject
  * 写一份极小的快照到 SharedPreferences（只有标题、时间、优先级），小组件只认快照
  * ——只读、单向，快照坏了顶多显示成空，不影响主程序。
  *
- * 三个尺寸共用一个 Provider，按实例的尺寸选布局：1×4、4×2、4×4
+ * 两个尺寸共用一个 Provider，按实例的尺寸选布局：1×4、4×2
  * 加副标题。每行在自己那张布局里有独立的 id（RemoteViews 就是按 id 找控件的，
  * 几行共用一组 id 会把字全写到同一行上）。
  */
@@ -35,7 +35,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         private val COMPONENTS = listOf(
             TaskWidget1x4::class.java to R.layout.widget_tasks_1x4,
             TaskWidget4x2::class.java to R.layout.widget_tasks_4x2,
-            TaskWidget4x4::class.java to R.layout.widget_tasks_4x4,
         )
 
         /** Flutter 写好快照之后调一下，桌面上所有实例立刻重画。 */
@@ -54,7 +53,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         private fun layoutFor(provider: AppWidgetProvider): Int? = when (provider) {
             is TaskWidget1x4 -> R.layout.widget_tasks_1x4
             is TaskWidget4x2 -> R.layout.widget_tasks_4x2
-            is TaskWidget4x4 -> R.layout.widget_tasks_4x4
             else -> null
         }
 
@@ -73,66 +71,35 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val snapshot = readSnapshot(context)
         // 界面语言由 Flutter 翻译好放在快照里；没有就用内置中文。
         val strings = snapshot.optJSONObject("strings") ?: JSONObject()
-            val kind = snapshot.optString("kind", "")
-            val hero = if (false) {
-                snapshot.optJSONObject("overdueHero") ?: snapshot.optJSONObject("hero")
-            } else {
-                snapshot.optJSONObject("hero")
-            }
-
-            if (hero == null) {
-                fillPlaceholder(views, layout, snapshot)
-            } else {
-                fillCard(views, "hero", hero)
-            }
-
-            if (layout == R.layout.widget_tasks_1x4) {
-                // 一行版只有那张卡片，没有下方那条说明。
-            } else {
-                if (false) {
-                    views.setTextViewText(
-                        R.id.widget_stats,
-                        snapshot.optString("stats").ifEmpty { strings.optString("noSchedule", "今天没有安排") },
-                    )
-                    val rows = snapshot.optJSONArray("rows") ?: JSONArray()
-                    val prefixes = arrayOf("row1", "row2", "row3")
-                    for ((index, prefix) in prefixes.withIndex()) {
-                        val row = rows.optJSONObject(index)
-                        val container = rowContainerId(index)
-                        if (row == null) {
-                            views.setViewVisibility(container, View.GONE)
-                        } else {
-                            views.setViewVisibility(container, View.VISIBLE)
-                            fillCard(views, prefix, row)
-                        }
-                    }
-                } else if (layout == R.layout.widget_tasks_4x4) {
-                    // 4×4：最近一件 + 接下来三件；没有数据就把空行藏掉。
-                    val rows = snapshot.optJSONArray("rows") ?: JSONArray()
-                    val prefixes = arrayOf("row1", "row2", "row3")
-                    for ((index, prefix) in prefixes.withIndex()) {
-                        val container = rowContainerId(index)
-                        val row = if (hero == null) null else rows.optJSONObject(index)
-                        if (row == null) {
-                            views.setViewVisibility(container, View.GONE)
-                        } else {
-                            views.setViewVisibility(container, View.VISIBLE)
-                            fillCard(views, prefix, row)
-                        }
-                    }
-                } else {
-                    // 4×2：第二张卡片是今天剩下的下一件事，没有就把整张藏掉。
-                    val rows = snapshot.optJSONArray("rows") ?: JSONArray()
-                    val second = rows.optJSONObject(0)
-                    if (second == null) {
-                        views.setViewVisibility(R.id.row1, View.GONE)
+            if (layout == R.layout.widget_tasks_4x2) {
+                // 4×2：五行列表；最近逾期在前，今天按时间排。
+                val list = snapshot.optJSONArray("list") ?: JSONArray()
+                val prefixes = arrayOf("hero", "row1", "row2", "row3", "row4")
+                for ((index, prefix) in prefixes.withIndex()) {
+                    val row = list.optJSONObject(index)
+                    if (row == null) {
+                        clearListRow(views, prefix)
                     } else {
-                        views.setViewVisibility(R.id.row1, View.VISIBLE)
-                        fillCard(views, "row1", second)
+                        fillListRow(views, prefix, row)
                     }
                 }
-                if (kind == "tomorrow") {
-                    // nothing extra: the meta already says 明天
+                if (list.length() == 0) {
+                    views.setTextViewText(
+                        R.id.hero_title,
+                        if (snapshot.length() == 0) {
+                            strings.optString("emptyApp", "打开一次 RemindSync")
+                        } else {
+                            strings.optString("emptyToday", "今天没有待办")
+                        },
+                    )
+                    views.setTextViewText(R.id.hero_meta, "")
+                }
+            } else {
+                val hero = snapshot.optJSONObject("hero")
+                if (hero == null) {
+                    fillPlaceholder(views, layout, snapshot)
+                } else {
+                    fillCard(views, "hero", hero)
                 }
             }
 
@@ -146,6 +113,9 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pending)
             applyStyle(context, views, layout, readStyle(context, layout))
+            if (layout == R.layout.widget_tasks_4x2) {
+                highlightOverdue(views, snapshot)
+            }
             return views
         }
 
@@ -161,12 +131,12 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             val size = when (layout) {
                 R.layout.widget_tasks_1x4 -> "1x4"
                 R.layout.widget_tasks_4x2 -> "4x2"
-                else -> "4x4"
+                else -> "4x2"
             }
             fun pref(key: String): String? =
                 prefs.getString("flutter.widget_${size}_$key", null)
                     ?: prefs.getString("flutter.widget_$key", null)
-            val background = pref("background") ?: "system"
+            val background = pref("background") ?: if (size == "4x2") "dark" else "system"
             val rawFrost = pref("frost")?.toIntOrNull() ?: 70
             val frost = (rawFrost / 10) * 10
             val showPriority = (pref("show_priority") ?: "1") != "0"
@@ -175,7 +145,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                 background = if (background in setOf("system", "light", "dark", "glass")) background else "system",
                 frost = if (frost in 10..90) frost else 70,
                 showPriority = showPriority,
-                radius = if (rawRadius in setOf(12, 18, 26)) rawRadius else 18,
+                radius = rawRadius.coerceIn(8, 24),
             )
         }
 
@@ -186,16 +156,15 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             style: WidgetStyle,
         ) {
             val small = layout == R.layout.widget_tasks_1x4
-            // 1×4 保留原来的独立卡片；4×2 / 4×4 改成一块圆角大卡，
-            // 底色统一画在 widget_root 上，内部卡片透明。这样视觉更整、也更像
-            // 一个「组件」，而不是几张纸摞在一起。
+            // 1×4 保留原来的独立卡片；4×2 是一块圆角大卡，
+            // 底色统一画在 widget_root 上。
             val unified = layout != R.layout.widget_tasks_1x4
             val cards = if (layout == R.layout.widget_tasks_1x4) {
                 intArrayOf(R.id.hero_card)
             } else {
                 intArrayOf()
             }
-            // 4×2 / 4×4 的底色和圆角都在 root 上；1×4 保持原来的小卡。
+            // 4×2 的底色和圆角都在 root 上；1×4 保持原来的小卡。
             if (unified) {
                 views.setInt(
                     R.id.widget_root,
@@ -226,8 +195,8 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             if (!style.showPriority) {
                 val prefixes = when (layout) {
                     R.layout.widget_tasks_1x4 -> arrayOf("hero")
-                    R.layout.widget_tasks_4x2 -> arrayOf("hero", "row1")
-                    else -> arrayOf("hero", "row1", "row2", "row3")
+                    R.layout.widget_tasks_4x2 -> arrayOf("hero", "row1", "row2", "row3", "row4")
+                    else -> arrayOf("hero")
                 }
                 for (prefix in prefixes) {
                     for (bar in barIds(prefix)) views.setViewVisibility(bar, View.GONE)
@@ -237,11 +206,7 @@ open class TaskWidgetProvider : AppWidgetProvider() {
 
         /** 统一卡片根背景：支持 12 / 18 / 26 三档圆角；未知资源退回默认。 */
         private fun widgetRootBgRes(context: Context, style: WidgetStyle): Int {
-            val suffix = when (style.radius) {
-                12 -> "_r12"
-                26 -> "_r26"
-                else -> ""
-            }
+            val suffix = "_r${style.radius.coerceIn(8, 24)}"
             val base = when (style.background) {
                 "light" -> "widget_bg_light"
                 "dark" -> "widget_bg_dark"
@@ -290,22 +255,15 @@ open class TaskWidgetProvider : AppWidgetProvider() {
                     dimIds = intArrayOf(R.id.hero_meta, R.id.hero_count, R.id.hero_list)
                 }
                 R.layout.widget_tasks_4x2 -> {
-                    titleIds = intArrayOf(R.id.hero_title, R.id.row1_title)
-                    dimIds = intArrayOf(
-                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
-                        R.id.row1_meta, R.id.row1_count, R.id.row1_list,
-                    )
-                }
-                R.layout.widget_tasks_4x4 -> {
+                    // 标题和时间同色，和参考图一样是白字/黑字。
                     titleIds = intArrayOf(
-                        R.id.hero_title, R.id.row1_title, R.id.row2_title, R.id.row3_title,
+                        R.id.hero_title, R.id.hero_meta,
+                        R.id.row1_title, R.id.row1_meta,
+                        R.id.row2_title, R.id.row2_meta,
+                        R.id.row3_title, R.id.row3_meta,
+                        R.id.row4_title, R.id.row4_meta,
                     )
-                    dimIds = intArrayOf(
-                        R.id.hero_meta, R.id.hero_count, R.id.hero_list,
-                        R.id.row1_meta, R.id.row1_count, R.id.row1_list,
-                        R.id.row2_meta, R.id.row2_count, R.id.row2_list,
-                        R.id.row3_meta, R.id.row3_count, R.id.row3_list,
-                    )
+                    dimIds = intArrayOf()
                 }
                 else -> {
                     titleIds = intArrayOf(R.id.hero_title)
@@ -374,6 +332,46 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** 4×2 的五行：色条 + 标题 + 时间。 */
+        private fun fillListRow(views: RemoteViews, prefix: String, row: JSONObject) {
+            views.setTextViewText(titleId(prefix), row.optString("title"))
+            views.setTextViewText(metaId(prefix), row.optString("clock"))
+            val wanted = when (row.optString("priority")) {
+                "high" -> 0
+                "medium" -> 1
+                "low" -> 2
+                else -> 3
+            }
+            for ((slot, barId) in barIds(prefix).withIndex()) {
+                views.setViewVisibility(barId, if (slot == wanted) View.VISIBLE else View.GONE)
+            }
+            val customColor = row.optString("priorityColor")
+            if (customColor.startsWith("#") && customColor.length == 7) {
+                val color = Color.parseColor(customColor)
+                for (bar in barIds(prefix)) views.setInt(bar, "setColorFilter", color)
+            }
+        }
+
+        /** 行不够五行时保留位置，但清空内容。 */
+        private fun clearListRow(views: RemoteViews, prefix: String) {
+            views.setTextViewText(titleId(prefix), "")
+            views.setTextViewText(metaId(prefix), "")
+            for (bar in barIds(prefix)) views.setViewVisibility(bar, View.GONE)
+        }
+
+        /** 逾期的行和参考图一样用橙色标题/时间，放在全局文字色之后覆盖。 */
+        private fun highlightOverdue(views: RemoteViews, snapshot: JSONObject) {
+            val list = snapshot.optJSONArray("list") ?: return
+            val prefixes = arrayOf("hero", "row1", "row2", "row3", "row4")
+            val accent = Color.parseColor("#F0A020")
+            for ((index, prefix) in prefixes.withIndex()) {
+                val row = list.optJSONObject(index) ?: continue
+                if (!row.optBoolean("overdue")) continue
+                views.setTextColor(titleId(prefix), accent)
+                views.setTextColor(metaId(prefix), accent)
+            }
+        }
+
         private fun fillPlaceholder(views: RemoteViews, layout: Int, snapshot: JSONObject) {
             val strings = snapshot.optJSONObject("strings") ?: JSONObject()
             val empty = snapshot.length() == 0
@@ -381,13 +379,6 @@ open class TaskWidgetProvider : AppWidgetProvider() {
         else strings.optString("emptyToday", "今天没有安排了")
             val meta = if (empty) strings.optString("emptyMeta", "读一次数据就会显示最近的清单")
         else strings.optString("emptyTomorrow", "明天也没有安排")
-            if (false) {
-                views.setTextViewText(R.id.widget_stats, "")
-                for (index in 0..2) views.setViewVisibility(rowContainerId(index), View.GONE)
-            }
-            if (layout != R.layout.widget_tasks_1x4) {
-                views.setViewVisibility(R.id.row1, View.GONE)
-            }
             views.setTextViewText(titleId("hero"), title)
             views.setTextViewText(metaId("hero"), meta)
             views.setViewVisibility(clockId("hero"), View.GONE)
@@ -400,67 +391,34 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(listId("hero"), View.GONE)
         }
 
-        private fun rowContainerId(index: Int): Int = when (index) {
-            0 -> R.id.row1
-            1 -> R.id.row2
-            else -> R.id.row3
-        }
 
         private fun titleId(prefix: String): Int = when (prefix) {
             "hero" -> R.id.hero_title
             "row1" -> R.id.row1_title
             "row2" -> R.id.row2_title
-            else -> R.id.row3_title
+            "row3" -> R.id.row3_title
+            else -> R.id.row4_title
         }
 
         private fun metaId(prefix: String): Int = when (prefix) {
             "hero" -> R.id.hero_meta
             "row1" -> R.id.row1_meta
             "row2" -> R.id.row2_meta
-            else -> R.id.row3_meta
+            "row3" -> R.id.row3_meta
+            else -> R.id.row4_meta
         }
 
-        private fun clockId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_clock
-            "row1" -> R.id.row1_clock
-            "row2" -> R.id.row2_clock
-            else -> R.id.row3_clock
-        }
+        private fun clockId(prefix: String): Int = R.id.hero_clock
 
-        private fun bellId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_bell
-            "row1" -> R.id.row1_bell
-            "row2" -> R.id.row2_bell
-            else -> R.id.row3_bell
-        }
+        private fun bellId(prefix: String): Int = R.id.hero_bell
 
-        private fun countId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_count
-            "row1" -> R.id.row1_count
-            "row2" -> R.id.row2_count
-            else -> R.id.row3_count
-        }
+        private fun countId(prefix: String): Int = R.id.hero_count
 
-        private fun inboxId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_inbox
-            "row1" -> R.id.row1_inbox
-            "row2" -> R.id.row2_inbox
-            else -> R.id.row3_inbox
-        }
+        private fun inboxId(prefix: String): Int = R.id.hero_inbox
 
-        private fun warnId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_warn
-            "row1" -> R.id.row1_warn
-            "row2" -> R.id.row2_warn
-            else -> R.id.row3_warn
-        }
+        private fun warnId(prefix: String): Int = R.id.hero_warn
 
-        private fun listId(prefix: String): Int = when (prefix) {
-            "hero" -> R.id.hero_list
-            "row1" -> R.id.row1_list
-            "row2" -> R.id.row2_list
-            else -> R.id.row3_list
-        }
+        private fun listId(prefix: String): Int = R.id.hero_list
 
         private fun barIds(prefix: String): IntArray = when (prefix) {
             "hero" -> intArrayOf(
@@ -472,8 +430,11 @@ open class TaskWidgetProvider : AppWidgetProvider() {
             "row2" -> intArrayOf(
                 R.id.row2_bar_high, R.id.row2_bar_medium, R.id.row2_bar_low, R.id.row2_bar_none,
             )
-            else -> intArrayOf(
+            "row3" -> intArrayOf(
                 R.id.row3_bar_high, R.id.row3_bar_medium, R.id.row3_bar_low, R.id.row3_bar_none,
+            )
+            else -> intArrayOf(
+                R.id.row4_bar_high, R.id.row4_bar_medium, R.id.row4_bar_low, R.id.row4_bar_none,
             )
         }
 
@@ -548,15 +509,14 @@ open class TaskWidgetProvider : AppWidgetProvider() {
 }
 
 /**
- * 三个尺寸各一个空壳类。
+ * 每个尺寸一个空壳类。
  *
- * AndroidManifest 里同一个类只能声明一次，而选择器里要出现三个入口，
- * 就只能是三个类。逻辑全在父类，这里只负责让每个尺寸有自己的组件名。
+ * AndroidManifest 里同一个类只能声明一次，而选择器里要出现两个入口，
+ * 就只能是两个类。逻辑全在父类，这里只负责让每个尺寸有自己的组件名。
  */
 class TaskWidget1x4 : TaskWidgetProvider()
 
 
 class TaskWidget4x2 : TaskWidgetProvider()
 
-class TaskWidget4x4 : TaskWidgetProvider()
 

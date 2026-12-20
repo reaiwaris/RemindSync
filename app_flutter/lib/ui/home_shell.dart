@@ -14,6 +14,7 @@ import '../data/license_nudge.dart';
 import '../data/onboarding.dart';
 import '../data/preferences.dart';
 import '../data/quick_add_bridge.dart';
+import '../data/quick_button.dart';
 import '../l10n/app_locale.dart';
 import 'clipboard_offer.dart';
 import 'data_screen.dart';
@@ -524,6 +525,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(_checkClipboard());
       // 锁屏提醒页上按的「完成 / 稍后」，回到前台补执行。
       unawaited(_drainStrongActions());
+      unawaited(QuickButtonBridge.resume());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -592,6 +594,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await widget.store.purgeTrash();
     await _reload();
     unawaited(WidgetBridge.sync(_tasks));
+    unawaited(QuickButtonBridge.sync(_tasks));
     // 锁屏上那张待办卡片：应用刚启动，这一次推过去会把「用户划掉过」的
     // 那笔账忘掉——他都打开应用了，应该是又想看这些待办。
     unawaited(LockCardBridge.sync(_tasks, resetDismissal: true));
@@ -696,12 +699,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _settings = settings;
-        _sync =
-            SyncController(
-              store: widget.store,
-              deviceId: settings.deviceId,
-              onRateLimitChanged: () => unawaited(_persistCooldown()),
-            );
+        _sync = SyncController(
+          store: widget.store,
+          deviceId: settings.deviceId,
+          onRateLimitChanged: () => unawaited(_persistCooldown()),
+        );
       });
       // 冷启动也算「回到前台」：先把上次成功同步的时间从本地读回来，再按
       // 同一套门槛决定要不要补一轮——刚同步过就不必再打一遍。
@@ -1024,6 +1026,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Haptics.select();
     await _openSettings(openSync: true);
   }
+
   /// 14:30 — the time of day, without the date.
   String _clockTime(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
@@ -1141,6 +1144,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _schedulePush();
     // 桌面小组件跟着一起更新：它读的是这份快照。
     unawaited(WidgetBridge.sync(_tasks));
+    unawaited(QuickButtonBridge.sync(_tasks));
     // 锁屏上那张待办卡片也跟着更新：窗口里有没有待办、是哪两条，都变了。
     unawaited(LockCardBridge.sync(_tasks));
   }
@@ -1491,7 +1495,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // 提前量是 AI 按事情的关键程度定下来的：0 表示准点提醒。
       // 落库时补一个默认提前量都没有的提醒是不对的——用户没说准点提醒，
       // 但也没说不要提醒。真的一个偏移量都没有时就不排提醒，让用户自己定。
-      final offsets = draft.remindMinutes > 0 ? <int>[draft.remindMinutes] : <int>[];
+      final offsets =
+          draft.remindMinutes > 0 ? <int>[draft.remindMinutes] : <int>[];
       final task = TaskItem(
         id: 'ai-${now.microsecondsSinceEpoch}-${seq++}',
         title: title,
@@ -1825,7 +1830,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onRegenerateSyncKey: _regenerateSyncKey,
             onSetPassphrase: _setPassphrase,
             onCreateVault: _createVaultOnDrive,
-            onRebuildVault: (passphrase) => _rebuildVaultOnDrive(_settings, passphrase),
+            onRebuildVault: (passphrase) =>
+                _rebuildVaultOnDrive(_settings, passphrase),
             onProbeVault: _probeVault,
             onOpenExactAlarm: () async {
               await ReminderService.openExactAlarmSettings();
@@ -1888,7 +1894,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               await _reload(authoritative: true);
               // 清空也要推：否则另一台设备下次同步又把它们带回来。
               _schedulePush();
-            },            lastSyncLabel: _lastSyncLabel,
+            },
+            lastSyncLabel: _lastSyncLabel,
             syncState: _syncPageState,
             lastSyncAt: _lastSyncAt,
             lastCheckAt: _cadence.lastCheckAt,
@@ -1904,9 +1911,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             syncHasVault: _sync?.hasVault ?? false,
             syncUnlocked: _sync?.isUnlocked ?? false,
             // 同步页上要列出网盘上参与同步的设备（含这台）。
-            loadDevices: _sync == null
-                ? null
-                : () => _sync!.listDevices(_settings),
+            loadDevices:
+                _sync == null ? null : () => _sync!.listDevices(_settings),
             // 别的设备可以从列表里删掉（只删在场记录，不是吊销）。
             forgetDevice: _sync == null
                 ? null
@@ -1997,14 +2003,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         constraints:
                             BoxConstraints(maxWidth: layout.contentMaxWidth),
                         child: TabSwitcher(
-                        // 只有 tab 真的换了才播过渡（见 [TabSwitcher]）：
-                        // 首页每次重建都拿新的内容实例，用 AnimatedSwitcher
-                        // 会被误判成「换页」，把整棵子树拆掉重建 —— 滚动位置、
-                        // 日历看的那天全丢，重建时出错还会留下一大块灰。
-                        tabId: _tab,
-                        animated: AppearanceAccess.motionEnabled,
-                        builder: (context) => _body(),
-                      ),
+                          // 只有 tab 真的换了才播过渡（见 [TabSwitcher]）：
+                          // 首页每次重建都拿新的内容实例，用 AnimatedSwitcher
+                          // 会被误判成「换页」，把整棵子树拆掉重建 —— 滚动位置、
+                          // 日历看的那天全丢，重建时出错还会留下一大块灰。
+                          tabId: _tab,
+                          animated: AppearanceAccess.motionEnabled,
+                          builder: (context) => _body(),
+                        ),
                       ),
                     ),
             ),
@@ -2727,8 +2733,7 @@ class TodayList extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < groups.length; i++)
-                block(groups[i]),
+              for (var i = 0; i < groups.length; i++) block(groups[i]),
             ],
           );
         }
@@ -3183,7 +3188,8 @@ class _TabIcon extends StatelessWidget {
           radius: 40,
           child: Center(
             child: AppIcon(svg,
-                size: size, color: active ? AppColors.ink : AppColors.inkTertiary),
+                size: size,
+                color: active ? AppColors.ink : AppColors.inkTertiary),
           ),
         ),
       ),
@@ -3375,10 +3381,10 @@ class _UrgentBanner extends StatelessWidget {
               child: Padding(
                 // 与清单卡片同一套内边距（紧凑模式同样跟着缩）。
                 padding: EdgeInsets.fromLTRB(
-                  AppearanceAccess.tapToComplete ? 14 : 10,
-                  AppearanceAccess.compact ? 7 : 10,
-                  14,
-                  AppearanceAccess.compact ? 7 : 10),
+                    AppearanceAccess.tapToComplete ? 14 : 10,
+                    AppearanceAccess.compact ? 7 : 10,
+                    14,
+                    AppearanceAccess.compact ? 7 : 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -3391,8 +3397,8 @@ class _UrgentBanner extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       // 尺寸和卡片标题一样（17），只重一档字重——高度因此
                       // 和卡片严丝合缝。
-                      style:
-                          AppText.cardTitle.copyWith(fontWeight: FontWeight.w700),
+                      style: AppText.cardTitle
+                          .copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 3),
                     Row(

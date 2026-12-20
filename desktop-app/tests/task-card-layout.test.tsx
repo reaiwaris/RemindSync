@@ -107,7 +107,7 @@ function renderInWidth(width: number, over: Partial<Task> = {}) {
   const sample = task(over);
   const view = render(
     <div style={{ width }} data-testid="side-column">
-      <TaskCard task={sample} onOpen={() => undefined} showList dayAt={sample.due?.at} />
+      <TaskCard task={sample} onOpen={() => undefined} dayAt={sample.due?.at} />
     </div>,
   );
   const card = view.container.querySelector('.task') as HTMLElement;

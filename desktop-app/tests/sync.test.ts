@@ -134,8 +134,28 @@ describe('two-device sync', () => {
     expect(Object.keys(manifestAfterSecond?.oplogIndex ?? {}).length).toBe(
       Object.keys(manifestAfterFirst?.oplogIndex ?? {}).length,
     );
+    // A no-op sync must not bump the manifest either: otherwise the other
+    // device sees a changed fingerprint and runs a full sync for nothing.
+    expect(manifestAfterSecond?.version).toBe(manifestAfterFirst?.version);
     expect(mock.files.size).toBeGreaterThanOrEqual(fileCount);
     expect((await b.store.outboxAll()).length).toBe(0);
+  });
+
+  it('does not upload or apply legacy folder/list documents', async () => {
+    const cfg = await seededConfig();
+    const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
+    const b = makeDevice('bbbbbbbbbbbbbbbb', cfg);
+    const listOp = buildOp(
+      { deviceId: a.deviceId, clock: a.clock },
+      'l:legacy-unused',
+      'create',
+      [{ key: 'name', value: '工作' }],
+    );
+    await mergeOps(a.store, [listOp]);
+    await a.store.outboxPut([listOp]);
+    await a.engine.syncNow('test');
+    await b.engine.syncNow('test');
+    expect(await b.store.getDoc('l:legacy-unused')).toBeUndefined();
   });
 
   it('converges when both devices edit the same field while offline', async () => {

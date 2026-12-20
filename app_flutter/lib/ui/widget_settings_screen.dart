@@ -8,6 +8,7 @@ import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
+import '../data/quick_button.dart';
 import '../data/reminder_service.dart';
 import '../data/widget_bridge.dart';
 import '../l10n/app_locale.dart';
@@ -43,7 +44,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   static const _sizeLabels = <String, String>{
     '1x4': '1×4',
     '4x2': '4×2',
-    '4x4': '4×4',
   };
 
   static const _permissionChannel = MethodChannel('app.remindsync/reminder');
@@ -57,6 +57,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   final Map<String, int> _radii = <String, int>{};
   String _previewSize = '4x2';
   late bool _lockEnabled;
+  late bool _quickButtonEnabled;
   late LockCardBackground _lockBackground;
   late int _lockRadius;
   late int _lockOpacity;
@@ -65,7 +66,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   late final AppLifecycleListener _lifecycle;
 
   String get _background =>
-      _backgrounds[_previewSize] ?? AppPrefs.widgetBackground;
+      _backgrounds[_previewSize] ??
+      (_previewSize == '4x2' ? 'dark' : AppPrefs.widgetBackground);
   int get _frost => _frosts[_previewSize] ?? AppPrefs.widgetFrost;
   bool get _showPriority =>
       _showPriorities[_previewSize] ?? AppPrefs.widgetShowPriority;
@@ -75,12 +77,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   void initState() {
     super.initState();
     for (final size in _sizeLabels.keys) {
-      _backgrounds[size] = AppPrefs.widgetBackground;
+      _backgrounds[size] = size == '4x2' ? 'dark' : AppPrefs.widgetBackground;
       _frosts[size] = AppPrefs.widgetFrost;
       _showPriorities[size] = AppPrefs.widgetShowPriority;
       _radii[size] = AppPrefs.widgetRadius;
     }
     _lockEnabled = LockCardPreference.enabled;
+    _quickButtonEnabled = AppPrefs.quickButtonEnabled;
     _lockBackground = LockCardPreference.background;
     _lockRadius = LockCardPreference.radius;
     _lockOpacity = LockCardPreference.opacity;
@@ -89,6 +92,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       onResume: () {
         unawaited(_refreshOverlay());
         if (_lockEnabled) unawaited(LockCardBridge.sync(widget.tasks));
+        if (_quickButtonEnabled)
+          unawaited(QuickButtonBridge.sync(widget.tasks));
       },
     );
     unawaited(_loadWidgetStyles());
@@ -125,7 +130,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         }
         final radius =
             int.tryParse(prefs.getString('widget_${size}_radius') ?? '');
-        if (radius != null && AppPrefs.widgetRadiusOptions.contains(radius)) {
+        if (radius != null &&
+            radius >= AppPrefs.widgetRadiusMin &&
+            radius <= AppPrefs.widgetRadiusMax) {
           _radii[size] = radius;
           changed = true;
         }
@@ -153,6 +160,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           await _permissionChannel.invokeMethod<bool>('canOverlay') ?? false;
       if (!mounted) return;
       setState(() => _overlayAllowed = allowed);
+      if (allowed && _quickButtonEnabled) {
+        unawaited(QuickButtonBridge.sync(widget.tasks));
+      }
     } on Object {
       if (!mounted) return;
       setState(() => _overlayAllowed = false);
@@ -170,6 +180,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await _refreshOverlay();
     if (_lockEnabled) await LockCardBridge.sync(widget.tasks);
+    if (_quickButtonEnabled) await QuickButtonBridge.sync(widget.tasks);
+  }
+
+  Future<void> _setQuickButtonEnabled(bool value) async {
+    Haptics.select();
+    setState(() => _quickButtonEnabled = value);
+    await AppPrefs.setQuickButtonEnabled(value);
+    if (value) {
+      await QuickButtonBridge.sync(widget.tasks);
+      if (_overlayAllowed != true) unawaited(_requestOverlay());
+    } else {
+      await QuickButtonBridge.cancel();
+    }
   }
 
   Future<void> _setLockEnabled(bool value) async {
@@ -465,17 +488,41 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       const SizedBox(height: 18),
                       _row(
                         title: tr('圆角'),
-                        description: tr('1×4 保持原来的圆角，不受这里影响'),
-                        control: _pills(
-                          options: [
-                            for (final r in AppPrefs.widgetRadiusOptions) '$r',
+                        description: tr('4×2 可调 8–24px；1×4 保持原来的圆角'),
+                        control: Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: _widgetRadius.toDouble(),
+                                min: AppPrefs.widgetRadiusMin.toDouble(),
+                                max: AppPrefs.widgetRadiusMax.toDouble(),
+                                divisions: AppPrefs.widgetRadiusMax -
+                                    AppPrefs.widgetRadiusMin,
+                                activeColor: AppColors.ink,
+                                onChanged: (value) {
+                                  final next = value.round();
+                                  if (next == _widgetRadius) return;
+                                  setState(() => _radii[_previewSize] = next);
+                                },
+                                onChangeEnd: (value) {
+                                  unawaited(_setWidgetRadius(value.round()));
+                                  unawaited(_refresh());
+                                },
+                              ),
+                            ),
+                            SizedBox(
+                              width: 38,
+                              child: Text(
+                                '$_widgetRadius',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.inkSecondary,
+                                ),
+                              ),
+                            ),
                           ],
-                          value: '$_widgetRadius',
-                          onChanged: (label) {
-                            final value = int.tryParse(label);
-                            if (value != null)
-                              unawaited(_setWidgetRadius(value));
-                          },
                         ),
                       ),
                     ],
@@ -546,6 +593,98 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ],
                     ),
                   ]),
+                  if (PlatformCaps.supportsQuickButton) ...[
+                    const SizedBox(height: 14),
+                    _card([
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 50,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF242422),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: const Icon(Icons.check,
+                                color: Colors.white, size: 26),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('悬浮快捷按钮'),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tr('手机边缘常驻：点一下看今天和逾期，拖动后吸附左右边缘；底部 1/8 不能放。'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: AppColors.inkTertiary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: _quickButtonEnabled,
+                            activeThumbColor: AppColors.ink,
+                            onChanged: (value) =>
+                                unawaited(_setQuickButtonEnabled(value)),
+                          ),
+                        ],
+                      ),
+                      if (_overlayAllowed == false && _quickButtonEnabled) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                          decoration: BoxDecoration(
+                            color: AppColors.settingsSurfaceRaised,
+                            borderRadius: AppRadius.control,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  tr('需要允许显示在其他应用上层，否则快捷按钮不会出现'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    height: 1.4,
+                                    color: AppColors.inkSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => unawaited(_requestOverlay()),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 2),
+                                  child: Text(
+                                    tr('去允许'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ]),
+                  ],
                   if (_lockScreenFeatureEnabled &&
                       PlatformCaps.supportsLockCard &&
                       AppearanceAccess.allowed) ...[
@@ -824,7 +963,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2、4×4。'),
+                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。'),
                       style: TextStyle(
                         fontSize: 12,
                         height: 1.5,

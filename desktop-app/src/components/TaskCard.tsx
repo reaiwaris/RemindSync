@@ -80,7 +80,6 @@ export function TaskCard({
   task,
   selected,
   onOpen,
-  showList,
   /** 卡片代表哪一天：日历传那一天，已完成列表传完成日；不传就是今天。 */
   dayAt,
 }: {
@@ -88,15 +87,11 @@ export function TaskCard({
   selected?: boolean;
   /** 打开详情：带上这张卡代表的那一天，编辑面板里的「只删这一次」才落在同一天。 */
   onOpen: (id: string, dayAt?: number) => void;
-  showList?: boolean;
   dayAt?: number;
 }) {
   const t = useT();
   const locale = useApp((s) => s.locale);
-  const lists = useApp((s) => s.lists);
   const now = useApp((s) => s.now);
-  const list = lists.find((l) => l.id === task.listId);
-  const listName = list ? (list.name.includes('.') ? t(list.name) : list.name) : null;
   // 重复任务的两个视角：
   //  · 列表里看「现在」——按今天这个 key 判断；
   //  · 日历里看「那一天」——按那天这个 key 判断（occurrenceMap 已展开）。
@@ -145,7 +140,6 @@ export function TaskCard({
   }
 
   const showMore =
-    (showList && Boolean(listName)) ||
     task.tags.length > 0 ||
     task.reminders.length > 0 ||
     task.subtasks.length > 0;
@@ -204,7 +198,6 @@ export function TaskCard({
             ) : null}
             {showMore ? (
               <span className="task__meta__more">
-                {showList && listName ? <span>{listName}</span> : null}
                 {task.tags.map((tag) => (
                   <span className="tag" key={tag}>
                     <Tag size={11} aria-hidden />

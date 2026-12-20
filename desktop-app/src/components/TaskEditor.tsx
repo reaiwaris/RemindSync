@@ -125,7 +125,6 @@ function EditorSheet({
     () => appStore.entitlementStatus.canStrongReminder,
     [license, trialStartedAt, now],
   );
-  const listId = task.listId;
   const [customReminder, setCustomReminder] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -136,7 +135,7 @@ function EditorSheet({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, notes, dateValue, allDay, priority, recurrence, tags, reminders, listId]);
+  }, [title, notes, dateValue, allDay, priority, recurrence, tags, reminders]);
 
   const due: Due | null = useMemo(() => {
     if (!dateValue) return null;
@@ -163,7 +162,6 @@ function EditorSheet({
           .filter(Boolean),
         reminders,
         strongReminder,
-        listId,
       });
       // 子任务编辑已从面板移除（保留读到的既有子任务不动）。
       appStore.toast({ messageKey: 'task.toast.updated' });

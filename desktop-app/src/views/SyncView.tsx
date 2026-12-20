@@ -5,7 +5,7 @@
  * 不弹独立窗口，也不跳走。
  */
 import { useMemo } from 'react';
-import { Cloud, RefreshCw, Upload } from 'lucide-react';
+import { Cloud, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/useT';
 import { appStore, useApp } from '../state/store';
 import { formatDate, formatTime } from '../core/time';
@@ -64,19 +64,6 @@ export function SyncView() {
             <Button variant="primary" small onClick={() => void appStore.syncNow()}>
               <RefreshCw size={14} />
               {t('sync.now')}
-            </Button>
-            {/*
-              重新上传全部：把本机所有文档按「全字段 update」再发一遍。
-              旧版本会把被快照覆盖的 oplog 从网盘删掉，而手机端只读 oplog，
-              于是那批数据在手机那边永久缺失（详见 state/store.ts 的 reuploadAll）。
-              平时用不到；只有「电脑端的东西手机上一直看不到」时才需要点一次。
-            */}
-            <Button
-              small
-              onClick={() => void appStore.reuploadAll().then(() => appStore.syncNow())}
-            >
-              <Upload size={14} />
-              {t('sync.reupload_all')}
             </Button>
             <span className="muted" style={{ fontSize: 13 }}>
               {sync.opsLastRun} ops · {(sync.bytesLastRun / 1024).toFixed(0)} KB

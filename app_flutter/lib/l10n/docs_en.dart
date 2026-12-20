@@ -89,9 +89,10 @@ Settings → Language: 简体中文 / English / follow system. Switching takes e
 immediately and survives a restart. The desktop offers the same three choices.
 
 8. Home-screen widget (Android)
-1. Long-press the home screen → widgets → RemindSync; 1×4, 4×2 and 4×4 are available.
-2. The 1×4 shows the next thing; the 4×2 shows the next and the one after it; the 4×4
-   shows the next and the three after it.
+1. Long-press the home screen → widgets → RemindSync; 1×4 and 4×2 are available.
+2. The 1×4 shows the next thing; the 4×2 is a rounded list of up to two recent overdue
+   tasks followed by today's tasks in time order, up to five rows. Its corners are
+   adjustable from 8 to 24 px.
 3. The widget refreshes when data changes, and at least every 30 minutes.
 
 9. Backup and migration

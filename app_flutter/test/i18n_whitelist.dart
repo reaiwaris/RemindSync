@@ -67,8 +67,7 @@ const Map<String, Map<String, String>> i18nLiteralWhitelist = {
     '订阅': '默认清单名（存库值）。',
   },
   'lib/data/first_run.dart': {
-    '上手': '首启引导清单名，写进数据库并参与同步；显示侧用 tr() 当 key 查。',
-  },
+    },
   'lib/data/license.dart': {
     '激活码格式不正确，请检查后重试': '错误码 → 词条 key；界面用 tr(error.messageKey) 显示。',
     '该激活码版本不受支持，请升级软件或联系客服': '错误码 → 词条 key。',

@@ -647,7 +647,7 @@ export class SyncEngine {
     this.client = new WebdavClient(config, { fetchImpl: this.opts.fetchImpl });
     await this.client.ensureCollection('');
     const pulled = await this.pull();
-    const pushed = await this.push(pulled.manifest, keys);
+    const pushed = await this.push(pulled.manifest, keys, pulled.remote != null);
     await this.opts.store.setMeta(MetaKey.lastSyncedAt, Date.now());
     /**
      * 快照维护只在「这一轮确实有新的 oplog」之后判断一次。
@@ -711,6 +711,8 @@ export class SyncEngine {
           for (const doc of await store.allDocs()) docs.set(doc.id, doc);
           const touched: string[] = [];
           for (const incoming of snapshot.docs) {
+            // 清单系统已移除：旧快照里的 l: 文档不再落到本机。
+            if (incoming.id.startsWith('l:')) continue;
             let target = docs.get(incoming.id);
             if (!target) {
               target = emptyDoc(incoming.id);
@@ -719,7 +721,7 @@ export class SyncEngine {
             const result = mergeDoc(target, incoming);
             if (result.changed) touched.push(incoming.id);
           }
-          await store.putDocs(snapshot.docs.map((d) => docs.get(d.id)).filter((d): d is DocRecord => Boolean(d)));
+          await store.putDocs([...docs.values()]);
           await store.setMeta('appliedSnapshots', [...snapshotApplied, remote.snapshotId]);
           if (touched.length > 0) this.opts.callbacks.onState(this.state, touched);
           this.log('sync.log.merged', { count: touched.length });
@@ -748,10 +750,14 @@ export class SyncEngine {
         }
       });
       const ops = downloaded.filter((op): op is Op => Boolean(op));
-      if (ops.length > 0) {
+      // 旧的 l:（清单）操作只标记为已处理，不再落地，也不再推给其它设备。
+      const legacyList = ops.filter((op) => op.docId.startsWith('l:'));
+      if (legacyList.length > 0) await store.appliedAdd(legacyList.map((op) => op.opId));
+      const current = ops.filter((op) => !op.docId.startsWith('l:'));
+      if (current.length > 0) {
         this.setState({ phase: 'merging' });
-        const outcome = await mergeOps(store, ops);
-        for (const op of ops) this.opts.callbacks.onObserveHlc?.(op.hlc);
+        const outcome = await mergeOps(store, current);
+        for (const op of current) this.opts.callbacks.onObserveHlc?.(op.hlc);
         opCount += outcome.merged;
         this.log('sync.log.downloaded', { count: outcome.merged });
         if (outcome.changedDocs.length > 0) this.opts.callbacks.onState(this.state, outcome.changedDocs);
@@ -766,7 +772,7 @@ export class SyncEngine {
   /* Push                                                              */
   /* ---------------------------------------------------------------- */
 
-  private async push(base: Manifest, keys: Subkeys): Promise<{ bytes: number; ops: number }> {
+  private async push(base: Manifest, keys: Subkeys, hadRemote: boolean): Promise<{ bytes: number; ops: number }> {
     const store = this.opts.store;
     const client = this.client;
     if (!client) throw new Error('sync not configured');
@@ -774,11 +780,22 @@ export class SyncEngine {
     let bytes = 0;
     let uploadedTo = { ...base.oplogIndex };
 
-    if (outbox.length > 0) {
+    const legacyListOps = outbox.filter((op) => op.docId.startsWith('l:'));
+    const uploadable = outbox.filter((op) => !op.docId.startsWith('l:'));
+    if (legacyListOps.length > 0) {
+      await store.outboxRemove(legacyListOps.map((op) => op.opId));
+    }
+    // 没有新操作就不写 manifest：以前每轮检查都 PUT 一次 manifest，
+    // 只是 version/updatedAt 变了，别的设备却会以为「有变化」再跑一整轮。
+    // 这正是电脑端一开始同步，手机端就反复显示同步中、随后被限流的原因。
+    if (uploadable.length === 0 && hadRemote) {
+      return { bytes, ops: 0 };
+    }
+    if (uploadable.length > 0) {
       this.setState({ phase: 'uploading' });
       await client.ensureCollection(PATHS.oplogDir);
       const done: string[] = [];
-      for (const op of outbox) {
+      for (const op of uploadable) {
         const name = await fileNameFor(keys.name, opPath(op.opId));
         const path = `${PATHS.oplogDir}/${name}`;
         const sealed = await sealJson(keys.content, op);
@@ -839,7 +856,7 @@ export class SyncEngine {
 
     await store.setMeta(MetaKey.manifest, next);
     await store.setMeta(MetaKey.lastSyncedAt, Date.now());
-    return { bytes, ops: outbox.length };
+    return { bytes, ops: uploadable.length };
   }
 
   private async putManifestRetry(sealed: Uint8Array): Promise<number> {

@@ -108,8 +108,6 @@ Map<String, Object?> taskToFields(TaskItem task) {
     TaskFields.completedAt: task.completedAt?.millisecondsSinceEpoch,
     TaskFields.createdAt:
         (task.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
-    TaskFields.listId: task.listName ?? '',
-    TaskFields.listName: task.listName ?? '',
     TaskFields.source: 'manual',
     TaskFields.order: orderKeyFor(task.id),
     // 软删除：删了也留在库里（「最近删除」），但文档上要有墓碑，
@@ -184,7 +182,7 @@ TaskItem? fieldsToTask(String id, Map<String, Object?> values) {
     reminderCount: offsets.isEmpty ? 0 : offsets.length,
     reminderOffsets: offsets,
     tags: tags,
-      completedDays: completedDays,
+    completedDays: completedDays,
     repeat: _repeatOf(values[TaskFields.recurrence]),
     notes: values[TaskFields.notes] as String? ?? '',
     strongReminder: values[TaskFields.strongReminder] == true,
@@ -266,8 +264,7 @@ String? _listNameOf(Object? value, [Object? readable]) {
 
 /// `b062b5ef-be8e-4e11-a7b9-1ffd79e5d…` 这种形状就是内部 id，不是给人看的名字。
 bool _looksLikeUuid(String value) =>
-    RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-')
-        .hasMatch(value);
+    RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-').hasMatch(value);
 
 /// The reminder offsets of a document, in minutes.
 ///

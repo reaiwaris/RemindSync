@@ -66,7 +66,6 @@ export function CalendarView() {
   const addAt = async (at: number, isAllDay: boolean) => {
     const id = await appStore.addTask({
       title: t('task.untitled'),
-      listId: appStore.getState().activeListId,
       due: { at, isAllDay, tz: null },
     });
     appStore.setEditingTask(id);
@@ -188,8 +187,7 @@ export function CalendarView() {
                       key={task.id}
                       task={task}
                       onOpen={openEditor}
-                      showList
-                      // 右栏是「选中那一天」的清单：完成状态必须按那一天算。
+                            // 右栏是「选中那一天」的清单：完成状态必须按那一天算。
                       dayAt={task.due?.at ?? selected}
                     />
                   ))}
@@ -315,7 +313,7 @@ export function SearchView() {
         <div className="list-panel">
           <div className="tasklist stagger">
             {results.slice(0, 100).map((task) => (
-              <TaskCard key={task.id} task={task} onOpen={(id) => appStore.setEditingTask(id)} showList />
+              <TaskCard key={task.id} task={task} onOpen={(id) => appStore.setEditingTask(id)} />
             ))}
           </div>
         </div>

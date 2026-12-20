@@ -11,13 +11,12 @@ import { SpotlightTour, TOUR_STORAGE_KEY, restartSpotlightTour } from '../src/co
 import { SettingsView } from '../src/views/SettingsView';
 import { appStore } from '../src/state/store';
 
-/** 五个步骤各自的目标；用最小 DOM 模拟桌面侧栏和设置页。 */
+/** 四个步骤各自的目标；用最小 DOM 模拟桌面侧栏和设置页。 */
 function TargetFixture() {
   return (
     <div>
       <button type="button" data-tour="nav-today">today</button>
       <button type="button" data-tour="quick-add">quick add</button>
-      <button type="button" data-tour="nav-lists">lists</button>
       <button type="button" data-tour="nav-calendar">calendar</button>
       <button type="button" data-tour="nav-settings">settings</button>
     </div>
@@ -43,13 +42,13 @@ afterEach(() => {
 });
 
 describe('聚光灯引导', () => {
-  it('新用户第一次进入时出现，并在五步之后写入已看标记', () => {
+  it('新用户第一次进入时出现，并在四步之后写入已看标记', () => {
     const view = render(<TourHarness />);
     expect(view.container.querySelector('[data-tour-active="true"]')).toBeTruthy();
     expect(view.container.querySelector('[data-tour-step="today"]')).toBeTruthy();
 
-    // 依次走完：今日 → 快速添加 → 清单 → 日历 → 设置 → 同步。
-    const expected = ['quick-add', 'lists', 'calendar', 'sync'];
+    // 依次走完：今日 → 快速添加 → 日历 → 设置 → 同步。
+    const expected = ['quick-add', 'calendar', 'sync'];
     for (const step of expected) {
       fireEvent.click(view.container.querySelector('[data-tour-action="next"]') as HTMLElement);
       expect(view.container.querySelector(`[data-tour-step="${step}"]`)).toBeTruthy();
@@ -95,14 +94,14 @@ describe('聚光灯引导', () => {
   });
 
   it('目标元素完全不存在时跳过该步，而不是卡住', () => {
-    // 只有「清单」一个目标：今日、快速添加都该被跳过。
+    // 只有「日历」一个目标：今日、快速添加都该被跳过。
     const view = render(
       <>
-        <button type="button" data-tour="nav-lists">lists only</button>
+        <button type="button" data-tour="nav-calendar">calendar only</button>
         <SpotlightTour />
       </>,
     );
-    expect(view.container.querySelector('[data-tour-step="lists"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-tour-step="calendar"]')).toBeTruthy();
   });
 
   it('对外暴露的 restartSpotlightTour 会广播重开事件', () => {

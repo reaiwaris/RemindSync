@@ -177,7 +177,8 @@ class SyncConfig {
   final String password;
   final String root;
 
-  bool get isConfigured => url.isNotEmpty && username.isNotEmpty && password.isNotEmpty;
+  bool get isConfigured =>
+      url.isNotEmpty && username.isNotEmpty && password.isNotEmpty;
 
   String scopedUrl() {
     final base = url.replaceAll(RegExp(r'/+$'), '');
@@ -305,7 +306,6 @@ class SyncEngine {
   /// 「两边都显示已同步、却互相看不见」最需要的两个数字：如果本机一条都没
   /// 出现在网盘上，说明推没上去；如果网盘上一条都没有，说明目录或钥匙不对。
 
-
   ({int total, int mine}) get indexStats {
     var mine = 0;
     for (final value in _index.values) {
@@ -355,15 +355,16 @@ class SyncEngine {
 
   SyncThrottled _throttled(
           int code, Map<String, String> headers, String message) =>
-      SyncThrottled(code,
-          retryAfter: retryAfterOf(headers), message: message);
+      SyncThrottled(code, retryAfter: retryAfterOf(headers), message: message);
 
   Map<String, String> get _auth {
-    final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
+    final token =
+        base64Encode(utf8.encode('${config.username}:${config.password}'));
     return {'authorization': 'Basic $token', ...extraHeaders};
   }
 
-  Uri _uri(String logicalPath) => Uri.parse('${config.scopedUrl()}/$logicalPath');
+  Uri _uri(String logicalPath) =>
+      Uri.parse('${config.scopedUrl()}/$logicalPath');
 
   /// Whether the drive answers at all, and whether we may actually write to it.
   ///
@@ -394,18 +395,25 @@ class SyncEngine {
           .get(_uri(vaultPath), headers: _auth)
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
-        steps.add(_step(tr('同步密钥文件'), true, tr('网盘上找到了同步密钥（{size} 字节）',
-        args: {'size': '${response.bodyBytes.length}'})));
-      } else if (response.statusCode == 404) {
         steps.add(_step(
-            tr('同步密钥文件'), false, tr('网盘上还没有同步密钥：请先在另一台设备上完成一次同步')));
+            tr('同步密钥文件'),
+            true,
+            tr('网盘上找到了同步密钥（{size} 字节）',
+                args: {'size': '${response.bodyBytes.length}'})));
+      } else if (response.statusCode == 404) {
+        steps.add(_step(tr('同步密钥文件'), false, tr('网盘上还没有同步密钥：请先在另一台设备上完成一次同步')));
       } else if (response.statusCode == 401) {
         steps.add(_step(tr('同步密钥文件'), false, tr('账号或应用密码不正确（401）')));
       } else {
-        steps.add(_step(tr('同步密钥文件'), false, tr('读取同步密钥失败：HTTP {code}', args: {'code': '${response.statusCode}'})));
+        steps.add(_step(
+            tr('同步密钥文件'),
+            false,
+            tr('读取同步密钥失败：HTTP {code}',
+                args: {'code': '${response.statusCode}'})));
       }
     } catch (error) {
-      steps.add(_step(tr('同步密钥文件'), false, tr('无法读取网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})));
+      steps.add(_step(tr('同步密钥文件'), false,
+          tr('无法读取网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})));
     }
     return steps;
   }
@@ -423,7 +431,11 @@ class SyncEngine {
       var response = await _send(
         'PROPFIND',
         _collectionUri(''),
-        headers: {..._auth, 'content-type': 'application/xml; charset=utf-8', 'depth': '0'},
+        headers: {
+          ..._auth,
+          'content-type': 'application/xml; charset=utf-8',
+          'depth': '0'
+        },
         body: '<?xml version="1.0" encoding="utf-8"?>'
             '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/></d:prop></d:propfind>',
       ).timeout(const Duration(seconds: 20));
@@ -447,11 +459,16 @@ class SyncEngine {
       } else if (code == 207 || (code >= 200 && code < 300)) {
         steps.add(_step(tr('连接网盘'), true, tr('服务器认得这个账号，同步目录可以读取')));
       } else {
-        steps.add(_step(tr('连接网盘'), false, tr('服务器返回 {code}', args: {'code': '$code'})));
+        steps.add(_step(
+            tr('连接网盘'), false, tr('服务器返回 {code}', args: {'code': '$code'})));
         return steps;
       }
     } catch (error) {
-      steps.add(_step(tr('连接网盘'), false, tr('无法连接到网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})));
+      steps.add(_step(
+          tr('连接网盘'),
+          false,
+          tr('无法连接到网盘：{msg}',
+              args: {'msg': '${describeNetworkError(error)}'})));
       return steps;
     }
 
@@ -467,7 +484,9 @@ class SyncEngine {
       final code = response.statusCode;
       await response.stream.drain<void>();
       if (code >= 300) {
-        steps.add(_step(tr('写入权限'), false,
+        steps.add(_step(
+            tr('写入权限'),
+            false,
             tr('写不进网盘（HTTP {code}）：这个账号只有读权限，或者「同步目录」填错了（它要写网盘里的文件夹名，比如 remindsync）',
                 args: {'code': '$code'})));
         return steps;
@@ -477,7 +496,8 @@ class SyncEngine {
       await removed.stream.drain<void>();
       steps.add(_step(tr('写入权限'), true, tr('可以写入网盘')));
     } catch (error) {
-      steps.add(_step(tr('写入权限'), false, tr('写不进网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})));
+      steps.add(_step(tr('写入权限'), false,
+          tr('写不进网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})));
     }
     return steps;
   }
@@ -499,11 +519,21 @@ class SyncEngine {
         return (ok: false, detail: tr('账号或应用密码不正确（401）'));
       }
       if (code == 403) {
-        return (ok: false, detail: tr('服务器拒绝了这个账号（403）：应用密码要在网盘的「安全选项」里打开 WebDAV 权限'));
+        return (
+          ok: false,
+          detail: tr('服务器拒绝了这个账号（403）：应用密码要在网盘的「安全选项」里打开 WebDAV 权限')
+        );
       }
-      return (ok: false, detail: tr('创建同步目录失败：HTTP {code}', args: {'code': '$code'}));
+      return (
+        ok: false,
+        detail: tr('创建同步目录失败：HTTP {code}', args: {'code': '$code'})
+      );
     } catch (error) {
-      return (ok: false, detail: tr('无法访问网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'}));
+      return (
+        ok: false,
+        detail:
+            tr('无法访问网盘：{msg}', args: {'msg': '${describeNetworkError(error)}'})
+      );
     }
   }
 
@@ -592,7 +622,8 @@ class SyncEngine {
       body: sealed,
     );
     if (response.statusCode >= 300) {
-      throw StateError(tr('写入设备记录失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
+      throw StateError(
+          tr('写入设备记录失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
     }
   }
 
@@ -682,8 +713,8 @@ class SyncEngine {
           .get(_uri(manifestPath), headers: _auth)
           .timeout(const Duration(seconds: 20));
     } on Object catch (error) {
-      throw StateError(tr('无法读取网盘索引：{msg}',
-          args: {'msg': describeNetworkError(error)}));
+      throw StateError(
+          tr('无法读取网盘索引：{msg}', args: {'msg': describeNetworkError(error)}));
     }
     if (response.statusCode == 404) return null;
     if (response.statusCode == 401) {
@@ -737,7 +768,8 @@ class SyncEngine {
               args: {'code': '${response.statusCode}'}));
     }
     if (response.statusCode != 200) {
-      throw StateError(tr('读取 manifest 失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
+      throw StateError(tr('读取 manifest 失败：HTTP {code}',
+          args: {'code': '${response.statusCode}'}));
     }
     // The manifest sits at a fixed path, so it is the one file on the drive that
     // can belong to a *different* vault: create the 同步密钥 again, or point two
@@ -790,7 +822,8 @@ class SyncEngine {
               args: {'code': '${response.statusCode}'}));
     }
     if (response.statusCode >= 300) {
-      throw StateError(tr('写入 manifest 失败：HTTP {code}', args: {'code': '${response.statusCode}'}));
+      throw StateError(tr('写入 manifest 失败：HTTP {code}',
+          args: {'code': '${response.statusCode}'}));
     }
     // 服务器上存的就是这串字节：记住它的指纹，下一次轻量检查读回同样的内容
     // 就知道「这一轮之后没人动过」，不会刚同步完又立刻同步一遍。
@@ -849,8 +882,7 @@ class SyncEngine {
       // 后面的 PUT 直接 404，用户只看到「没建出来」却不知道是地址写错了。
       if (code == 201 || code == 405 || code == 301) continue;
       if (code == 409) {
-        throw StateError(tr(
-            '网盘上没有这个目录的上一层：多半是「服务器地址」少了路径前缀（例如 /dav）。'
+        throw StateError(tr('网盘上没有这个目录的上一层：多半是「服务器地址」少了路径前缀（例如 /dav）。'
             '地址应形如 https://你的服务/路径，同步目录填这一层下面的文件夹名'));
       }
       if (code == 401) {
@@ -1028,7 +1060,8 @@ class SyncEngine {
         nameKey: nameKey,
         logicalPath: '$oplogDir/$opId',
       );
-      final response = await _http.get(_uri('$oplogDir/$fileName'), headers: _auth);
+      final response =
+          await _http.get(_uri('$oplogDir/$fileName'), headers: _auth);
       // 429 / 503：网盘在限流。
       //
       // 这里**先把已经拿到的进度落盘再抛**。以前进度只在整轮结束时保存一次，
@@ -1059,8 +1092,10 @@ class SyncEngine {
       }
       var applied = false;
       try {
-        final plain = await Envelope.open(key: contentKey, envelope: response.bodyBytes);
-        final op = _decodeOp(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
+        final plain =
+            await Envelope.open(key: contentKey, envelope: response.bodyBytes);
+        final op =
+            _decodeOp(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
         // 远端的时间戳要「看见」：本机这一轮之后的每一次改动都必须排在它后面。
         //
         // 以前这个时钟是每轮新造的、也从来不 observe 远端，于是本机改动拿到
@@ -1107,7 +1142,9 @@ class SyncEngine {
           'total': '${_index.length}',
           'missing': '$missingFiles',
           'bad': '$unreadable',
-          'sample': firstReadError == null ? '' : tr('（第一条：{e}）', args: {'e': firstReadError}),
+          'sample': firstReadError == null
+              ? ''
+              : tr('（第一条：{e}）', args: {'e': firstReadError}),
         },
       );
     }
@@ -1134,7 +1171,8 @@ class SyncEngine {
       if (await _publish(docId: docId, patches: patches, stamp: stamp)) {
         pushed += 1;
         for (final patch in patches) {
-          if (patch.key.startsWith('tag:') && patch.value == true) tagsPushed += 1;
+          if (patch.key.startsWith('tag:') && patch.value == true)
+            tagsPushed += 1;
           if (patch.key.startsWith('completedDay:') && patch.value == true) {
             completedPushed += 1;
           }
@@ -1235,14 +1273,16 @@ class SyncEngine {
     return SyncOutcome(
       pulled: pulled,
       pushed: pushed,
-      message: tr('拉取 {pulled} 条，推送 {pushed} 条（其中标签 {tags} 个、完成记录 {done} 条），远端共 {total} 条操作{warn}',
+      message: tr(
+          '拉取 {pulled} 条，推送 {pushed} 条（其中标签 {tags} 个、完成记录 {done} 条），远端共 {total} 条操作{warn}',
           args: {
             'pulled': '$pulled',
             'pushed': '$pushed',
             'tags': '$tagsPushed',
             'done': '$completedPushed',
             'total': '${_index.length}',
-            'warn': warning == null ? '' : tr('（{msg}）', args: {'msg': warning}),
+            'warn':
+                warning == null ? '' : tr('（{msg}）', args: {'msg': warning}),
           }),
       warning: warning,
     );
@@ -1317,7 +1357,8 @@ class SyncEngine {
   /// Only the fields this client owns are compared: a field another client
   /// wrote and this one does not understand (`source`, `updatedAt`) is left
   /// alone rather than wiped.
-  List<FieldPatch> _diff(DocRecord? doc, Map<String, Object?> next, Hlc stamp) {    final current = doc?.values ?? const <String, Object?>{};
+  List<FieldPatch> _diff(DocRecord? doc, Map<String, Object?> next, Hlc stamp) {
+    final current = doc?.values ?? const <String, Object?>{};
     final patches = <FieldPatch>[];
     for (final key in next.keys) {
       if (!_managedFields.contains(key) &&
@@ -1353,7 +1394,6 @@ class SyncEngine {
     'status',
     'completedAt',
     'createdAt',
-    'listId',
     'order',
     'deleted',
     // 软删除的时间戳：和电脑端的 `deletedAt` 同名同义，

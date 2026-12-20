@@ -1,0 +1,88 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+
+import '../l10n/app_locale.dart';
+import '../model/task.dart';
+import 'preferences.dart';
+import 'widget_bridge.dart';
+
+/// 手机边缘悬浮快捷按钮的数据桥。
+///
+/// 按钮和弹窗都由 Android 原生浮层画（不用打开应用）；这里只负责把
+/// 「今天」和「逾期」两份快照推过去。弹窗里的按钮颜色、标题和时间都来自
+/// [WidgetBridge.rowFor]，和小组件、锁屏保持同一套数据。
+class QuickButtonBridge {
+  QuickButtonBridge._();
+
+  static const MethodChannel _channel =
+      MethodChannel('app.remindsync/quickbutton');
+
+  static List<TaskItem> _lastTasks = const <TaskItem>[];
+
+  static Future<void> sync(List<TaskItem> tasks) async {
+    if (kIsWeb) return;
+    _lastTasks = List<TaskItem>.of(tasks);
+    if (!AppPrefs.quickButtonEnabled) {
+      await cancel();
+      return;
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final pending = <TaskItem>[
+      for (final task in tasks)
+        if (!task.done && task.dueAt != null)
+          ...WidgetBridge.projectOccurrence(task, now),
+    ];
+    final overdue = pending
+        .where((task) => task.dueAt!.isBefore(today))
+        .toList()
+      ..sort((a, b) => b.dueAt!.compareTo(a.dueAt!));
+    final todayTasks = pending
+        .where((task) =>
+            !task.dueAt!.isBefore(today) && task.dueAt!.isBefore(tomorrow))
+        .toList()
+      ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
+    List<Map<String, Object?>> rows(List<TaskItem> items) => [
+          for (final task in items.take(40)) WidgetBridge.rowFor(task, now),
+        ];
+    final payload = jsonEncode(<String, Object?>{
+      'today': rows(todayTasks),
+      'overdue': rows(overdue),
+      'strings': <String, String>{
+        'today': tr('今天'),
+        'overdue': tr('逾期'),
+        'empty': tr('今天没有待办'),
+      },
+      'at': now.millisecondsSinceEpoch,
+    });
+    await _push('update', payload);
+  }
+
+  static Future<void> cancel() async {
+    await _push('cancel', null);
+  }
+
+  static Future<void> resume() async {
+    if (kIsWeb) return;
+    if (!AppPrefs.quickButtonEnabled) return;
+    if (_lastTasks.isNotEmpty) {
+      await sync(_lastTasks);
+      return;
+    }
+    await _push('resume', null);
+  }
+
+  static Future<void> _push(String method, String? payload) async {
+    if (kIsWeb) return;
+    try {
+      await _channel.invokeMethod<void>(method, payload);
+    } on MissingPluginException {
+      // 非 Android，或原生还没接上。
+    } on PlatformException {
+      // 浮层只是辅助入口；失败不拖垮任务页。
+    }
+  }
+}

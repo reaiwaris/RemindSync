@@ -51,7 +51,8 @@ class AppPrefs {
   static bool widgetShowPriority = true;
 
   /// 桌面小组件圆角：12 / 18 / 26 dp。1×4 保持原样，不受它影响。
-  static const List<int> widgetRadiusOptions = <int>[12, 18, 26];
+  static const int widgetRadiusMin = 8;
+  static const int widgetRadiusMax = 24;
   static int widgetRadius = 18;
   static const double maxRadius = 22;
 
@@ -122,6 +123,14 @@ class AppPrefs {
   static Future<void> setClipSourceCopy(bool value) async {
     clipSourceCopy = value;
     await _save('clip_src_copy', value);
+  }
+
+  /// 手机边缘的悬浮快捷按钮：默认关，开启后需要悬浮窗权限。
+  static bool quickButtonEnabled = false;
+
+  static Future<void> setQuickButtonEnabled(bool value) async {
+    quickButtonEnabled = value;
+    await _save('quick_button_enabled', value);
   }
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
@@ -278,6 +287,8 @@ class AppPrefs {
           await readBool('week_starts_monday') ?? weekStartsOnMonday;
       compact = await readBool('compact') ?? compact;
       tapToComplete = await readBool('tap_to_complete') ?? tapToComplete;
+      quickButtonEnabled =
+          await readBool('quick_button_enabled') ?? quickButtonEnabled;
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;
@@ -301,8 +312,10 @@ class AppPrefs {
       }
       final widgetRadiusRaw = await PrefsBackend.read('widget_radius');
       final widgetRadiusValue = int.tryParse(widgetRadiusRaw ?? '');
-      if (widgetRadiusOptions.contains(widgetRadiusValue)) {
-        widgetRadius = widgetRadiusValue!;
+      if (widgetRadiusValue != null &&
+          widgetRadiusValue >= widgetRadiusMin &&
+          widgetRadiusValue <= widgetRadiusMax) {
+        widgetRadius = widgetRadiusValue;
       }
 
       final radiusRaw = await PrefsBackend.read('radius');
@@ -401,7 +414,7 @@ class AppPrefs {
 
   /// 保存桌面小组件圆角。
   static Future<void> setWidgetRadius(int value) async {
-    if (!widgetRadiusOptions.contains(value)) return;
+    if (value < widgetRadiusMin || value > widgetRadiusMax) return;
     widgetRadius = value;
     await _saveWidgetPref('widget_radius', '$widgetRadius');
   }
@@ -444,7 +457,8 @@ class AppPrefs {
     final raw = await PrefsBackend.read('floating_bar_radius');
     final parsed = double.tryParse(raw ?? '');
     if (parsed != null) {
-      floatingBarRadius = parsed.clamp(minFloatingBarRadius, maxFloatingBarRadius);
+      floatingBarRadius =
+          parsed.clamp(minFloatingBarRadius, maxFloatingBarRadius);
     }
     return floatingBarRadius;
   }
@@ -581,7 +595,12 @@ class PriorityColors {
   }
 
   static Future<void> set(String key, Color color) async {
-    final hex = color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase();
+    final hex = color
+        .toARGB32()
+        .toRadixString(16)
+        .padLeft(8, '0')
+        .substring(2)
+        .toUpperCase();
     values[key] = hex;
     apply();
     await PrefsBackend.write('priority_$key', hex);

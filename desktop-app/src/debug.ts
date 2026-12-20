@@ -31,7 +31,7 @@ export interface DiagnosticsSnapshot {
     storage: 'indexeddb' | 'memory';
     locale: string;
     theme: string;
-    counts: { tasks: number; open: number; lists: number; pending: number };
+    counts: { tasks: number; open: number; pending: number };
   };
   sync: {
     status: string;
@@ -65,7 +65,6 @@ function snapshot(): DiagnosticsSnapshot {
       counts: {
         tasks: tasks.length,
         open: tasks.filter((task) => task.status !== 'done').length,
-        lists: state.lists.length,
         pending: state.sync.pendingCount,
       },
     },
@@ -116,7 +115,7 @@ function formatDiagnostics(snap: DiagnosticsSnapshot): string {
     `RemindSync diagnostics — v${snap.version}`,
     `time: ${new Date().toISOString()}`,
     `app: storage=${snap.app.storage} locale=${snap.app.locale} theme=${snap.app.theme} vault=${snap.app.hasVault} locked=${snap.app.locked} onboarded=${snap.app.onboarded}`,
-    `data: tasks=${snap.app.counts.tasks} open=${snap.app.counts.open} lists=${snap.app.counts.lists} pending=${snap.app.counts.pending}`,
+    `data: tasks=${snap.app.counts.tasks} open=${snap.app.counts.open} pending=${snap.app.counts.pending}`,
     `sync: status=${snap.sync.status} phase=${snap.sync.phase} ops=${snap.sync.opsLastRun} bytes=${snap.sync.bytesLastRun} retry=${snap.sync.retryCount}`,
     `lastSync: ${snap.sync.lastSyncedAt ? new Date(snap.sync.lastSyncedAt).toISOString() : 'never'}`,
     `lastError: ${snap.sync.lastError ?? 'none'}`,
