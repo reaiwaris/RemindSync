@@ -52,6 +52,7 @@ class QuickButtonBridge {
               ...WidgetBridge.rowFor(task, now),
               'id': task.id,
               'tags': task.tags.length,
+              'reminders': task.reminderOffsets,
             },
         ];
     final payload = jsonEncode(<String, Object?>{
@@ -60,10 +61,9 @@ class QuickButtonBridge {
       'items': rows(pending),
       'strings': <String, String>{
         'next': tr('接下来'),
-        'focus': tr('最该关注'),
-        'remaining': tr('今日剩余'),
         'overdue': tr('逾期'),
         'empty': tr('无清单'),
+        'allEmpty': tr('今天没有安排'),
         'done': tr('{title} 已标记完成'),
         'undo': tr('撤回'),
       },

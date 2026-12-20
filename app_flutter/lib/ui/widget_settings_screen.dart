@@ -633,7 +633,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  tr('手机边缘常驻：点一下看今天、最该关注和今日剩余，拖动后吸附左右边缘；拖到底部 1/8 可关闭。'),
+                                  tr('手机边缘常驻：点一下看逾期和接下来，拖动后吸附左右边缘；拖到底部 1/8 可关闭。'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -683,7 +683,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           ],
                         ),
                         Text(
-                          tr('开启后按钮背景显示「最该关注」里离现在最快任务的优先级颜色；没有可关注任务时保持黑色。'),
+                          tr('开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。'),
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.4,
