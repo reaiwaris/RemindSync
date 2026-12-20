@@ -220,6 +220,9 @@ class QuickButtonService : Service() {
     private var startY = 0
     private var lastTapAt = 0L
     private var snapAnimator: ValueAnimator? = null
+    private var closeView: View? = null
+    private var closeParams: WindowManager.LayoutParams? = null
+    private var closeHot = false
     private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -244,6 +247,11 @@ class QuickButtonService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (isLandscape()) {
+            hideCloseTarget()
+            removeButton()
+            return START_STICKY
+        }
         // 数据刷新时把弹窗收起来，下一次点击用新数据重新画。
         if (popupRoot != null) {
             refreshPopupContent()
@@ -265,19 +273,26 @@ class QuickButtonService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        hidePopup(restoreButton = true, animate = false)
-        val params = buttonParams ?: return
-        val metrics = resources.displayMetrics
-        val w = params.width
-        val h = params.height
-        params.x = if (edge == "left") 0 else (metrics.widthPixels - w).coerceAtLeast(0)
-        params.y = params.y.coerceIn(0, maxY(params.height))
-        buttonView?.let { runCatching { windowManager.updateViewLayout(it, params) } }
+        snapAnimator?.cancel()
+        snapAnimator = null
+        hideCloseTarget()
+        hidePopup(restoreButton = false, animate = false)
+        if (isLandscape()) {
+            // 横屏不显示悬浮快捷按钮；竖屏回来后按保存的开关和位置恢复。
+            removeButton()
+            return
+        }
+        if (buttonView == null) {
+            showButton()
+        } else {
+            refreshButtonVisual()
+        }
     }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         snapAnimator?.cancel()
+        hideCloseTarget()
         snapAnimator = null
         hidePopup(restoreButton = false, animate = false)
         removeButton()
@@ -293,8 +308,11 @@ class QuickButtonService : Service() {
 
     private fun canOverlay(): Boolean = android.provider.Settings.canDrawOverlays(this)
 
+    private fun isLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     private fun showButton() {
-        if (buttonView != null || !canOverlay()) return
+        if (buttonView != null || !canOverlay() || isLandscape()) return
         val metrics = resources.displayMetrics
         edge = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_EDGE, "right") ?: "right"
@@ -394,7 +412,7 @@ class QuickButtonService : Service() {
     }
 
     private fun showButtonAnimated() {
-        if (popupRoot != null) return
+        if (popupRoot != null || isLandscape()) return
         val view = buttonView ?: return
         view.animate().cancel()
         view.visibility = View.VISIBLE
@@ -437,6 +455,7 @@ class QuickButtonService : Service() {
                         params.x = cx - params.width / 2
                         params.y = cy - params.height / 2
                         view.background = buttonBackground(note = false)
+                        showCloseTarget()
                         clampDrag(params)
                         // 形态变化后以当前位置为新的拖动起点，避免手指一动就跳。
                         startX = params.x
@@ -455,13 +474,20 @@ class QuickButtonService : Service() {
                         }
                         clampDrag(params)
                         runCatching { windowManager.updateViewLayout(view, params) }
+                        updateCloseTarget(params)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {
                         dragging = false
-                        snapToEdge(params)
+                        val close = event.actionMasked == MotionEvent.ACTION_UP && inCloseZone(params)
+                        hideCloseTarget()
+                        if (close) {
+                            closeFromDropZone()
+                        } else {
+                            snapToEdge(params)
+                        }
                     } else if (event.actionMasked == MotionEvent.ACTION_UP) {
                         val now = System.currentTimeMillis()
                         if (now - lastTapAt > 250) {
@@ -476,10 +502,89 @@ class QuickButtonService : Service() {
         }
     }
 
+    private fun inCloseZone(params: WindowManager.LayoutParams): Boolean {
+        val h = resources.displayMetrics.heightPixels
+        return params.y + params.height / 2 >= h * 7 / 8
+    }
+
+    /** 拖动时在底部 1/8 显示关闭按钮；松手在里面就把悬浮按钮收起。 */
+    private fun showCloseTarget() {
+        if (closeView != null || isLandscape()) return
+        val metrics = resources.displayMetrics
+        val size = dp(58)
+        val view = ImageView(this).apply {
+            setImageResource(R.drawable.ic_qa_close)
+            setColorFilter(Color.WHITE)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = closeTargetBackground(false)
+            alpha = 0.62f
+        }
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (metrics.widthPixels - size) / 2
+            y = (metrics.heightPixels - size - dp(28)).coerceAtLeast(0)
+        }
+        runCatching {
+            windowManager.addView(view, params)
+            closeView = view
+            closeParams = params
+            closeHot = false
+        }
+    }
+
+    private fun closeTargetBackground(hot: Boolean): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (hot) 0xFFE5484D.toInt() else 0xFF212121.toInt())
+        }
+    }
+
+    private fun updateCloseTarget(params: WindowManager.LayoutParams) {
+        val view = closeView ?: return
+        val hot = inCloseZone(params)
+        if (hot == closeHot) return
+        closeHot = hot
+        view.background = closeTargetBackground(hot)
+        view.alpha = if (hot) 1f else 0.62f
+        view.animate()
+            .scaleX(if (hot) 1.16f else 1f)
+            .scaleY(if (hot) 1.16f else 1f)
+            .setDuration(120)
+            .start()
+    }
+
+    private fun hideCloseTarget() {
+        val view = closeView
+        closeView = null
+        closeParams = null
+        closeHot = false
+        if (view != null) runCatching { windowManager.removeViewImmediate(view) }
+    }
+
+    /**
+     * 拖进底部 1/8 松手：此刻只隐藏，不改开关、不清 payload。
+     * 重新进入应用时 QuickButtonBridge 会按保存的开关再把它拉起来。
+     */
+    private fun closeFromDropZone() {
+        cancelKeepAlive(applicationContext)
+        removeButton()
+        stopSelf()
+    }
+
     private fun clampDrag(params: WindowManager.LayoutParams) {
         val metrics = resources.displayMetrics
         params.x = params.x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
-        params.y = params.y.coerceIn(0, maxY(params.height))
+        // 拖动时允许进入底部 1/8：那里是拖放关闭区，松手前由 close zone 判定。
+        params.y = params.y.coerceIn(0, (metrics.heightPixels - params.height).coerceAtLeast(0))
     }
 
     private fun maxY(height: Int): Int {

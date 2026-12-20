@@ -5254,3 +5254,87 @@ textarea {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Desktop visual balance                                             */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 861px) {
+  .cal--split {
+    grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr);
+    gap: var(--space-5);
+  }
+
+  .cal__main {
+    padding: var(--space-5);
+  }
+
+  .cal__toolbar {
+    padding: 0 2px var(--space-2);
+  }
+
+  .cal__weekdays,
+  .cal__grid {
+    gap: 6px;
+  }
+
+  .cal__weekdays {
+    padding: 0 2px 2px;
+  }
+
+  .cal__grid {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+  }
+
+  .cal__day {
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-base);
+  }
+
+  .cal__day:nth-child(7n) {
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .cal__day:hover {
+    border-color: var(--border-default);
+  }
+
+  .cal__day[data-outside='true'] {
+    background: var(--bg-surface);
+  }
+
+  .cal__day[data-selected='true'] {
+    border-radius: 12px;
+  }
+
+  .cal__side {
+    padding: var(--space-5);
+    gap: var(--space-4);
+  }
+
+  .cal__sidehead {
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .cal__sidedate {
+    font-size: var(--fs-headline);
+    line-height: var(--lh-headline);
+  }
+
+  .cal__side > .empty {
+    flex: 1;
+    justify-content: center;
+    padding-block: var(--space-8);
+  }
+
+  /* 今日 / 已完成等页面的空状态：在剩余高度里居中，不贴在快速添加下面。 */
+  .content__inner > .empty {
+    min-height: calc(100vh - 270px);
+    justify-content: center;
+  }
+}

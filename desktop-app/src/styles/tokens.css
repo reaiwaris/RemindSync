@@ -110,14 +110,14 @@
   --duration-sheet-out: 200ms;
 
   /* ---- layout ---- */
-  --sidebar-width: 248px;
+  --sidebar-width: 236px;
   --detail-width: 340px;
   --row-min-height: 56px;
   --control-height: 44px;
   /* One page column, shared by the top bar and the content so they line up. */
-  --page-width: 760px;
-  --page-width-wide: 1100px;
-  --page-gutter: var(--space-6);
+  --page-width: 960px;
+  --page-width-wide: 1240px;
+  --page-gutter: 28px;
 }
 
 [data-theme='dark'] {

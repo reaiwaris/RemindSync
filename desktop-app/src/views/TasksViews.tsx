@@ -208,7 +208,7 @@ export function TodayView() {
         <QuickAdd autoFocus={false} />
       </div>
 
-      {openCount === 0 && groups.completed.length === 0 ? (
+      {openCount === 0 ? (
         <EmptyState
           icon={<CalendarCheck size={48} strokeWidth={1.5} />}
           title={t('task.empty.title')}
