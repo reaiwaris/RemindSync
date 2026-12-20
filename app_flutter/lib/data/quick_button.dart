@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'preferences.dart';
+import 'app_theme_style.dart';
 import '../ui/theme.dart';
 import 'widget_bridge.dart';
 
@@ -48,7 +49,11 @@ class QuickButtonBridge {
       ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
     List<Map<String, Object?>> rows(List<TaskItem> items) => [
           for (final task in items.take(40))
-            <String, Object?>{...WidgetBridge.rowFor(task, now), 'id': task.id},
+            <String, Object?>{
+              ...WidgetBridge.rowFor(task, now),
+              'id': task.id,
+              'tags': task.tags.length,
+            },
         ];
     final payload = jsonEncode(<String, Object?>{
       'today': rows(todayTasks),
@@ -57,8 +62,33 @@ class QuickButtonBridge {
         'next': tr('接下来'),
         'overdue': tr('逾期'),
         'empty': tr('今天没有待办'),
+        'done': tr('{title} 已标记完成'),
       },
       'dark': AppColors.isDark,
+      'theme': <String, Object?>{
+        'sheet': _hex(AppColors.sheet),
+        'surface': _hex(AppColors.surface),
+        'surfaceBorder': _hex(AppColors.surfaceBorder),
+        'ink': _hex(AppColors.ink),
+        'inkSecondary': _hex(AppColors.inkSecondary),
+        'inkTertiary': _hex(AppColors.inkTertiary),
+        'inkMeta': _hex(AppColors.inkMeta),
+        'onInk': _hex(AppColors.onInk),
+        'page': _hex(AppColors.page),
+        'overdueMark': _hex(AppColors.overdueMark),
+        'priorityLow': _hex(AppColors.priorityLow),
+        'priorityHigh': _hex(AppColors.priorityHigh),
+        'chipFill': _hex(AppColors.chipFill),
+        'radius': AppRadius.radius,
+        'sheetRadius': AppRadius.sheetRadius,
+        'borderWidth': AppColors.cardBorderWidth,
+        'showBorder': AppColors.showCardBorder,
+        'serif': AppColors.themeStyle == AppThemeStyle.retro ||
+            AppColors.themeStyle == AppThemeStyle.paper,
+        'titleSize':
+            AppColors.themeStyle == AppThemeStyle.classic ? 17.0 : 16.0,
+        'metaSize': AppColors.themeStyle == AppThemeStyle.minimal ? 12.0 : 13.0,
+      },
       'at': now.millisecondsSinceEpoch,
     });
     await _push('update', payload);
@@ -98,6 +128,9 @@ class QuickButtonBridge {
       return const [];
     }
   }
+
+  static String _hex(Color color) =>
+      '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}';
 
   static Future<void> cancel() async {
     await _push('cancel', null);

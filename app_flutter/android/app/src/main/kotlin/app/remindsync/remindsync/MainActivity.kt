@@ -37,8 +37,11 @@ class MainActivity : FlutterActivity() {
         FileBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
 
         // 剪贴板快捷添加：悬浮窗把任务写进队列文件，这里交给 Flutter 落库。
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.remindsync/quickadd")
-            .setMethodCallHandler { call, result ->
+        val quickAddChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "app.remindsync/quickadd",
+        )
+        quickAddChannel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "popPending" -> {
                         val file = java.io.File(filesDir, "pending_clip_tasks.json")
@@ -159,6 +162,11 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        QuickAddActivity.onSaved = {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { quickAddChannel.invokeMethod("reload", null) }
+            }
+        }
 
         // 屏幕边缘的悬浮快捷按钮：Dart 推来今天/逾期快照，原生浮层自己画。
         val quickButtonChannel = MethodChannel(
@@ -450,6 +458,7 @@ class MainActivity : FlutterActivity() {
         AudioBridge.detach()
         FileBridge.detach()
         QuickButtonService.dartRefresh = null
+        QuickAddActivity.onSaved = null
         super.onDestroy()
     }
 

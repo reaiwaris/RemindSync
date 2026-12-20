@@ -27,7 +27,22 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+        <!-- 快速添加：独立的透明页，只显示应用原本那张 ComposerSheet。
+             桌面快捷方式「快速添加」和悬浮弹窗的 + 都启动它，不打开主界面。 -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/QuickAddTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
         <!-- 强提醒的锁屏页：独立的 FlutterActivity，跑的是应用原本那个提醒页
              （同样的配色、上滑关闭、右滑完成），只渲染提醒本身，不加载主界面，
              也不会把任务列表带到锁屏上。showWhenLocked 只挂在这一页上。 -->

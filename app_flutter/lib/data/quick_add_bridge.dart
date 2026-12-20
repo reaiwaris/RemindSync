@@ -53,6 +53,22 @@ class QuickAddBridge {
     }
   }
 
+  static Future<void> Function()? _onReload;
+  static bool _reloadInstalled = false;
+
+  /// 独立快速添加页保存后，原生通知主界面重新读库并排同步。
+  static void installReloadHandler(Future<void> Function() handler) {
+    _onReload = handler;
+    if (_reloadInstalled) return;
+    _reloadInstalled = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'reload') {
+        await _onReload?.call();
+      }
+      return null;
+    });
+  }
+
   /// 把「从剪贴板快速添加」开关同步给原生（悬浮卡据此决定要不要弹）。
   static Future<void> setEnabled(bool value) async {
     if (kIsWeb) return;

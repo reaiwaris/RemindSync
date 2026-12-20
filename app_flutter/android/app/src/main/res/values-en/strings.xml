@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_add_shortcut_short">Quick add</string>
+    <string name="quick_add_shortcut_long">Quick add task</string>
+</resources>

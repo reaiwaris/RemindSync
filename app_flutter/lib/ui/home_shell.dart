@@ -336,6 +336,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  /// 独立快速添加页（桌面快捷方式 / 悬浮弹窗的 +）保存后：主界面重新读库并排同步。
+  Future<void> _onQuickAddActivitySaved() async {
+    if (!mounted) return;
+    await _reload();
+    _schedulePush();
+    unawaited(WidgetBridge.sync(_tasks));
+    unawaited(QuickButtonBridge.sync(_tasks));
+    unawaited(LockCardBridge.sync(_tasks));
+  }
+
   /// 看一眼剪贴板，有值得问的东西就浮一张卡片出来。
   ///
   /// 只在「进应用」和「回到前台」时看，不在页面里反复读——剪贴板是别人的东西，
@@ -431,6 +441,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       });
     }
     QuickButtonBridge.installHandler(_drainQuickButtonEvents);
+    QuickAddBridge.installReloadHandler(_onQuickAddActivitySaved);
     _startup();
     _refreshPermissions();
     _loadSettings();

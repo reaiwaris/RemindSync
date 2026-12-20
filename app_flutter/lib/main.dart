@@ -28,6 +28,7 @@ import 'ui/theme.dart';
 // 可达的代码编进 kernel / AOT 快照，少了它，那个入口在包里根本不存在（见下面
 // [strongReminderMain]）。
 import 'strong_reminder_main.dart';
+import 'quick_add_main.dart';
 
 /// 锁屏强提醒的**独立 Dart 入口**。
 ///
@@ -46,6 +47,10 @@ import 'strong_reminder_main.dart';
 /// AOT 当成死代码裁掉。
 @pragma('vm:entry-point')
 void strongReminderMain() => runStrongReminderApp();
+
+/// 独立「快速添加」入口：由 QuickAddActivity 执行，只画应用原本那张添加纸。
+@pragma('vm:entry-point')
+void quickAddMain() => runQuickAddApp();
 
 /// RemindSync, the Flutter client.
 Future<void> main() async {

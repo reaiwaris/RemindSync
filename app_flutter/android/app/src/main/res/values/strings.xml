@@ -5,4 +5,6 @@
     <string name="clip_service_description">用于读取你复制的文字，自动提取成任务；不会上传，不读取其它应用的输入框。</string>
     <!-- 锁屏小组件在系统「小组件」选择器里显示的那句说明。 -->
     <string name="lock_widget_description">接下来要做的待办</string>
+    <string name="quick_add_shortcut_short">快速添加</string>
+    <string name="quick_add_shortcut_long">快速添加任务</string>
 </resources>
