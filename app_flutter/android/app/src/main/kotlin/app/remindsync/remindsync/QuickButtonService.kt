@@ -67,6 +67,8 @@ class QuickButtonService : Service() {
         private const val REQUEST_KEEP_ALIVE = 20261221
         private const val REQUEST_RESTART_SOON = 20261222
         private const val COMPLETIONS_FILE = "pending_quick_completions.json"
+        private const val PEEK_LEAD_MS = 10 * 60_000L
+        private const val PEEK_SHOW_MS = 15_000L
 
         /** MainActivity 装上：原生完成/添加后让 Flutter 读队列并刷新。 */
         @Volatile
@@ -233,10 +235,15 @@ class QuickButtonService : Service() {
     private var sectionOverdue = JSONArray()
     private var sectionFocus = JSONArray()
     private var sectionNext = JSONArray()
-    private var flashTaskId: String? = null
+    private var peekTaskId: String? = null
     private var flashCardId: String? = null
-    private var flashAnimator: ValueAnimator? = null
-    private val acknowledgedFlash = mutableSetOf<String>()
+    private var peekExpanded = false
+    private var peekUntil = 0L
+    private var peekAnimator: ValueAnimator? = null
+    private val peekedIds = mutableSetOf<String>()
+    private var buttonPeekView: LinearLayout? = null
+    private var buttonPeekTitle: TextView? = null
+    private var buttonPeekTime: TextView? = null
     private val main = Handler(Looper.getMainLooper())
     private val dragFrameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -263,9 +270,9 @@ class QuickButtonService : Service() {
             main.postDelayed(this, 30_000L)
         }
     }
-    private val flashTicker = object : Runnable {
+    private val peekTicker = object : Runnable {
         override fun run() {
-            updateFlashState()
+            updatePeekState()
             main.postDelayed(this, 1_000L)
         }
     }
@@ -286,7 +293,7 @@ class QuickButtonService : Service() {
         reclassifySections()
         showButton()
         main.postDelayed(ticker, 30_000L)
-        main.postDelayed(flashTicker, 1_000L)
+        main.postDelayed(peekTicker, 1_000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -297,7 +304,7 @@ class QuickButtonService : Service() {
         }
         reclassifySections()
         updateButtonPriorityColor()
-        updateFlashState()
+        updatePeekState()
         if (isLandscape()) {
             hideCloseTarget()
             removeButton()
@@ -338,15 +345,15 @@ class QuickButtonService : Service() {
         } else {
             refreshButtonVisual()
         }
-        updateFlashState()
+        updatePeekState()
     }
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
-        main.removeCallbacks(flashTicker)
+        main.removeCallbacks(peekTicker)
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         main.removeCallbacksAndMessages(null)
-        stopFlashAnimation()
+        cancelPeekAnimation()
         snapAnimator?.cancel()
         hideCloseTarget()
         snapAnimator = null
@@ -419,21 +426,29 @@ class QuickButtonService : Service() {
         sectionNext = sortedRows(merged)
     }
 
-    private fun flashLeadMs(row: JSONObject): Long {
-        // App 的提醒提前量；少于 10 分钟时仍按 10 分钟提前闪，至少给用户留出反应时间。
-        var lead = 10 * 60 * 1000L
-        val reminders = row.optJSONArray("reminders")
-        if (reminders != null) {
-            for (i in 0 until reminders.length()) {
-                val minutes = reminders.optInt(i, 0)
-                if (minutes > 0) lead = maxOf(lead, minutes * 60_000L)
-            }
+    private fun peekTargetWidth(row: JSONObject): Int {
+        val screen = resources.displayMetrics.widthPixels
+        val maxW = (screen * 2 / 3).coerceAtLeast(buttonWidth(true))
+        val scaled = resources.displayMetrics.scaledDensity
+        val titlePaint = android.graphics.Paint().apply {
+            textSize = 14f * scaled
+            typeface = themedTitleTypeface()
         }
-        return lead
+        val timePaint = android.graphics.Paint().apply {
+            textSize = 12f * scaled
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val title = row.optString("title")
+        val clock = row.optString("clock")
+        val desired = dp(24) + titlePaint.measureText(title) + dp(8) + timePaint.measureText(clock)
+        return desired.toInt().coerceIn(buttonWidth(true), maxW)
     }
 
-    /** 到期前（至少 10 分钟 / 任务提醒提前量）缓慢闪烁，直到用户点开或到点。 */
-    private fun updateFlashState() {
+    /**
+     * 到期前 10 分钟把便签「伸出来」：标题替代对勾、右侧显示时间，15 秒后自动缩回。
+     * 比整块按钮不停闪烁更醒目，也不遮住标题 15 秒看不到内容。
+     */
+    private fun updatePeekState() {
         val now = System.currentTimeMillis()
         val items = payload.optJSONArray("items") ?: JSONArray()
         val active = mutableListOf<JSONObject>()
@@ -442,51 +457,102 @@ class QuickButtonService : Service() {
             val id = row.optString("id")
             val due = row.optLong("dueAt", 0L)
             if (id.isEmpty() || due <= now || row.optInt("count", 0) <= 0) continue
-            if (now >= due - flashLeadMs(row)) active.add(row)
+            if (now >= due - PEEK_LEAD_MS) active.add(row)
         }
         val activeIds = active.map { it.optString("id") }.toMutableSet()
-        acknowledgedFlash.retainAll(activeIds)
-        val candidate = active.sortedBy { it.optLong("dueAt", Long.MAX_VALUE) }
-            .firstOrNull { it.optString("id") !in acknowledgedFlash }
-        val nextId = candidate?.optString("id")
-        if (nextId != flashTaskId) {
-            flashTaskId = nextId
-            stopFlashAnimation()
-        }
-        if (flashTaskId == null || popupRoot != null || buttonView == null || isLandscape()) {
-            stopFlashAnimation()
+        peekedIds.retainAll(activeIds)
+        val current = peekTaskId
+        if (current != null) {
+            if (now >= peekUntil || current !in activeIds) {
+                peekTaskId = null
+                endPeek(animate = current in activeIds)
+            }
             return
         }
-        startFlashAnimation()
+        if (popupRoot != null || buttonView == null || isLandscape() || dragging) return
+        val candidate = active.sortedBy { it.optLong("dueAt", Long.MAX_VALUE) }
+            .firstOrNull { it.optString("id") !in peekedIds }
+        if (candidate == null) return
+        // 同一批同时进入 10 分钟窗口的任务只弹最紧急的一条，避免连续弹多条。
+        peekedIds.addAll(activeIds)
+        peekTaskId = candidate.optString("id")
+        peekUntil = now + PEEK_SHOW_MS
+        expandPeek(candidate)
     }
 
-    private fun startFlashAnimation() {
-        if (flashAnimator?.isRunning == true) return
+    private fun expandPeek(row: JSONObject) {
         val view = buttonView ?: return
-        flashAnimator = ValueAnimator.ofFloat(1f, 0.45f).apply {
-            duration = 900
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.REVERSE
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { view.alpha = it.animatedValue as Float }
-            start()
+        buttonPeekTitle?.text = row.optString("title")
+        buttonPeekTime?.text = row.optString("clock")
+        updateButtonIconTint()
+        buttonIcon?.visibility = View.GONE
+        buttonPeekView?.visibility = View.VISIBLE
+        peekExpanded = true
+        animatePeekWidth(peekTargetWidth(row), true)
+    }
+
+    private fun endPeek(animate: Boolean) {
+        if (!peekExpanded) {
+            buttonIcon?.visibility = View.VISIBLE
+            buttonPeekView?.visibility = View.GONE
+            return
+        }
+        peekExpanded = false
+        if (animate) {
+            animatePeekWidth(buttonWidth(true), false) {
+                buttonIcon?.visibility = View.VISIBLE
+                buttonPeekView?.visibility = View.GONE
+            }
+        } else {
+            cancelPeekAnimation()
+            buttonIcon?.visibility = View.VISIBLE
+            buttonPeekView?.visibility = View.GONE
+            val params = buttonParams ?: return
+            val metrics = resources.displayMetrics
+            params.width = buttonWidth(true)
+            params.x = if (edge == "left") 0 else (metrics.widthPixels - params.width).coerceAtLeast(0)
+            buttonView?.let { runCatching { windowManager.updateViewLayout(it, params) } }
         }
     }
 
-    private fun stopFlashAnimation() {
-        flashAnimator?.cancel()
-        flashAnimator = null
-        buttonView?.alpha = 1f
+    private fun animatePeekWidth(targetW: Int, expanding: Boolean, onEnd: (() -> Unit)? = null) {
+        val view = buttonView ?: return
+        val params = buttonParams ?: return
+        peekAnimator?.cancel()
+        val startW = params.width
+        val metrics = resources.displayMetrics
+        val animator = ValueAnimator.ofInt(startW, targetW).apply {
+            duration = if (expanding) 260 else 220
+            interpolator = if (expanding) DecelerateInterpolator() else AccelerateInterpolator()
+            addUpdateListener {
+                params.width = it.animatedValue as Int
+                params.x = if (edge == "left") 0 else (metrics.widthPixels - params.width).coerceAtLeast(0)
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (peekAnimator === animation) peekAnimator = null
+                    onEnd?.invoke()
+                }
+            })
+        }
+        peekAnimator = animator
+        animator.start()
     }
 
-    private fun acknowledgeFlashForPopup() {
-        val id = flashTaskId ?: return
+    private fun cancelPeekAnimation() {
+        peekAnimator?.cancel()
+        peekAnimator = null
+    }
+
+    private fun acknowledgePeekForPopup() {
+        val id = peekTaskId ?: return
         if (id.isNotEmpty()) {
-            acknowledgedFlash.add(id)
+            peekedIds.add(id)
             flashCardId = id
         }
-        stopFlashAnimation()
-        flashTaskId = null
+        peekTaskId = null
+        endPeek(animate = false)
     }
 
     private fun canOverlay(): Boolean = android.provider.Settings.canDrawOverlays(this)
@@ -547,12 +613,17 @@ class QuickButtonService : Service() {
     }
 
     private fun removeButton() {
-        stopFlashAnimation()
+        cancelPeekAnimation()
         val view = buttonView ?: return
         runCatching { windowManager.removeViewImmediate(view) }
         buttonView = null
         buttonParams = null
         buttonIcon = null
+        buttonPeekView = null
+        buttonPeekTitle = null
+        buttonPeekTime = null
+        peekExpanded = false
+        peekTaskId = null
     }
 
     private fun buttonWidth(note: Boolean): Int = dp(52)
@@ -568,6 +639,48 @@ class QuickButtonService : Service() {
             buttonIcon = icon
             addView(
                 icon,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            val peek = LinearLayout(this@QuickButtonService).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                visibility = View.GONE
+                setPadding(dp(12), 0, dp(12), 0)
+            }
+            val peekTitle = TextView(this@QuickButtonService).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTypeface(themedTitleTypeface(), Typeface.BOLD)
+                includeFontPadding = false
+            }
+            val peekTime = TextView(this@QuickButtonService).apply {
+                maxLines = 1
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTypeface(Typeface.DEFAULT_BOLD)
+                includeFontPadding = false
+            }
+            peek.addView(
+                peekTitle,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                },
+            )
+            peek.addView(
+                peekTime,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            buttonPeekView = peek
+            buttonPeekTitle = peekTitle
+            buttonPeekTime = peekTime
+            addView(
+                peek,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -592,7 +705,10 @@ class QuickButtonService : Service() {
         if (Color.luminance(buttonFillColor()) > 0.62f) Color.BLACK else Color.WHITE
 
     private fun updateButtonIconTint() {
-        buttonIcon?.setColorFilter(buttonIconTint())
+        val tint = buttonIconTint()
+        buttonIcon?.setColorFilter(tint)
+        buttonPeekTitle?.setTextColor(tint)
+        buttonPeekTime?.setTextColor(tint)
     }
 
     private fun updateButtonPriorityColor() {
@@ -620,7 +736,10 @@ class QuickButtonService : Service() {
     }
 
     private fun hideButtonForPopup() {
-        stopFlashAnimation()
+        cancelPeekAnimation()
+        peekExpanded = false
+        buttonIcon?.visibility = View.VISIBLE
+        buttonPeekView?.visibility = View.GONE
         val view = buttonView ?: return
         view.animate().cancel()
         view.visibility = View.INVISIBLE
@@ -629,7 +748,7 @@ class QuickButtonService : Service() {
     private fun showButtonAnimated() {
         if (popupRoot != null || isLandscape()) return
         val view = buttonView ?: return
-        stopFlashAnimation()
+        cancelPeekAnimation()
         view.animate().cancel()
         view.visibility = View.VISIBLE
         view.alpha = 0f
@@ -641,7 +760,7 @@ class QuickButtonService : Service() {
             .scaleY(1f)
             .setDuration(220)
             .setInterpolator(DecelerateInterpolator())
-            .withEndAction { updateFlashState() }
+            .withEndAction { updatePeekState() }
             .start()
     }
 
@@ -667,6 +786,13 @@ class QuickButtonService : Service() {
                     val dy = event.rawY - downRawY
                     if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
                         dragging = true
+                        if (peekTaskId != null || peekExpanded) {
+                            cancelPeekAnimation()
+                            peekTaskId = null
+                            peekExpanded = false
+                            buttonIcon?.visibility = View.VISIBLE
+                            buttonPeekView?.visibility = View.GONE
+                        }
                         val cx = params.x + params.width / 2
                         val cy = params.y + params.height / 2
                         params.width = buttonWidth(false)
@@ -879,7 +1005,16 @@ class QuickButtonService : Service() {
     private fun refreshButtonVisual() {
         val params = buttonParams ?: return
         val view = buttonView ?: return
+        if (peekExpanded) {
+            view.background = buttonBackground(note = true)
+            updateButtonIconTint()
+            return
+        }
         if (!dragging) {
+            cancelPeekAnimation()
+            peekExpanded = false
+            buttonIcon?.visibility = View.VISIBLE
+            buttonPeekView?.visibility = View.GONE
             params.width = buttonWidth(true)
             params.height = buttonHeight(true)
             params.x = if (edge == "left") 0
@@ -910,10 +1045,13 @@ class QuickButtonService : Service() {
         return (h - statusTopInset() - dp(8)).coerceAtLeast(h / 2)
     }
 
-    private fun themedTitleTypeface(): Typeface = when {
-        popupTheme?.optBoolean("pixel", false) == true -> Typeface.MONOSPACE
-        popupTheme?.optBoolean("serif", false) == true -> Typeface.SERIF
-        else -> Typeface.DEFAULT
+    private fun themedTitleTypeface(): Typeface {
+        val theme = popupTheme ?: payload.optJSONObject("theme")
+        return when {
+            theme?.optBoolean("pixel", false) == true -> Typeface.MONOSPACE
+            theme?.optBoolean("serif", false) == true -> Typeface.SERIF
+            else -> Typeface.DEFAULT
+        }
     }
 
     private fun themeColor(key: String, fallback: Int): Int {
@@ -931,9 +1069,8 @@ class QuickButtonService : Service() {
         popupMinHeight = metrics.heightPixels / 2
         popupMaxHeight = sheetHeightMax()
         popupHeight = popupMinHeight
-        updateFlashState()
+        acknowledgePeekForPopup()
         hideButtonForPopup()
-        acknowledgeFlashForPopup()
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -1549,7 +1686,7 @@ class QuickButtonService : Service() {
         removeFromPayload(id)
         reclassifySections()
         updateButtonPriorityColor()
-        updateFlashState()
+        updatePeekState()
         val template = payload.optJSONObject("strings")?.optString("done", "{title} 已标记完成")
             ?: "{title} 已标记完成"
         showPopupToast(template.replace("{title}", title)) { undoPendingCompletion() }
@@ -1578,7 +1715,7 @@ class QuickButtonService : Service() {
                 .apply()
             reclassifySections()
             updateButtonPriorityColor()
-            updateFlashState()
+            updatePeekState()
             refreshPopupContent()
         }
     }
