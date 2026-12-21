@@ -675,27 +675,45 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
             onTap: _onCardTap,
             child: Container(
               decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.card,
-                border: AppColors.showCardBorder
+                // 复古清单不要「一张张卡片」：透明底、无描边、无圆角，只在
+                // 每条下面画一条 100% 宽的横线；卡片之间的缝由 AppMetrics.listGap
+                // 同步收成 0。
+                color: AppColors.themeStyle == AppThemeStyle.retro
+                    ? Colors.transparent
+                    : AppColors.surface,
+                borderRadius: AppColors.themeStyle == AppThemeStyle.retro
+                    ? BorderRadius.zero
+                    : AppRadius.card,
+                border: AppColors.themeStyle != AppThemeStyle.retro &&
+                        AppColors.showCardBorder
                     ? Border.all(
                         color: AppColors.surfaceBorder,
                         width: AppColors.cardBorderWidth,
                       )
                     : null,
-                boxShadow: AppColors.cardShadow,
+                boxShadow: AppColors.themeStyle == AppThemeStyle.retro
+                    ? const <BoxShadow>[]
+                    : AppColors.cardShadow,
               ),
-              foregroundDecoration: AppColors.themeStyle ==
-                      AppThemeStyle.pixel
-                  ? BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: AppColors.inkTertiary.withValues(alpha: 0.45),
-                          width: 1,
-                        ),
+              foregroundDecoration: switch (AppColors.themeStyle) {
+                AppThemeStyle.retro => BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.surfaceBorder,
+                        width: 1,
                       ),
-                    )
-                  : null,
+                    ),
+                  ),
+                AppThemeStyle.pixel => BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.inkTertiary.withValues(alpha: 0.55),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                _ => null,
+              },
               child: Stack(
                 children: [
                   IntrinsicHeight(
@@ -758,24 +776,6 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
                       ],
                     ),
                   ),
-                  if (AppColors.themeStyle == AppThemeStyle.retro)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                  math.max(1, AppRadius.radius - 4)),
-                              border: Border.all(
-                                color: AppColors.ink.withValues(alpha: 0.28),
-                                width: 1,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),

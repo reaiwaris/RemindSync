@@ -82,8 +82,7 @@ class _RecentScreenState extends State<RecentScreen> {
     Haptics.medium();
     setState(() => _tasks.removeWhere((item) => item.id == task.id));
     widget.onReopen(task);
-    showToast(context,
-        tr('{title} 已改回未完成', args: {'title': task.title}));
+    showToast(context, tr('{title} 已改回未完成', args: {'title': task.title}));
   }
 
   void _open(TaskItem task) {
@@ -141,7 +140,7 @@ class _RecentScreenState extends State<RecentScreen> {
       // 16dp 的左右留白跟其他列表一致；底部给系统手势条留出位置。
       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset(context) + 20),
       itemCount: _tasks.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, __) => SizedBox(height: AppMetrics.listGap),
       itemBuilder: (context, index) {
         final task = _tasks[index];
         return TaskCard(

@@ -125,7 +125,11 @@ class TaskGroupHeader extends StatelessWidget {
           height: 1,
           color: AppColors.surfaceBorder,
         ),
-      AppThemeStyle.classic || AppThemeStyle.pixel => null,
+      AppThemeStyle.pixel => Container(
+          height: 2,
+          color: AppColors.inkTertiary.withValues(alpha: 0.45),
+        ),
+      AppThemeStyle.classic => null,
     };
 
     return Padding(

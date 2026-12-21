@@ -126,6 +126,10 @@ describe('two-device sync', () => {
     expect(await titleOf(b, id)).toBe('和张总 review 方案');
 
     const manifestAfterFirst = await b.store.getMeta<Manifest>(MetaKey.manifest);
+    // 即使这一轮 B 没有本地 op 可推，它也要记住刚拉到的远端 manifest；
+    // 否则下次轻量检查会永远以为远端变了，反复跑完整同步。
+    expect(manifestAfterFirst?.oplogIndex?.[Object.keys(manifestAfterFirst.oplogIndex)[0]]).toBeTruthy();
+    expect(Object.keys(manifestAfterFirst?.oplogIndex ?? {}).length).toBe(1);
     const fileCount = mock.files.size;
 
     // Nothing changed: a second sync must not duplicate anything.
@@ -280,28 +284,23 @@ describe('two-device sync', () => {
   });
 
   /**
-   * 新设备冷启动：**不再走快照**，而是把 oplog 全量拉一遍。
+   * 新设备冷启动：优先用快照，但 oplog 一条都不删。
    *
-   * 原来这条叫「bootstraps a fresh device from a snapshot only」：先拍快照、
-   * 把 oplog 文件全删掉，再让新设备只靠快照起来。快照流程已停用（手机端不读
-   * 快照，而删 oplog 会让手机永久缺失数据——见 `core/sync.ts` 的 snapshot
-   * 注释），所以这里改验等价能力：**oplog 不删时，新设备照样能拿全量**。
-   *
-   * 同时钉住两件事：
-   *  1. `snapshot()` 现在返回 false（不再上传快照），也不写 `snapshotId`；
-   *  2. 它仍然保留那两件本地维护（外观偏好落 meta / 墓碑清理）而不报错。
+   * 快照只是给新电脑省请求：一次 GET 拿全历史，而不是逐条下载几百个 op
+   * （坚果云 600 请求/30 分钟的限额就是这么撞的）。手机端仍按 oplog 读，所以
+   * 这里同时钉住「快照存在」和「oplog 还在」两件事。
    */
-  it('bootstraps a fresh device from the oplog, and snapshot() no longer uploads', async () => {
+  it('bootstraps a fresh device from a snapshot while keeping every oplog file', async () => {
     const cfg = await seededConfig();
     const a = makeDevice('aaaaaaaaaaaaaaaa', cfg);
     for (let i = 0; i < 5; i += 1) await createTask(a, `snapshot task ${i}`);
     await a.engine.syncNow('test');
 
     const manifest = (await a.store.getMeta<Manifest>(MetaKey.manifest)) as Manifest;
-    // 快照流程已停用：返回 false，也不该写出 snapshotId。
-    expect(await a.engine.snapshot(manifest, keys)).toBe(false);
+    expect(await a.engine.snapshot(manifest, keys)).toBe(true);
     const stored = (await a.store.getMeta<Manifest>(MetaKey.manifest)) as Manifest;
-    expect(stored.snapshotId).toBeFalsy();
+    expect(stored.snapshotId).toBeTruthy();
+    expect(stored.snapshotHlc).toBeTruthy();
 
     // 关键：oplog 一条都不能被删。手机端只读 oplog，删了就是永久丢数据。
     const oplogBefore = [...mock.files.keys()].filter((path) => path.includes('/oplog/'));
@@ -315,6 +314,13 @@ describe('two-device sync', () => {
     // 5 条任务都要到齐（不是只到一条）。
     const docs = await fresh.store.allDocs();
     expect(docs.filter((d) => d.id.startsWith('t:')).length).toBe(5);
+    // 新设备用到了快照，并把快照覆盖到的 op 标成已处理；不会逐条下载。
+    expect((await fresh.store.getMeta<Manifest>(MetaKey.manifest))?.snapshotId).toBe(stored.snapshotId);
+    const applied = await fresh.store.appliedAll();
+    expect(applied.size).toBeGreaterThan(0);
+    // oplog 仍然都在。
+    const oplogAfter = [...mock.files.keys()].filter((path) => path.includes('/oplog/'));
+    expect(oplogAfter.length).toBe(oplogBefore.length);
   });
 
   it('falls back to PUT+DELETE when the host has no MOVE support', async () => {

@@ -250,13 +250,13 @@ class _PixelPatternPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ink = (dark ? Colors.white : Colors.black).withValues(alpha: 0.055);
+    final ink = (dark ? Colors.white : Colors.black).withValues(alpha: 0.07);
     final paint = Paint()..color = ink;
     const cell = 16.0;
     for (double y = 0; y < size.height; y += cell) {
       for (double x = 0; x < size.width; x += cell) {
         if (((x / cell).round() + (y / cell).round()).isEven) {
-          canvas.drawRect(Rect.fromLTWH(x, y, 1.5, 1.5), paint);
+          canvas.drawRect(Rect.fromLTWH(x, y, 2, 2), paint);
         }
       }
     }

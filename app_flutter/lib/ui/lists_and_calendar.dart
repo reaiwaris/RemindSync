@@ -36,7 +36,6 @@ TaskItem occurrenceOf(TaskItem task, DateTime day) {
   );
 }
 
-
 /// The Lists screen.
 ///
 /// A row of tag chips, then the tasks of the selected tag grouped the same way
@@ -69,6 +68,7 @@ class ListsScreen extends StatefulWidget {
 
   final void Function(TaskItem, bool)? onComplete;
   final void Function(TaskItem)? onDelete;
+
   /// 打开编辑页；第二个参数是「在日历里看的是哪一天」。
   final void Function(TaskItem)? onEdit;
 
@@ -215,7 +215,6 @@ class _ListsScreenState extends State<ListsScreen> {
     );
   }
 
-
   /// 下拉刷新：只有外层给了 [onRefresh] 才包这一层。
   ///
   /// 用了和今日页一样的参数（黑指示器、画布底色），两处的手感一致。
@@ -230,7 +229,6 @@ class _ListsScreenState extends State<ListsScreen> {
       child: list,
     );
   }
-
 
   /// 分组排布：手机一条竖列；平板**这块面板真的够宽**时两列并排。
   ///
@@ -248,14 +246,13 @@ class _ListsScreenState extends State<ListsScreen> {
           //
           // 标题的样子和今日页是同一套（名字加粗、件数胶囊、右侧日期范围）：
           // 两页长得不一样，用户会以为是两个功能。
-          if (group.label.isNotEmpty)
-            TaskGroupHeader(group: group),
+          if (group.label.isNotEmpty) TaskGroupHeader(group: group),
           for (final task in group.tasks)
             Padding(
               // 行的 key 让「删掉中间一条」时后面的行按 id 重新配对，
               // 而不是按位置继承被删那张卡片的退场状态。
               key: ValueKey('task_row_${task.id}'),
-              padding: const EdgeInsets.only(bottom: AppMetrics.rowGap),
+              padding: EdgeInsets.only(bottom: AppMetrics.listGap),
               child: TaskCard(
                 // 稳定的 key：删除后列表重建，Flutter 按任务 id 匹配 State，
                 // 不会把上一张卡「已删除 / 零高度」的状态套到下面那条上。
@@ -277,8 +274,7 @@ class _ListsScreenState extends State<ListsScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < groups.length; i++)
-              block(groups[i]),
+            for (var i = 0; i < groups.length; i++) block(groups[i]),
           ],
         );
       }
@@ -307,8 +303,7 @@ class _ListsScreenState extends State<ListsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = half; i < groups.length; i++)
-                    block(groups[i]),
+                  for (var i = half; i < groups.length; i++) block(groups[i]),
                 ],
               ),
             ),
@@ -788,7 +783,8 @@ class CalendarScreenState extends State<CalendarScreen>
     }
     Haptics.select();
     _collapseAnim.animateTo(target,
-        duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic);
   }
 
   @override
@@ -948,9 +944,8 @@ class CalendarScreenState extends State<CalendarScreen>
     // 翻页位移只用**这块面板**的宽度：三栏右栏只有整屏的 2/5，
     // 拿整屏宽当步长会把邻页推到面板外面去。
     final width = _width;
-    final neighbour = _dayStep == 0
-        ? null
-        : _selected.add(Duration(days: _dayStep));
+    final neighbour =
+        _dayStep == 0 ? null : _selected.add(Duration(days: _dayStep));
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: _onDayDragStart,
@@ -1046,7 +1041,8 @@ class CalendarScreenState extends State<CalendarScreen>
           child: Row(
             children: [
               Text(
-                tr(tr('{month}月{day}日', args: {'month': '${day.month}', 'day': '${day.day}'})),
+                tr(tr('{month}月{day}日',
+                    args: {'month': '${day.month}', 'day': '${day.day}'})),
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -1096,7 +1092,8 @@ class CalendarScreenState extends State<CalendarScreen>
       _dayAnimation = null;
     });
     _collapseAnim.animateTo(0,
-        duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic);
   }
 
   /// The month's headline with an arrow on either side.
@@ -1115,7 +1112,10 @@ class CalendarScreenState extends State<CalendarScreen>
             // The name is centred; the arrows sit on the two ends of the row.
             Center(
               child: Text(
-                tr(tr('{year}年{month}月', args: {'year': '${_month.year}', 'month': '${_month.month}'})),
+                tr(tr('{year}年{month}月', args: {
+                  'year': '${_month.year}',
+                  'month': '${_month.month}'
+                })),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1200,7 +1200,8 @@ class CalendarScreenState extends State<CalendarScreen>
         // 那一竖拉还是折叠的手势。
         onNotification: (notification) {
           final metrics = notification.metrics;
-          final scrolls = metrics.maxScrollExtent > metrics.minScrollExtent + 0.5;
+          final scrolls =
+              metrics.maxScrollExtent > metrics.minScrollExtent + 0.5;
           if (scrolls != _dayListScrolls) {
             setState(() => _dayListScrolls = scrolls);
           }
@@ -1209,44 +1210,46 @@ class CalendarScreenState extends State<CalendarScreen>
         child: NotificationListener<ScrollNotification>(
           onNotification: _onDayScroll,
           child: ListView.builder(
-          // 底部栏那一条垫在清单的末尾：清单本身用满整个下半块，月份展开的时候
-          // 也能看见当天的安排。
-          padding: EdgeInsets.only(bottom: endInset),
-          // 月份展开着的时候清单不抢竖向手势：那一下竖拉是「把月份折起来」，
-          // 不是「在清单里滚」——要滚清单，先把月份折成一周。这样整页只有一个
-          // 竖向含义，不用先猜手指落在哪儿。折起来之后清单才自己滚。
-          physics: _dayScrolls
-              ? const ClampingScrollPhysics()
-              : const NeverScrollableScrollPhysics(),
-          itemCount: tasks.length,
-          itemBuilder: (context, index) {
-            final task = tasks[index];
-            return Padding(
-              // 日历这一页是 ListView.builder：行按位置复用。没有 key 时删掉
-              // 一条，下面那条会继承被删卡片的零高度退场状态（看起来一起没了）。
-              key: ValueKey('calendar_task_row_${task.id}'),
-              // The cards sit 10dp apart, the same gap the other lists use.
-              padding: EdgeInsets.fromLTRB(16, index == 0 ? 14 : 0, 16, 10),
-              child: TaskCard(
-                key: ValueKey(task.id),
-                // 这张卡就是「这一天」的实例：完成与否只看这一天。
-                day: day,
-                // 重复任务：这一天完成过就按「已完成」渲染，但卡片仍然留在这天。
-                // 重复任务在这一天：把 dueAt 挪到当天同一时刻，逾期与否就按
-                // 「这一天」判断。以前直接用原始的 dueAt，于是今天之后的所有
-                // 实例都被算成逾期。
-                task: occurrenceOf(task, day),
-                // 传**原始任务**和「那一天」：只改 completedDays，不动 dueAt。
-                // 之前传的是那天的实例（dueAt 已被改到那天），保存后整串重复
-                // 的起点都被挪走，其它日历日期因此全空。
-                onComplete: (done) => widget.onComplete?.call(task, done, day: day),
-                // 重复任务只删「这一天」，不是整条任务——以前这里直接
-                // onDelete，把整串重复全删了。
-                onDelete: () => _deleteOn(day, task),
-                onEdit: () => widget.onEdit?.call(task, day),
-              ),
-            );
-          },
+            // 底部栏那一条垫在清单的末尾：清单本身用满整个下半块，月份展开的时候
+            // 也能看见当天的安排。
+            padding: EdgeInsets.only(bottom: endInset),
+            // 月份展开着的时候清单不抢竖向手势：那一下竖拉是「把月份折起来」，
+            // 不是「在清单里滚」——要滚清单，先把月份折成一周。这样整页只有一个
+            // 竖向含义，不用先猜手指落在哪儿。折起来之后清单才自己滚。
+            physics: _dayScrolls
+                ? const ClampingScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            itemCount: tasks.length,
+            itemBuilder: (context, index) {
+              final task = tasks[index];
+              return Padding(
+                // 日历这一页是 ListView.builder：行按位置复用。没有 key 时删掉
+                // 一条，下面那条会继承被删卡片的零高度退场状态（看起来一起没了）。
+                key: ValueKey('calendar_task_row_${task.id}'),
+                // The cards sit 10dp apart, the same gap the other lists use.
+                padding: EdgeInsets.fromLTRB(
+                    16, index == 0 ? 14 : 0, 16, AppMetrics.listGap),
+                child: TaskCard(
+                  key: ValueKey(task.id),
+                  // 这张卡就是「这一天」的实例：完成与否只看这一天。
+                  day: day,
+                  // 重复任务：这一天完成过就按「已完成」渲染，但卡片仍然留在这天。
+                  // 重复任务在这一天：把 dueAt 挪到当天同一时刻，逾期与否就按
+                  // 「这一天」判断。以前直接用原始的 dueAt，于是今天之后的所有
+                  // 实例都被算成逾期。
+                  task: occurrenceOf(task, day),
+                  // 传**原始任务**和「那一天」：只改 completedDays，不动 dueAt。
+                  // 之前传的是那天的实例（dueAt 已被改到那天），保存后整串重复
+                  // 的起点都被挪走，其它日历日期因此全空。
+                  onComplete: (done) =>
+                      widget.onComplete?.call(task, done, day: day),
+                  // 重复任务只删「这一天」，不是整条任务——以前这里直接
+                  // onDelete，把整串重复全删了。
+                  onDelete: () => _deleteOn(day, task),
+                  onEdit: () => widget.onEdit?.call(task, day),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1363,8 +1366,7 @@ class CalendarScreenState extends State<CalendarScreen>
     final next = previous.add(Duration(days: step));
     final width = _width;
     Haptics.select();
-    _dayAnimation =
-        Tween<double>(begin: _dayDx, end: -step * width).animate(
+    _dayAnimation = Tween<double>(begin: _dayDx, end: -step * width).animate(
       CurvedAnimation(parent: _dayAnim, curve: Curves.easeOutCubic),
     );
     _dayAnim.forward(from: 0).whenCompleteOrCancel(() {
@@ -1544,7 +1546,6 @@ class _GridPeriod {
 /// selected day is the one left visible, instead of always showing the first
 /// week of the month.
 
-
 /// 当天每颗圆点的颜色：按任务优先级排序，最多四个。
 ///
 /// 已完成的也画点，但统一用灰色——用户要能一眼看出「这天有完成记录」，
@@ -1561,7 +1562,9 @@ List<Color> _dotColorsOf(List<TaskItem> dayTasks, {DateTime? day}) {
   open.sort((a, b) => a.priority.index.compareTo(b.priority.index));
   // 一天最多 4 颗点。只要那天有已完成的，就**留一颗灰点给它**——
   // 以前 4 颗全给未完成，做完的任务在日历上就彻底看不见了。
-  final openShown = done.isEmpty ? (open.length > 4 ? 4 : open.length) : (open.length > 3 ? 3 : open.length);
+  final openShown = done.isEmpty
+      ? (open.length > 4 ? 4 : open.length)
+      : (open.length > 3 ? 3 : open.length);
   final greyShown = 4 - openShown;
   return [
     for (final task in open.take(openShown)) _priorityColor(task.priority),
@@ -1668,7 +1671,8 @@ class _MonthGrid extends StatelessWidget {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
-                    child: _grid(context, cells, 6, month, roll, selected, width),
+                    child:
+                        _grid(context, cells, 6, month, roll, selected, width),
                   ),
                   if (neighbour != null)
                     Positioned(
@@ -1729,8 +1733,7 @@ class _MonthGrid extends StatelessWidget {
               // The disc goes behind the cells, not over them: the day number is
               // painted on top of it, so the selected day reads as a white number
               // inside a solid ink circle.
-              if (highlight != null)
-                _selectionDot(pageCells, highlight, width),
+              if (highlight != null) _selectionDot(pageCells, highlight, width),
               Column(
                 children: [
                   for (var row = 0; row < rows; row++)
@@ -1761,7 +1764,9 @@ class _MonthGrid extends StatelessWidget {
   /// changing the day moves it there instead of replacing it.
   Widget _selectionDot(List<DateTime> pageCells, DateTime day, double width) {
     final index = pageCells.indexWhere((cell) =>
-        cell.year == day.year && cell.month == day.month && cell.day == day.day);
+        cell.year == day.year &&
+        cell.month == day.month &&
+        cell.day == day.day);
     if (index < 0) return const SizedBox.shrink();
     // The size of the circle that marks the day, and how far it sits below the
     // top of its row — the number sits above the dots, so the circle is not
@@ -1847,60 +1852,61 @@ class _DayCell extends StatelessWidget {
       onTap: onTap,
       child: SizedBox.expand(
         child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                // The circle that marks the day in focus is drawn over the grid, so
-                // that it can travel from one day to the next. The cell only keeps
-                // the ring around today — and not even that once today is the
-                // selected day, where the ink disc is already behind the number.
-                color: isToday && !isSelected
-                    ? AppColors.surface
-                    : Colors.transparent,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '${day.day}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight:
-                      isToday || isSelected ? FontWeight.w700 : FontWeight.w400,
-                  color: numberColor,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  // The circle that marks the day in focus is drawn over the grid, so
+                  // that it can travel from one day to the next. The cell only keeps
+                  // the ring around today — and not even that once today is the
+                  // selected day, where the ink disc is already behind the number.
+                  color: isToday && !isSelected
+                      ? AppColors.surface
+                      : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: isToday || isSelected
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: numberColor,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 2),
-            // Dots: one per unfinished task, up to three. Urgent days get a red dot
-            // so the month can be scanned without opening every day.
-            SizedBox(
-              height: 6,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < markers.clamp(0, 4); i++)
-                    Container(
-                      width: 4,
-                      height: 4,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration: BoxDecoration(
-                        // 每颗圆点代表当天的一条任务，颜色就是那条任务的
-                        // 优先级色——四条任务四种颜色，一眼看出哪条更急。
-                        color: i < dotColors.length
-                            ? dotColors[i]
-                            : AppColors.inkSecondary,
-                        shape: BoxShape.circle,
+              const SizedBox(height: 2),
+              // Dots: one per unfinished task, up to three. Urgent days get a red dot
+              // so the month can be scanned without opening every day.
+              SizedBox(
+                height: 6,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < markers.clamp(0, 4); i++)
+                      Container(
+                        width: 4,
+                        height: 4,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          // 每颗圆点代表当天的一条任务，颜色就是那条任务的
+                          // 优先级色——四条任务四种颜色，一眼看出哪条更急。
+                          color: i < dotColors.length
+                              ? dotColors[i]
+                              : AppColors.inkSecondary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );

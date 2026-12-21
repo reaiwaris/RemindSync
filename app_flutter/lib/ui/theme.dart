@@ -605,7 +605,7 @@ class AppText {
           AppThemeStyle.classic => FontWeight.w800,
         },
         height: 1.2,
-        letterSpacing: -0.2,
+        letterSpacing: AppColors.themeStyle == AppThemeStyle.pixel ? 0.3 : -0.2,
         fontFamily: _titleFamily,
         color: AppColors.ink,
       );
@@ -768,7 +768,9 @@ ThemeData buildTheme([Brightness brightness = Brightness.light]) {
     // 保持系统无衬线，避免「换个主题字都变了」的轻浮感。
     textTheme: (AppColors.themeStyle == AppThemeStyle.retro
             ? base.textTheme.apply(fontFamily: 'serif')
-            : base.textTheme)
+            : AppColors.themeStyle == AppThemeStyle.pixel
+                ? base.textTheme.apply(fontFamily: 'monospace')
+                : base.textTheme)
         .apply(
       bodyColor: AppColors.ink,
       displayColor: AppColors.ink,
@@ -937,6 +939,11 @@ class AppMetrics {
 
   /// 唯一的一格：8dp。
   static const double rowGap = 8;
+
+  /// 任务卡之间的实际缝隙。复古主题不用卡片，只用 100% 宽的分隔线，
+  /// 所以把卡片间的缝收到 0；默认 / 纸张 / 像素仍保持 8。
+  static double get listGap =>
+      AppColors.themeStyle == AppThemeStyle.retro ? 0 : rowGap;
 
   /* ------------------------------------------------------------------ */
   /* 悬浮栏底下的滚动边缘                                                  */

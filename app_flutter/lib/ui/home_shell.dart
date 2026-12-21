@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'haptics.dart';
 import '../data/ai_client.dart';
+import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/clip_candidate.dart';
@@ -2733,7 +2734,7 @@ class TodayList extends StatelessWidget {
               // 同一位置换了任务时，让 Element 按 id 重新配对：
               // 没有 key 的话，删掉中间一条后下面那条会继承退场动画的零高度。
               key: ValueKey('task_row_${task.id}'),
-              padding: const EdgeInsets.only(bottom: AppMetrics.rowGap),
+              padding: EdgeInsets.only(bottom: AppMetrics.listGap),
               child: TaskCard(
                 // 稳定 key：删除后重建列表时按任务 id 复用 State，
                 // 而不是按位置（「假消失」的根因）。
@@ -3393,11 +3394,17 @@ class _UrgentBanner extends StatelessWidget {
 
     return Container(
       // 和清单卡片同一副皮：底色、圆角、描边都读同一套。
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: AppColors.surfaceBorder),
-      ),
+      decoration: AppColors.themeStyle == AppThemeStyle.retro
+          ? BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: AppColors.surfaceBorder),
+              ),
+            )
+          : BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: AppRadius.card,
+              border: Border.all(color: AppColors.surfaceBorder),
+            ),
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

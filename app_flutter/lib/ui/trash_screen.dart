@@ -42,9 +42,11 @@ class _TrashScreenState extends State<TrashScreen> {
 
   /// 这条还能留多久（不到一小时显示分钟）。
   String _left(DateTime deletedAt) {
-    final left = deletedAt.add(const Duration(days: 1)).difference(DateTime.now());
+    final left =
+        deletedAt.add(const Duration(days: 1)).difference(DateTime.now());
     if (left.isNegative) return tr('即将清除');
-    if (left.inHours >= 1) return tr('还剩 {n} 小时', args: {'n': '${left.inHours}'});
+    if (left.inHours >= 1)
+      return tr('还剩 {n} 小时', args: {'n': '${left.inHours}'});
     return tr('还剩 {n} 分钟', args: {'n': '${left.inMinutes.clamp(1, 59)}'});
   }
 
@@ -124,7 +126,8 @@ class _TrashScreenState extends State<TrashScreen> {
                       padding: EdgeInsets.fromLTRB(
                           16, 4, 16, bottomInset(context) + 20),
                       itemCount: _entries.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      separatorBuilder: (_, __) =>
+                          SizedBox(height: AppMetrics.listGap),
                       itemBuilder: (context, index) {
                         final entry = _entries[index];
                         final task = entry.task;
@@ -132,7 +135,8 @@ class _TrashScreenState extends State<TrashScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.only(left: 10, bottom: 4),
+                              padding:
+                                  const EdgeInsets.only(left: 10, bottom: 4),
                               child: Text(
                                 // 先标类型，再标还能留多久：任务和清单混在一起，
                                 // 一眼要能看出这条是什么、什么时候会消失。
@@ -230,8 +234,8 @@ class _TrashScreenState extends State<TrashScreen> {
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink)),
-        content: Text(tr('这 {n} 条会被彻底删除，无法恢复。',
-            args: {'n': '${_entries.length}'}),
+        content: Text(
+            tr('这 {n} 条会被彻底删除，无法恢复。', args: {'n': '${_entries.length}'}),
             style: TextStyle(
                 fontSize: 15, height: 1.5, color: AppColors.inkSecondary)),
         actions: [
@@ -241,8 +245,8 @@ class _TrashScreenState extends State<TrashScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(tr('清空'),
-                style: TextStyle(color: AppColors.overdueMark)),
+            child:
+                Text(tr('清空'), style: TextStyle(color: AppColors.overdueMark)),
           ),
         ],
       ),
@@ -253,7 +257,6 @@ class _TrashScreenState extends State<TrashScreen> {
     setState(() => _entries = const []);
   }
 }
-
 
 /// 左上角返回键：和「统计」页那颗一样。
 class _BackButton extends StatelessWidget {

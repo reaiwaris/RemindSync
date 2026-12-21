@@ -28,10 +28,12 @@ import { mergeDoc, emptyDoc, materializeTask } from './crdt';
 import type { DeviceId, DeviceRecord, DocRecord, Hlc, Manifest, Op, OpMeta, SelfTestStep, SyncLogEntry, SyncState, Vault, WebdavConfig } from './types';
 // compareHlc 随快照流程一起退场：oplog 只增不删之后，这里不再需要按 HLC 比较
 // 来挑「哪些 op 可以被快照覆盖」。
+import { compareHlc } from './hlc';
 import { WebdavClient, WebdavError } from './webdav';
 
 export const SNAPSHOT_OP_THRESHOLD = 500;
 export const SNAPSHOT_AGE_MS = 30 * 24 * 3600 * 1000;
+const SNAPSHOT_FRESH_MS = 10 * 60_000;
 export const OPLOG_GRACE_MS = 7 * 24 * 3600 * 1000;
 export const TOMBSTONE_GC_MS = 90 * 24 * 3600 * 1000;
 const MAX_LOG = 40;
@@ -243,6 +245,8 @@ export class SyncEngine {
   private quickCheckTimer: ReturnType<typeof setInterval> | null = null;
   /** 防止两次轻量检查重叠（上一次 manifest 还没回来时不再发）。 */
   private quickCheckRunning = false;
+  /** 最近一次成功完成的时间：用来挡掉 join / setup 连着的第二轮重复同步。 */
+  private lastSuccessFinishedAt = 0;
 
   constructor(private readonly opts: SyncEngineOptions) {}
 
@@ -281,6 +285,11 @@ export class SyncEngine {
     }
     // 启动跑一轮完整同步；之后靠 8 分钟一次的 manifest 检查发现别处的改动。
     await this.syncIfNeeded('startup');
+    // 旧版本没有快照：一台已经同步过很多历史的电脑升级后，主动补一轮创建快照，
+    // 否则下一台设备加入时仍会逐条下载全部 op。
+    if (!this.isCoolingDown() && (await this.needsSnapshotBootstrap())) {
+      void this.syncNow('snapshot-bootstrap');
+    }
     this.resetQuickCheckTimer();
   }
 
@@ -502,6 +511,12 @@ export class SyncEngine {
     this.setState({ log: [entry, ...this.state.log].slice(0, MAX_LOG) });
   }
 
+  private async needsSnapshotBootstrap(): Promise<boolean> {
+    const manifest = await this.opts.store.getMeta<Manifest>(MetaKey.manifest);
+    if (!manifest || manifest.snapshotId || manifest.snapshotHlc) return false;
+    return Object.keys(manifest.oplogIndex).length >= SNAPSHOT_OP_THRESHOLD;
+  }
+
   private scheduleRetry(): void {
     const delay = Math.min(2 ** Math.min(this.state.retryCount, 6) * 1000, 64_000);
     this.setState({ retryCount: this.state.retryCount + 1, nextRetryAt: Date.now() + delay });
@@ -531,6 +546,16 @@ export class SyncEngine {
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.setState({ status: 'offline', phase: 'offline' });
+      return this.state;
+    }
+    // 新建密钥后 setup 会在 startEngines 已经成功跑完一轮后紧接着再调
+    // syncNow('setup')。15 秒内直接复用上一轮；config 必须在保存新地址后真正
+    // 跑一次（不能因为启动轮成功就跳过，否则新填的网盘地址可能没被用上）。
+    if (
+      reason === 'setup' &&
+      this.lastSuccessFinishedAt > 0 &&
+      Date.now() - this.lastSuccessFinishedAt < 15_000
+    ) {
       return this.state;
     }
     if (this.running) {
@@ -579,6 +604,7 @@ export class SyncEngine {
       // recomputed here — otherwise it keeps showing "4 pending" after a
       // successful upload until the next unrelated refresh.
       await this.updatePending();
+      this.lastSuccessFinishedAt = Date.now();
       this.channel?.postMessage({ type: 'sync-completed' });
       void startedAt;
     } catch (error) {
@@ -656,9 +682,12 @@ export class SyncEngine {
      * 也会走一遍 shouldSnapshot 并在命中时上传快照——快照几百 KB，几次就
      * 能把网盘刷到限流。现在没有新 op 就直接跳过。
      */
-    if (pulled.ops + pushed.ops > 0) {
-      await this.maybeMaintain(pulled.manifest, keys);
-    }
+    // 即使这一轮没有新 op，也要检查一次快照：加入一台设备时若远端还没有
+    // 快照，它必须先把历史下载一遍，571 条 op 就会贴着网盘 600/30 分钟的限额。
+    // maybeMaintain 内部有阈值和 10 分钟间隔，不会每轮都上传。
+    const latestManifest =
+      (await this.opts.store.getMeta<Manifest>(MetaKey.manifest)) ?? pulled.manifest;
+    await this.maybeMaintain(latestManifest, keys);
     await this.maybePresence();
     await this.pullPresence();
     await this.checkVault(pulled.remote != null);
@@ -701,6 +730,7 @@ export class SyncEngine {
     let opCount = 0;
 
     // 1. Snapshot first, so a cold start downloads one object instead of history.
+    let snapshotUsable = remote.snapshotId ? snapshotApplied.includes(remote.snapshotId) : false;
     if (remote.snapshotId && !snapshotApplied.includes(remote.snapshotId)) {
       const snapRaw = await this.client.get(snapshotPath(remote.snapshotId));
       bytes += snapRaw?.length ?? 0;
@@ -723,12 +753,26 @@ export class SyncEngine {
           }
           await store.putDocs([...docs.values()]);
           await store.setMeta('appliedSnapshots', [...snapshotApplied, remote.snapshotId]);
+          snapshotUsable = true;
           if (touched.length > 0) this.opts.callbacks.onState(this.state, touched);
           this.log('sync.log.merged', { count: touched.length });
           opCount += touched.length;
         } catch {
           this.log('error.corrupt', { reason: 'snapshot' }, 'warn');
         }
+      }
+      snapshotUsable = snapshotApplied.includes(remote.snapshotId) || snapshotUsable;
+    }
+
+    // 快照覆盖到的 op 直接记为已处理，不能再逐条 GET；否则新电脑下载了快照，
+    // 还是会把整份 oplog 全部拉一遍，限流问题原样存在。
+    if (snapshotUsable && remote.snapshotHlc) {
+      const covered = Object.entries(remote.oplogIndex)
+        .filter(([, meta]) => compareHlc(meta.hlc, remote.snapshotHlc!) <= 0)
+        .map(([opId]) => opId);
+      if (covered.length > 0) {
+        await store.appliedAdd(covered);
+        for (const opId of covered) applied.add(opId);
       }
     }
 
@@ -765,6 +809,10 @@ export class SyncEngine {
     }
 
     const merged = mergeManifest(localManifest, remote);
+    // 没有本机新 op 时，本地记录的版本必须和远端一致；mergeManifest 的 +1
+    // 只用于「接下来要写回」的场景。否则轻量检查会永远觉得远端变了。
+    merged.version = Math.max(localManifest.version, remote.version);
+    merged.updatedAt = remote.updatedAt;
     return { manifest: merged, remote, bytes, ops: opCount };
   }
 
@@ -789,6 +837,10 @@ export class SyncEngine {
     // 只是 version/updatedAt 变了，别的设备却会以为「有变化」再跑一整轮。
     // 这正是电脑端一开始同步，手机端就反复显示同步中、随后被限流的原因。
     if (uploadable.length === 0 && hadRemote) {
+      // 没有要上传的 op 就不写远端 manifest（否则别的设备会被无意义地唤醒），
+      // 但本地必须记住刚刚拉到的合并版本：以前这里直接 return，本地 manifest
+      // 停在旧版本，8 分钟轻量检查每次都以为远端变了，于是一直跑完整同步。
+      await store.setMeta(MetaKey.manifest, base);
       return { bytes, ops: 0 };
     }
     if (uploadable.length > 0) {
@@ -870,61 +922,95 @@ export class SyncEngine {
   /* ---------------------------------------------------------------- */
 
   /**
-   * 快照维护：**已停用**。
+   * 快照维护：给**新电脑**用，oplog 永远不删。
    *
-   * 原来这里会「攒够就把 oplog 压成一份快照，然后把被快照覆盖、超过 7 天的
-   * oplog 文件从网盘删掉」（见下面的 GC）。问题在于：
-   *
-   * **手机端只读 oplog，不读快照。** 手机端的同步引擎里连 `snapshotId` 这个
-   * 字段都没有处理（`lib/sync/sync_engine.dart` 只在注释里提过它）。所以那些
-   * 被收进快照、文件又被删掉的操作，手机端永远拿不到——manifest 的
-   * `oplogIndex` 里还留着这些 id，手机会去 GET 一个已经不存在的文件，失败后
-   * 静默跳过，于是 outbox 一直是空的、状态显示「已同步」，而数据其实从未到达。
-   *
-   * 表现就是**单向**不通：手机推上去的东西电脑读得懂（都是 oplog），电脑推上去
-   * 的东西一旦进了快照、过了宽限期，手机就再也读不到。
-   *
-   * 现在直接不做维护：oplog 只增不删。代价是网盘上的小文件会慢慢变多，
-   * 换来的是「两边看到的永远是同一份历史」。这条比省空间重要得多。
-   *
-   * 如果哪天手机端也实现了快照读取，再把这里打开——**同时**得把下面的
-   * GC 改成「保留 oplog 文件」，否则老问题会原样回来。
+   * 以前快照上传后会把被覆盖的 oplog 删掉，而手机端只读 oplog，于是手机永久
+   * 缺数据；所以快照流程一度停用。现在恢复「生成并上传快照」，但只做快照，
+   * 一条 oplog 都不删：手机照旧读 oplog，新电脑优先读快照（见 pull），
+   * 一次 GET 拿到全部历史，而不是逐条下载几百个 op 撞上 600 请求/30 分钟的
+   * 限流。阈值 500 条、10 分钟冷却，且快照已经覆盖全部 op 时不会重复上传。
    */
   async maybeMaintain(manifest: Manifest, keys: Subkeys): Promise<boolean> {
-    void manifest;
-    void keys;
-    return false;
+    const client = this.client;
+    if (!client) return false;
+    if (!(await this.shouldSnapshot(manifest))) return false;
+    return this.snapshot(manifest, keys);
+  }
+
+  private async shouldSnapshot(manifest: Manifest): Promise<boolean> {
+    const entries = Object.values(manifest.oplogIndex);
+    if (entries.length < SNAPSHOT_OP_THRESHOLD) return false;
+    const lastSnapshotAt = (await this.opts.store.getMeta<number>('lastSnapshotAt')) ?? 0;
+    if (Date.now() - lastSnapshotAt < SNAPSHOT_FRESH_MS) return false;
+    if (!manifest.snapshotId || !manifest.snapshotHlc) return true;
+    const newer = entries.filter((meta) => compareHlc(meta.hlc, manifest.snapshotHlc!) > 0).length;
+    return newer >= SNAPSHOT_OP_THRESHOLD;
   }
 
   /**
-   * 快照：**已停用**（不再上传快照，也不删 oplog）。
+   * 上传快照，但**绝不删除 oplog**。
    *
-   * 只保留原来附在快照流程里的两件本地维护工作——它们跟快照本身无关，
-   * 只是当年顺手写在这里：
-   *
-   *  1. 手机推来的外观偏好文档（`s:prefs`）落进 meta，交给界面读；
-   *  2. 删掉 90 天前标记删除的任务文档（墓碑清理）。
-   *
-   * ## 为什么停用快照
-   *
-   * 手机端只读 oplog，**不读快照**（`lib/sync/sync_engine.dart` 里连
-   * `snapshotId` 都没处理）。而旧流程会在生成快照之后，把「被快照覆盖、
-   * 超过 7 天」的 oplog 文件从网盘删掉。那些操作在手机那边就是永久缺失：
-   * manifest 里还留着 id，手机去 GET 一个不存在的文件，失败后静默跳过，
-   * 于是 outbox 一直是空的、界面显示「已同步」，数据其实从没到过手机。
-   *
-   * 表现是**单向**不同步：手机推上去的电脑读得懂，电脑推上去的一旦进过
-   * 快照、过了宽限期，手机就再也读不到。
-   *
-   * 现在：oplog 只增不删。代价是网盘上的小文件会慢慢变多——这条可以接受，
-   * 「两边看到的是同一份历史」比省空间要紧。将来手机端实现了快照读取，
-   * 才能重新打开这里，**并且**必须先确认不再删 oplog。
+   * 手机端现在仍然只按 oplog 读；桌面端新设备则优先读快照（见 pull）。保留全部
+   * oplog 同时满足两边：新电脑 1 个 GET 就能拿到历史，而不是逐条下载几百个
+   * op 文件，贴着坚果云 600 请求/30 分钟的限额撞 503；手机也永远拿得到全量历史。
    */
   async snapshot(manifest: Manifest, keys: Subkeys): Promise<boolean> {
-    void manifest;
-    void keys;
+    const client = this.client;
+    if (!client) return false;
+    const store = this.opts.store;
+    const docs = await store.allDocs();
+    const hlcMax: Hlc | null = Object.values(manifest.oplogIndex).reduce<Hlc | null>(
+      (max, meta) => (!max || compareHlc(meta.hlc, max) > 0 ? meta.hlc : max),
+      null,
+    );
+    if (!hlcMax) return false;
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const sealed = await sealJson(keys.content, { docs, manifestVersion: manifest.version, hlcMax });
+    await client.ensureCollection(PATHS.snapshotDir);
+    await client.put(`${PATHS.snapshotDir}/${id}`, buf(sealed), { ifNoneMatch: true });
+
+    let next: Manifest = {
+      ...manifest,
+      version: manifest.version + 1,
+      snapshotId: id,
+      snapshotHlc: hlcMax,
+      updatedAt: Date.now(),
+    };
+    // 条件式写回：若期间别的设备改了 manifest，合并后重试，不能把别人的 op 丢掉。
+    let sealedManifest = await sealJson(keys.content, next);
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await client.put(PATHS.manifest, buf(sealedManifest));
+        break;
+      } catch (error) {
+        if (
+          !(error instanceof WebdavError) ||
+          (error.status !== 412 && error.status !== 409) ||
+          attempt >= MANIFEST_RETRIES
+        ) {
+          throw error;
+        }
+        const raw = await client.get(PATHS.manifest);
+        if (!raw) throw error;
+        const remoteNow = await openJson<Manifest>(keys.content, raw);
+        next = {
+          ...mergeManifest(next, remoteNow),
+          version: Math.max(next.version, remoteNow.version) + 1,
+          snapshotId: id,
+          snapshotHlc: hlcMax,
+          updatedAt: Date.now(),
+        };
+        sealedManifest = await sealJson(keys.content, next);
+      }
+    }
+    await store.setMeta(MetaKey.manifest, next);
+    await store.setMeta('lastSnapshotAt', Date.now());
+    const appliedSnapshots = (await store.getMeta<string[]>('appliedSnapshots')) ?? [];
+    await store.setMeta('appliedSnapshots', [...appliedSnapshots, id]);
+    this.log('sync.log.snapshot', { count: docs.length });
+    // 快照里那两件与快照无关的本地维护：外观偏好落 meta / 墓碑清理。
     await this.maintainLocal();
-    return false;
+    return true;
   }
 
   /** 快照流程里那两件与快照无关的本地维护。 */

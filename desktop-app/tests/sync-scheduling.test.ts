@@ -24,7 +24,7 @@ import { buildOp, createTaskEntries, firstKey, taskDocId } from '../src/core/crd
 import { HlcClock } from '../src/core/hlc';
 import { startMockWebdav } from './mock-webdav';
 import type { MockWebdav } from './mock-webdav';
-import type { Manifest, SyncState, Vault, WebdavConfig } from '../src/core/types';
+import type { SyncState, Vault, WebdavConfig } from '../src/core/types';
 import type { Subkeys } from '../src/core/crypto';
 
 /**
@@ -255,30 +255,19 @@ describe('事件驱动的同步节奏', () => {
     expect(engine.getState().pendingCount).toBe(1);
   });
 
-  it('快照维护只在有新的 oplog 之后判断，不会空转重复触发', async () => {
+  it('每次完整同步都可以检查快照，但历史不足阈值时绝不上传', async () => {
     deviceConfig = await seededConfig(nextRoot());
     const { engine, store } = makeDevice();
-    const maintain = vi.fn();
-    const original = engine.maybeMaintain.bind(engine);
-    engine.maybeMaintain = async (manifest: Manifest, subkeys: Subkeys) => {
-      maintain();
-      return original(manifest, subkeys);
-    };
+    const snapshot = vi.spyOn(engine, 'snapshot');
 
     await engine.start();
-    expect(maintain).toHaveBeenCalledTimes(0);
-
     await createTask(store, 'first push');
     await engine.syncNow('test');
-    expect(maintain).toHaveBeenCalledTimes(1);
-
-    // 什么都没变：不再判断快照。
     await engine.syncNow('test');
-    expect(maintain).toHaveBeenCalledTimes(1);
-
     await createTask(store, 'second push');
     await engine.syncNow('test');
-    expect(maintain).toHaveBeenCalledTimes(2);
+
+    expect(snapshot).not.toHaveBeenCalled();
   });
 });
 

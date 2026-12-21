@@ -7,12 +7,13 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
 
-    <!-- 背景单独一层：部分桌面会把根布局的背景吞掉，放到子 View 上最稳。 -->
-    <View
+    <!-- 背景单独一层：ImageView 属于 RemoteViews 支持的布局类；普通 View 会导致桌面报错。 -->
+    <ImageView
         android:id="@+id/widget_bg_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/widget_bg" />
+        android:background="@drawable/widget_bg"
+        android:scaleType="fitXY" />
 
     <LinearLayout
         android:layout_width="match_parent"
