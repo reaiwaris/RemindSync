@@ -133,6 +133,41 @@ void main() {
     expect(controller.resolvedRoot, 'remindsync');
   });
 
+  test('同一目录换了同步密钥，会清掉旧 vault 的同步记录', () async {
+    final server = await serve(<String, String>{
+      '/remindsync/vault.bin': _vaultJson,
+    });
+    addTearDown(() => server.close(force: true));
+
+    final store = _EmptyStore()
+      ..state['syncRoot'] = 'remindsync'
+      ..state['syncVault'] = 'old-vault-fingerprint';
+    final controller =
+        SyncController(store: store, deviceId: 'test-device');
+    await controller.unlock(settingsFor('http://127.0.0.1:${server.port}'));
+
+    expect(store.reset, isTrue);
+    expect(store.state['syncVault'], controller.fingerprint);
+  });
+
+  test('升级后首次遇到新 vault，会按创建时间触发一次重传', () async {
+    final futureVault =
+        _vaultJson.replaceFirst('"createdAt":0', '"createdAt":4102444800000');
+    final server = await serve(<String, String>{
+      '/remindsync/vault.bin': futureVault,
+    });
+    addTearDown(() => server.close(force: true));
+
+    final store = _EmptyStore()
+      ..state['syncRoot'] = 'remindsync'
+      ..state['lastSyncAt'] = '2000-01-01T00:00:00.000Z';
+    final controller =
+        SyncController(store: store, deviceId: 'test-device');
+    await controller.unlock(settingsFor('http://127.0.0.1:${server.port}'));
+
+    expect(store.reset, isTrue);
+  });
+
   test('主机名没带 /dav 时，优先用电脑端那个 /dav 目录', () async {
     final server = await serve(<String, String>{
       // 电脑端（坚果云的地址存成 .../dav）：真正要读的那一份。

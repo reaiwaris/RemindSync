@@ -172,6 +172,41 @@ class SyncController {
     }
   }
 
+  /// 换了同步密钥（同一目录里出现了一把新的 vault）时，旧 vault 留下的
+  /// “这些字段已经同步过”的记录必须作废，否则本机原有任务会被当成已上传，
+  /// 新 vault 里只有之后新建的任务。桌面端早已按 vault 指纹拦住这种情况，
+  /// 手机端以前只比较目录，所以换过密钥后会漏掉整份旧清单。
+  ///
+  /// 指纹第一次落盘时，用 vault 的 createdAt 与上次成功同步时间判断是不是
+  /// 新 vault：旧版本没有记录过指纹，但旧 vault 必然早于本机上次同步；新
+  /// vault 则一定是在上次同步之后才被造出来的。只有确认是新 vault 才清，
+  /// 避免普通升级把所有用户的任务整份重推一遍。
+  Future<void> _ensureVaultMatchesStore(int? vaultCreatedAt) async {
+    final fingerprint = _fingerprint ?? '';
+    try {
+      final previous = await store.readState('syncVault');
+      final root = await store.readState('syncRoot');
+      var reset = false;
+      if (previous != null) {
+        reset = previous != fingerprint;
+      } else if (root != null) {
+        final raw = await store.readState('lastSyncAt');
+        final last = raw == null ? null : DateTime.tryParse(raw);
+        reset = last != null &&
+            vaultCreatedAt != null &&
+            vaultCreatedAt > last.millisecondsSinceEpoch;
+      }
+      if (reset) {
+        await store.resetSyncState();
+        if (root != null) await store.writeState('syncRoot', root);
+        _lastManifestMark = null;
+      }
+      await store.writeState('syncVault', fingerprint);
+    } on Object catch (error) {
+      debugPrint('reset sync state for vault failed: $error');
+    }
+  }
+
   /// 探测目录时顺手读到的 `vault.bin` 正文。
   ///
   /// 以前 `_resolveRoot` 为了确认目录 GET 一次 `vault.bin`（拿到就扔），紧接着
@@ -359,6 +394,10 @@ class SyncController {
     final vaultJson = probed ?? await _fetchVault(settings);
     _hasVault = true;
     final vault = VaultFile.parse(vaultJson);
+    final decodedVault = jsonDecode(vaultJson);
+    final vaultCreatedAt = decodedVault is Map
+        ? (decodedVault['createdAt'] as num?)?.toInt()
+        : null;
     final Uint8List master;
     try {
       master = await VaultFile.unlockWithCredential(
@@ -380,6 +419,7 @@ class SyncController {
     _masterKey = master;
     _fingerprint = KeyDerivation.fingerprint(master);
     _unlockedFor = code;
+    await _ensureVaultMatchesStore(vaultCreatedAt);
   }
 
 
@@ -515,6 +555,7 @@ class SyncController {
     try {
       await store.resetSyncState();
       await store.writeState('syncRoot', _resolvedRoot ?? '');
+      await store.writeState('syncVault', _fingerprint ?? '');
       final first = engine(settings);
       final outcome = await first.syncOnce();
       final written = first.lastWrittenManifestMark;
@@ -629,6 +670,7 @@ class SyncController {
     try {
       await store.resetSyncState();
       await store.writeState('syncRoot', _resolvedRoot ?? '');
+      await store.writeState('syncVault', _fingerprint ?? '');
       final first = engine(settings);
       final outcome = await first.syncOnce();
       final written = first.lastWrittenManifestMark;
