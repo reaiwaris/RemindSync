@@ -129,6 +129,9 @@ class AppPrefs {
   static bool quickButtonEnabled = false;
   static bool quickButtonPriorityColor = false;
 
+  /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
+  static bool quickButtonPeekEnabled = true;
+
   static Future<void> setQuickButtonEnabled(bool value) async {
     quickButtonEnabled = value;
     await _save('quick_button_enabled', value);
@@ -137,6 +140,11 @@ class AppPrefs {
   static Future<void> setQuickButtonPriorityColor(bool value) async {
     quickButtonPriorityColor = value;
     await _save('quick_button_priority', value);
+  }
+
+  static Future<void> setQuickButtonPeekEnabled(bool value) async {
+    quickButtonPeekEnabled = value;
+    await _save('quick_button_peek', value);
   }
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
@@ -297,6 +305,8 @@ class AppPrefs {
           await readBool('quick_button_enabled') ?? quickButtonEnabled;
       quickButtonPriorityColor =
           await readBool('quick_button_priority') ?? quickButtonPriorityColor;
+      quickButtonPeekEnabled =
+          await readBool('quick_button_peek') ?? quickButtonPeekEnabled;
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;

@@ -29,6 +29,7 @@ import 'theme.dart';
 import 'toast_overlay.dart';
 import 'appearance_screen.dart';
 import 'widget_settings_screen.dart';
+import 'quick_button_settings.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
 import 'license_screen.dart';
@@ -2040,6 +2041,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           label: tr('强提醒测试'),
           onTest: () => _runTestStrong(),
         ),
+        if (PlatformCaps.supportsQuickButton)
+          QuickButtonSettingsPanel(tasks: widget.upcomingTasks),
       ],
     );
   }

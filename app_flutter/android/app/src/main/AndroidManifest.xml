@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:label="RemindSync"
-        android:name="${applicationName}"
+        android:name=".RemindSyncApp"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
         <!-- 主界面**没有** showWhenLocked / turnScreenOn：锁屏上永远不该出现任务

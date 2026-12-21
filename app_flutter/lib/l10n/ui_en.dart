@@ -405,4 +405,9 @@ const Map<String, String> uiEn = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'When on, the button background uses the priority color of the soonest task due within the next two hours; it stays black when there is none.',
   '像素': 'Pixel',
+  '便签自动伸出提醒': 'Auto-expand note reminder',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      'When on, the note expands 10 minutes before a task is due, showing its title and time, then retracts after 90 seconds; off disables it.',
+  '打开应用时自动隐藏，应用内直接查看。':
+      'Hidden while RemindSync is open; view everything inside the app.',
 };

@@ -8,7 +8,6 @@ import '../data/appearance_access.dart';
 import '../data/lock_card.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
-import '../data/quick_button.dart';
 import '../data/reminder_service.dart';
 import '../data/widget_bridge.dart';
 import '../l10n/app_locale.dart';
@@ -57,8 +56,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   final Map<String, int> _radii = <String, int>{};
   String _previewSize = '4x2';
   late bool _lockEnabled;
-  late bool _quickButtonEnabled;
-  late bool _quickButtonPriority;
   late LockCardBackground _lockBackground;
   late int _lockRadius;
   late int _lockOpacity;
@@ -84,8 +81,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       _radii[size] = AppPrefs.widgetRadius;
     }
     _lockEnabled = LockCardPreference.enabled;
-    _quickButtonEnabled = AppPrefs.quickButtonEnabled;
-    _quickButtonPriority = AppPrefs.quickButtonPriorityColor;
     _lockBackground = LockCardPreference.background;
     _lockRadius = LockCardPreference.radius;
     _lockOpacity = LockCardPreference.opacity;
@@ -94,8 +89,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       onResume: () {
         unawaited(_refreshOverlay());
         if (_lockEnabled) unawaited(LockCardBridge.sync(widget.tasks));
-        if (_quickButtonEnabled)
-          unawaited(QuickButtonBridge.sync(widget.tasks));
       },
     );
     unawaited(_loadWidgetStyles());
@@ -162,9 +155,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           await _permissionChannel.invokeMethod<bool>('canOverlay') ?? false;
       if (!mounted) return;
       setState(() => _overlayAllowed = allowed);
-      if (allowed && _quickButtonEnabled) {
-        unawaited(QuickButtonBridge.sync(widget.tasks));
-      }
     } on Object {
       if (!mounted) return;
       setState(() => _overlayAllowed = false);
@@ -182,26 +172,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await _refreshOverlay();
     if (_lockEnabled) await LockCardBridge.sync(widget.tasks);
-    if (_quickButtonEnabled) await QuickButtonBridge.sync(widget.tasks);
-  }
-
-  Future<void> _setQuickButtonEnabled(bool value) async {
-    Haptics.select();
-    setState(() => _quickButtonEnabled = value);
-    await AppPrefs.setQuickButtonEnabled(value);
-    if (value) {
-      await QuickButtonBridge.sync(widget.tasks);
-      if (_overlayAllowed != true) unawaited(_requestOverlay());
-    } else {
-      await QuickButtonBridge.cancel();
-    }
-  }
-
-  Future<void> _setQuickButtonPriority(bool value) async {
-    Haptics.select();
-    setState(() => _quickButtonPriority = value);
-    await AppPrefs.setQuickButtonPriorityColor(value);
-    if (_quickButtonEnabled) await QuickButtonBridge.sync(widget.tasks);
   }
 
   Future<void> _setLockEnabled(bool value) async {
@@ -602,138 +572,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ],
                     ),
                   ]),
-                  if (PlatformCaps.supportsQuickButton) ...[
-                    const SizedBox(height: 14),
-                    _card([
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 50,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF242422),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: const Icon(Icons.check,
-                                color: Colors.white, size: 26),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr('悬浮快捷按钮'),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr('手机边缘常驻：点一下看逾期和接下来，拖动后吸附左右边缘；拖到底部 1/8 可关闭。'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                    color: AppColors.inkTertiary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr('在弹窗里向右滑动任务可以完成，不能编辑。'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                    color: AppColors.inkTertiary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: _quickButtonEnabled,
-                            activeThumbColor: AppColors.ink,
-                            onChanged: (value) =>
-                                unawaited(_setQuickButtonEnabled(value)),
-                          ),
-                        ],
-                      ),
-                      if (_quickButtonEnabled) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                tr('按钮优先级配色'),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.ink,
-                                ),
-                              ),
-                            ),
-                            Switch(
-                              value: _quickButtonPriority,
-                              activeThumbColor: AppColors.ink,
-                              onChanged: (value) =>
-                                  unawaited(_setQuickButtonPriority(value)),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          tr('开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.4,
-                            color: AppColors.inkTertiary,
-                          ),
-                        ),
-                      ],
-                      if (_overlayAllowed == false && _quickButtonEnabled) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                          decoration: BoxDecoration(
-                            color: AppColors.settingsSurfaceRaised,
-                            borderRadius: AppRadius.control,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  tr('需要允许显示在其他应用上层，否则快捷按钮不会出现'),
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    height: 1.4,
-                                    color: AppColors.inkSecondary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => unawaited(_requestOverlay()),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 2),
-                                  child: Text(
-                                    tr('去允许'),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ]),
-                  ],
                   if (_lockScreenFeatureEnabled &&
                       PlatformCaps.supportsLockCard &&
                       AppearanceAccess.allowed) ...[

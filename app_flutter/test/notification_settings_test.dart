@@ -1,14 +1,14 @@
-/// 设置 → 通知：**只有两项**。
+/// 设置 → 通知：通知动作 + 和通知同属「不打开应用也能看到」的悬浮快捷按钮。
 ///
-/// 用户提了两次「权限要集中到权限页」：这一页现在只剩「允许通知」（跳系统通知
-/// 设置）和「测试通知」。任何权限入口（精确闹钟、全屏提醒、悬浮窗、打开系统
-/// 通知设置……）都不该再出现在这里。
+/// 用户提了两次「权限要集中到权限页」：允许通知、震动频率、测试通知仍在这里，
+/// 逐项系统权限不在这里。悬浮快捷按钮本身是一个开关，放在本卡片最下面。
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/reminder_service.dart';
 import 'package:remindsync/data/strong_vibration.dart';
 import 'package:remindsync/ui/settings_screen.dart';
@@ -59,7 +59,9 @@ void main() {
   test('the app declares the notification categories it wants', () {
     // These are the categories the system lists under the app's notifications.
     expect(ReminderService.channels.length, 2);
-    final names = [for (final channel in ReminderService.channels) channel.name];
+    final names = [
+      for (final channel in ReminderService.channels) channel.name
+    ];
     expect(names, contains('任务提醒'));
     expect(names, contains('其他通知'));
     // 强提醒走原生全屏通知自己的渠道（reminders_strong_lock），不再由 Dart 侧声明，
@@ -106,9 +108,43 @@ void main() {
           findsNothing,
           reason: '通知卡片里不该出现权限字样「$word」');
     }
-    // 这一页现在只有两行「动作」，没有开关。
-    expect(find.descendant(of: card, matching: find.byType(Switch)),
-        findsNothing);
+    // 悬浮快捷按钮跟着通知放在这里；其余行仍是动作行，开关只来自它。
+    expect(find.text('悬浮快捷按钮'), findsOneWidget);
+    expect(
+        find.descendant(of: card, matching: find.byType(Switch)), findsWidgets);
+  });
+
+  testWidgets('悬浮快捷按钮：圆形图标、展开提醒开关会持久化', (tester) async {
+    usePhoneViewport(tester);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'quick_button_enabled': '1',
+      'quick_button_peek': '1',
+    });
+    AppPrefs.quickButtonEnabled = true;
+    AppPrefs.quickButtonPriorityColor = false;
+    AppPrefs.quickButtonPeekEnabled = true;
+    addTearDown(() {
+      AppPrefs.quickButtonEnabled = false;
+      AppPrefs.quickButtonPeekEnabled = true;
+    });
+
+    await tester.pumpWidget(wrap(buildScreen()));
+    await tester.pumpAndSettle();
+    await openNotificationCard(tester);
+
+    final icon = tester
+        .widget<Container>(find.byKey(const ValueKey('quick_button_icon')));
+    expect((icon.decoration as BoxDecoration).shape, BoxShape.circle);
+    expect(find.text('便签自动伸出提醒'), findsOneWidget);
+
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('quick_button_peek_switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick_button_peek_switch')));
+    await tester.pumpAndSettle();
+    expect(AppPrefs.quickButtonPeekEnabled, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('quick_button_peek'), '0');
   });
 
   testWidgets('「允许通知」点一下去系统通知设置', (tester) async {

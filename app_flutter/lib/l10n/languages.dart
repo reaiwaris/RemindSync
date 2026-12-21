@@ -115,6 +115,10 @@ const Map<String, String> zhHant = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       '開啟後按鈕背景顯示「接下來」中未來兩小時裡離現在最快任務的優先級顏色；沒有時保持黑色。',
   '像素': '像素',
+  '便签自动伸出提醒': '便籤自動伸出提醒',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      '開啟後，任務到期前 10 分鐘便籤自動伸出，顯示任務標題和時間，90 秒後縮回；關閉後不再伸出。',
+  '打开应用时自动隐藏，应用内直接查看。': '開啟應用時自動隱藏，應用內直接查看。',
 };
 
 /// 日本語
@@ -1248,6 +1252,10 @@ const Map<String, String> ja = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'オンにすると、ボタンの背景が「次」のうち今後 2 時間で最も近いタスクの優先度カラーになります。対象がなければ黒のままです。',
   '像素': 'ピクセル',
+  '便签自动伸出提醒': '付箋の自動展開リマインダー',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      'オンにすると、タスクの期限 10 分前に付箋が自動で展開し、タスク名と時刻を表示して 90 秒後に戻ります。オフにすると展開しません。',
+  '打开应用时自动隐藏，应用内直接查看。': 'アプリを開いている間は自動で非表示になります。アプリ内でそのまま確認できます。',
 };
 
 /// Español
@@ -2580,6 +2588,11 @@ const Map<String, String> es = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Al activarlo, el fondo del botón usa el color de prioridad de la tarea más próxima en A continuación dentro de las próximas dos horas; si no hay ninguna, queda negro.',
   '像素': 'Píxel',
+  '便签自动伸出提醒': 'Recordatorio de nota autoexpandible',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      'Cuando está activado, la nota se expande 10 minutos antes de que venza una tarea, muestra el título y la hora, y se retrae a los 90 segundos. Desactivado, no se expande.',
+  '打开应用时自动隐藏，应用内直接查看。':
+      'Se oculta automáticamente mientras RemindSync está abierto; puedes verlo todo dentro de la app.',
 };
 
 /// Français
@@ -3935,6 +3948,11 @@ const Map<String, String> fr = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Une fois activé, le fond du bouton utilise la couleur de priorité de la tâche la plus proche dans Ensuite au cours des deux prochaines heures ; il reste noir sans tâche concernée.',
   '像素': 'Pixel',
+  '便签自动伸出提醒': 'Rappel de note auto-déployée',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      'Activé, la note s’étend 10 minutes avant l’échéance d’une tâche, affiche son titre et son heure, puis se replie après 90 secondes. Désactivé, elle ne s’étend plus.',
+  '打开应用时自动隐藏，应用内直接查看。':
+      'Masqué automatiquement lorsque RemindSync est ouvert ; tout est visible dans l’application.',
 };
 
 /// Deutsch
@@ -5279,6 +5297,11 @@ const Map<String, String> de = {
   '开启后按钮背景显示「接下来」中未来两小时里离现在最快任务的优先级颜色；没有时保持黑色。':
       'Wenn aktiviert, nutzt der Schaltflächen-Hintergrund die Prioritätsfarbe der nächsten Aufgabe in „Als Nächstes“ innerhalb der nächsten zwei Stunden; ohne passende Aufgabe bleibt er schwarz.',
   '像素': 'Pixel',
+  '便签自动伸出提醒': 'Automatisch ausklappende Notiz-Erinnerung',
+  '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
+      'Wenn aktiviert, klappt die Notiz 10 Minuten vor Fälligkeit einer Aufgabe aus, zeigt Titel und Uhrzeit und zieht sich nach 90 Sekunden zurück. Ausgeschaltet klappt sie nicht aus.',
+  '打开应用时自动隐藏，应用内直接查看。':
+      'Wird automatisch ausgeblendet, solange RemindSync geöffnet ist; alles ist in der App sichtbar.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

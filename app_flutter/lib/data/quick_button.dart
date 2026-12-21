@@ -69,6 +69,7 @@ class QuickButtonBridge {
       },
       'dark': AppColors.isDark,
       'priorityButton': AppPrefs.quickButtonPriorityColor,
+      'peekReminder': AppPrefs.quickButtonPeekEnabled,
       'theme': <String, Object?>{
         'sheet': _hex(AppColors.sheet),
         'sheetCard': _hex(AppColors.sheetCard),

@@ -68,7 +68,7 @@ class QuickButtonService : Service() {
         private const val REQUEST_RESTART_SOON = 20261222
         private const val COMPLETIONS_FILE = "pending_quick_completions.json"
         private const val PEEK_LEAD_MS = 10 * 60_000L
-        private const val PEEK_SHOW_MS = 15_000L
+        private const val PEEK_SHOW_MS = 90_000L
 
         /** MainActivity 装上：原生完成/添加后让 Flutter 读队列并刷新。 */
         @Volatile
@@ -76,6 +76,19 @@ class QuickButtonService : Service() {
 
         @Volatile
         var instance: QuickButtonService? = null
+
+        /** 应用（任意 Activity）是否在前台；在前台时悬浮按钮自动收起。 */
+        @Volatile
+        var appVisible = false
+
+        fun setAppVisible(context: Context, visible: Boolean) {
+            appVisible = visible
+            if (visible) {
+                instance?.hideForApp()
+            } else {
+                resume(context)
+            }
+        }
 
         fun requestDartRefresh() {
             dartRefresh?.invoke()
@@ -302,6 +315,12 @@ class QuickButtonService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (appVisible) {
+            hideCloseTarget()
+            hidePopup(restoreButton = false, animate = false)
+            removeButton()
+            return START_STICKY
+        }
         reclassifySections()
         updateButtonPriorityColor()
         updatePeekState()
@@ -335,8 +354,8 @@ class QuickButtonService : Service() {
         snapAnimator = null
         hideCloseTarget()
         hidePopup(restoreButton = false, animate = false)
-        if (isLandscape()) {
-            // 横屏不显示悬浮快捷按钮；竖屏回来后按保存的开关和位置恢复。
+        if (isLandscape() || appVisible) {
+            // 横屏或应用回到前台时不显示悬浮快捷按钮；竖屏/退到后台后按保存的开关和位置恢复。
             removeButton()
             return
         }
@@ -445,10 +464,19 @@ class QuickButtonService : Service() {
     }
 
     /**
-     * 到期前 10 分钟把便签「伸出来」：标题替代对勾、右侧显示时间，15 秒后自动缩回。
-     * 比整块按钮不停闪烁更醒目，也不遮住标题 15 秒看不到内容。
+     * 到期前 10 分钟把便签「伸出来」：标题替代对勾、右侧显示时间，90 秒后自动缩回。
+     * 比整块按钮不停闪烁更醒目，也留出足够时间看清内容；设置里可以单独关闭。
      */
     private fun updatePeekState() {
+        if (appVisible) return
+        if (!payload.optBoolean("peekReminder", true)) {
+            if (peekTaskId != null || peekExpanded) {
+                peekTaskId = null
+                endPeek(animate = false)
+            }
+            peekedIds.clear()
+            return
+        }
         val now = System.currentTimeMillis()
         val items = payload.optJSONArray("items") ?: JSONArray()
         val active = mutableListOf<JSONObject>()
@@ -486,6 +514,7 @@ class QuickButtonService : Service() {
         buttonPeekTime?.text = row.optString("clock")
         updateButtonIconTint()
         buttonIcon?.visibility = View.GONE
+        buttonPeekView?.alpha = 0f
         buttonPeekView?.visibility = View.VISIBLE
         peekExpanded = true
         animatePeekWidth(peekTargetWidth(row), true)
@@ -494,6 +523,7 @@ class QuickButtonService : Service() {
     private fun endPeek(animate: Boolean) {
         if (!peekExpanded) {
             buttonIcon?.visibility = View.VISIBLE
+            buttonPeekView?.alpha = 1f
             buttonPeekView?.visibility = View.GONE
             return
         }
@@ -501,11 +531,13 @@ class QuickButtonService : Service() {
         if (animate) {
             animatePeekWidth(buttonWidth(true), false) {
                 buttonIcon?.visibility = View.VISIBLE
+                buttonPeekView?.alpha = 1f
                 buttonPeekView?.visibility = View.GONE
             }
         } else {
             cancelPeekAnimation()
             buttonIcon?.visibility = View.VISIBLE
+            buttonPeekView?.alpha = 1f
             buttonPeekView?.visibility = View.GONE
             val params = buttonParams ?: return
             val metrics = resources.displayMetrics
@@ -520,13 +552,22 @@ class QuickButtonService : Service() {
         val params = buttonParams ?: return
         peekAnimator?.cancel()
         val startW = params.width
+        val startAlpha = buttonPeekView?.alpha ?: 1f
+        val endAlpha = if (expanding) 1f else 0f
         val metrics = resources.displayMetrics
-        val animator = ValueAnimator.ofInt(startW, targetW).apply {
-            duration = if (expanding) 260 else 220
-            interpolator = if (expanding) DecelerateInterpolator() else AccelerateInterpolator()
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (expanding) 320 else 260
+            // 先快后慢的展开、干净利落的收拢；同时带内容淡入淡出，不再是硬切。
+            interpolator = if (expanding) {
+                android.view.animation.PathInterpolator(0.16f, 1f, 0.3f, 1f)
+            } else {
+                android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            }
             addUpdateListener {
-                params.width = it.animatedValue as Int
+                val f = it.animatedValue as Float
+                params.width = (startW + (targetW - startW) * f).toInt()
                 params.x = if (edge == "left") 0 else (metrics.widthPixels - params.width).coerceAtLeast(0)
+                buttonPeekView?.alpha = startAlpha + (endAlpha - startAlpha) * f
                 runCatching { windowManager.updateViewLayout(view, params) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -561,7 +602,7 @@ class QuickButtonService : Service() {
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private fun showButton() {
-        if (buttonView != null || !canOverlay() || isLandscape()) return
+        if (buttonView != null || !canOverlay() || isLandscape() || appVisible) return
         val metrics = resources.displayMetrics
         edge = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_EDGE, "right") ?: "right"
@@ -604,6 +645,17 @@ class QuickButtonService : Service() {
         }.onFailure {
             buttonView = null
             buttonParams = null
+        }
+    }
+
+    /** 应用内页面回到前台时由 Activity 生命周期调用：收起浮层，退出应用再恢复。 */
+    private fun hideForApp() {
+        main.post {
+            if (!appVisible) return@post
+            snapAnimator?.cancel()
+            hideCloseTarget()
+            hidePopup(restoreButton = false, animate = false)
+            removeButton()
         }
     }
 
@@ -739,6 +791,7 @@ class QuickButtonService : Service() {
         cancelPeekAnimation()
         peekExpanded = false
         buttonIcon?.visibility = View.VISIBLE
+        buttonPeekView?.alpha = 1f
         buttonPeekView?.visibility = View.GONE
         val view = buttonView ?: return
         view.animate().cancel()
@@ -746,7 +799,7 @@ class QuickButtonService : Service() {
     }
 
     private fun showButtonAnimated() {
-        if (popupRoot != null || isLandscape()) return
+        if (popupRoot != null || isLandscape() || appVisible) return
         val view = buttonView ?: return
         cancelPeekAnimation()
         view.animate().cancel()
