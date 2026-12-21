@@ -150,7 +150,7 @@ void main() {
     expect(store.state['syncVault'], controller.fingerprint);
   });
 
-  test('升级后首次遇到新 vault，会按创建时间触发一次重传', () async {
+  test('升级后老设备没有 vault 指纹时，会重传一次本机任务', () async {
     final futureVault =
         _vaultJson.replaceFirst('"createdAt":0', '"createdAt":4102444800000');
     final server = await serve(<String, String>{
@@ -160,7 +160,7 @@ void main() {
 
     final store = _EmptyStore()
       ..state['syncRoot'] = 'remindsync'
-      ..state['lastSyncAt'] = '2000-01-01T00:00:00.000Z';
+      ..state['lastSyncAt'] = '2100-01-02T00:00:00.000Z';
     final controller =
         SyncController(store: store, deviceId: 'test-device');
     await controller.unlock(settingsFor('http://127.0.0.1:${server.port}'));

@@ -177,28 +177,24 @@ class SyncController {
   /// 新 vault 里只有之后新建的任务。桌面端早已按 vault 指纹拦住这种情况，
   /// 手机端以前只比较目录，所以换过密钥后会漏掉整份旧清单。
   ///
-  /// 指纹第一次落盘时，用 vault 的 createdAt 与上次成功同步时间判断是不是
-  /// 新 vault：旧版本没有记录过指纹，但旧 vault 必然早于本机上次同步；新
-  /// vault 则一定是在上次同步之后才被造出来的。只有确认是新 vault 才清，
-  /// 避免普通升级把所有用户的任务整份重推一遍。
-  Future<void> _ensureVaultMatchesStore(int? vaultCreatedAt) async {
+  /// 1.86.87 之前没有把指纹落盘。老版本升级上来、又已经有过同步记录的设备，
+  /// 无法从本机判断当前 vault 是不是旧的：同一个目录也可以换钥匙。这里做一
+  /// 次迁移，清掉旧缓存让本机任务整份重新合并上传；之后指纹会落盘，同一个
+  /// vault 不再触发。第一次同步（还没同步过）不清，避免首轮多余的操作。
+  Future<void> _ensureVaultMatchesStore() async {
     final fingerprint = _fingerprint ?? '';
     try {
       final previous = await store.readState('syncVault');
       final root = await store.readState('syncRoot');
-      var reset = false;
-      if (previous != null) {
-        reset = previous != fingerprint;
-      } else if (root != null) {
-        final raw = await store.readState('lastSyncAt');
-        final last = raw == null ? null : DateTime.tryParse(raw);
-        reset = last != null &&
-            vaultCreatedAt != null &&
-            vaultCreatedAt > last.millisecondsSinceEpoch;
+      var reset = previous != null && previous != fingerprint;
+      if (previous == null && root != null) {
+        // 只有真正同步过（有 lastSyncAt）的老设备才需要这次迁移；新装第一轮
+        // 还没有 lastSyncAt，不应凭空清一次。
+        reset = (await store.readState('lastSyncAt')) != null;
       }
       if (reset) {
         await store.resetSyncState();
-        if (root != null) await store.writeState('syncRoot', root);
+        if (root != null) await store.writeState('syncRoot', root ?? '');
         _lastManifestMark = null;
       }
       await store.writeState('syncVault', fingerprint);
@@ -394,10 +390,6 @@ class SyncController {
     final vaultJson = probed ?? await _fetchVault(settings);
     _hasVault = true;
     final vault = VaultFile.parse(vaultJson);
-    final decodedVault = jsonDecode(vaultJson);
-    final vaultCreatedAt = decodedVault is Map
-        ? (decodedVault['createdAt'] as num?)?.toInt()
-        : null;
     final Uint8List master;
     try {
       master = await VaultFile.unlockWithCredential(
@@ -419,7 +411,7 @@ class SyncController {
     _masterKey = master;
     _fingerprint = KeyDerivation.fingerprint(master);
     _unlockedFor = code;
-    await _ensureVaultMatchesStore(vaultCreatedAt);
+    await _ensureVaultMatchesStore();
   }
 
 
