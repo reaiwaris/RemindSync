@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -13,6 +14,7 @@ import '../data/license.dart';
 import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import 'background.dart';
 import 'app_icons.dart';
 import 'completion_box.dart';
 import 'particle_burst.dart';
@@ -46,6 +48,29 @@ import 'theme.dart';
 /// Only one card can be swiped at a time — a drag claims [SwipeCoordinator], and
 /// whatever held it before closes itself. Scrolling the list or switching tabs
 /// also puts every card back.
+
+/// 背景图开启时，让任务卡本身也做磨砂；关闭背景时原样返回，保持旧观感。
+class _TaskCardGlass extends StatelessWidget {
+  const _TaskCardGlass({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppBackground.instance.effectiveEnabled ||
+        AppColors.themeStyle == AppThemeStyle.retro) {
+      return child;
+    }
+    return ClipRRect(
+      borderRadius: AppRadius.card,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: child,
+      ),
+    );
+  }
+}
+
 class TaskCard extends StatefulWidget {
   const TaskCard({
     super.key,
@@ -673,110 +698,112 @@ class _TaskCardState extends State<TaskCard> with TickerProviderStateMixin {
             },
             // 点整张卡片不做完成动作；完成只走下面那颗完成框。
             onTap: _onCardTap,
-            child: Container(
-              decoration: BoxDecoration(
-                // 复古清单不要「一张张卡片」：透明底、无描边、无圆角，只在
-                // 每条下面画一条 100% 宽的横线；卡片之间的缝由 AppMetrics.listGap
-                // 同步收成 0。
-                color: AppColors.themeStyle == AppThemeStyle.retro
-                    ? Colors.transparent
-                    : AppColors.surface,
-                borderRadius: AppColors.themeStyle == AppThemeStyle.retro
-                    ? BorderRadius.zero
-                    : AppRadius.card,
-                border: AppColors.themeStyle != AppThemeStyle.retro &&
-                        AppColors.showCardBorder
-                    ? Border.all(
-                        color: AppColors.surfaceBorder,
-                        width: AppColors.cardBorderWidth,
-                      )
-                    : null,
-                boxShadow: AppColors.themeStyle == AppThemeStyle.retro
-                    ? const <BoxShadow>[]
-                    : AppColors.cardShadow,
-              ),
-              foregroundDecoration: switch (AppColors.themeStyle) {
-                AppThemeStyle.retro => BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: AppColors.surfaceBorder,
-                        width: 1,
-                      ),
-                    ),
-                  ),
-                AppThemeStyle.pixel => BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: AppColors.inkTertiary.withValues(alpha: 0.55),
-                        width: 2,
-                      ),
-                    ),
-                  ),
-                _ => null,
-              },
-              child: Stack(
-                children: [
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // 只有「点击完成框完成」模式才出现完成框；关闭时回到原来的
-                        // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
-                        if (widget.showCompleteBox &&
-                            AppearanceAccess.tapToComplete)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: CompletionBox(
-                              checked: task.done || _boxCheckedFlash,
-                              onTap: _busy
-                                  ? null
-                                  : () => unawaited(_completeByBox()),
-                            ),
-                          ),
-                        // 关闭「点击完成框完成」时保留原来的优先级色条；打开后去掉
-                        // 色条，复选框和文字之间留出更从容的呼吸。
-                        if (!AppearanceAccess.tapToComplete)
-                          PriorityBar(color: _barColor),
-                        Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                                AppearanceAccess.tapToComplete ? 4 : 10,
-                                AppearanceAccess.compact
-                                    ? 7
-                                    : AppColors.taskCardVerticalPadding,
-                                14,
-                                AppearanceAccess.compact
-                                    ? 7
-                                    : AppColors.taskCardVerticalPadding),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  task.title,
-                                  style: task.done
-                                      ? AppText.cardTitle.copyWith(
-                                          color: AppColors.inkSecondary,
-                                          decoration:
-                                              TextDecoration.lineThrough,
-                                          decorationColor:
-                                              AppColors.inkTertiary,
-                                        )
-                                      : AppText.cardTitle,
-                                  // 长标题最多两行；一行时还是原来的紧凑卡片。
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 3),
-                                _MetaRow(task: task),
-                              ],
-                            ),
-                          ),
+            child: _TaskCardGlass(
+              child: Container(
+                decoration: BoxDecoration(
+                  // 复古清单不要「一张张卡片」：透明底、无描边、无圆角，只在
+                  // 每条下面画一条 100% 宽的横线；卡片之间的缝由 AppMetrics.listGap
+                  // 同步收成 0。
+                  color: AppColors.themeStyle == AppThemeStyle.retro
+                      ? Colors.transparent
+                      : AppColors.surface,
+                  borderRadius: AppColors.themeStyle == AppThemeStyle.retro
+                      ? BorderRadius.zero
+                      : AppRadius.card,
+                  border: AppColors.themeStyle != AppThemeStyle.retro &&
+                          AppColors.showCardBorder
+                      ? Border.all(
+                          color: AppColors.surfaceBorder,
+                          width: AppColors.cardBorderWidth,
+                        )
+                      : null,
+                  boxShadow: AppColors.themeStyle == AppThemeStyle.retro
+                      ? const <BoxShadow>[]
+                      : AppColors.cardShadow,
+                ),
+                foregroundDecoration: switch (AppColors.themeStyle) {
+                  AppThemeStyle.retro => BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: AppColors.surfaceBorder,
+                          width: 1,
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  AppThemeStyle.pixel => BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: AppColors.inkTertiary.withValues(alpha: 0.55),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  _ => null,
+                },
+                child: Stack(
+                  children: [
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 只有「点击完成框完成」模式才出现完成框；关闭时回到原来的
+                          // 卡片样式——左侧只有色条，不出现方框，完成后仍然可以右滑。
+                          if (widget.showCompleteBox &&
+                              AppearanceAccess.tapToComplete)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: CompletionBox(
+                                checked: task.done || _boxCheckedFlash,
+                                onTap: _busy
+                                    ? null
+                                    : () => unawaited(_completeByBox()),
+                              ),
+                            ),
+                          // 关闭「点击完成框完成」时保留原来的优先级色条；打开后去掉
+                          // 色条，复选框和文字之间留出更从容的呼吸。
+                          if (!AppearanceAccess.tapToComplete)
+                            PriorityBar(color: _barColor),
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                  AppearanceAccess.tapToComplete ? 4 : 10,
+                                  AppearanceAccess.compact
+                                      ? 7
+                                      : AppColors.taskCardVerticalPadding,
+                                  14,
+                                  AppearanceAccess.compact
+                                      ? 7
+                                      : AppColors.taskCardVerticalPadding),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    task.title,
+                                    style: task.done
+                                        ? AppText.cardTitle.copyWith(
+                                            color: AppColors.inkSecondary,
+                                            decoration:
+                                                TextDecoration.lineThrough,
+                                            decorationColor:
+                                                AppColors.inkTertiary,
+                                          )
+                                        : AppText.cardTitle,
+                                    // 长标题最多两行；一行时还是原来的紧凑卡片。
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  _MetaRow(task: task),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

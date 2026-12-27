@@ -202,32 +202,41 @@ class _PermissionScreenState extends State<PermissionScreen>
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                  20, topInset(context) + 6, 20, bottomInset(context) + 28),
+            child: Column(
               children: [
-                _header(),
-                const SizedBox(height: _gap),
-                // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
-                // 把「这不是你的错」说清楚，并给一个重试。
-                _introCard(),
-                for (final group in PermissionGroup.values) ...[
-                  const SizedBox(height: _gap),
-                  _groupHeader(group),
-                  const SizedBox(height: _gap),
-                  ..._groupRows(
-                    permissionsInGroup(catalog, group),
+                Padding(
+                  padding:
+                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                  child: _header(),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20,
+                        bottomInset(context) + 28),
+                    children: [
+                      // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
+                      // 把「这不是你的错」说清楚，并给一个重试。
+                      _introCard(),
+                      for (final group in PermissionGroup.values) ...[
+                        const SizedBox(height: _gap),
+                        _groupHeader(group),
+                        const SizedBox(height: _gap),
+                        ..._groupRows(
+                          permissionsInGroup(catalog, group),
+                        ),
+                      ],
+                      if (_loading)
+                        Padding(
+                          padding: const EdgeInsets.only(top: _gap),
+                          child: Text(
+                            tr('正在读取系统权限…'),
+                            style: TextStyle(
+                                fontSize: 12.5, color: AppColors.inkTertiary),
+                          ),
+                        ),
+                    ],
                   ),
-                ],
-                if (_loading)
-                  Padding(
-                    padding: const EdgeInsets.only(top: _gap),
-                    child: Text(
-                      tr('正在读取系统权限…'),
-                      style: TextStyle(
-                          fontSize: 12.5, color: AppColors.inkTertiary),
-                    ),
-                  ),
+                ),
               ],
             ),
           ),

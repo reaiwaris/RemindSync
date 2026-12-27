@@ -1298,6 +1298,9 @@ const Map<String, String> ja = {
   '自定义提醒': 'カスタムリマインダー',
   '自定义项可以删除；默认项保留。': 'カスタム項目は削除できます。既定の項目は残ります。',
   '点开管理；展开“自定义提醒”可以添加，自定义项可删除。': 'タップして管理。カスタムリマインダーを展開して追加、カスタム項目は削除できます。',
+  '时间轴视图': 'タイムライン表示',
+  '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
+      'オンにするとカレンダー画面の「今」を長押ししてタイムラインに切り替え、もう一度長押しで戻ります。既定はオフです。',
 };
 
 /// Español
@@ -2685,6 +2688,9 @@ const Map<String, String> es = {
       'Los tipos personalizados se pueden borrar; los predeterminados se mantienen.',
   '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
       'Abre para gestionar; despliega “Recordatorio personalizado” para añadir y borrar tipos personalizados.',
+  '时间轴视图': 'Vista de línea de tiempo',
+  '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
+      'Si está activado, mantén pulsado «Hoy» en el calendario para cambiar a la línea de tiempo; mantén pulsado de nuevo para volver. Desactivado por defecto.',
 };
 
 /// Français
@@ -4095,6 +4101,9 @@ const Map<String, String> fr = {
       'Les types personnalisés peuvent être supprimés ; les valeurs par défaut restent.',
   '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
       'Ouvrez pour gérer ; dépliez « Rappel personnalisé » pour ajouter, et supprimez les types personnalisés.',
+  '时间轴视图': 'Vue chronologie',
+  '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
+      'Si activé, appuyez longuement sur « Aujourd’hui » dans le calendrier pour passer à la chronologie ; appuyez à nouveau longuement pour revenir. Désactivé par défaut.',
 };
 
 /// Deutsch
@@ -5494,6 +5503,9 @@ const Map<String, String> de = {
       'Eigene Arten können gelöscht werden; die Standardwerte bleiben.',
   '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
       'Zum Verwalten öffnen; „Eigene Erinnerung“ aufklappen zum Hinzufügen, eigene Arten löschen.',
+  '时间轴视图': 'Zeitachse',
+  '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
+      'Wenn aktiviert, „Heute“ im Kalender lange drücken, um zur Zeitachse zu wechseln; erneut lange drücken zum Zurückkehren. Standardmäßig aus.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

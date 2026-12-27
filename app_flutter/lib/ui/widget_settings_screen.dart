@@ -58,6 +58,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   final Map<String, int> _radii = <String, int>{};
   String _previewSize = '4x2';
   late bool _lockEnabled;
+  bool _timelineEnabled = false;
   late LockCardBackground _lockBackground;
   late int _lockRadius;
   late int _lockOpacity;
@@ -83,6 +84,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       _radii[size] = AppPrefs.widgetRadius;
     }
     _lockEnabled = LockCardPreference.enabled;
+    _timelineEnabled = AppPrefs.calendarTimelineEnabled;
     _lockBackground = LockCardPreference.background;
     _lockRadius = LockCardPreference.radius;
     _lockOpacity = LockCardPreference.opacity;
@@ -214,6 +216,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     setState(() => _lockOffset = value);
     await LockCardPreference.save(offset: value);
     await LockCardBridge.setStyle();
+  }
+
+  Future<void> _setTimelineEnabled(bool value) async {
+    Haptics.select();
+    setState(() => _timelineEnabled = value);
+    await AppPrefs.setCalendarTimelineEnabled(value);
   }
 
   Future<void> _refresh() async {
@@ -370,478 +378,524 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                    20, topInset(context) + 6, 20, bottomInset(context) + 28),
+              child: Column(
                 children: [
-                  _header(),
-                  const SizedBox(height: 20),
-                  if (PlatformCaps.supportsQuickButton) ...[
-                    _card([
-                      QuickButtonSettingsPanel(
-                        tasks: widget.tasks,
-                        showDivider: false,
-                      ),
-                    ]),
-                    const SizedBox(height: 14),
-                  ],
-                  _card([
-                    _row(
-                      title: tr('模拟显示'),
-                      description: tr('按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办'),
-                      control: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _pills(
-                            options: [
-                              for (final label in _sizeLabels.values) label,
-                            ],
-                            value: _sizeLabels[_previewSize]!,
-                            onChanged: (label) {
-                              final id = _sizeLabels.entries
-                                  .firstWhere((entry) => entry.value == label)
-                                  .key;
-                              setState(() => _previewSize = id);
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          HomeWidgetPreview(
-                            tasks: widget.tasks,
-                            background: _background,
-                            frost: _frost,
-                            showPriority: _showPriority,
-                            size: _previewSize,
-                            radius: _widgetRadius,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Divider(color: AppColors.surfaceBorder, height: 1),
-                    const SizedBox(height: 18),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        tr('正在设置 {size} 小组件',
-                            args: {'size': _sizeLabels[_previewSize]!}),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.inkSecondary,
-                        ),
-                      ),
-                    ),
-                    _row(
-                      title: tr('背景'),
-                      description: tr('跟随主题时，小组件和系统的浅色 / 深色一起变'),
-                      control: AppearanceSegmented(
-                        options: [
-                          for (final value in _labels.values) tr(value),
-                        ],
-                        value: tr(_labels[_background]!),
-                        onChanged: (label) {
-                          final id = _labels.entries
-                              .firstWhere((entry) => tr(entry.value) == label)
-                              .key;
-                          unawaited(_setBackground(id));
-                        },
-                      ),
-                    ),
-                    if (_previewSize != '1x4') ...[
-                      const SizedBox(height: 18),
-                      _row(
-                        title: tr('圆角'),
-                        description: tr('4×2 可调 8–24px；1×4 保持原来的圆角'),
-                        control: Row(
-                          children: [
-                            Expanded(
-                              child: Slider(
-                                value: _widgetRadius.toDouble(),
-                                min: AppPrefs.widgetRadiusMin.toDouble(),
-                                max: AppPrefs.widgetRadiusMax.toDouble(),
-                                divisions: AppPrefs.widgetRadiusMax -
-                                    AppPrefs.widgetRadiusMin,
-                                activeColor: AppColors.ink,
-                                onChanged: (value) {
-                                  final next = value.round();
-                                  if (next == _widgetRadius) return;
-                                  setState(() => _radii[_previewSize] = next);
-                                },
-                                onChangeEnd: (value) {
-                                  unawaited(_setWidgetRadius(value.round()));
-                                  unawaited(_refresh());
-                                },
-                              ),
+                  Padding(
+                    padding:
+                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                    child: _header(),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(20, topInset(context) + 6,
+                          20, bottomInset(context) + 28),
+                      children: [
+                        if (PlatformCaps.supportsQuickButton) ...[
+                          _card([
+                            QuickButtonSettingsPanel(
+                              tasks: widget.tasks,
+                              showDivider: false,
                             ),
-                            SizedBox(
-                              width: 38,
-                              child: Text(
-                                '$_widgetRadius',
-                                textAlign: TextAlign.right,
+                          ]),
+                          const SizedBox(height: 14),
+                        ],
+                        _card([
+                          Material(
+                            color: Colors.transparent,
+                            child: SwitchListTile(
+                              key: const ValueKey('calendar_timeline_switch'),
+                              contentPadding: EdgeInsets.zero,
+                              activeColor: AppColors.ink,
+                              value: _timelineEnabled,
+                              onChanged: _setTimelineEnabled,
+                              title: Text(
+                                tr('时间轴视图'),
+                                style: TextStyle(
+                                    fontSize: 14.5, color: AppColors.ink),
+                              ),
+                              subtitle: Text(
+                                tr('开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。'),
                                 style: TextStyle(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.inkSecondary,
+                                  height: 1.4,
+                                  color: AppColors.inkTertiary,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    _row(
-                      title: tr('磨砂程度'),
-                      description: _background == 'glass'
-                          ? tr('数值越大，卡片底色越不透明，透出的壁纸越少')
-                          : tr('仅「磨砂」背景可用'),
-                      control: Row(
-                        children: [
-                          Expanded(
-                            child: Slider(
-                              value: _frost.toDouble(),
-                              min: 10,
-                              max: 90,
-                              divisions: 8,
-                              activeColor: AppColors.ink,
-                              onChanged: _background == 'glass'
-                                  ? (value) {
-                                      final next = value.round();
-                                      if (next == _frost) return;
-                                      setState(
-                                          () => _frosts[_previewSize] = next);
-                                    }
-                                  : null,
-                              onChangeEnd: _background == 'glass'
-                                  ? (value) {
-                                      unawaited(_setFrost(value.round()));
-                                      unawaited(_refresh());
-                                    }
-                                  : null,
+                          ),
+                        ]),
+                        const SizedBox(height: 14),
+                        _card([
+                          _row(
+                            title: tr('模拟显示'),
+                            description: tr('按当前背景、圆角、磨砂和优先级设置画出来；数据来自你现在的待办'),
+                            control: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _pills(
+                                  options: [
+                                    for (final label in _sizeLabels.values)
+                                      label,
+                                  ],
+                                  value: _sizeLabels[_previewSize]!,
+                                  onChanged: (label) {
+                                    final id = _sizeLabels.entries
+                                        .firstWhere(
+                                            (entry) => entry.value == label)
+                                        .key;
+                                    setState(() => _previewSize = id);
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                HomeWidgetPreview(
+                                  tasks: widget.tasks,
+                                  background: _background,
+                                  frost: _frost,
+                                  showPriority: _showPriority,
+                                  size: _previewSize,
+                                  radius: _widgetRadius,
+                                ),
+                              ],
                             ),
                           ),
-                          SizedBox(
-                            width: 44,
+                          const SizedBox(height: 18),
+                          Divider(color: AppColors.surfaceBorder, height: 1),
+                          const SizedBox(height: 18),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
                             child: Text(
-                              '$_frost%',
-                              textAlign: TextAlign.end,
+                              tr('正在设置 {size} 小组件',
+                                  args: {'size': _sizeLabels[_previewSize]!}),
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
                                 color: AppColors.inkSecondary,
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr('显示优先级色条'),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
+                          _row(
+                            title: tr('背景'),
+                            description: tr('跟随主题时，小组件和系统的浅色 / 深色一起变'),
+                            control: AppearanceSegmented(
+                              options: [
+                                for (final value in _labels.values) tr(value),
+                              ],
+                              value: tr(_labels[_background]!),
+                              onChanged: (label) {
+                                final id = _labels.entries
+                                    .firstWhere(
+                                        (entry) => tr(entry.value) == label)
+                                    .key;
+                                unawaited(_setBackground(id));
+                              },
                             ),
                           ),
-                        ),
-                        Switch(
-                          value: _showPriority,
-                          activeThumbColor: AppColors.ink,
-                          onChanged: (value) =>
-                              unawaited(_setShowPriority(value)),
-                        ),
-                      ],
-                    ),
-                  ]),
-                  if (_lockScreenFeatureEnabled &&
-                      PlatformCaps.supportsLockCard &&
-                      AppearanceAccess.allowed) ...[
-                    const SizedBox(height: 14),
-                    _card([
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          if (_previewSize != '1x4') ...[
+                            const SizedBox(height: 18),
+                            _row(
+                              title: tr('圆角'),
+                              description: tr('4×2 可调 8–24px；1×4 保持原来的圆角'),
+                              control: Row(
+                                children: [
+                                  Expanded(
+                                    child: Slider(
+                                      value: _widgetRadius.toDouble(),
+                                      min: AppPrefs.widgetRadiusMin.toDouble(),
+                                      max: AppPrefs.widgetRadiusMax.toDouble(),
+                                      divisions: AppPrefs.widgetRadiusMax -
+                                          AppPrefs.widgetRadiusMin,
+                                      activeColor: AppColors.ink,
+                                      onChanged: (value) {
+                                        final next = value.round();
+                                        if (next == _widgetRadius) return;
+                                        setState(
+                                            () => _radii[_previewSize] = next);
+                                      },
+                                      onChangeEnd: (value) {
+                                        unawaited(
+                                            _setWidgetRadius(value.round()));
+                                        unawaited(_refresh());
+                                      },
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 38,
+                                    child: Text(
+                                      '$_widgetRadius',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          _row(
+                            title: tr('磨砂程度'),
+                            description: _background == 'glass'
+                                ? tr('数值越大，卡片底色越不透明，透出的壁纸越少')
+                                : tr('仅「磨砂」背景可用'),
+                            control: Row(
                               children: [
-                                Text(
-                                  tr('锁屏清单'),
+                                Expanded(
+                                  child: Slider(
+                                    value: _frost.toDouble(),
+                                    min: 10,
+                                    max: 90,
+                                    divisions: 8,
+                                    activeColor: AppColors.ink,
+                                    onChanged: _background == 'glass'
+                                        ? (value) {
+                                            final next = value.round();
+                                            if (next == _frost) return;
+                                            setState(() =>
+                                                _frosts[_previewSize] = next);
+                                          }
+                                        : null,
+                                    onChangeEnd: _background == 'glass'
+                                        ? (value) {
+                                            unawaited(_setFrost(value.round()));
+                                            unawaited(_refresh());
+                                          }
+                                        : null,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 44,
+                                  child: Text(
+                                    '$_frost%',
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.inkSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  tr('显示优先级色条'),
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.ink,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  tr('常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                    color: AppColors.inkTertiary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: _lockEnabled,
-                            activeThumbColor: AppColors.ink,
-                            onChanged: (value) =>
-                                unawaited(_setLockEnabled(value)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      LockScreenPreview(
-                        tasks: widget.tasks,
-                        background: _lockBackground,
-                        radius: _lockRadius,
-                        opacity: _lockOpacity,
-                        offset: _lockOffset,
-                      ),
-                      if (_overlayAllowed == false) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                          decoration: BoxDecoration(
-                            color: AppColors.settingsSurfaceRaised,
-                            borderRadius: AppRadius.control,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.window_outlined,
-                                size: 16,
-                                color: AppColors.inkSecondary,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  tr('需要允许显示在其他应用上层，否则锁屏清单不会出现'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.4,
-                                    color: AppColors.inkSecondary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => unawaited(_requestOverlay()),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 4),
-                                  child: Text(
-                                    tr('去授权'),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                ),
+                              Switch(
+                                value: _showPriority,
+                                activeThumbColor: AppColors.ink,
+                                onChanged: (value) =>
+                                    unawaited(_setShowPriority(value)),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      _row(
-                        title: tr('背景透明度'),
-                        description: tr('0 完全透明，100 完全不透明；磨砂本身带半透明'),
-                        control: Row(
-                          children: [
-                            Expanded(
-                              child: Slider(
-                                value: _lockOpacity.toDouble(),
-                                min: 0,
-                                max: 100,
-                                divisions: 20,
-                                activeColor: AppColors.ink,
-                                onChanged: (value) {
-                                  final next = value.round();
-                                  if (next == _lockOpacity) return;
-                                  setState(() => _lockOpacity = next);
-                                },
-                                onChangeEnd: (value) =>
-                                    unawaited(_setLockOpacity(value.round())),
-                              ),
+                        ]),
+                        if (_lockScreenFeatureEnabled &&
+                            PlatformCaps.supportsLockCard &&
+                            AppearanceAccess.allowed) ...[
+                          const SizedBox(height: 14),
+                          _card([
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        tr('锁屏清单'),
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tr('常驻显示最近逾期 2 条和今天剩余待办；关闭此开关才会收起'),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.4,
+                                          color: AppColors.inkTertiary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Switch(
+                                  value: _lockEnabled,
+                                  activeThumbColor: AppColors.ink,
+                                  onChanged: (value) =>
+                                      unawaited(_setLockEnabled(value)),
+                                ),
+                              ],
                             ),
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                '$_lockOpacity%',
-                                textAlign: TextAlign.end,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.inkSecondary,
+                            const SizedBox(height: 12),
+                            LockScreenPreview(
+                              tasks: widget.tasks,
+                              background: _lockBackground,
+                              radius: _lockRadius,
+                              opacity: _lockOpacity,
+                              offset: _lockOffset,
+                            ),
+                            if (_overlayAllowed == false) ...[
+                              const SizedBox(height: 14),
+                              Container(
+                                padding:
+                                    const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                                decoration: BoxDecoration(
+                                  color: AppColors.settingsSurfaceRaised,
+                                  borderRadius: AppRadius.control,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.window_outlined,
+                                      size: 16,
+                                      color: AppColors.inkSecondary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        tr('需要允许显示在其他应用上层，否则锁屏清单不会出现'),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.4,
+                                          color: AppColors.inkSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => unawaited(_requestOverlay()),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 4),
+                                        child: Text(
+                                          tr('去授权'),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
+                            ],
+                            const SizedBox(height: 14),
+                            _row(
+                              title: tr('背景透明度'),
+                              description: tr('0 完全透明，100 完全不透明；磨砂本身带半透明'),
+                              control: Row(
+                                children: [
+                                  Expanded(
+                                    child: Slider(
+                                      value: _lockOpacity.toDouble(),
+                                      min: 0,
+                                      max: 100,
+                                      divisions: 20,
+                                      activeColor: AppColors.ink,
+                                      onChanged: (value) {
+                                        final next = value.round();
+                                        if (next == _lockOpacity) return;
+                                        setState(() => _lockOpacity = next);
+                                      },
+                                      onChangeEnd: (value) => unawaited(
+                                          _setLockOpacity(value.round())),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 44,
+                                    child: Text(
+                                      '$_lockOpacity%',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _row(
-                        title: tr('高低位置'),
-                        description: tr('0 最靠上，100 最靠下；浮层不拦截锁屏触摸'),
-                        control: Row(
-                          children: [
-                            Expanded(
-                              child: Slider(
-                                value: _lockOffset.toDouble(),
-                                min: 0,
-                                max: 100,
-                                divisions: 20,
-                                activeColor: AppColors.ink,
-                                onChanged: (value) {
-                                  final next = value.round();
-                                  if (next == _lockOffset) return;
-                                  setState(() => _lockOffset = next);
+                            const SizedBox(height: 14),
+                            _row(
+                              title: tr('高低位置'),
+                              description: tr('0 最靠上，100 最靠下；浮层不拦截锁屏触摸'),
+                              control: Row(
+                                children: [
+                                  Expanded(
+                                    child: Slider(
+                                      value: _lockOffset.toDouble(),
+                                      min: 0,
+                                      max: 100,
+                                      divisions: 20,
+                                      activeColor: AppColors.ink,
+                                      onChanged: (value) {
+                                        final next = value.round();
+                                        if (next == _lockOffset) return;
+                                        setState(() => _lockOffset = next);
+                                      },
+                                      onChangeEnd: (value) => unawaited(
+                                          _setLockOffset(value.round())),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 44,
+                                    child: Text(
+                                      '$_lockOffset%',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            _row(
+                              title: tr('卡片底色'),
+                              description: tr('锁屏卡片可以单独选底色，不会影响桌面小组件'),
+                              control: _pills(
+                                options: [
+                                  for (final b in LockCardBackground.values)
+                                    b.label,
+                                ],
+                                value: _lockBackground.label,
+                                onChanged: (label) {
+                                  final picked =
+                                      LockCardBackground.values.firstWhere(
+                                    (b) => b.label == label,
+                                    orElse: () => _lockBackground,
+                                  );
+                                  unawaited(_setLockBackground(picked));
                                 },
-                                onChangeEnd: (value) =>
-                                    unawaited(_setLockOffset(value.round())),
                               ),
                             ),
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                '$_lockOffset%',
-                                textAlign: TextAlign.end,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.inkSecondary,
-                                ),
+                            const SizedBox(height: 14),
+                            _row(
+                              title: tr('圆角'),
+                              description: tr('拖到合适的大小，预览会同步更新'),
+                              control: Row(
+                                children: [
+                                  Expanded(
+                                    child: Slider(
+                                      value: _lockRadius.toDouble(),
+                                      min: LockCardPreference.minRadius
+                                          .toDouble(),
+                                      max: LockCardPreference.maxRadius
+                                          .toDouble(),
+                                      divisions: LockCardPreference.maxRadius -
+                                          LockCardPreference.minRadius,
+                                      activeColor: AppColors.ink,
+                                      onChanged: (value) {
+                                        final next = value.round();
+                                        if (next == _lockRadius) return;
+                                        setState(() => _lockRadius = next);
+                                      },
+                                      onChangeEnd: (value) => unawaited(
+                                          _setLockRadius(value.round())),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 44,
+                                    child: Text(
+                                      '$_lockRadius',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _row(
-                        title: tr('卡片底色'),
-                        description: tr('锁屏卡片可以单独选底色，不会影响桌面小组件'),
-                        control: _pills(
-                          options: [
-                            for (final b in LockCardBackground.values) b.label,
-                          ],
-                          value: _lockBackground.label,
-                          onChanged: (label) {
-                            final picked = LockCardBackground.values.firstWhere(
-                              (b) => b.label == label,
-                              orElse: () => _lockBackground,
-                            );
-                            unawaited(_setLockBackground(picked));
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _row(
-                        title: tr('圆角'),
-                        description: tr('拖到合适的大小，预览会同步更新'),
-                        control: Row(
-                          children: [
-                            Expanded(
-                              child: Slider(
-                                value: _lockRadius.toDouble(),
-                                min: LockCardPreference.minRadius.toDouble(),
-                                max: LockCardPreference.maxRadius.toDouble(),
-                                divisions: LockCardPreference.maxRadius -
-                                    LockCardPreference.minRadius,
-                                activeColor: AppColors.ink,
-                                onChanged: (value) {
-                                  final next = value.round();
-                                  if (next == _lockRadius) return;
-                                  setState(() => _lockRadius = next);
-                                },
-                                onChangeEnd: (value) =>
-                                    unawaited(_setLockRadius(value.round())),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                '$_lockRadius',
-                                textAlign: TextAlign.end,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.inkSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        tr('常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。'),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          height: 1.5,
-                          color: AppColors.inkTertiary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              tr('锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。'),
+                            const SizedBox(height: 10),
+                            Text(
+                              tr('常驻显示最近逾期 2 条和今天剩余待办，最多五条；需要允许「显示在其他应用上层」。只有关闭这个开关才会收起。'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 height: 1.5,
                                 color: AppColors.inkTertiary,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () =>
-                                unawaited(ReminderService.openAppDetails()),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 2),
-                              child: Text(
-                                tr('系统设置'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.ink,
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tr('锁屏仍不显示时，请在系统设置 → 应用 → RemindSync 中允许「锁屏显示」「后台弹出界面」「自启动」，并关闭电池优化。'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.5,
+                                      color: AppColors.inkTertiary,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => unawaited(
+                                      ReminderService.openAppDetails()),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4, vertical: 2),
+                                    child: Text(
+                                      tr('系统设置'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ]),
+                        ],
+                        const SizedBox(height: 14),
+                        _card([
+                          Text(
+                            tr('添加小组件'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink,
                             ),
                           ),
-                        ],
-                      ),
-                    ]),
-                  ],
-                  const SizedBox(height: 14),
-                  _card([
-                    Text(
-                      tr('添加小组件'),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
-                      ),
+                          const SizedBox(height: 6),
+                          Text(
+                            tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: AppColors.inkTertiary,
+                            ),
+                          ),
+                        ]),
+                      ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr('长按桌面空白处 → 小组件 → RemindSync，可选 1×4、4×2。'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: AppColors.inkTertiary,
-                      ),
-                    ),
-                  ]),
+                  ),
                 ],
               ),
             ),

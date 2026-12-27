@@ -1,4 +1,5 @@
 import 'app_icons.dart';
+import 'background.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1298,259 +1299,272 @@ class _SettingsScreenState extends State<SettingsScreen>
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                  20, topInset(context) + 6, 20, bottomInset(context) + 28),
+            child: Column(
               children: [
-                _buildHeader(),
-                const SizedBox(height: 22),
-                _buildDataCard(),
-                // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
-                // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
-                if (!syncUiVisible && widget.initialSettings.isComplete)
-                  Container(
-                    margin:
-                        const EdgeInsets.only(bottom: SettingsMetrics.cardGap),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.settingsSurface,
-                      borderRadius: AppRadius.card,
-                    ),
-                    child: Text(
-                      tr('本机数据仍在，激活后自动恢复同步。'),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.5,
-                        color: AppColors.settingsInkSecondary,
-                      ),
-                    ),
-                  ),
-                // —— 分组 ——
-                //
-                // 以前每一行都是一张独立卡片：十四张卡片叠在一起，间距靠每个
-                // 组件自己写 5/8/10/12，看起来忽大忽小。现在按语义分块，
-                // 块内共用一张卡片、行间用 1px 分隔线；块与块之间只留统一的
-                // [SettingsMetrics.cardGap]（10px），不再写分组标题。
-                // 组内每一行的高度/图标/内边距都来自 [SettingsMetrics]。
-                if (syncUiVisible) ...[
-                  SettingsGroup(
+                Padding(
+                  padding:
+                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                  child: _buildHeader(),
+                ),
+                Expanded(
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20,
+                        bottomInset(context) + 28),
                     children: [
-                      SettingsRow(
-                        title: tr('settings.sync'),
-                        icon: AppIcons.cloudSync,
-                        // 同步这块内容多（网盘表单 / 密钥 / 安全 / 设备），
-                        // 挤在设置页里展开会把整页拉得很长。现在它是一整页：
-                        // 点这一行推过去，返回键回来。
-                        summary: _settingsSummary(),
-                        onTap: _openSyncPage,
-                        // 这张卡只有一行，卡片顶上再画一条分隔线就是一根
-                        // 悬着的杠：上面是「我的数据」卡片，下面什么都没有，
-                        // 用户会以为这里被划掉了。组内第一行都不要这条线。
-                        showDivider: false,
-                      ),
-                    ],
-                  ),
-                ],
-                SettingsGroup(
-                  children: [
-                    SettingsRow(
-                      title: tr('settings.theme'),
-                      icon: AppIcons.moon,
-                      summary: tr(_theme),
-                      expandable: true,
-                      expanded: _expanded == _themeCard,
-                      onTap: () => _toggleCard(_themeCard),
-                      showDivider: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 状态里存中文原值，显示与回传都经过翻译；否则英文下
-                          // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
-                          AppearanceSegmented(
-                            options: [tr('浅色'), tr('深色'), tr('跟随系统')],
-                            value: tr(_theme),
-                            onChanged: (label) =>
-                                _selectTheme(_rawThemeLabel(label)),
+                      _buildDataCard(),
+                      // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
+                      // 数据没有被删——用户看到「同步没了」第一反应是「我的任务呢」。
+                      if (!syncUiVisible && widget.initialSettings.isComplete)
+                        Container(
+                          margin: const EdgeInsets.only(
+                              bottom: SettingsMetrics.cardGap),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.settingsSurface,
+                            borderRadius: AppRadius.card,
                           ),
-                        ],
-                      ),
-                    ),
-                    // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
-                    SettingsRow(
-                      title: tr('settings.language'),
-                      icon: AppIcons.globe,
-                      summary: localeLabel(appLocale.value),
-                      expandable: true,
-                      expanded: _expanded == _languageCard,
-                      onTap: () => _toggleCard(_languageCard),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                          child: Text(
+                            tr('本机数据仍在，激活后自动恢复同步。'),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.5,
+                              color: AppColors.settingsInkSecondary,
+                            ),
+                          ),
+                        ),
+                      // —— 分组 ——
+                      //
+                      // 以前每一行都是一张独立卡片：十四张卡片叠在一起，间距靠每个
+                      // 组件自己写 5/8/10/12，看起来忽大忽小。现在按语义分块，
+                      // 块内共用一张卡片、行间用 1px 分隔线；块与块之间只留统一的
+                      // [SettingsMetrics.cardGap]（10px），不再写分组标题。
+                      // 组内每一行的高度/图标/内边距都来自 [SettingsMetrics]。
+                      if (syncUiVisible) ...[
+                        SettingsGroup(
+                          children: [
+                            SettingsRow(
+                              title: tr('settings.sync'),
+                              icon: AppIcons.cloudSync,
+                              // 同步这块内容多（网盘表单 / 密钥 / 安全 / 设备），
+                              // 挤在设置页里展开会把整页拉得很长。现在它是一整页：
+                              // 点这一行推过去，返回键回来。
+                              summary: _settingsSummary(),
+                              onTap: _openSyncPage,
+                              // 这张卡只有一行，卡片顶上再画一条分隔线就是一根
+                              // 悬着的杠：上面是「我的数据」卡片，下面什么都没有，
+                              // 用户会以为这里被划掉了。组内第一行都不要这条线。
+                              showDivider: false,
+                            ),
+                          ],
+                        ),
+                      ],
+                      SettingsGroup(
                         children: [
-                          for (final option in const [
-                            AppLocale.zhHans,
-                            AppLocale.zhHant,
-                            AppLocale.ja,
-                            AppLocale.es,
-                            AppLocale.fr,
-                            AppLocale.de,
-                            AppLocale.en,
-                            AppLocale.system,
-                          ])
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () async {
-                                Haptics.select();
-                                await setLocale(option);
-                                // 通知通道名也跟着语言走。
-                                await ReminderService.refreshChannels();
-                                if (!mounted) return;
-                                setState(() {});
-                                widget.onLocaleChange?.call(
-                                  resolveLocale(option) == AppLocale.en ||
-                                          resolveLocale(option) ==
-                                              AppLocale.es ||
-                                          resolveLocale(option) ==
-                                              AppLocale.fr ||
-                                          resolveLocale(option) ==
-                                              AppLocale.de ||
-                                          resolveLocale(option) == AppLocale.ja
-                                      ? const Locale('en')
-                                      : resolveLocale(option) ==
-                                              AppLocale.zhHant
-                                          ? const Locale('zh', 'TW')
-                                          : const Locale('zh', 'CN'),
-                                );
-                              },
-                              child: SizedBox(
-                                height: SettingsMetrics.rowHeight,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        localeLabel(option),
-                                        style: TextStyle(
-                                            fontSize: 15, color: AppColors.ink),
+                          SettingsRow(
+                            title: tr('settings.theme'),
+                            icon: AppIcons.moon,
+                            summary: tr(_theme),
+                            expandable: true,
+                            expanded: _expanded == _themeCard,
+                            onTap: () => _toggleCard(_themeCard),
+                            showDivider: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // 状态里存中文原值，显示与回传都经过翻译；否则英文下
+                                // 选中项对不上，点了还会被当成默认值（看起来就是「切不动」）。
+                                AppearanceSegmented(
+                                  options: [tr('浅色'), tr('深色'), tr('跟随系统')],
+                                  value: tr(_theme),
+                                  onChanged: (label) =>
+                                      _selectTheme(_rawThemeLabel(label)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // 语言：选项已经超过三个，用「点一行 → 弹出列表」而不是分段控件。
+                          SettingsRow(
+                            title: tr('settings.language'),
+                            icon: AppIcons.globe,
+                            summary: localeLabel(appLocale.value),
+                            expandable: true,
+                            expanded: _expanded == _languageCard,
+                            onTap: () => _toggleCard(_languageCard),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final option in const [
+                                  AppLocale.zhHans,
+                                  AppLocale.zhHant,
+                                  AppLocale.ja,
+                                  AppLocale.es,
+                                  AppLocale.fr,
+                                  AppLocale.de,
+                                  AppLocale.en,
+                                  AppLocale.system,
+                                ])
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () async {
+                                      Haptics.select();
+                                      await setLocale(option);
+                                      // 通知通道名也跟着语言走。
+                                      await ReminderService.refreshChannels();
+                                      if (!mounted) return;
+                                      setState(() {});
+                                      widget.onLocaleChange?.call(
+                                        resolveLocale(option) == AppLocale.en ||
+                                                resolveLocale(option) ==
+                                                    AppLocale.es ||
+                                                resolveLocale(option) ==
+                                                    AppLocale.fr ||
+                                                resolveLocale(option) ==
+                                                    AppLocale.de ||
+                                                resolveLocale(option) ==
+                                                    AppLocale.ja
+                                            ? const Locale('en')
+                                            : resolveLocale(option) ==
+                                                    AppLocale.zhHant
+                                                ? const Locale('zh', 'TW')
+                                                : const Locale('zh', 'CN'),
+                                      );
+                                    },
+                                    child: SizedBox(
+                                      height: SettingsMetrics.rowHeight,
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              localeLabel(option),
+                                              style: TextStyle(
+                                                  fontSize: 15,
+                                                  color: AppColors.ink),
+                                            ),
+                                          ),
+                                          if (option == appLocale.value)
+                                            Icon(Icons.check_rounded,
+                                                size: SettingsMetrics
+                                                    .trailingIconSize,
+                                                color: AppColors.ink),
+                                        ],
                                       ),
                                     ),
-                                    if (option == appLocale.value)
-                                      Icon(Icons.check_rounded,
-                                          size:
-                                              SettingsMetrics.trailingIconSize,
-                                          color: AppColors.ink),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (appearanceAllowed)
+                            SettingsRow(
+                              title: tr('settings.appearance'),
+                              icon: AppIcons.palette,
+                              // 外观现在是一整页，不是这张可展开的卡片：底栏样式、
+                              // 背景、圆角、密度、动画、震动、每周起始日、优先级颜色
+                              // 全在里面，挤在一张卡里用户根本翻不到自己那一条。
+                              summary: tr('底栏、背景、颜色'),
+                              onTap: _openAppearance,
+                            ),
+                          if (PlatformCaps.supportsHomeWidget)
+                            SettingsRow(
+                              title: tr('更多功能'),
+                              icon: AppIcons.cards,
+                              summary: tr('小组件、悬浮按钮与模拟显示'),
+                              onTap: _openWidgetSettings,
                             ),
                         ],
                       ),
-                    ),
-                    if (appearanceAllowed)
-                      SettingsRow(
-                        title: tr('settings.appearance'),
-                        icon: AppIcons.palette,
-                        // 外观现在是一整页，不是这张可展开的卡片：底栏样式、
-                        // 背景、圆角、密度、动画、震动、每周起始日、优先级颜色
-                        // 全在里面，挤在一张卡里用户根本翻不到自己那一条。
-                        summary: tr('底栏、背景、颜色'),
-                        onTap: _openAppearance,
+                      // 「AI 智能录入」自己一张卡片：它有自己的接口地址、密钥和模型，
+                      // 塞在「通知」那张卡里会被一堆开关淹没。跟「同步」一样独立一张，
+                      // 想改的时候点开就行，不改的时候不占地方。
+                      SettingsGroup(
+                        children: [
+                          SettingsRow(
+                            title: tr('AI 智能录入'),
+                            icon: AppIcons.hexagon,
+                            summary: _aiEnabled ? tr('已开启') : tr('未开启'),
+                            expandable: true,
+                            expanded: _expanded == _aiCard,
+                            onTap: () => _toggleCard(_aiCard),
+                            showDivider: false,
+                            child: _buildAiBody(),
+                          ),
+                        ],
                       ),
-                    if (PlatformCaps.supportsHomeWidget)
-                      SettingsRow(
-                        title: tr('更多功能'),
-                        icon: AppIcons.cards,
-                        summary: tr('小组件、悬浮按钮与模拟显示'),
-                        onTap: _openWidgetSettings,
-                      ),
-                  ],
-                ),
-                // 「AI 智能录入」自己一张卡片：它有自己的接口地址、密钥和模型，
-                // 塞在「通知」那张卡里会被一堆开关淹没。跟「同步」一样独立一张，
-                // 想改的时候点开就行，不改的时候不占地方。
-                SettingsGroup(
-                  children: [
-                    SettingsRow(
-                      title: tr('AI 智能录入'),
-                      icon: AppIcons.hexagon,
-                      summary: _aiEnabled ? tr('已开启') : tr('未开启'),
-                      expandable: true,
-                      expanded: _expanded == _aiCard,
-                      onTap: () => _toggleCard(_aiCard),
-                      showDivider: false,
-                      child: _buildAiBody(),
-                    ),
-                  ],
-                ),
-                // 网页版没有系统通知（浏览器里也没有「杀掉应用还会响」的
-                // 本地通知），整张通知卡片连同权限入口一起隐藏。
-                if (PlatformCaps.supportsNotifications)
-                  SettingsGroup(
-                    children: [
-                      SettingsRow(
-                        title: tr('提醒'),
-                        icon: AppIcons.bell,
-                        summary: tr('普通通知、强提醒、默认提前量'),
-                        expandable: true,
-                        expanded: _expanded == _notificationsCard,
-                        onTap: () => _toggleCard(_notificationsCard),
-                        showDivider: false,
-                        child: _buildNotificationsBody(),
-                      ),
-                      // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
-                      // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
-                      // 这一行就是点了完全没反应。
-                      //
-                      // iOS 上没有「逐项权限」这回事：系统要用的时候自己弹窗询问，
-                      // 九项 Android 权限一项都不成立，画出来只会让人以为坏了。
-                      if (PlatformCaps.supportsPermissionsPage)
-                        SettingsRow(
-                          title: tr('权限'),
-                          icon: AppIcons.shieldCheck,
-                          summary: tr('通知、闹钟、后台等'),
-                          onTap: _openPermissions,
+                      // 网页版没有系统通知（浏览器里也没有「杀掉应用还会响」的
+                      // 本地通知），整张通知卡片连同权限入口一起隐藏。
+                      if (PlatformCaps.supportsNotifications)
+                        SettingsGroup(
+                          children: [
+                            SettingsRow(
+                              title: tr('提醒'),
+                              icon: AppIcons.bell,
+                              summary: tr('普通通知、强提醒、默认提前量'),
+                              expandable: true,
+                              expanded: _expanded == _notificationsCard,
+                              onTap: () => _toggleCard(_notificationsCard),
+                              showDivider: false,
+                              child: _buildNotificationsBody(),
+                            ),
+                            // 「权限」入口：它自己就能把权限页推出来（见 _openPermissions），
+                            // 不再依赖外面那个可为 null 的回调——以前回调没接上时，
+                            // 这一行就是点了完全没反应。
+                            //
+                            // iOS 上没有「逐项权限」这回事：系统要用的时候自己弹窗询问，
+                            // 九项 Android 权限一项都不成立，画出来只会让人以为坏了。
+                            if (PlatformCaps.supportsPermissionsPage)
+                              SettingsRow(
+                                title: tr('权限'),
+                                icon: AppIcons.shieldCheck,
+                                summary: tr('通知、闹钟、后台等'),
+                                onTap: _openPermissions,
+                              ),
+                          ],
                         ),
+                      SettingsGroup(
+                        children: [
+                          SettingsRow(
+                            title: tr('settings.backup'),
+                            icon: AppIcons.archiveBox,
+                            expandable: true,
+                            expanded: _expanded == _backupCard,
+                            onTap: () => _toggleCard(_backupCard),
+                            showDivider: false,
+                            child: _buildBackupBody(),
+                          ),
+                          SettingsRow(
+                            title: tr('许可证'),
+                            icon: AppIcons.shieldCheck,
+                            summary: _licenseSummary(),
+                            // 「许可证」现在是一整页，不再是这张可展开的卡片：
+                            // 状态、对比表、购买入口、输入激活码全在那一页里，
+                            // 挤在设置页最下面的一张卡里，用户根本发现不了。
+                            onTap: _openLicense,
+                          ),
+                        ],
+                      ),
+                      SettingsGroup(
+                        children: [
+                          SettingsRow(
+                            title: tr('settings.about'),
+                            icon: AppIcons.info,
+                            // 「关于」也独立成一页：版本、更新、设备名称、支持作者、
+                            // 危险操作都挪过去，设置页只留一个入口。
+                            summary: appVersion,
+                            onTap: _openAboutPage,
+                            showDivider: false,
+                            // 有新版本时，箭头左边亮一个小红点：不用点进去找，
+                            // 打开设置就知道「有新版了」。
+                            trailingBadge:
+                                _hasNewVersion ? const _NewVersionDot() : null,
+                          ),
+                        ],
+                      ),
                     ],
                   ),
-                SettingsGroup(
-                  children: [
-                    SettingsRow(
-                      title: tr('settings.backup'),
-                      icon: AppIcons.archiveBox,
-                      expandable: true,
-                      expanded: _expanded == _backupCard,
-                      onTap: () => _toggleCard(_backupCard),
-                      showDivider: false,
-                      child: _buildBackupBody(),
-                    ),
-                    SettingsRow(
-                      title: tr('许可证'),
-                      icon: AppIcons.shieldCheck,
-                      summary: _licenseSummary(),
-                      // 「许可证」现在是一整页，不再是这张可展开的卡片：
-                      // 状态、对比表、购买入口、输入激活码全在那一页里，
-                      // 挤在设置页最下面的一张卡里，用户根本发现不了。
-                      onTap: _openLicense,
-                    ),
-                  ],
-                ),
-                SettingsGroup(
-                  children: [
-                    SettingsRow(
-                      title: tr('settings.about'),
-                      icon: AppIcons.info,
-                      // 「关于」也独立成一页：版本、更新、设备名称、支持作者、
-                      // 危险操作都挪过去，设置页只留一个入口。
-                      summary: appVersion,
-                      onTap: _openAboutPage,
-                      showDivider: false,
-                      // 有新版本时，箭头左边亮一个小红点：不用点进去找，
-                      // 打开设置就知道「有新版了」。
-                      trailingBadge:
-                          _hasNewVersion ? const _NewVersionDot() : null,
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -4736,12 +4750,12 @@ class _ReminderOffsetSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Material(
+      child: GlassSurface(
+        radius: AppRadius.sheetRadius,
         color: AppColors.sheetCard,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheetRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
+        topOnly: true,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.10),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.72,
@@ -4751,7 +4765,9 @@ class _ReminderOffsetSheet extends StatelessWidget {
               20,
               12,
               20,
-              16 + MediaQuery.paddingOf(context).bottom,
+              16 +
+                  MediaQuery.paddingOf(context).bottom +
+                  MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -4916,12 +4932,12 @@ class _ReminderPresetManagerSheetState
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Material(
+      child: GlassSurface(
+        radius: AppRadius.sheetRadius,
         color: AppColors.sheetCard,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheetRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
+        topOnly: true,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.10),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.78,
@@ -5020,157 +5036,151 @@ class _ReminderPresetManagerSheetState
                               ),
                             ),
                           ),
-                        const SizedBox(height: 2),
-                        GestureDetector(
-                          key: const ValueKey('reminder_custom_expand'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () =>
-                              setState(() => _customOpen = !_customOpen),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: AppColors.settingsSurfaceRaised,
-                              borderRadius: AppRadius.control,
-                              border: Border.all(
-                                color: AppColors.surfaceBorder,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    tr('自定义提醒'),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  _customOpen
-                                      ? Icons.expand_less_rounded
-                                      : Icons.expand_more_rounded,
-                                  size: 20,
-                                  color: AppColors.inkTertiary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (_customOpen) ...[
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  key: const ValueKey('reminder_preset_amount'),
-                                  controller: _custom,
-                                  keyboardType: TextInputType.number,
-                                  style: TextStyle(
-                                      fontSize: 15, color: AppColors.ink),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: tr('数量'),
-                                    hintStyle:
-                                        TextStyle(color: AppColors.inkTertiary),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 12),
-                                    border: OutlineInputBorder(
-                                      borderRadius: AppRadius.control,
-                                      borderSide: BorderSide(
-                                          color: AppColors.surfaceBorder),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: AppRadius.control,
-                                      borderSide: BorderSide(
-                                          color: AppColors.surfaceBorder),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: AppRadius.control,
-                                      borderSide:
-                                          BorderSide(color: AppColors.ink),
-                                    ),
-                                  ),
-                                  onSubmitted: (_) => _add(),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                key: const ValueKey('reminder_preset_unit'),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _pickUnit,
-                                child: Container(
-                                  height: 44,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.page,
-                                    borderRadius: AppRadius.control,
-                                    border: Border.all(
-                                      color: AppColors.surfaceBorder,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _units[_unit] ?? tr('分钟'),
-                                        style: TextStyle(
-                                            fontSize: 14, color: AppColors.ink),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Icon(
-                                        Icons.expand_more_rounded,
-                                        size: 18,
-                                        color: AppColors.inkTertiary,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                key: const ValueKey('reminder_preset_add'),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _add,
-                                child: Container(
-                                  height: 44,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.ink,
-                                    borderRadius: AppRadius.control,
-                                  ),
-                                  child: Text(
-                                    tr('添加'),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.onInk,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_error != null) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              _error!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.overdueMark,
-                              ),
-                            ),
-                          ],
-                        ],
                       ],
                     ),
                   ),
                 ),
+                const SizedBox(height: 2),
+                GestureDetector(
+                  key: const ValueKey('reminder_custom_expand'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _customOpen = !_customOpen),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.settingsSurfaceRaised,
+                      borderRadius: AppRadius.control,
+                      border: Border.all(
+                        color: AppColors.surfaceBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr('自定义提醒'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          _customOpen
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 20,
+                          color: AppColors.inkTertiary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_customOpen) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('reminder_preset_amount'),
+                          controller: _custom,
+                          keyboardType: TextInputType.number,
+                          style: TextStyle(fontSize: 15, color: AppColors.ink),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: tr('数量'),
+                            hintStyle: TextStyle(color: AppColors.inkTertiary),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: AppRadius.control,
+                              borderSide:
+                                  BorderSide(color: AppColors.surfaceBorder),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: AppRadius.control,
+                              borderSide:
+                                  BorderSide(color: AppColors.surfaceBorder),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: AppRadius.control,
+                              borderSide: BorderSide(color: AppColors.ink),
+                            ),
+                          ),
+                          onSubmitted: (_) => _add(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        key: const ValueKey('reminder_preset_unit'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pickUnit,
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: AppRadius.control,
+                            border: Border.all(
+                              color: AppColors.surfaceBorder,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _units[_unit] ?? tr('分钟'),
+                                style: TextStyle(
+                                    fontSize: 14, color: AppColors.ink),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.expand_more_rounded,
+                                size: 18,
+                                color: AppColors.inkTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        key: const ValueKey('reminder_preset_add'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _add,
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.ink,
+                            borderRadius: AppRadius.control,
+                          ),
+                          child: Text(
+                            tr('添加'),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.onInk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.overdueMark,
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -5194,12 +5204,12 @@ class _ReminderPresetUnitSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Material(
+      child: GlassSurface(
+        radius: AppRadius.sheetRadius,
         color: AppColors.sheetCard,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheetRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
+        topOnly: true,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.10),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -5244,7 +5254,7 @@ class _ReminderPresetUnitSheet extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: entry.key == selected
                             ? AppColors.settingsSurfaceRaised
-                            : AppColors.page,
+                            : Colors.transparent,
                         borderRadius: AppRadius.control,
                         border: Border.all(
                           color: entry.key == selected
@@ -5288,12 +5298,12 @@ class _VibrationPatternSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Material(
+      child: GlassSurface(
+        radius: AppRadius.sheetRadius,
         color: AppColors.sheetCard,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheetRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
+        topOnly: true,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.10),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
@@ -5595,16 +5605,18 @@ class _SettingsSubPage extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
+                Padding(
+                  padding:
+                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                  child: SettingsPageHeader(
+                    title: title,
+                    subtitle: subtitle,
+                  ),
+                ),
                 Expanded(
                   child: ListView(
-                    padding:
-                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 20),
+                    padding: EdgeInsets.fromLTRB(20, 10, 20, 20),
                     children: [
-                      SettingsPageHeader(
-                        title: title,
-                        subtitle: subtitle,
-                      ),
-                      const SizedBox(height: 16),
                       ValueListenableBuilder<int>(
                         valueListenable: tick,
                         builder: (context, _, __) => Column(

@@ -80,42 +80,51 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                    20, topInset(context) + 6, 20, bottomInset(context) + 28),
+              child: Column(
                 children: [
-                  _header(),
-                  const SizedBox(height: _gap),
-                  if (!allowed)
-                    _licenseNotice()
-                  else ...[
-                    // 整页最上面：四套整体主题，点一下整个应用换个样子。
-                    _themeGroup(),
-                    const SizedBox(height: _gap),
-                    // 一层盒子，不再用文字分组。
-                    //
-                    // 以前这里是「外观 / 提醒 / 系统」三大区，每个大区带一句
-                    // 说明、下面再挂组名——页面上有三分之一的字是在**分类**，
-                    // 不是在说设置本身。现在只有盒子：盒子里面自带标题，盒子
-                    // 之间只留一条间距，中间一个字都不放。
-                    //
-                    // 顺序按「每天都动的 → 偶尔动的 → 跟日期有关的」排：
-                    // 底栏、背景、界面、颜色，然后是提醒相关的两块，最后日历。
-                    _barGroup(),
-                    const SizedBox(height: _gap),
-                    // 背景图要写应用私有目录：网页版没有，整块隐藏。
-                    if (PlatformCaps.supportsCustomBackground) ...[
-                      const BackgroundSection(),
-                      const SizedBox(height: _gap),
-                    ],
-                    _interfaceGroup(),
-                    const SizedBox(height: _gap),
-                    _colorGroup(),
-                    const SizedBox(height: _gap),
-                    // 震动节奏已经挪到「设置 → 通知」里（和允许通知 / 测试通知
-                    // 放在一起，一处就能改完），这一页不再重复一份。
-                    _calendarGroup(),
-                  ],
+                  Padding(
+                    padding:
+                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                    child: _header(),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(20, topInset(context) + 6,
+                          20, bottomInset(context) + 28),
+                      children: [
+                        if (!allowed)
+                          _licenseNotice()
+                        else ...[
+                          // 整页最上面：四套整体主题，点一下整个应用换个样子。
+                          _themeGroup(),
+                          const SizedBox(height: _gap),
+                          // 一层盒子，不再用文字分组。
+                          //
+                          // 以前这里是「外观 / 提醒 / 系统」三大区，每个大区带一句
+                          // 说明、下面再挂组名——页面上有三分之一的字是在**分类**，
+                          // 不是在说设置本身。现在只有盒子：盒子里面自带标题，盒子
+                          // 之间只留一条间距，中间一个字都不放。
+                          //
+                          // 顺序按「每天都动的 → 偶尔动的 → 跟日期有关的」排：
+                          // 底栏、背景、界面、颜色，然后是提醒相关的两块，最后日历。
+                          _barGroup(),
+                          const SizedBox(height: _gap),
+                          // 背景图要写应用私有目录：网页版没有，整块隐藏。
+                          if (PlatformCaps.supportsCustomBackground) ...[
+                            const BackgroundSection(),
+                            const SizedBox(height: _gap),
+                          ],
+                          _interfaceGroup(),
+                          const SizedBox(height: _gap),
+                          _colorGroup(),
+                          const SizedBox(height: _gap),
+                          // 震动节奏已经挪到「设置 → 通知」里（和允许通知 / 测试通知
+                          // 放在一起，一处就能改完），这一页不再重复一份。
+                          _calendarGroup(),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

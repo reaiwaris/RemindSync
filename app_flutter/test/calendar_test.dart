@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/model/task.dart';
+import 'package:remindsync/ui/calendar_timeline.dart';
 import 'package:remindsync/ui/lists_and_calendar.dart';
 import 'package:remindsync/ui/task_card.dart';
 
@@ -25,13 +27,13 @@ void main() {
       tester.getSize(find.byKey(const Key('calendar_grid'))).height;
 
   /// The day's list, which scrolls only when it has more to show than fits.
-  ScrollableState listScrollable(WidgetTester tester) => tester.state<
-      ScrollableState>(
-    find.descendant(
-      of: find.byType(ListView),
-      matching: find.byType(Scrollable),
-    ),
-  );
+  ScrollableState listScrollable(WidgetTester tester) =>
+      tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
 
   testWidgets('the grid starts open and shows the weekday row', (tester) async {
     usePhoneViewport(tester);
@@ -65,7 +67,8 @@ void main() {
     expect(gridHeight(tester), closeTo(400, 1));
   });
 
-  testWidgets('a horizontal swipe on the grid changes the month', (tester) async {
+  testWidgets('a horizontal swipe on the grid changes the month',
+      (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(wrap(const CalendarScreen(tasks: [])));
     await tester.pumpAndSettle();
@@ -128,8 +131,8 @@ void main() {
     expect(find.text('${today.month}月${today.day}日'), findsOneWidget);
 
     // Swipe left on the day's block: the day after.
-    await tester.fling(find.text('${today.month}月${today.day}日'),
-        const Offset(-320, 0), 900);
+    await tester.fling(
+        find.text('${today.month}月${today.day}日'), const Offset(-320, 0), 900);
     await tester.pumpAndSettle();
 
     final next = today.add(const Duration(days: 1));
@@ -145,8 +148,8 @@ void main() {
     final today = DateTime.now();
 
     // Swipe right on the day's block: the day before.
-    await tester.fling(find.text('${today.month}月${today.day}日'),
-        const Offset(320, 0), 900);
+    await tester.fling(
+        find.text('${today.month}月${today.day}日'), const Offset(320, 0), 900);
     await tester.pumpAndSettle();
 
     final previous = today.subtract(const Duration(days: 1));
@@ -186,8 +189,7 @@ void main() {
     final now = DateTime.now();
 
     // Walk to the last day of the month: every swipe is one day forward.
-    final daysInMonth =
-        DateTime(now.year, now.month + 1, 0).day - now.day;
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day - now.day;
     for (var i = 0; i < daysInMonth; i++) {
       await tester.fling(find.text('${now.month}月${now.day + i}日'),
           const Offset(-320, 0), 900);
@@ -313,14 +315,14 @@ void main() {
 
     // The finger lands on the day's headline, below the grid: the month still
     // folds away.
-    await tester.drag(find.text('${today.month}月${today.day}日'),
-        const Offset(0, -120));
+    await tester.drag(
+        find.text('${today.month}月${today.day}日'), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(gridHeight(tester), closeTo(92, 1));
 
     // And pulling the month title down opens it again.
-    await tester.drag(find.text('${today.year}年${today.month}月'),
-        const Offset(0, 120));
+    await tester.drag(
+        find.text('${today.year}年${today.month}月'), const Offset(0, 120));
     await tester.pumpAndSettle();
     expect(gridHeight(tester), closeTo(400, 1));
   });
@@ -365,7 +367,8 @@ void main() {
     expect(colors, contains(const Color(0xFFFFFFFF)));
   });
 
-  testWidgets("the day's list is there while the month is open", (tester) async {
+  testWidgets("the day's list is there while the month is open",
+      (tester) async {
     usePhoneViewport(tester);
 
     final today = DateTime.now();
@@ -447,8 +450,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(scrollable.position.pixels, 0);
-    expect(gridHeight(tester), closeTo(92, 1),
-        reason: '那一下竖拉属于折叠，不属于清单');
+    expect(gridHeight(tester), closeTo(92, 1), reason: '那一下竖拉属于折叠，不属于清单');
   });
 
   testWidgets('pulling the top of a long list brings the month back',
@@ -475,5 +477,30 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, 160));
     await tester.pumpAndSettle();
     expect(gridHeight(tester), closeTo(400, 1));
+  });
+  testWidgets('long-press toggle only works after the timeline switch is on',
+      (tester) async {
+    usePhoneViewport(tester);
+    AppPrefs.calendarTimelineEnabled = false;
+    addTearDown(() => AppPrefs.calendarTimelineEnabled = false);
+    final key = GlobalKey<CalendarScreenState>();
+    await tester.pumpWidget(wrap(CalendarScreen(key: key, tasks: const [])));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CalendarTimelineView), findsNothing);
+    key.currentState!.toggleTimeline();
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarTimelineView), findsNothing,
+        reason: '开关默认关闭时，长按不应切进时间轴');
+
+    AppPrefs.calendarTimelineEnabled = true;
+    key.currentState!.toggleTimeline();
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarTimelineView), findsOneWidget);
+
+    // 再长按一次切回普通视图。
+    key.currentState!.toggleTimeline();
+    await tester.pumpAndSettle();
+    expect(find.byType(CalendarTimelineView), findsNothing);
   });
 }

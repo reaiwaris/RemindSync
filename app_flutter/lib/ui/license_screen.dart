@@ -63,28 +63,37 @@ class LicenseScreen extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                    20, topInset(context) + 6, 20, bottomInset(context) + 28),
+              child: Column(
                 children: [
-                  _header(context),
-                  const SizedBox(height: _gap),
-                  // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
-                  const _LicenseHeroSection(),
-                  // 状态条自带上边距：已激活时它整个不出现（见 _StatusStrip）。
-                  const _StatusStrip(),
-                  const SizedBox(height: _gap),
-                  _sectionLabel(tr('功能对比')),
-                  const SizedBox(height: _gap),
-                  const LicenseCompareTable(),
-                  // 下面这三块只在**还没激活**时出现。
-                  //
-                  // 已经买过的人再看到「输入激活码」和「购买说明」，实际体验是
-                  // 「我是不是没买成功」——这两块对他是噪音，不是信息。授权
-                  // 状态一变（真实购买 / 恢复激活）它们就整段消失，页面自然变短。
-                  const _WhenUnlicensed(child: _ActivateButton()),
-                  const _WhenUnlicensed(child: SizedBox(height: _gap)),
-                  const _WhenUnlicensed(child: _PurchaseNotes()),
+                  Padding(
+                    padding:
+                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
+                    child: _header(context),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(20, topInset(context) + 6,
+                          20, bottomInset(context) + 28),
+                      children: [
+                        // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
+                        const _LicenseHeroSection(),
+                        // 状态条自带上边距：已激活时它整个不出现（见 _StatusStrip）。
+                        const _StatusStrip(),
+                        const SizedBox(height: _gap),
+                        _sectionLabel(tr('功能对比')),
+                        const SizedBox(height: _gap),
+                        const LicenseCompareTable(),
+                        // 下面这三块只在**还没激活**时出现。
+                        //
+                        // 已经买过的人再看到「输入激活码」和「购买说明」，实际体验是
+                        // 「我是不是没买成功」——这两块对他是噪音，不是信息。授权
+                        // 状态一变（真实购买 / 恢复激活）它们就整段消失，页面自然变短。
+                        const _WhenUnlicensed(child: _ActivateButton()),
+                        const _WhenUnlicensed(child: SizedBox(height: _gap)),
+                        const _WhenUnlicensed(child: _PurchaseNotes()),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),

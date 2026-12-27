@@ -707,4 +707,7 @@ final Map<String, String> settingsEn = {
   '自定义项可以删除；默认项保留。': 'Custom types can be removed; defaults stay.',
   '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
       'Open to manage; expand “Custom reminder” to add, and delete custom types.',
+  '时间轴视图': 'Timeline view',
+  '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
+      'When on, long-press “Today” on the calendar page to switch to timeline; long-press again to return. Off by default.',
 };

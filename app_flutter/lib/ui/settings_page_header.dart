@@ -1,13 +1,13 @@
 ﻿import 'package:flutter/material.dart';
 
-import 'background.dart';
+import 'adaptive.dart';
 import 'round_back_button.dart';
 import 'theme.dart';
 
 /// 设置主页面和所有设置子页面共用的标题条。
 ///
-/// 布局固定为：左侧返回键 + 右侧大标题，标题下方小标题；整条使用和底部
-/// 悬浮栏一致的磨砂遮布（[GlassSurface.frost]），跟着所在列表一起滚动。
+/// 布局固定为：左侧返回键 + 右侧大标题，标题下方小标题；整条无底色、无边框，
+/// 在页面顶部固定不随内容滚动。
 class SettingsPageHeader extends StatelessWidget {
   const SettingsPageHeader({
     super.key,
@@ -34,49 +34,48 @@ class SettingsPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = titleColor ?? AppColors.ink;
     final subInk = subtitleColor ?? AppColors.inkSecondary;
-    return GlassSurface(
-      radius: AppRadius.radius,
-      color: background ?? AppColors.page,
-      frost: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 10, 14, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            RoundBackButton(key: backKey),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppText.pageTitle.copyWith(
-                      fontSize: 28,
-                      height: 1.12,
-                      color: ink,
-                    ),
+    final side = AppLayout.of(context).isTablet ? 44.0 : 42.0;
+    return SizedBox(
+      height: side,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          RoundBackButton(key: backKey),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.pageTitle.copyWith(
+                    fontSize: 23,
+                    height: 1.05,
+                    color: ink,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: AppText.pageSubtitle.copyWith(
-                      color: subInk,
-                      height: 1.35,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.pageSubtitle.copyWith(
+                    fontSize: 12.5,
+                    height: 1.15,
+                    color: subInk,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: trailing!,
-              ),
-            ],
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing!,
           ],
-        ),
+        ],
       ),
     );
   }

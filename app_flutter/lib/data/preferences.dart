@@ -133,6 +133,9 @@ class AppPrefs {
   /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
   static bool quickButtonPeekEnabled = true;
 
+  /// 日历时间轴视图：默认关闭；开启后长按日历页的「今」进入/退出。
+  static bool calendarTimelineEnabled = false;
+
   /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天、1 周、1 个月。
   static const List<int> defaultReminderPresetMinutes = <int>[
     0,
@@ -164,6 +167,11 @@ class AppPrefs {
   static Future<void> setQuickButtonPeekEnabled(bool value) async {
     quickButtonPeekEnabled = value;
     await _save('quick_button_peek', value);
+  }
+
+  static Future<void> setCalendarTimelineEnabled(bool value) async {
+    calendarTimelineEnabled = value;
+    await _save('calendar_timeline_enabled', value);
   }
 
   static List<int> normalizeReminderPresets(Iterable<int> values) {

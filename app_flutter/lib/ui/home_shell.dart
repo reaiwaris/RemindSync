@@ -2089,7 +2089,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 size: _todayButtonSize,
                 radius: _todayButtonRadius,
-                onTap: () => _calendarKey.currentState?.goToToday()),
+                onTap: () => _calendarKey.currentState?.goToToday(),
+                onLongPress: () => _calendarKey.currentState?.toggleTimeline()),
           ),
         // 「买许可证」的悬浮按钮：浮在**今日页**底部栏那颗加号的上方。
         //
@@ -2214,7 +2215,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 size: _todayButtonSize,
                 radius: _todayButtonRadius,
-                onTap: () => _calendarKey.currentState?.goToToday()),
+                onTap: () => _calendarKey.currentState?.goToToday(),
+                onLongPress: () => _calendarKey.currentState?.toggleTimeline()),
           ),
         // 「买许可证」的悬浮按钮：浮在**今日页**右栏的右下角。
         //

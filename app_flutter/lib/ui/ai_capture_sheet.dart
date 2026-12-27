@@ -14,6 +14,7 @@ import '../data/speech_bridge.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
+import 'background.dart';
 import 'haptics.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
@@ -341,7 +342,6 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     }
   }
 
-
   /// 语音那一段始终占据输入框里的同一段位置，后来的结果把它**换掉**；
   /// 用户自己敲的字在前面或后面，原样留着。
   void _syncText() {
@@ -351,7 +351,9 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     if (_voiceStart < 0) {
       // 第一段语音：插在光标处。
       final selection = _text.selection;
-      final at = (selection.isValid && selection.start >= 0 && selection.start <= text.length)
+      final at = (selection.isValid &&
+              selection.start >= 0 &&
+              selection.start <= text.length)
           ? selection.start
           : text.length;
       _voiceStart = at;
@@ -390,7 +392,8 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
   void _adjustVoiceRange(String oldText, String newText) {
     if (_voiceStart < 0) return;
     var p = 0;
-    final maxP = oldText.length < newText.length ? oldText.length : newText.length;
+    final maxP =
+        oldText.length < newText.length ? oldText.length : newText.length;
     while (p < maxP && oldText.codeUnitAt(p) == newText.codeUnitAt(p)) {
       p++;
     }
@@ -766,10 +769,11 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
     final showVoice = PlatformCaps.supportsSpeechRecognition || _canTranscribe;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
     final configured = AiConfig.current.isConfigured;
-    return Material(
-      color: AppColors.page,
-      borderRadius: AppRadius.sheet,
-      clipBehavior: Clip.antiAlias,
+    return GlassSurface(
+      radius: AppRadius.sheetRadius,
+      color: AppColors.sheetCard,
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -853,11 +857,9 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                   // 浏览器里 image_picker 只支持相册选图；相机和任意文件选择
                   // 都走原生通道，Web 上不画这两个入口。
                   if (PlatformCaps.supportsCamera)
-                    _menuItem(
-                        'camera', Icons.photo_camera_rounded, tr('拍照识别')),
+                    _menuItem('camera', Icons.photo_camera_rounded, tr('拍照识别')),
                   if (PlatformCaps.supportsFilePicker)
-                    _menuItem(
-                        'file', Icons.attach_file_rounded, tr('文件识别')),
+                    _menuItem('file', Icons.attach_file_rounded, tr('文件识别')),
                   _menuItem('link', Icons.link_rounded, tr('复制链接')),
                 ],
               ),
@@ -1058,7 +1060,6 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
       ),
     );
   }
-
 
   Widget _attachmentChips() {
     return Wrap(

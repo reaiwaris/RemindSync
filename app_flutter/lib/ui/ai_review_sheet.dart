@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/ai_client.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import 'background.dart';
 import 'haptics.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
@@ -165,10 +166,11 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
     final maxHeight = screenHeight - safeTop;
     // 下限：屏幕的一半。内容少时不至于缩成一条。
     final minHeight = screenHeight * 0.5;
-    return Material(
-      color: AppColors.page,
-      borderRadius: AppRadius.sheet,
-      clipBehavior: Clip.antiAlias,
+    return GlassSurface(
+      radius: AppRadius.sheetRadius,
+      color: AppColors.sheetCard,
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
@@ -337,9 +339,8 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                                 ? Icons.check_circle_rounded
                                 : Icons.radio_button_unchecked_rounded,
                             size: 20,
-                            color: checked
-                                ? AppColors.ink
-                                : AppColors.inkTertiary,
+                            color:
+                                checked ? AppColors.ink : AppColors.inkTertiary,
                           ),
                         ),
                         const SizedBox(width: 11),
