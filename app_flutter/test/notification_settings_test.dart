@@ -115,15 +115,16 @@ void main() {
     expect(find.byType(Switch), findsNothing);
   });
 
-  testWidgets('默认提醒和提醒种类可以修改并持久化', (tester) async {
+  testWidgets('默认提醒和提醒种类可以修改、删除并持久化', (tester) async {
     usePhoneViewport(tester);
     SharedPreferences.setMockInitialValues(<String, Object>{
       'default_reminder_minutes': '5',
-      'reminder_presets': '[0,5,10,30,60,1440]',
+      'reminder_presets': '[0,5,10,30,60,1440,45]',
     });
     AppPrefs.defaultReminderMinutes = 5;
     AppPrefs.reminderPresets = [
       ...AppPrefs.defaultReminderPresetMinutes,
+      45,
     ];
     addTearDown(() {
       AppPrefs.defaultReminderMinutes = 5;
@@ -136,33 +137,31 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    final defaultDropdown = tester.widget<DropdownButton<int>>(
-      find.byKey(const ValueKey('default_reminder_dropdown')),
-    );
-    expect(defaultDropdown.value, 5);
-
-    await tester
-        .ensureVisible(find.byKey(const ValueKey('reminder_preset_amount')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byKey(const ValueKey('reminder_preset_amount')), '45');
-    await tester.tap(find.byKey(const ValueKey('reminder_preset_add')));
-    await tester.pumpAndSettle();
-    expect(AppPrefs.reminderPresets, contains(45));
-    expect(find.text('45 分钟前'), findsOneWidget);
-    var prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('reminder_presets'), contains('45'));
-
+    // 默认提醒打开自绘选择面板，而不是系统 Dropdown。
     await tester
         .ensureVisible(find.byKey(const ValueKey('default_reminder_dropdown')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('default_reminder_dropdown')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('10 分钟前').last);
+    await tester.tap(find.byKey(const ValueKey('reminder_choice_10')));
     await tester.pumpAndSettle();
     expect(AppPrefs.defaultReminderMinutes, 10);
-    prefs = await SharedPreferences.getInstance();
+    var prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('default_reminder_minutes'), '10');
+
+    // 提醒种类也是弹窗；自定义的 45 分钟可以删除。
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('reminder_presets_open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reminder_presets_open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reminder_preset_delete_45')),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('reminder_preset_delete_45')));
+    await tester.pumpAndSettle();
+    expect(AppPrefs.reminderPresets, isNot(contains(45)));
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('reminder_presets'), isNot(contains('45')));
   });
 
   testWidgets('普通通知行点一下去系统通知设置', (tester) async {

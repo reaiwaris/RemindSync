@@ -1291,6 +1291,10 @@ const Map<String, String> ja = {
   '日历文件里没有可导入的事件': 'カレンダー ファイルに読み込めるイベントがありません',
   '{n} 周前': '{n} 週間前',
   '{n} 个月前': '{n} か月前',
+  '选择单位': '単位を選択',
+  '{n} 种': '{n} 種類',
+  '在提醒弹窗里可以添加；这里点开查看并删除自定义项。': 'リマインダーのポップアップで追加できます。ここでは追加した項目の確認と削除ができます。',
+  '在提醒弹窗里添加的项可以在这里删除；默认项保留。': 'リマインダーのポップアップで追加した項目はここで削除できます。既定の項目は残ります。',
 };
 
 /// Español
@@ -2667,6 +2671,12 @@ const Map<String, String> es = {
   '日历文件里没有可导入的事件': 'El archivo de calendario no tiene eventos que importar',
   '{n} 周前': 'Hace {n} semanas',
   '{n} 个月前': 'Hace {n} meses',
+  '选择单位': 'Elegir unidad',
+  '{n} 种': '{n} tipos',
+  '在提醒弹窗里可以添加；这里点开查看并删除自定义项。':
+      'Se añaden en la ventana de recordatorios; ábrela aquí para ver y borrar los personalizados.',
+  '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
+      'Los tipos añadidos en la ventana de recordatorios se pueden borrar aquí; los predeterminados se mantienen.',
 };
 
 /// Français
@@ -4066,6 +4076,12 @@ const Map<String, String> fr = {
       'Le fichier de calendrier ne contient aucun événement à importer',
   '{n} 周前': 'Il y a {n} semaines',
   '{n} 个月前': 'Il y a {n} mois',
+  '选择单位': 'Choisir l’unité',
+  '{n} 种': '{n} types',
+  '在提醒弹窗里可以添加；这里点开查看并删除自定义项。':
+      'Ajoutez-les dans la fenêtre de rappel ; ouvrez ici pour voir et supprimer les types personnalisés.',
+  '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
+      'Les types ajoutés dans la fenêtre de rappel peuvent être supprimés ici ; les valeurs par défaut restent.',
 };
 
 /// Deutsch
@@ -5454,6 +5470,12 @@ const Map<String, String> de = {
   '日历文件里没有可导入的事件': 'Die Kalenderdatei enthält keine importierbaren Ereignisse',
   '{n} 周前': 'Vor {n} Wochen',
   '{n} 个月前': 'Vor {n} Monaten',
+  '选择单位': 'Einheit wählen',
+  '{n} 种': '{n} Arten',
+  '在提醒弹窗里可以添加；这里点开查看并删除自定义项。':
+      'Sie werden im Erinnerungsfenster hinzugefügt; hier öffnen, um eigene Arten anzusehen und zu löschen.',
+  '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
+      'Im Erinnerungsfenster hinzugefügte Arten können hier gelöscht werden; die Standardwerte bleiben.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

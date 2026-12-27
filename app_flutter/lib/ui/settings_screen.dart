@@ -448,8 +448,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// 新任务默认提前量和设置里可勾选的提醒种类。
   late int _defaultReminderMinutes = AppPrefs.defaultReminderMinutes;
   late List<int> _reminderPresets = List<int>.of(AppPrefs.reminderPresets);
-  final TextEditingController _customReminderAmount = TextEditingController();
-  int _customReminderUnit = 1;
 
   /// 保存后的回执，用来在按钮下方显示一行小字。
   String? _savedLabel;
@@ -622,7 +620,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     _aiVisionModel.dispose();
     _masterPassphrase.dispose();
     _masterPassphraseAgain.dispose();
-    _customReminderAmount.dispose();
     super.dispose();
   }
 
@@ -2150,7 +2147,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         const SizedBox(height: 10),
         _buildDefaultReminderRow(),
         const SizedBox(height: 14),
-        _buildReminderPresetsEditor(),
+        _buildReminderPresetsRow(),
         const SizedBox(height: 6),
         _VibrationPatternRow(
           pattern: _vibration,
@@ -2166,7 +2163,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildDefaultReminderRow() {
-    final choices = _presetChoices;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -2195,40 +2191,49 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
         ),
         const SizedBox(width: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: AppColors.settingsSurfaceRaised,
-            borderRadius: AppRadius.control,
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              key: const ValueKey('default_reminder_dropdown'),
-              value: _defaultReminderMinutes,
-              isDense: true,
-              icon: Icon(
-                Icons.expand_more_rounded,
-                size: SettingsMetrics.trailingIconSize,
-                color: AppColors.inkTertiary,
-              ),
-              style: TextStyle(fontSize: 13.5, color: AppColors.ink),
-              items: [
-                for (final minutes in choices)
-                  DropdownMenuItem<int>(
-                    value: minutes,
-                    child: Text(reminderOffsetLabel(minutes)),
-                  ),
+        GestureDetector(
+          key: const ValueKey('default_reminder_dropdown'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(_pickDefaultReminder()),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: AppColors.settingsSurfaceRaised,
+              borderRadius: AppRadius.control,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  reminderOffsetLabel(_defaultReminderMinutes),
+                  style: TextStyle(fontSize: 13.5, color: AppColors.ink),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: SettingsMetrics.trailingIconSize,
+                  color: AppColors.inkTertiary,
+                ),
               ],
-              onChanged: (value) {
-                if (value == null) return;
-                Haptics.select();
-                unawaited(_setDefaultReminder(value));
-              },
             ),
           ),
         ),
       ],
     );
+  }
+
+  Future<void> _pickDefaultReminder() async {
+    Haptics.select();
+    final picked = await showSpringSheet<int>(
+      context,
+      builder: (_) => _ReminderOffsetSheet(
+        title: tr('默认提醒'),
+        choices: _presetChoices,
+        selected: _defaultReminderMinutes,
+      ),
+    );
+    if (picked == null) return;
+    await _setDefaultReminder(picked);
   }
 
   Future<void> _setDefaultReminder(int minutes) async {
@@ -2246,217 +2251,63 @@ class _SettingsScreenState extends State<SettingsScreen>
     });
   }
 
-  Widget _buildReminderPresetsEditor() {
-    final units = <int, String>{
-      1: tr('分钟'),
-      60: tr('小时'),
-      1440: tr('天'),
-      10080: tr('周'),
-      43200: tr('月'),
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          tr('提醒种类'),
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.ink,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          tr('勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。'),
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.4,
-            color: AppColors.inkTertiary,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final minutes in _reminderPresets)
-              _reminderPresetChip(minutes),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('reminder_preset_amount'),
-                controller: _customReminderAmount,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                style: TextStyle(fontSize: 14, color: AppColors.ink),
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  hintText: tr('数量'),
-                  hintStyle: TextStyle(color: AppColors.inkTertiary),
-                  border: OutlineInputBorder(
-                    borderRadius: AppRadius.control,
-                    borderSide: BorderSide(color: AppColors.surfaceBorder),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: AppRadius.control,
-                    borderSide: BorderSide(color: AppColors.surfaceBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: AppRadius.control,
-                    borderSide: BorderSide(color: AppColors.ink),
+  Widget _buildReminderPresetsRow() {
+    return GestureDetector(
+      key: const ValueKey('reminder_presets_open'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _openReminderPresets,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('提醒种类'),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
                   ),
                 ),
-                onSubmitted: (_) => unawaited(_addReminderPreset()),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: AppColors.settingsSurfaceRaised,
-                borderRadius: AppRadius.control,
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  key: const ValueKey('reminder_preset_unit'),
-                  value: _customReminderUnit,
-                  isDense: true,
-                  icon: Icon(
-                    Icons.expand_more_rounded,
-                    size: SettingsMetrics.trailingIconSize,
+                const SizedBox(height: 2),
+                Text(
+                  tr('在提醒弹窗里可以添加；这里点开查看并删除自定义项。'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
                     color: AppColors.inkTertiary,
                   ),
-                  style: TextStyle(fontSize: 13.5, color: AppColors.ink),
-                  items: [
-                    for (final entry in units.entries)
-                      DropdownMenuItem<int>(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    Haptics.select();
-                    setState(() => _customReminderUnit = value);
-                  },
                 ),
-              ),
+              ],
             ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              key: const ValueKey('reminder_preset_add'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_addReminderPreset()),
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.ink,
-                  borderRadius: AppRadius.control,
-                ),
-                child: Text(
-                  tr('添加'),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.onInk,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _reminderPresetChip(int minutes) {
-    final removable = !AppPrefs.defaultReminderPresetMinutes.contains(minutes);
-    return Container(
-      key: ValueKey('reminder_preset_$minutes'),
-      padding: EdgeInsets.fromLTRB(10, 6, removable ? 5 : 10, 6),
-      decoration: BoxDecoration(
-        color: AppColors.settingsSurfaceRaised,
-        borderRadius: AppRadius.control,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            reminderOffsetLabel(minutes),
-            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
           ),
-          if (removable) ...[
-            const SizedBox(width: 2),
-            GestureDetector(
-              key: ValueKey('reminder_preset_remove_$minutes'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_removeReminderPreset(minutes)),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 14,
-                  color: AppColors.inkTertiary,
-                ),
-              ),
-            ),
-          ],
+          const SizedBox(width: 8),
+          Text(
+            tr('{n} 种', args: {'n': '${_reminderPresets.length}'}),
+            style: TextStyle(fontSize: 13, color: AppColors.inkSecondary),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: SettingsMetrics.trailingIconSize,
+            color: AppColors.inkTertiary,
+          ),
         ],
       ),
     );
   }
 
-  Future<void> _addReminderPreset() async {
-    final amount = int.tryParse(_customReminderAmount.text.trim());
-    if (amount == null || amount <= 0) {
-      if (mounted) showToast(context, tr('请输入大于 0 的提醒时间'));
-      return;
-    }
-    final minutes = amount * _customReminderUnit;
-    if (minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
-      if (mounted) showToast(context, tr('提醒时间太长了'));
-      return;
-    }
-    if (_reminderPresets.contains(minutes)) {
-      if (mounted) showToast(context, tr('这个提醒已经有了'));
-      return;
-    }
-    final next = <int>{..._reminderPresets, minutes}.toList()..sort();
+  Future<void> _openReminderPresets() async {
     Haptics.select();
-    await AppPrefs.setReminderPresets(next);
+    await showSpringSheet<void>(
+      context,
+      builder: (_) => const _ReminderPresetManagerSheet(),
+    );
     if (!mounted) return;
     setState(() {
-      _reminderPresets = next;
-      _customReminderAmount.clear();
-    });
-  }
-
-  Future<void> _removeReminderPreset(int minutes) async {
-    if (AppPrefs.defaultReminderPresetMinutes.contains(minutes)) return;
-    Haptics.select();
-    final next = _reminderPresets.where((value) => value != minutes).toList();
-    final fallback = next.contains(5) ? 5 : (next.isNotEmpty ? next.first : 5);
-    if (_defaultReminderMinutes == minutes) {
-      await AppPrefs.setDefaultReminderMinutes(fallback);
-    }
-    await AppPrefs.setReminderPresets(next);
-    if (!mounted) return;
-    setState(() {
-      _reminderPresets = next.isEmpty
-          ? List<int>.of(AppPrefs.defaultReminderPresetMinutes)
-          : next;
-      if (_defaultReminderMinutes == minutes)
-        _defaultReminderMinutes = fallback;
+      _reminderPresets = List<int>.of(AppPrefs.reminderPresets);
+      _defaultReminderMinutes = AppPrefs.defaultReminderMinutes;
     });
   }
 
@@ -4871,6 +4722,264 @@ class _VibrationPatternRow extends StatelessWidget {
               color: AppColors.inkTertiary,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 通用选择面板：提醒提前量 / 默认提醒共用的自绘样式。
+class _ReminderOffsetSheet extends StatelessWidget {
+  const _ReminderOffsetSheet({
+    required this.title,
+    required this.choices,
+    required this.selected,
+  });
+
+  final String title;
+  final List<int> choices;
+  final int selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: AppColors.sheetCard,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheetRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.divider,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final minutes in choices)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: GestureDetector(
+                              key: ValueKey('reminder_choice_$minutes'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => Navigator.of(context).pop(minutes),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: minutes == selected
+                                      ? AppColors.settingsSurfaceRaised
+                                      : Colors.transparent,
+                                  borderRadius: AppRadius.control,
+                                  border: Border.all(
+                                    color: minutes == selected
+                                        ? AppColors.ink
+                                        : AppColors.surfaceBorder,
+                                    width: minutes == selected ? 1.4 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        reminderOffsetLabel(minutes),
+                                        style: TextStyle(
+                                            fontSize: 15, color: AppColors.ink),
+                                      ),
+                                    ),
+                                    if (minutes == selected)
+                                      Icon(Icons.check_rounded,
+                                          size: 18, color: AppColors.ink),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置里的「提醒种类」管理：自定义项可以删除。
+class _ReminderPresetManagerSheet extends StatefulWidget {
+  const _ReminderPresetManagerSheet();
+
+  @override
+  State<_ReminderPresetManagerSheet> createState() =>
+      _ReminderPresetManagerSheetState();
+}
+
+class _ReminderPresetManagerSheetState
+    extends State<_ReminderPresetManagerSheet> {
+  late List<int> _presets = List<int>.of(AppPrefs.reminderPresets);
+
+  Future<void> _remove(int minutes) async {
+    if (AppPrefs.defaultReminderPresetMinutes.contains(minutes)) return;
+    Haptics.select();
+    final next = _presets.where((value) => value != minutes).toList();
+    final fallback = next.contains(5) ? 5 : (next.isNotEmpty ? next.first : 5);
+    if (AppPrefs.defaultReminderMinutes == minutes) {
+      await AppPrefs.setDefaultReminderMinutes(fallback);
+    }
+    await AppPrefs.setReminderPresets(next);
+    if (!mounted) return;
+    setState(() => _presets = List<int>.of(AppPrefs.reminderPresets));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: AppColors.sheetCard,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheetRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.divider,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('提醒种类'),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr('在提醒弹窗里添加的项可以在这里删除；默认项保留。'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.inkTertiary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final minutes in _presets)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                              decoration: BoxDecoration(
+                                color: AppColors.settingsSurfaceRaised,
+                                borderRadius: AppRadius.control,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      reminderOffsetLabel(minutes),
+                                      style: TextStyle(
+                                          fontSize: 15, color: AppColors.ink),
+                                    ),
+                                  ),
+                                  if (AppPrefs.defaultReminderPresetMinutes
+                                      .contains(minutes))
+                                    Text(
+                                      tr('默认'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.inkTertiary,
+                                      ),
+                                    )
+                                  else
+                                    GestureDetector(
+                                      key: ValueKey(
+                                          'reminder_preset_delete_$minutes'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _remove(minutes),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: AppColors.inkTertiary,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -697,5 +697,10 @@ final Map<String, String> settingsEn = {
   '不是有效的 .ics 日历文件': 'This is not a valid .ics calendar file',
   '日历文件里没有可导入的事件': 'The calendar file has no events to import',
   '{n} 周前': '{n} weeks before',
-  '{n} 个月前': '{n} months before',
+  '{n} 个月前': '{n} months before', '选择单位': 'Choose unit',
+  '{n} 种': '{n} types',
+  '在提醒弹窗里可以添加；这里点开查看并删除自定义项。':
+      'Add them in the reminder popup; open here to view and delete custom types.',
+  '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
+      'Types added in the reminder popup can be deleted here; defaults stay.',
 };
