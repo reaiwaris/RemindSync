@@ -17,9 +17,16 @@ import 'theme.dart';
 /// 上层、拖到边缘常驻、便签提前伸出。以前放在「桌面小组件」页，用户找提醒
 /// 设置时会绕路，现在跟通知放在一起。
 class QuickButtonSettingsPanel extends StatefulWidget {
-  const QuickButtonSettingsPanel({super.key, required this.tasks});
+  const QuickButtonSettingsPanel({
+    super.key,
+    required this.tasks,
+    this.showDivider = true,
+  });
 
   final List<TaskItem> tasks;
+
+  /// 作为独立卡片嵌入时不要再画一条顶部分隔线。
+  final bool showDivider;
 
   @override
   State<QuickButtonSettingsPanel> createState() =>
@@ -110,11 +117,12 @@ class _QuickButtonSettingsPanelState extends State<QuickButtonSettingsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: AppColors.divider,
-        ),
+        if (widget.showDivider)
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: AppColors.divider,
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(

@@ -16,6 +16,28 @@ class FileBridge {
   /// 弹系统选择器，等用户选完。
   ///
   /// 返回 null 表示用户取消了、或者这台设备上打不开选择器。
+  /// 让用户挑一个位置并写出一个文本文件（`.ics` 导出走这里）。
+  ///
+  /// 使用系统的 `ACTION_CREATE_DOCUMENT`，不需要存储权限；用户取消返回 false。
+  static Future<bool> saveText({
+    required String name,
+    required String mime,
+    required String text,
+  }) async {
+    if (kIsWeb) return false;
+    try {
+      final saved = await channel.invokeMethod<bool>('save', <String, Object?>{
+        'name': name,
+        'mime': mime,
+        'text': text,
+      });
+      return saved ?? false;
+    } on Object catch (error) {
+      debugPrint('file save failed: $error');
+      return false;
+    }
+  }
+
   static Future<PickedFile?> pick() async {
     // Web 上没有这条原生桥；相关入口在界面里隐藏，这里再兜一道。
     if (kIsWeb) return null;
@@ -64,6 +86,8 @@ class PickedFile {
         lower.endsWith('.md') ||
         lower.endsWith('.csv') ||
         lower.endsWith('.json') ||
+        lower.endsWith('.ics') ||
+        lower.endsWith('.ical') ||
         lower.endsWith('.log');
   }
 

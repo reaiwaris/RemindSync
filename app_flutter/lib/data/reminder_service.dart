@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'app_settings_opener.dart';
 import 'license.dart';
+import 'preferences.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import '../l10n/app_locale.dart';
 import 'package:flutter/foundation.dart';
@@ -143,7 +144,7 @@ class ReminderService {
       return const <int>[];
     }
     if (task.reminderOffsets.isEmpty) {
-      return const <int>[defaultReminderLeadMinutes];
+      return <int>[AppPrefs.defaultReminderMinutes];
     }
     return task.reminderOffsets;
   }

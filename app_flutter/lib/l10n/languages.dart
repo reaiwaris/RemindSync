@@ -1256,6 +1256,41 @@ const Map<String, String> ja = {
   '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
       'オンにすると、タスクの期限 10 分前に付箋が自動で展開し、タスク名と時刻を表示して 90 秒後に戻ります。オフにすると展開しません。',
   '打开应用时自动隐藏，应用内直接查看。': 'アプリを開いている間は自動で非表示になります。アプリ内でそのまま確認できます。',
+  '更多功能': 'その他の機能',
+  '小组件、悬浮快捷按钮与模拟显示': 'ウィジェット、フローティングボタン、プレビュー',
+  '小组件、悬浮按钮与模拟显示': 'ウィジェット、フローティングボタン、プレビュー',
+  '普通通知、强提醒、默认提前量': '通常通知、強力なリマインダー、既定の事前通知',
+  '普通通知': '通常の通知',
+  '强提醒通知': '強力なリマインダー通知',
+  '默认提醒': '既定のリマインダー',
+  '新任务默认提前多久提醒；预装为 5 分钟，可以随时调整。': '新規タスクの既定の事前通知です。初期値は 5 分で、いつでも変更できます。',
+  '提醒种类': 'リマインダーの種類',
+  '勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。': 'リマインダー選択時に表示される事前時間です。「追加」で独自の時間を増やせます。',
+  '数量': '個数',
+  '分钟': '分',
+  '小时': '時間',
+  '天': '日',
+  '周': '週',
+  '月': 'か月',
+  '请输入大于 0 的提醒时间': '0 より大きいリマインダー時間を入力してください',
+  '提醒时间太长了': 'リマインダー時間が長すぎます',
+  '这个提醒已经有了': 'そのリマインダーは既にあります',
+  '已导出日历文件': 'カレンダー ファイルを書き出しました',
+  '无法保存文件，已复制日历内容': 'ファイルを保存できないため、カレンダー内容をコピーしました',
+  '请选择 .ics 日历文件': '.ics カレンダー ファイルを選択してください',
+  '已导入 {count} 条日历事件': 'カレンダー イベントを {count} 件読み込みました',
+  '导出 .ics': '.ics を書き出す',
+  '导入 .ics': '.ics を読み込む',
+  '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
+      'Feishu、DingTalk、iCloud、Google カレンダーなど、標準的な .ics カレンダーに対応します。',
+  'RemindSync 完整备份（JSON）': 'RemindSync の完全バックアップ（JSON）',
+  'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
+      'JSON は RemindSync の完全バックアップ用です。カレンダー イベントには上の .ics を使用してください。',
+  '日历文件是空的': 'カレンダー ファイルが空です',
+  '不是有效的 .ics 日历文件': '有効な .ics カレンダー ファイルではありません',
+  '日历文件里没有可导入的事件': 'カレンダー ファイルに読み込めるイベントがありません',
+  '{n} 周前': '{n} 週間前',
+  '{n} 个月前': '{n} か月前',
 };
 
 /// Español
@@ -2593,6 +2628,45 @@ const Map<String, String> es = {
       'Cuando está activado, la nota se expande 10 minutos antes de que venza una tarea, muestra el título y la hora, y se retrae a los 90 segundos. Desactivado, no se expande.',
   '打开应用时自动隐藏，应用内直接查看。':
       'Se oculta automáticamente mientras RemindSync está abierto; puedes verlo todo dentro de la app.',
+  '更多功能': 'Más funciones',
+  '小组件、悬浮快捷按钮与模拟显示': 'Widgets, botón flotante y previsualizaciones',
+  '小组件、悬浮按钮与模拟显示': 'Widgets, botón flotante y previsualizaciones',
+  '普通通知、强提醒、默认提前量':
+      'Notificaciones normales, recordatorios intensos y antelación predeterminada',
+  '普通通知': 'Notificaciones normales',
+  '强提醒通知': 'Notificaciones de recordatorio intenso',
+  '默认提醒': 'Recordatorio predeterminado',
+  '新任务默认提前多久提醒；预装为 5 分钟，可以随时调整。':
+      'Antelación predeterminada de las tareas nuevas; viene con 5 minutos y se puede cambiar en cualquier momento.',
+  '提醒种类': 'Tipos de recordatorio',
+  '勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。':
+      'Estas antelaciones aparecen al elegir un recordatorio; pulsa Añadir para crear tiempos personalizados.',
+  '数量': 'Cantidad',
+  '分钟': 'Minutos',
+  '小时': 'Horas',
+  '天': 'Días',
+  '周': 'Semanas',
+  '月': 'Meses',
+  '请输入大于 0 的提醒时间': 'Introduce un tiempo de recordatorio mayor que 0',
+  '提醒时间太长了': 'El tiempo de recordatorio es demasiado largo',
+  '这个提醒已经有了': 'Ese recordatorio ya existe',
+  '已导出日历文件': 'Archivo de calendario exportado',
+  '无法保存文件，已复制日历内容':
+      'No se pudo guardar el archivo; se copió el contenido del calendario',
+  '请选择 .ics 日历文件': 'Elige un archivo de calendario .ics',
+  '已导入 {count} 条日历事件': 'Se importaron {count} eventos de calendario',
+  '导出 .ics': 'Exportar .ics',
+  '导入 .ics': 'Importar .ics',
+  '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
+      'Compatible con calendarios .ics estándar como Feishu, DingTalk, iCloud y Google Calendar.',
+  'RemindSync 完整备份（JSON）': 'Copia completa de RemindSync (JSON)',
+  'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
+      'JSON solo sirve para la copia completa de RemindSync; para eventos de calendario usa los botones .ics de arriba.',
+  '日历文件是空的': 'El archivo de calendario está vacío',
+  '不是有效的 .ics 日历文件': 'No es un archivo de calendario .ics válido',
+  '日历文件里没有可导入的事件': 'El archivo de calendario no tiene eventos que importar',
+  '{n} 周前': 'Hace {n} semanas',
+  '{n} 个月前': 'Hace {n} meses',
 };
 
 /// Français
@@ -3953,6 +4027,45 @@ const Map<String, String> fr = {
       'Activé, la note s’étend 10 minutes avant l’échéance d’une tâche, affiche son titre et son heure, puis se replie après 90 secondes. Désactivé, elle ne s’étend plus.',
   '打开应用时自动隐藏，应用内直接查看。':
       'Masqué automatiquement lorsque RemindSync est ouvert ; tout est visible dans l’application.',
+  '更多功能': 'Plus de fonctions',
+  '小组件、悬浮快捷按钮与模拟显示': 'Widgets, bouton flottant et aperçus',
+  '小组件、悬浮按钮与模拟显示': 'Widgets, bouton flottant et aperçus',
+  '普通通知、强提醒、默认提前量': 'Notifications normales, rappels forts et délai par défaut',
+  '普通通知': 'Notifications normales',
+  '强提醒通知': 'Notifications de rappel fort',
+  '默认提醒': 'Rappel par défaut',
+  '新任务默认提前多久提醒；预装为 5 分钟，可以随时调整。':
+      'Délai de rappel par défaut des nouvelles tâches ; réglé sur 5 minutes et modifiable à tout moment.',
+  '提醒种类': 'Types de rappel',
+  '勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。':
+      'Ces délais apparaissent lors du choix d’un rappel ; appuyez sur Ajouter pour créer des durées personnalisées.',
+  '数量': 'Quantité',
+  '分钟': 'Minutes',
+  '小时': 'Heures',
+  '天': 'Jours',
+  '周': 'Semaines',
+  '月': 'Mois',
+  '请输入大于 0 的提醒时间': 'Saisissez un délai de rappel supérieur à 0',
+  '提醒时间太长了': 'Ce délai de rappel est trop long',
+  '这个提醒已经有了': 'Ce rappel existe déjà',
+  '已导出日历文件': 'Fichier de calendrier exporté',
+  '无法保存文件，已复制日历内容':
+      'Impossible d’enregistrer le fichier ; le contenu du calendrier a été copié',
+  '请选择 .ics 日历文件': 'Choisissez un fichier de calendrier .ics',
+  '已导入 {count} 条日历事件': '{count} événements de calendrier importés',
+  '导出 .ics': 'Exporter .ics',
+  '导入 .ics': 'Importer .ics',
+  '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
+      'Compatible avec les calendriers .ics standard comme Feishu, DingTalk, iCloud et Google Calendar.',
+  'RemindSync 完整备份（JSON）': 'Sauvegarde complète RemindSync (JSON)',
+  'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
+      'JSON sert uniquement à la sauvegarde complète de RemindSync ; pour les événements de calendrier, utilisez les boutons .ics ci-dessus.',
+  '日历文件是空的': 'Le fichier de calendrier est vide',
+  '不是有效的 .ics 日历文件': 'Ce n’est pas un fichier de calendrier .ics valide',
+  '日历文件里没有可导入的事件':
+      'Le fichier de calendrier ne contient aucun événement à importer',
+  '{n} 周前': 'Il y a {n} semaines',
+  '{n} 个月前': 'Il y a {n} mois',
 };
 
 /// Deutsch
@@ -5302,6 +5415,45 @@ const Map<String, String> de = {
       'Wenn aktiviert, klappt die Notiz 10 Minuten vor Fälligkeit einer Aufgabe aus, zeigt Titel und Uhrzeit und zieht sich nach 90 Sekunden zurück. Ausgeschaltet klappt sie nicht aus.',
   '打开应用时自动隐藏，应用内直接查看。':
       'Wird automatisch ausgeblendet, solange RemindSync geöffnet ist; alles ist in der App sichtbar.',
+  '更多功能': 'Weitere Funktionen',
+  '小组件、悬浮快捷按钮与模拟显示': 'Widgets, schwebende Schnelltaste und Vorschauen',
+  '小组件、悬浮按钮与模拟显示': 'Widgets, schwebende Schnelltaste und Vorschauen',
+  '普通通知、强提醒、默认提前量':
+      'Normale Benachrichtigungen, starke Erinnerungen, Standardvorlauf',
+  '普通通知': 'Normale Benachrichtigungen',
+  '强提醒通知': 'Starke Erinnerungsbenachrichtigungen',
+  '默认提醒': 'Standarderinnerung',
+  '新任务默认提前多久提醒；预装为 5 分钟，可以随时调整。':
+      'Standardvorlauf für neue Aufgaben; voreingestellt auf 5 Minuten und jederzeit änderbar.',
+  '提醒种类': 'Erinnerungsarten',
+  '勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。':
+      'Diese Vorlaufzeiten stehen bei der Erinnerungsauswahl zur Verfügung; mit Hinzufügen lassen sich eigene Zeiten anlegen.',
+  '数量': 'Menge',
+  '分钟': 'Minuten',
+  '小时': 'Stunden',
+  '天': 'Tage',
+  '周': 'Wochen',
+  '月': 'Monate',
+  '请输入大于 0 的提醒时间': 'Gib eine Erinnerungszeit größer als 0 ein',
+  '提醒时间太长了': 'Die Erinnerungszeit ist zu lang',
+  '这个提醒已经有了': 'Diese Erinnerung gibt es bereits',
+  '已导出日历文件': 'Kalenderdatei exportiert',
+  '无法保存文件，已复制日历内容':
+      'Datei konnte nicht gespeichert werden; Kalenderinhalt wurde kopiert',
+  '请选择 .ics 日历文件': 'Wähle eine .ics-Kalenderdatei',
+  '已导入 {count} 条日历事件': '{count} Kalenderereignisse importiert',
+  '导出 .ics': '.ics exportieren',
+  '导入 .ics': '.ics importieren',
+  '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
+      'Unterstützt Standard-.ics-Kalender wie Feishu, DingTalk, iCloud und Google Kalender.',
+  'RemindSync 完整备份（JSON）': 'RemindSync-Vollbackup (JSON)',
+  'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
+      'JSON dient nur dem vollständigen RemindSync-Backup; für Kalenderereignisse nutze die .ics-Schaltflächen oben.',
+  '日历文件是空的': 'Die Kalenderdatei ist leer',
+  '不是有效的 .ics 日历文件': 'Das ist keine gültige .ics-Kalenderdatei',
+  '日历文件里没有可导入的事件': 'Die Kalenderdatei enthält keine importierbaren Ereignisse',
+  '{n} 周前': 'Vor {n} Wochen',
+  '{n} 个月前': 'Vor {n} Monaten',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

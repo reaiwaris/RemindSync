@@ -15,6 +15,7 @@ import '../model/task.dart';
 import 'adaptive.dart';
 import 'appearance_screen.dart';
 import 'haptics.dart';
+import 'quick_button_settings.dart';
 import 'theme.dart';
 import 'widget_preview.dart';
 
@@ -320,9 +321,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text(tr('桌面小组件'), style: AppText.pageTitle),
+        Text(tr('更多功能'), style: AppText.pageTitle),
         const SizedBox(height: 3),
-        Text(tr('调好背景、圆角和小组件尺寸，预览会立刻更新'), style: AppText.pageSubtitle),
+        Text(tr('小组件、悬浮快捷按钮与模拟显示'), style: AppText.pageSubtitle),
       ],
     );
   }
@@ -401,6 +402,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 children: [
                   _header(),
                   const SizedBox(height: 20),
+                  if (PlatformCaps.supportsQuickButton) ...[
+                    _card([
+                      QuickButtonSettingsPanel(
+                        tasks: widget.tasks,
+                        showDivider: false,
+                      ),
+                    ]),
+                    const SizedBox(height: 14),
+                  ],
                   _card([
                     _row(
                       title: tr('模拟显示'),

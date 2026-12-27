@@ -1,4 +1,5 @@
 import '../data/license.dart';
+import '../data/preferences.dart';
 import '../data/platform_caps.dart';
 import 'background.dart';
 import 'package:flutter/material.dart';
@@ -11,17 +12,35 @@ import 'smart_composer.dart';
 
 import 'theme.dart';
 
+/// 把分钟数变成人看的提醒文案。
+///
+/// 0 表示准点。设置里可以追加自定义种类（分钟 / 小时 / 天 / 周 / 月），
+/// 这里只负责把存下来的分钟数按最合适的单位显示出来。
+String reminderOffsetLabel(int minutes) {
+  if (minutes <= 0) return tr('准点');
+  if (minutes % 43200 == 0) {
+    return tr('{n} 个月前', args: {'n': '${minutes ~/ 43200}'});
+  }
+  if (minutes % 10080 == 0) {
+    return tr('{n} 周前', args: {'n': '${minutes ~/ 10080}'});
+  }
+  if (minutes % 1440 == 0) {
+    return tr('{n} 天前', args: {'n': '${minutes ~/ 1440}'});
+  }
+  if (minutes % 60 == 0) {
+    return tr('{n} 小时前', args: {'n': '${minutes ~/ 60}'});
+  }
+  return tr('{n} 分钟前', args: {'n': '$minutes'});
+}
+
 /// 可以直接勾选的提醒提前量（分钟）。
 ///
-/// 0 表示准点。提前量是分钟数，模型里存的就是这个数。
-final Map<int, String> kReminderOptions = {
-  0: tr('准点'),
-  5: tr('5 分钟前'),
-  10: tr('10 分钟前'),
-  30: tr('30 分钟前'),
-  60: tr('1 小时前'),
-  1440: tr('1 天前'),
-};
+/// 0 表示准点。提前量是分钟数，模型里存的就是这个数；列表来自设置里的
+/// 「提醒种类」，默认六个，用户追加后这里立刻跟着变。
+Map<int, String> get kReminderOptions => <int, String>{
+      for (final minutes in AppPrefs.reminderPresets)
+        minutes: reminderOffsetLabel(minutes),
+    };
 
 /// 提醒的多选面板。
 ///
@@ -300,8 +319,7 @@ String reminderLabel(Set<int> offsets, {bool strong = false}) {
   final base = offsets.isEmpty
       ? tr('不提醒')
       : offsets.length == 1
-          ? (kReminderOptions[offsets.first] ??
-              tr('{n} 分钟前', args: {'n': '${offsets.first}'}))
+          ? reminderOffsetLabel(offsets.first)
           : tr('{n} 个提醒', args: {'n': '${offsets.length}'});
   // 强提醒是加在提醒之上的，不是替代提醒：提醒的时间点照旧，只是到点
   // 的时候用全屏的方式喊醒你。

@@ -68,7 +68,8 @@ void main() {
       '主题',
       '语言',
       '外观',
-      '通知',
+      '提醒',
+      '更多功能',
       '权限',
       '备份与恢复',
       '许可证',
@@ -136,8 +137,8 @@ void main() {
       closeTo(16, 0.01),
     );
 
-    // 「通知」是展开行：**同一枚**箭头，展开时旋转 90° 朝下。尺寸与跳转行一致（18）。
-    final row = rowOf('通知');
+    // 「提醒」是展开行：**同一枚**箭头，展开时旋转 90° 朝下。尺寸与跳转行一致（18）。
+    final row = rowOf('提醒');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     final group =

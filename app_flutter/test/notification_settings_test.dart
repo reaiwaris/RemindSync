@@ -1,7 +1,6 @@
-/// 设置 → 通知：通知动作 + 和通知同属「不打开应用也能看到」的悬浮快捷按钮。
+/// 设置 → 提醒：普通通知 / 强提醒的实时状态与测试按钮、默认提前量、提醒种类。
 ///
-/// 用户提了两次「权限要集中到权限页」：允许通知、震动频率、测试通知仍在这里，
-/// 逐项系统权限不在这里。悬浮快捷按钮本身是一个开关，放在本卡片最下面。
+/// 悬浮快捷按钮已挪到「设置 → 更多功能」；本卡片只负责提醒本身。
 library;
 
 import 'package:flutter/material.dart';
@@ -52,7 +51,7 @@ void main() {
   }
 
   Future<void> openNotificationCard(WidgetTester tester) async {
-    await tester.tap(find.text('通知'));
+    await tester.tap(find.text('提醒').first);
     await tester.pumpAndSettle();
   }
 
@@ -71,83 +70,102 @@ void main() {
     expect(ReminderService.channels.first.id, ReminderService.channelId);
   });
 
-  testWidgets('通知卡片：允许通知、震动频率、测试通知、强提醒测试', (tester) async {
+  testWidgets('提醒卡片：状态、测试按钮、默认提醒与提醒种类', (tester) async {
     usePhoneViewport(tester);
-    await tester.pumpWidget(wrap(buildScreen()));
+    final opened = <String>[];
+    await tester.pumpWidget(wrap(buildScreen(
+      onTestNormal: () async {
+        opened.add('normal');
+        return null;
+      },
+      onTestStrong: () async {
+        opened.add('strong');
+        return null;
+      },
+    )));
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    expect(find.text('允许通知'), findsOneWidget);
-    // 震动节奏从「外观」挪到这里，做成一行下拉列表。
+    expect(find.text('普通通知'), findsOneWidget);
+    expect(find.text('强提醒通知'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reminder_test_normal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reminder_test_strong')), findsOneWidget);
+    expect(find.text('默认提醒'), findsOneWidget);
+    expect(find.text('提醒种类'), findsOneWidget);
     expect(find.text('强提醒震动频率'), findsOneWidget);
-    expect(find.text('测试通知'), findsOneWidget);
-    expect(find.text('强提醒测试'), findsOneWidget);
 
-    // 权限入口全部搬走：一个都不许留。
-    for (final gone in [
-      '允许精确闹钟',
-      '悬浮窗：不用打开应用也能加清单',
-      '允许全屏提醒',
-      '打开系统通知设置',
-      '测试普通通知',
-      '测试强提醒',
-      '从哪些地方识别',
-      '不用进应用',
-    ]) {
-      expect(find.text(gone), findsNothing, reason: '通知页里不该再有「$gone」');
-    }
-    // 也不该出现任何权限字样：只看这张卡片内部（页面别处还有「权限」入口卡片）。
+    await tester.tap(find.byKey(const ValueKey('reminder_test_normal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reminder_test_strong')));
+    await tester.pumpAndSettle();
+    expect(opened, ['normal', 'strong']);
+
+    // 权限字样仍不在这里；只看这张卡片内部（页面别处还有“权限”入口卡片）。
     final card = find
         .ancestor(
-          of: find.text('允许通知'),
+          of: find.text('普通通知'),
           matching: find.byType(Column),
         )
         .first;
     for (final word in ['权限', '精确闹钟', '全屏', '悬浮窗']) {
       expect(find.descendant(of: card, matching: find.textContaining(word)),
           findsNothing,
-          reason: '通知卡片里不该出现权限字样「$word」');
+          reason: '提醒卡片里不该出现权限字样「$word」');
     }
-    // 悬浮快捷按钮跟着通知放在这里；其余行仍是动作行，开关只来自它。
-    expect(find.text('悬浮快捷按钮'), findsOneWidget);
-    expect(
-        find.descendant(of: card, matching: find.byType(Switch)), findsWidgets);
+    expect(find.byType(Switch), findsNothing);
   });
 
-  testWidgets('悬浮快捷按钮：圆形图标、展开提醒开关会持久化', (tester) async {
+  testWidgets('默认提醒和提醒种类可以修改并持久化', (tester) async {
     usePhoneViewport(tester);
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'quick_button_enabled': '1',
-      'quick_button_peek': '1',
+      'default_reminder_minutes': '5',
+      'reminder_presets': '[0,5,10,30,60,1440]',
     });
-    AppPrefs.quickButtonEnabled = true;
-    AppPrefs.quickButtonPriorityColor = false;
-    AppPrefs.quickButtonPeekEnabled = true;
+    AppPrefs.defaultReminderMinutes = 5;
+    AppPrefs.reminderPresets = [
+      ...AppPrefs.defaultReminderPresetMinutes,
+    ];
     addTearDown(() {
-      AppPrefs.quickButtonEnabled = false;
-      AppPrefs.quickButtonPeekEnabled = true;
+      AppPrefs.defaultReminderMinutes = 5;
+      AppPrefs.reminderPresets = [
+        ...AppPrefs.defaultReminderPresetMinutes,
+      ];
     });
 
     await tester.pumpWidget(wrap(buildScreen()));
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    final icon = tester
-        .widget<Container>(find.byKey(const ValueKey('quick_button_icon')));
-    expect((icon.decoration as BoxDecoration).shape, BoxShape.circle);
-    expect(find.text('便签自动伸出提醒'), findsOneWidget);
+    final defaultDropdown = tester.widget<DropdownButton<int>>(
+      find.byKey(const ValueKey('default_reminder_dropdown')),
+    );
+    expect(defaultDropdown.value, 5);
 
     await tester
-        .ensureVisible(find.byKey(const ValueKey('quick_button_peek_switch')));
+        .ensureVisible(find.byKey(const ValueKey('reminder_preset_amount')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('quick_button_peek_switch')));
+    await tester.enterText(
+        find.byKey(const ValueKey('reminder_preset_amount')), '45');
+    await tester.tap(find.byKey(const ValueKey('reminder_preset_add')));
     await tester.pumpAndSettle();
-    expect(AppPrefs.quickButtonPeekEnabled, isFalse);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('quick_button_peek'), '0');
+    expect(AppPrefs.reminderPresets, contains(45));
+    expect(find.text('45 分钟前'), findsOneWidget);
+    var prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('reminder_presets'), contains('45'));
+
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('default_reminder_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('default_reminder_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10 分钟前').last);
+    await tester.pumpAndSettle();
+    expect(AppPrefs.defaultReminderMinutes, 10);
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('default_reminder_minutes'), '10');
   });
 
-  testWidgets('「允许通知」点一下去系统通知设置', (tester) async {
+  testWidgets('普通通知行点一下去系统通知设置', (tester) async {
     usePhoneViewport(tester);
     var opened = 0;
     await tester.pumpWidget(wrap(buildScreen(
@@ -157,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    await tester.tap(find.text('允许通知'));
+    await tester.tap(find.text('普通通知'));
     await tester.pumpAndSettle();
     expect(opened, 1);
   });
@@ -177,8 +195,8 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    expect(find.text('未允许'), findsOneWidget);
-    await tester.tap(find.text('允许通知'));
+    expect(find.text('未开启'), findsWidgets);
+    await tester.tap(find.text('普通通知'));
     await tester.pumpAndSettle();
     expect(requested, 1);
     expect(opened, 1);
@@ -195,6 +213,9 @@ void main() {
     // 当前选中的那一档显示在这一行上。
     expect(find.text('渐强'), findsOneWidget);
 
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('strong_vibration_frequency')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('strong_vibration_frequency')));
     await tester.pumpAndSettle();
     // 四档都能看到，并且有一句说明。
@@ -217,7 +238,7 @@ void main() {
     );
   });
 
-  testWidgets('强提醒测试：右侧的测试按钮调用 onTestStrong', (tester) async {
+  testWidgets('强提醒通知：右侧测试按钮调用 onTestStrong', (tester) async {
     usePhoneViewport(tester);
     var calls = 0;
     await tester.pumpWidget(wrap(buildScreen(
@@ -229,10 +250,10 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    await tester.tap(find.text('强提醒测试'));
+    await tester.tap(find.byKey(const ValueKey('reminder_test_strong')));
     await tester.pumpAndSettle();
 
-    expect(calls, 1, reason: '点「强提醒测试」要立刻弹出模拟强提醒页');
+    expect(calls, 1, reason: '点强提醒行的测试按钮要立刻弹出模拟强提醒页');
   });
 
   testWidgets('a failed test notification says so', (tester) async {
@@ -243,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    await tester.tap(find.text('测试通知'));
+    await tester.tap(find.byKey(const ValueKey('reminder_test_normal')));
     await tester.pumpAndSettle();
 
     // The reason is shown, not a vague "check the permission" line.
@@ -259,7 +280,7 @@ void main() {
     await tester.pumpAndSettle();
     await openNotificationCard(tester);
 
-    await tester.tap(find.text('测试通知'));
+    await tester.tap(find.byKey(const ValueKey('reminder_test_normal')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('通知已发送'), findsOneWidget);

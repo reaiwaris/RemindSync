@@ -29,6 +29,7 @@ object FileBridge {
     const val CHANNEL = "app.remindsync/file"
 
     private const val PICK_REQUEST_CODE = 8802
+    private const val SAVE_REQUEST_CODE = 8803
 
     /** 单个文件的上限。太大既慢又没意义（AI 看的是内容，不是体积）。 */
     private const val MAX_BYTES = 12 * 1024 * 1024
@@ -43,6 +44,8 @@ object FileBridge {
      * 等用户选完（或取消）才拿到结果。这是 Activity 结果的标准做法。
      */
     private var pending: MethodChannel.Result? = null
+    private var savePending: MethodChannel.Result? = null
+    private var saveText: String? = null
 
     fun attach(activity: Activity, messenger: BinaryMessenger) {
         this.activity = activity
@@ -55,11 +58,30 @@ object FileBridge {
         channel?.setMethodCallHandler(null)
         channel = null
         pending = null
+        savePending = null
+        saveText = null
         activity = null
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "save" -> {
+                if (savePending != null) {
+                    result.success(false)
+                    return
+                }
+                val current = activity
+                if (current == null) {
+                    result.success(false)
+                    return
+                }
+                val name = call.argument<String>("name") ?: "RemindSync.ics"
+                val mime = call.argument<String>("mime") ?: "text/calendar"
+                val text = call.argument<String>("text") ?: ""
+                savePending = result
+                saveText = text
+                launchSave(current, name, mime)
+            }
             "pick" -> {
                 // 已经在选中了就不开第二个选择器：后一次请求直接回「没选」。
                 if (pending != null) {
@@ -87,7 +109,14 @@ object FileBridge {
             type = "*/*"
             putExtra(
                 Intent.EXTRA_MIME_TYPES,
-                arrayOf("image/*", "text/*", "application/pdf"),
+                arrayOf(
+                    "image/*",
+                    "text/*",
+                    "text/calendar",
+                    "application/ics",
+                    "application/pdf",
+                    "application/octet-stream",
+                ),
             )
         }
         try {
@@ -99,8 +128,51 @@ object FileBridge {
         }
     }
 
+    /** 打开系统的「另存为」选择器。 */
+    private fun launchSave(current: Activity, name: String, mime: String) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        try {
+            current.startActivityForResult(intent, SAVE_REQUEST_CODE)
+        } catch (_: Exception) {
+            savePending?.success(false)
+            savePending = null
+            saveText = null
+        }
+    }
+
     /** 选择结果。由 `MainActivity.onActivityResult` 转过来。 */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == SAVE_REQUEST_CODE) {
+            val result = savePending
+            savePending = null
+            val text = saveText
+            saveText = null
+            val uri: Uri? = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || text == null) {
+                result?.success(false)
+                return true
+            }
+            val ok = try {
+                val output = activity?.contentResolver?.openOutputStream(uri)
+                if (output == null) {
+                    false
+                } else {
+                    output.use {
+                        it.write(text.toByteArray(Charsets.UTF_8))
+                        it.flush()
+                    }
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+            result?.success(ok)
+            return true
+        }
         if (requestCode != PICK_REQUEST_CODE) return false
         val result = pending
         pending = null

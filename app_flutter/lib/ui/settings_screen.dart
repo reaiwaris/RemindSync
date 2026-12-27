@@ -16,6 +16,9 @@ import '../l10n/docs_en.dart';
 import '../l10n/docs_i18n.dart';
 import '../data/license.dart';
 import '../data/platform_caps.dart';
+import '../data/file_bridge.dart';
+import '../data/preferences.dart';
+import '../data/permission_bridge.dart';
 import '../data/update_badge.dart';
 import '../data/reminder_service.dart';
 import '../data/strong_vibration.dart';
@@ -29,12 +32,12 @@ import 'theme.dart';
 import 'toast_overlay.dart';
 import 'appearance_screen.dart';
 import 'widget_settings_screen.dart';
-import 'quick_button_settings.dart';
 import 'permission_screen.dart';
 import 'privacy_screen.dart';
 import 'license_screen.dart';
 import 'terms_screen.dart';
 import 'round_back_button.dart';
+import 'reminder_picker.dart';
 import 'settings_metrics.dart';
 import 'spring_sheet.dart';
 import '../sync/sync_scheduler.dart';
@@ -77,6 +80,8 @@ class SettingsScreen extends StatefulWidget {
     this.onLanguageChanged,
     this.onExport,
     this.onImport,
+    this.onExportIcs,
+    this.onImportIcs,
     this.onClearTasks,
     this.lastSyncLabel,
     this.syncCooldownLabel,
@@ -235,6 +240,12 @@ class SettingsScreen extends StatefulWidget {
   /// 导入 JSON 文本，返回写入（或合并）的任务条数。
   final Future<int> Function(String json)? onImport;
 
+  /// 导出为通用日历格式（.ics），用于飞书 / 钉钉 / iCloud 等日历。
+  final Future<String> Function()? onExportIcs;
+
+  /// 导入通用日历格式（.ics）文本。
+  final Future<int> Function(String ics)? onImportIcs;
+
   /// 清空本机上的全部任务。危险操作，只有用户明确确认了才调用。
   final Future<void> Function()? onClearTasks;
 
@@ -300,7 +311,8 @@ class SettingsScreen extends StatefulWidget {
 /// 发现新版本后用户选了什么。
 enum _UpdateChoice { installNow, openPage }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   static const _syncCard = 'sync';
   static const _aiCard = 'ai';
   static const _themeCard = 'theme';
@@ -430,6 +442,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 这里改完，锁屏上那一页和通知渠道用的立刻就是新的一档。
   late StrongVibrationPattern _vibration = StrongVibrationPreference.selected;
 
+  /// 系统里通知总开关、普通提醒渠道、强提醒渠道和全屏通知的实时状态。
+  Map<String, bool?> _reminderStatus = <String, bool?>{};
+
+  /// 新任务默认提前量和设置里可勾选的提醒种类。
+  late int _defaultReminderMinutes = AppPrefs.defaultReminderMinutes;
+  late List<int> _reminderPresets = List<int>.of(AppPrefs.reminderPresets);
+  final TextEditingController _customReminderAmount = TextEditingController();
+  int _customReminderUnit = 1;
+
   /// 保存后的回执，用来在按钮下方显示一行小字。
   String? _savedLabel;
 
@@ -500,6 +521,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _defaultReminderMinutes = AppPrefs.defaultReminderMinutes;
+    _reminderPresets = List<int>.of(AppPrefs.reminderPresets);
     _theme = widget.initialThemeLabel ?? _theme;
     _language = widget.initialLanguage ?? _language;
     // 回填已保存的设置，否则每次进来都要重打一遍网盘地址。
@@ -545,6 +569,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 用户已经进到设置页了：顶栏那顆红点算「已读」，灭掉。
     // 这一页里「关于」那一行自己那颗点还在，等他真的点进关于再消。
     markNewVersionSeen();
+    unawaited(_refreshReminderStatus());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshReminderStatus());
+    }
   }
 
   /// 进设置页时查一次有没有新版本。
@@ -571,6 +603,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     LicenseStore.instance.removeListener(_onLicenseChanged);
     _probeDebounce?.cancel();
     for (final field in [_server, _account, _password, _directory]) {
@@ -589,6 +622,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _aiVisionModel.dispose();
     _masterPassphrase.dispose();
     _masterPassphraseAgain.dispose();
+    _customReminderAmount.dispose();
     super.dispose();
   }
 
@@ -615,6 +649,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // 通知设置页只会显示「此应用未发布任何通知」。
     if (card == _notificationsCard && _expanded == _notificationsCard) {
       ReminderService.ensureChannels();
+      unawaited(_refreshReminderStatus());
     }
     // 展开同步卡片时立刻探一次：用户多半就是来问「为什么同步不动」的。
     if (card == _syncCard && _expanded == _syncCard) {
@@ -762,6 +797,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 锁屏那个独立引擎（读不到数据库）才能拿到用户刚选的那一档。
   Future<void> _persistTheme(String label) async {
     await ThemePreference.save(themeModeFromLabel(label));
+  }
+
+  /// 导出 .ics：优先用系统「另存为」写成文件，失败时退回剪贴板。
+  Future<void> _exportIcs() async {
+    final export = widget.onExportIcs;
+    if (export == null) return;
+    Haptics.select();
+    final ics = await export();
+    final now = DateTime.now();
+    final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}';
+    final saved = await FileBridge.saveText(
+      name: 'RemindSync-$stamp.ics',
+      mime: 'text/calendar',
+      text: ics,
+    );
+    if (saved) {
+      if (mounted) showToast(context, tr('已导出日历文件'));
+      return;
+    }
+    // 没有文件选择器（网页 / 某些定制 ROM）时至少让用户能拿到文本。
+    await Clipboard.setData(ClipboardData(text: ics));
+    if (!mounted) return;
+    showToast(context, tr('无法保存文件，已复制日历内容'));
+  }
+
+  /// 导入 .ics：选一个文件，解析后合并进本机。
+  Future<void> _importIcs() async {
+    final import = widget.onImportIcs;
+    if (import == null) return;
+    Haptics.select();
+    final picked = await FileBridge.pick();
+    if (picked == null) return;
+    if (!picked.isText) {
+      if (mounted) showToast(context, tr('请选择 .ics 日历文件'));
+      return;
+    }
+    try {
+      final count = await import(picked.asText);
+      if (!mounted) return;
+      showToast(context, tr('已导入 {count} 条日历事件', args: {'count': '$count'}));
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      showToast(context, tr('导入失败：{msg}', args: {'msg': '${error.message}'}));
+    }
   }
 
   /// 导出：把 JSON 显示在一个可选中的弹窗里，顺手复制到剪贴板。
@@ -1381,9 +1461,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     if (PlatformCaps.supportsHomeWidget)
                       SettingsRow(
-                        title: tr('桌面小组件'),
+                        title: tr('更多功能'),
                         icon: AppIcons.cards,
-                        summary: tr('背景、圆角、小组件与模拟显示'),
+                        summary: tr('小组件、悬浮按钮与模拟显示'),
                         onTap: _openWidgetSettings,
                       ),
                   ],
@@ -1411,8 +1491,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SettingsGroup(
                     children: [
                       SettingsRow(
-                        title: tr('settings.notifications'),
+                        title: tr('提醒'),
                         icon: AppIcons.bell,
+                        summary: tr('普通通知、强提醒、默认提前量'),
                         expandable: true,
                         expanded: _expanded == _notificationsCard,
                         onTap: () => _toggleCard(_notificationsCard),
@@ -2012,39 +2093,371 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// 设置 → 通知：允许通知、强提醒震动频率、测试通知、强提醒测试。
+  /// 系统通知状态：普通通知 / 强提醒通知 / 全屏通知 / 两条渠道。
+  Future<void> _refreshReminderStatus() async {
+    try {
+      await ReminderService.ensureChannels();
+      final snapshot = await PermissionBridge.snapshot();
+      if (!mounted) return;
+      setState(() {
+        _reminderStatus = snapshot.statuses;
+        final top = snapshot.statuses['notifications'];
+        if (top != null) _notificationsAllowed = top;
+      });
+    } on Object catch (error) {
+      debugPrint('refresh reminder status failed: $error');
+    }
+  }
+
+  bool get _normalNotificationEnabled {
+    final top = _reminderStatus['notifications'] ?? _notificationsAllowed;
+    final channel = _reminderStatus['reminderChannel'];
+    return top && (channel ?? true);
+  }
+
+  bool get _strongNotificationEnabled {
+    final top = _reminderStatus['notifications'] ?? _notificationsAllowed;
+    final full = _reminderStatus['fullScreenIntent'] ?? true;
+    final channel = _reminderStatus['strongChannel'] ?? true;
+    return top && full && channel;
+  }
+
+  /// 展开「提醒」后的内容。
   ///
-  /// 这里曾经塞着悬浮窗、全屏提醒、精确闹钟、打开系统通知设置……用户提了两次
-  /// 「权限要在权限页集中管」。现在所有权限入口都在「设置 → 权限」，
-  /// 这一页只剩能当场验证的动作和「强提醒响的时候怎么震」这一个偏好。
-  ///
-  /// 震动节奏以前在「外观」页里有一整套四档预览；现在挪到这里，做成一行
-  /// 下拉列表（和允许通知 / 测试通知放在一起，改完立刻生效）。外观页不再
-  /// 重复一份，避免两处都能改。
+  /// 普通通知和强提醒各占一行：左边是实时开启状态，最右是当场测试按钮。
+  /// 下面再放新任务默认提前量和提醒种类；测试按钮的圆角和全局控件走同一套
+  /// token，不自己写死 16px。
   Widget _buildNotificationsBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ActionRow(
-          label: tr('允许通知'),
-          value: _notificationsAllowed ? tr('已允许') : tr('未允许'),
+        _ReminderStatusRow(
+          key: const ValueKey('reminder_row_normal'),
+          label: tr('普通通知'),
+          enabled: _normalNotificationEnabled,
+          testKey: const ValueKey('reminder_test_normal'),
+          onTest: () => _runTestNotification(widget.onTestNormal),
           onTap: _openNotificationSettings,
         ),
+        _ReminderStatusRow(
+          key: const ValueKey('reminder_row_strong'),
+          label: tr('强提醒通知'),
+          enabled: _strongNotificationEnabled,
+          testKey: const ValueKey('reminder_test_strong'),
+          onTest: () => _runTestStrong(),
+          onTap: _openNotificationSettings,
+        ),
+        const SizedBox(height: 10),
+        _buildDefaultReminderRow(),
+        const SizedBox(height: 14),
+        _buildReminderPresetsEditor(),
+        const SizedBox(height: 6),
         _VibrationPatternRow(
           pattern: _vibration,
           onTap: _pickVibrationPattern,
         ),
-        _TestRow(
-          label: tr('测试通知'),
-          onTest: () => _runTestNotification(widget.onTestNormal),
-        ),
-        _TestRow(
-          label: tr('强提醒测试'),
-          onTest: () => _runTestStrong(),
-        ),
-        if (PlatformCaps.supportsQuickButton)
-          QuickButtonSettingsPanel(tasks: widget.upcomingTasks),
       ],
     );
+  }
+
+  List<int> get _presetChoices {
+    final values = <int>{..._reminderPresets, _defaultReminderMinutes};
+    return values.toList()..sort();
+  }
+
+  Widget _buildDefaultReminderRow() {
+    final choices = _presetChoices;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('默认提醒'),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tr('新任务默认提前多久提醒；预装为 5 分钟，可以随时调整。'),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: AppColors.settingsSurfaceRaised,
+            borderRadius: AppRadius.control,
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              key: const ValueKey('default_reminder_dropdown'),
+              value: _defaultReminderMinutes,
+              isDense: true,
+              icon: Icon(
+                Icons.expand_more_rounded,
+                size: SettingsMetrics.trailingIconSize,
+                color: AppColors.inkTertiary,
+              ),
+              style: TextStyle(fontSize: 13.5, color: AppColors.ink),
+              items: [
+                for (final minutes in choices)
+                  DropdownMenuItem<int>(
+                    value: minutes,
+                    child: Text(reminderOffsetLabel(minutes)),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                Haptics.select();
+                unawaited(_setDefaultReminder(value));
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _setDefaultReminder(int minutes) async {
+    var presets = List<int>.of(_reminderPresets);
+    if (!presets.contains(minutes)) {
+      presets.add(minutes);
+      presets.sort();
+      await AppPrefs.setReminderPresets(presets);
+    }
+    await AppPrefs.setDefaultReminderMinutes(minutes);
+    if (!mounted) return;
+    setState(() {
+      _defaultReminderMinutes = minutes;
+      _reminderPresets = presets;
+    });
+  }
+
+  Widget _buildReminderPresetsEditor() {
+    final units = <int, String>{
+      1: tr('分钟'),
+      60: tr('小时'),
+      1440: tr('天'),
+      10080: tr('周'),
+      43200: tr('月'),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr('提醒种类'),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          tr('勾选提醒时可以选择这些提前量；点“添加”可以继续追加自定义时间。'),
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.4,
+            color: AppColors.inkTertiary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final minutes in _reminderPresets)
+              _reminderPresetChip(minutes),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('reminder_preset_amount'),
+                controller: _customReminderAmount,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                style: TextStyle(fontSize: 14, color: AppColors.ink),
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  hintText: tr('数量'),
+                  hintStyle: TextStyle(color: AppColors.inkTertiary),
+                  border: OutlineInputBorder(
+                    borderRadius: AppRadius.control,
+                    borderSide: BorderSide(color: AppColors.surfaceBorder),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: AppRadius.control,
+                    borderSide: BorderSide(color: AppColors.surfaceBorder),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: AppRadius.control,
+                    borderSide: BorderSide(color: AppColors.ink),
+                  ),
+                ),
+                onSubmitted: (_) => unawaited(_addReminderPreset()),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: AppColors.settingsSurfaceRaised,
+                borderRadius: AppRadius.control,
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  key: const ValueKey('reminder_preset_unit'),
+                  value: _customReminderUnit,
+                  isDense: true,
+                  icon: Icon(
+                    Icons.expand_more_rounded,
+                    size: SettingsMetrics.trailingIconSize,
+                    color: AppColors.inkTertiary,
+                  ),
+                  style: TextStyle(fontSize: 13.5, color: AppColors.ink),
+                  items: [
+                    for (final entry in units.entries)
+                      DropdownMenuItem<int>(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    Haptics.select();
+                    setState(() => _customReminderUnit = value);
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              key: const ValueKey('reminder_preset_add'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(_addReminderPreset()),
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.ink,
+                  borderRadius: AppRadius.control,
+                ),
+                child: Text(
+                  tr('添加'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onInk,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _reminderPresetChip(int minutes) {
+    final removable = !AppPrefs.defaultReminderPresetMinutes.contains(minutes);
+    return Container(
+      key: ValueKey('reminder_preset_$minutes'),
+      padding: EdgeInsets.fromLTRB(10, 6, removable ? 5 : 10, 6),
+      decoration: BoxDecoration(
+        color: AppColors.settingsSurfaceRaised,
+        borderRadius: AppRadius.control,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            reminderOffsetLabel(minutes),
+            style: TextStyle(fontSize: 12.5, color: AppColors.inkSecondary),
+          ),
+          if (removable) ...[
+            const SizedBox(width: 2),
+            GestureDetector(
+              key: ValueKey('reminder_preset_remove_$minutes'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(_removeReminderPreset(minutes)),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: AppColors.inkTertiary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addReminderPreset() async {
+    final amount = int.tryParse(_customReminderAmount.text.trim());
+    if (amount == null || amount <= 0) {
+      if (mounted) showToast(context, tr('请输入大于 0 的提醒时间'));
+      return;
+    }
+    final minutes = amount * _customReminderUnit;
+    if (minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
+      if (mounted) showToast(context, tr('提醒时间太长了'));
+      return;
+    }
+    if (_reminderPresets.contains(minutes)) {
+      if (mounted) showToast(context, tr('这个提醒已经有了'));
+      return;
+    }
+    final next = <int>{..._reminderPresets, minutes}.toList()..sort();
+    Haptics.select();
+    await AppPrefs.setReminderPresets(next);
+    if (!mounted) return;
+    setState(() {
+      _reminderPresets = next;
+      _customReminderAmount.clear();
+    });
+  }
+
+  Future<void> _removeReminderPreset(int minutes) async {
+    if (AppPrefs.defaultReminderPresetMinutes.contains(minutes)) return;
+    Haptics.select();
+    final next = _reminderPresets.where((value) => value != minutes).toList();
+    final fallback = next.contains(5) ? 5 : (next.isNotEmpty ? next.first : 5);
+    if (_defaultReminderMinutes == minutes) {
+      await AppPrefs.setDefaultReminderMinutes(fallback);
+    }
+    await AppPrefs.setReminderPresets(next);
+    if (!mounted) return;
+    setState(() {
+      _reminderPresets = next.isEmpty
+          ? List<int>.of(AppPrefs.defaultReminderPresetMinutes)
+          : next;
+      if (_defaultReminderMinutes == minutes)
+        _defaultReminderMinutes = fallback;
+    });
   }
 
   /// 选强提醒的震动节奏：弹出一个底部（平板是右侧）面板，四档挑一个。
@@ -2281,10 +2694,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// 备份与恢复那张卡的内容。
+  ///
+  /// 优先给通用的日历格式：飞书、钉钉、iCloud 等都认 `.ics`；JSON 只留下
+  /// 「RemindSync 完整备份」，用来本应用自己的全量恢复，不再冒充日历互通。
   Widget _buildBackupBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            Expanded(
+                child: _SecondaryButton(
+                    label: tr('导出 .ics'), onPressed: _exportIcs)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: _SecondaryButton(
+                    label: tr('导入 .ics'), onPressed: _importIcs)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr('支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。'),
+          style: TextStyle(
+              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          tr('RemindSync 完整备份（JSON）'),
+          style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -2296,7 +2738,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          tr('导出的是一份 JSON，复制到剪贴板里就能存到任何地方；导入时把它粘贴回来。任务本身保存在手机本地，同步到网盘的是另一份加密文件。'),
+          tr('JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。'),
           style: TextStyle(
               fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
         ),
@@ -4567,107 +5009,91 @@ class _VibrationPatternSheet extends StatelessWidget {
 }
 
 /// 设置里的一行：左边标题，右边当前值 + 箭头。
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({required this.label, this.value, this.onTap});
+
+/// 「测试某某」这一行：左侧标题，右侧一颗小胶囊按钮。
+
+/// 通知/强提醒的状态行：左边标题和开启状态，最右是当场测试按钮。
+class _ReminderStatusRow extends StatelessWidget {
+  const _ReminderStatusRow({
+    super.key,
+    required this.label,
+    required this.enabled,
+    required this.onTest,
+    required this.testKey,
+    this.onTap,
+  });
 
   final String label;
-  final String? value;
+  final bool enabled;
+  final VoidCallback onTest;
+  final Key testKey;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap == null
-          ? null
-          : () {
+    return SizedBox(
+      height: SettingsMetrics.rowHeight,
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap == null
+                  ? null
+                  : () {
+                      Haptics.select();
+                      onTap!();
+                    },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14.5, color: AppColors.ink),
+                    ),
+                  ),
+                  Text(
+                    enabled ? tr('已开启') : tr('未开启'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: enabled
+                          ? AppColors.inkSecondary
+                          : AppColors.overdueMark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            key: testKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
               Haptics.select();
-              onTap!();
+              onTest();
             },
-      child: SizedBox(
-        height: SettingsMetrics.rowHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
-              ),
-            ),
-            if (value != null) ...[
-              Text(value!,
-                  style:
-                      TextStyle(fontSize: 13.5, color: AppColors.inkSecondary)),
-              const SizedBox(width: 8),
-            ],
-            if (onTap != null)
-              SizedBox(
-                width: SettingsMetrics.trailingIconSize,
-                height: SettingsMetrics.trailingIconSize,
-                child: Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: SettingsMetrics.trailingIconSize,
-                  color: AppColors.inkTertiary,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 「测试某某」这一行：左侧标题，右侧一颗小胶囊按钮。
-class _TestRow extends StatelessWidget {
-  const _TestRow({required this.label, required this.onTest});
-
-  final String label;
-  final VoidCallback onTest;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        Haptics.select();
-        onTest();
-      },
-      child: SizedBox(
-        height: SettingsMetrics.rowHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14.5, color: AppColors.ink),
-              ),
-            ),
-            Container(
-              width: 66,
+            child: Container(
+              width: 58,
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppColors.ink,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppRadius.control,
               ),
               child: Text(
                 tr('测试'),
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  // 压在 ink 色块上：必须用 onInk，canvas 在玻璃模式下是透明的。
                   color: AppColors.onInk,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

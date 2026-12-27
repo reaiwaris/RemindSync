@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,22 @@ class AppPrefs {
   /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
   static bool quickButtonPeekEnabled = true;
 
+  /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天。
+  static const List<int> defaultReminderPresetMinutes = <int>[
+    0,
+    5,
+    10,
+    30,
+    60,
+    1440,
+  ];
+
+  /// 新任务默认提前多少分钟提醒（预装 5 分钟）。
+  static int defaultReminderMinutes = 5;
+
+  /// 提醒面板里可以勾选的提前量；用户可以在设置里追加。
+  static List<int> reminderPresets = List<int>.of(defaultReminderPresetMinutes);
+
   static Future<void> setQuickButtonEnabled(bool value) async {
     quickButtonEnabled = value;
     await _save('quick_button_enabled', value);
@@ -145,6 +162,53 @@ class AppPrefs {
   static Future<void> setQuickButtonPeekEnabled(bool value) async {
     quickButtonPeekEnabled = value;
     await _save('quick_button_peek', value);
+  }
+
+  static List<int> normalizeReminderPresets(Iterable<int> values) {
+    final unique = <int>{};
+    for (final value in values) {
+      if (value >= 0 && value <= 10 * 365 * 24 * 60) unique.add(value);
+    }
+    if (unique.isEmpty) unique.addAll(defaultReminderPresetMinutes);
+    final out = unique.toList()..sort();
+    if (!out.contains(0)) out.insert(0, 0);
+    return out;
+  }
+
+  static Future<void> setDefaultReminderMinutes(int value) async {
+    defaultReminderMinutes = value < 0 ? 0 : value;
+    await PrefsBackend.write('default_reminder_minutes', '$value');
+  }
+
+  static Future<void> setReminderPresets(Iterable<int> values) async {
+    reminderPresets = normalizeReminderPresets(values);
+    await PrefsBackend.write('reminder_presets', jsonEncode(reminderPresets));
+  }
+
+  static Future<void> loadReminderSettings() async {
+    final rawDefault = await PrefsBackend.read('default_reminder_minutes');
+    final parsedDefault = int.tryParse(rawDefault ?? '');
+    if (parsedDefault != null && parsedDefault >= 0) {
+      defaultReminderMinutes = parsedDefault;
+    }
+    final rawPresets = await PrefsBackend.read('reminder_presets');
+    if (rawPresets != null && rawPresets.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawPresets);
+        if (decoded is List) {
+          reminderPresets = normalizeReminderPresets(
+            decoded.whereType<num>().map((value) => value.toInt()),
+          );
+        }
+      } on Object {
+        // 旧数据坏掉就回退到出厂那六个，不让设置页打不开。
+      }
+    }
+    // 默认值不在列表里（例如用户清掉了自定义项）就补回去，避免选不回来。
+    if (!reminderPresets.contains(defaultReminderMinutes)) {
+      reminderPresets.add(defaultReminderMinutes);
+      reminderPresets.sort();
+    }
   }
 
   /// 从剪贴板识别任务并弹快捷添加卡：默认开，用户可以在设置里关掉。
@@ -307,6 +371,7 @@ class AppPrefs {
           await readBool('quick_button_priority') ?? quickButtonPriorityColor;
       quickButtonPeekEnabled =
           await readBool('quick_button_peek') ?? quickButtonPeekEnabled;
+      await loadReminderSettings();
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;
       hapticsEnabled = await readBool('haptics_enabled') ?? hapticsEnabled;

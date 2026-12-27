@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:remindsync/data/license.dart';
+import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/lock_card.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/widget_preview.dart';
@@ -93,6 +94,44 @@ void main() {
         reason: '4×2 的设置不能被 1×4 覆盖');
     expect(find.text('2×2'), findsNothing, reason: '2×2 已经从小组件里去掉');
     expect(find.text('4×4'), findsNothing, reason: '4×4 已经从小组件里去掉');
+  });
+
+  testWidgets('更多功能里有悬浮快捷按钮：圆形图标、展开提醒开关会持久化', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3600);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'quick_button_enabled': '1',
+      'quick_button_peek': '1',
+    });
+    AppPrefs.quickButtonEnabled = true;
+    AppPrefs.quickButtonPriorityColor = false;
+    AppPrefs.quickButtonPeekEnabled = true;
+    addTearDown(() {
+      AppPrefs.quickButtonEnabled = false;
+      AppPrefs.quickButtonPeekEnabled = true;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: WidgetSettingsScreen(tasks: [_task('a', 18)])),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('更多功能'), findsOneWidget);
+    expect(find.text('悬浮快捷按钮'), findsOneWidget);
+    final icon = tester
+        .widget<Container>(find.byKey(const ValueKey('quick_button_icon')));
+    expect((icon.decoration as BoxDecoration).shape, BoxShape.circle);
+    expect(find.text('便签自动伸出提醒'), findsOneWidget);
+
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('quick_button_peek_switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick_button_peek_switch')));
+    await tester.pumpAndSettle();
+    expect(AppPrefs.quickButtonPeekEnabled, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('quick_button_peek'), '0');
   });
 
   testWidgets('锁屏预览只放最近逾期两条，下面接今天还剩，不提前显示明天', (tester) async {

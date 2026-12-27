@@ -9,6 +9,7 @@ import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
 import '../data/backup.dart';
 import '../data/clip_candidate.dart';
+import '../data/ics.dart';
 import '../data/clip_probe.dart';
 import '../data/license.dart';
 import '../data/license_nudge.dart';
@@ -287,7 +288,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   String _clipboardTitle = '';
   String _clipboardNote = '';
   DateTime? _clipboardDue;
-  List<int> _clipboardReminders = const [5];
+  List<int> _clipboardReminders = [AppPrefs.defaultReminderMinutes];
 
   /// 从剪贴板卡片直接建任务：不进编辑页，建完提示一句。
   Future<void> _addFromClipboard(
@@ -401,7 +402,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _clipboardTitle = candidate.title;
       _clipboardNote = candidate.note;
       _clipboardDue = candidate.dueAt;
-      _clipboardReminders = const [5];
+      _clipboardReminders = [AppPrefs.defaultReminderMinutes];
     });
   }
 
@@ -1101,6 +1102,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 这一轮里有没有已经提醒过「精确闹钟没开」。只提示一次，别每次保存都弹。
   bool _warnedAboutExactAlarms = false;
+
+  /// 导入一批任务：落库、重排提醒、刷新界面、推给网盘。
+  ///
+  /// JSON 备份和 .ics 日历共用这一条；以前 JSON 导入只 upsert 不排提醒，
+  /// 导进来的任务看起来有日期却不会响，这是不真实的导入。
+  Future<int> _importTasks(List<TaskItem> imported) async {
+    final now = DateTime.now();
+    for (final task in imported) {
+      await widget.store.upsert(task);
+      await ReminderService.cancel(task.id);
+      if (!task.done && task.dueAt != null) {
+        var scheduled = task;
+        if (task.repeat != RepeatRule.none) {
+          final next = nextFutureOccurrence(task, after: now);
+          if (next != null) scheduled = task.copyWith(dueAt: next);
+        }
+        await ReminderService.schedule(scheduled);
+      }
+    }
+    await _reload();
+    // 导进来的是本机的新数据，得让网盘也看见。
+    _schedulePush();
+    return imported.length;
+  }
 
   /// 本机刚改过东西：交给 [SyncScheduler] 合并成一到两轮。
   ///
@@ -1901,16 +1926,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               }
             },
             onExport: () async => Backup.encode(_tasks),
-            onImport: (json) async {
-              final imported = Backup.decode(json);
-              for (final task in imported) {
-                await widget.store.upsert(task);
-              }
-              await _reload();
-              // 导进来的是本机的新数据，得让网盘也看见。
-              _schedulePush();
-              return imported.length;
-            },
+            onImport: (json) async => _importTasks(Backup.decode(json)),
+            onExportIcs: () async => Ics.encode(_tasks),
+            onImportIcs: (ics) async => _importTasks(Ics.decode(ics)),
             onClearTasks: () async {
               for (final task in _tasks) {
                 await widget.store.delete(task.id);

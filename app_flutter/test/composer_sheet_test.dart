@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:remindsync/data/ai_config.dart';
+import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/composer_sheet.dart';
 import 'package:remindsync/ui/task_editor.dart';
@@ -44,13 +45,15 @@ void main() {
                 builder: (context) => asEditor
                     ? TaskEditorSheet(
                         task: task ??
-                            const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
+                            const TaskItem(
+                                id: 'd1', title: '买牛奶', notes: '要低脂的'),
                         onSave: saved.add,
                         onDelete: onDelete,
                       )
                     : ComposerSheet(
                         task: task ??
-                            const TaskItem(id: 'd1', title: '买牛奶', notes: '要低脂的'),
+                            const TaskItem(
+                                id: 'd1', title: '买牛奶', notes: '要低脂的'),
                         onSave: saved.add,
                         onDelete: onDelete,
                         showTagChips: true,
@@ -96,6 +99,21 @@ void main() {
     ]) {
       expect(find.byKey(Key(key)), findsOneWidget, reason: '缺少 $key');
     }
+  });
+
+  testWidgets('新任务使用设置里的默认提前量', (tester) async {
+    usePhoneViewport(tester);
+    AppPrefs.defaultReminderMinutes = 10;
+    addTearDown(() => AppPrefs.defaultReminderMinutes = 5);
+    final saved = await open(tester);
+
+    await tester.enterText(find.byKey(const Key('composer_title')), '写周报');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('composer_save')));
+    await tester.pumpAndSettle();
+
+    expect(saved, hasLength(1));
+    expect(saved.single.reminderOffsets, [10]);
   });
 
   testWidgets('改完直接关掉：改动存下来了', (tester) async {
@@ -241,8 +259,7 @@ void main() {
     expect(body.height, lessThan(400));
   });
 
-  testWidgets('编辑时备注一直摆着，不用先按换行把它「召唤」出来',
-      (tester) async {
+  testWidgets('编辑时备注一直摆着，不用先按换行把它「召唤」出来', (tester) async {
     usePhoneViewport(tester);
     await open(
       tester,
@@ -252,6 +269,4 @@ void main() {
 
     expect(find.byKey(const Key('composer_notes')), findsOneWidget);
   });
-
-
 }

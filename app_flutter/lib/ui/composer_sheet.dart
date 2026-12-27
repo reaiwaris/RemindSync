@@ -5,6 +5,7 @@ import '../data/ai_client.dart';
 import '../data/ai_config.dart';
 import '../data/file_bridge.dart';
 import '../data/platform_caps.dart';
+import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
@@ -15,9 +16,6 @@ import 'reminder_picker.dart';
 import 'ai_review_sheet.dart';
 import 'smart_composer.dart';
 import 'theme.dart';
-
-/// 新任务默认提前多久提醒（分钟）。
-const int kDefaultLeadMinutes = 5;
 
 /// 「一句话建一条任务」的那张纸。
 ///
@@ -108,7 +106,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
 
   late Set<int> _reminders = {
     ...(widget.task.reminderOffsets.isEmpty
-        ? const <int>[kDefaultLeadMinutes]
+        ? <int>[AppPrefs.defaultReminderMinutes]
         : widget.task.reminderOffsets),
   };
   late bool _strong = widget.task.strongReminder;
@@ -365,7 +363,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
   bool _differsFrom(TaskItem after) {
     final before = widget.task;
     final originalOffsets = before.reminderOffsets.isEmpty
-        ? const <int>[kDefaultLeadMinutes]
+        ? <int>[AppPrefs.defaultReminderMinutes]
         : before.reminderOffsets;
     return before.title != after.title ||
         before.notes != after.notes ||
@@ -460,9 +458,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     // 那块空当就变成一个洞（用户看到的是「中间空了一大块」）。
     final screen = MediaQuery.sizeOf(context).height;
     final usable = (screen - keyboard).clamp(180.0, double.infinity);
-    final minHeight = widget.roomy
-        ? (usable * 0.26).clamp(200.0, 380.0)
-        : 0.0;
+    final minHeight = widget.roomy ? (usable * 0.26).clamp(200.0, 380.0) : 0.0;
 
     // 下限高度 + spaceBetween：纸矮的时候上下两块自然贴在一起；纸高的时候
     // 多出来的那一截落在「写」和「按」之间，上面是内容，下面是操作，

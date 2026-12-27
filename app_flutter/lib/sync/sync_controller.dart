@@ -194,7 +194,7 @@ class SyncController {
       }
       if (reset) {
         await store.resetSyncState();
-        if (root != null) await store.writeState('syncRoot', root ?? '');
+        if (root != null) await store.writeState('syncRoot', root);
         _lastManifestMark = null;
       }
       await store.writeState('syncVault', fingerprint);
