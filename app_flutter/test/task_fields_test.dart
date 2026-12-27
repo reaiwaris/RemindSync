@@ -129,10 +129,20 @@ void main() {
       expect(saved!.reminderCount, saved!.reminderOffsets.length);
     });
 
-    testWidgets('the editor saves a custom reminder offset', (tester) async {
+    testWidgets('the editor saves a custom reminder offset from the list',
+        (tester) async {
       tester.view.physicalSize = const Size(1200, 2800);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.reset);
+      AppPrefs.reminderPresets = <int>[
+        ...AppPrefs.defaultReminderPresetMinutes,
+        45,
+      ];
+      addTearDown(() {
+        AppPrefs.reminderPresets = <int>[
+          ...AppPrefs.defaultReminderPresetMinutes,
+        ];
+      });
 
       TaskItem? saved;
       await tester.pumpWidget(MaterialApp(
@@ -147,11 +157,10 @@ void main() {
 
       await tester.tap(find.byKey(const Key('composer_reminder')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reminder_custom_minutes')), findsNothing);
 
-      // 自己写一个提前量：45 分钟前。
-      await tester.enterText(
-          find.byKey(const Key('reminder_custom_minutes')), '45');
-      await tester.tap(find.byKey(const Key('reminder_custom_add')));
+      // 45 分钟前已经设定成提醒种类，直接在弹窗列表里勾选即可。
+      await tester.tap(find.text('45 分钟前'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();
@@ -162,51 +171,6 @@ void main() {
       expect(saved, isNotNull);
       expect(saved!.reminderOffsets, contains(45));
       expect(saved!.reminderCount, saved!.reminderOffsets.length);
-    });
-
-    testWidgets('the reminder popup adds a custom type with a chosen unit',
-        (tester) async {
-      tester.view.physicalSize = const Size(1200, 2800);
-      tester.view.devicePixelRatio = 3.0;
-      addTearDown(tester.view.reset);
-      AppPrefs.reminderPresets = [
-        ...AppPrefs.defaultReminderPresetMinutes,
-      ];
-      addTearDown(() {
-        AppPrefs.reminderPresets = [
-          ...AppPrefs.defaultReminderPresetMinutes,
-        ];
-      });
-
-      TaskItem? saved;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: TaskEditorSheet(
-            task: const TaskItem(id: 'e4', title: '准备周会'),
-            onSave: (task) => saved = task,
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('composer_reminder')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-          find.byKey(const Key('reminder_custom_minutes')), '2');
-      await tester.tap(find.byKey(const Key('reminder_custom_unit')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('reminder_unit_10080')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('reminder_custom_add')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('完成'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('composer_save')));
-      await tester.pumpAndSettle();
-
-      expect(saved, isNotNull);
-      expect(saved!.reminderOffsets, contains(2 * 7 * 24 * 60));
-      expect(AppPrefs.reminderPresets, contains(2 * 7 * 24 * 60));
     });
 
     testWidgets('the editor saves the tags the user adds', (tester) async {

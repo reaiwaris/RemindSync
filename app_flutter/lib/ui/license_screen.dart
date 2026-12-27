@@ -13,6 +13,7 @@ import 'haptics.dart';
 import 'license_card.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'settings_page_header.dart';
 
 /// 许可证卡片：像银行卡一样放在页面最上方。
 ///
@@ -94,39 +95,9 @@ class LicenseScreen extends StatelessWidget {
   }
 
   Widget _header(BuildContext context) {
-    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          button: true,
-          label: tr('返回'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: backSide,
-              height: backSide,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 17,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(tr('许可证'), style: AppText.pageTitle),
-        const SizedBox(height: 3),
-        Text(
-          tr('一次付费，永久使用；不联网也能用'),
-          style: AppText.pageSubtitle,
-        ),
-      ],
+    return SettingsPageHeader(
+      title: tr('许可证'),
+      subtitle: tr('一次付费，永久使用；不联网也能用'),
     );
   }
 }
@@ -220,7 +191,8 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
   void _toggle() {
     Haptics.select();
     setState(() {
-      final licensed = LicenseStore.instance.entitlement == Entitlement.licensed;
+      final licensed =
+          LicenseStore.instance.entitlement == Entitlement.licensed;
       _expanded = !(_expanded ?? !licensed);
     });
   }
@@ -274,9 +246,8 @@ class _LicenseHeroSectionState extends State<_LicenseHeroSection> {
       child: GestureDetector(
         key: const ValueKey('license_hero_card'),
         behavior: HitTestBehavior.opaque,
-        onTap: () => licensed
-            ? _toggle()
-            : showLicenseCardViewer(context, licensed),
+        onTap: () =>
+            licensed ? _toggle() : showLicenseCardViewer(context, licensed),
         child: LicenseCardView(licensed: licensed),
       ),
     );
@@ -459,8 +430,7 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
                               foregroundColor: const Color(0xFFFFFFFF),
                               side: const BorderSide(color: Color(0x33FFFFFF)),
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             child: Text(tr('关闭')),
@@ -476,23 +446,21 @@ class _LicenseCardViewerState extends State<_LicenseCardViewer> {
                                 backgroundColor: AppColors.onInk,
                                 foregroundColor: AppColors.ink,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
-                              child:
-                                  Text(_saving ? tr('保存中…') : tr('下载图片')),
+                              child: Text(_saving ? tr('保存中…') : tr('下载图片')),
                             ),
                           ),
                         ],
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -516,8 +484,8 @@ class _StatusStrip extends StatelessWidget {
             return _strip(
               icon: Icons.hourglass_top_rounded,
               iconColor: AppColors.ink,
-              title: tr('试用中 · 还剩 {n} 天',
-                  args: {'n': '${store.trialDaysLeft}'}),
+              title:
+                  tr('试用中 · 还剩 {n} 天', args: {'n': '${store.trialDaysLeft}'}),
               subtitle: tr(
                 '试用期内全功能可用。到期后外观自定义、强提醒、多设备同步会停用，本地待办与提醒照常。',
               ),
@@ -577,45 +545,45 @@ class _StatusStrip extends StatelessWidget {
           children: [
             Row(
               children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 17, color: iconColor),
                 ),
-                child: Icon(icon, size: 17, color: iconColor),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.55,
-              color: AppColors.inkSecondary,
+              ],
             ),
-          ),
-          if (progress != null) ...[
-            const SizedBox(height: 12),
-            progress,
-          ],
-          if (detail != null) ...[
             const SizedBox(height: 10),
-            detail,
-          ],
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.55,
+                color: AppColors.inkSecondary,
+              ),
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: 12),
+              progress,
+            ],
+            if (detail != null) ...[
+              const SizedBox(height: 10),
+              detail,
+            ],
           ],
         ),
       ),
@@ -778,8 +746,7 @@ Widget _buyLicenseQrFallback() {
     child: Text(
       tr('购买二维码没能加载出来。可以到爱发电搜索「RemindSync」购买激活码。'),
       textAlign: TextAlign.center,
-      style:
-          TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
+      style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
     ),
   );
 }
@@ -849,8 +816,7 @@ Future<void> showLicenseCodeDialog(BuildContext context) async {
           ),
           actions: [
             TextButton(
-              onPressed:
-                  busy ? null : () => Navigator.of(dialogContext).pop(),
+              onPressed: busy ? null : () => Navigator.of(dialogContext).pop(),
               child: Text(tr('取消')),
             ),
             TextButton(
@@ -906,7 +872,10 @@ class _LicenseNotes extends StatelessWidget {
   Widget build(BuildContext context) {
     final notes = <({IconData icon, String text})>[
       (icon: Icons.credit_card_rounded, text: tr('一次付费，永久使用，没有订阅、没有续费。')),
-      (icon: Icons.lock_outline_rounded, text: tr('离线验签：激活码在本机验签，不联网、不上传任何信息。')),
+      (
+        icon: Icons.lock_outline_rounded,
+        text: tr('离线验签：激活码在本机验签，不联网、不上传任何信息。')
+      ),
       (icon: Icons.folder_rounded, text: tr('数据归你：任务存在本机，同步走你自己的网盘。')),
     ];
     return Container(

@@ -60,7 +60,9 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(
       home: DataScreen(
-        tasks: [TaskItem(id: 'a', title: '任务', createdAt: DateTime(2026, 1, 1))],
+        tasks: [
+          TaskItem(id: 'a', title: '任务', createdAt: DateTime(2026, 1, 1))
+        ],
       ),
     ));
     await tester.pumpAndSettle();
@@ -84,12 +86,13 @@ void main() {
     expect(decoration.boxShadow, isNull, reason: '返回钮不要加阴影');
   });
 
-  testWidgets('「我的数据」页返回钮也是同一套：实心圆角矩形、无描边、无阴影',
-      (tester) async {
+  testWidgets('「我的数据」页返回钮也是同一套：实心圆角矩形、无描边、无阴影', (tester) async {
     usePhoneViewport(tester);
     await tester.pumpWidget(MaterialApp(
       home: DataScreen(
-        tasks: [TaskItem(id: 'a', title: '任务', createdAt: DateTime(2026, 1, 1))],
+        tasks: [
+          TaskItem(id: 'a', title: '任务', createdAt: DateTime(2026, 1, 1))
+        ],
       ),
     ));
     await tester.pumpAndSettle();
@@ -108,11 +111,13 @@ void main() {
 
     final settingsSource = read('lib/ui/settings_screen.dart');
     final dataSource = read('lib/ui/data_screen.dart');
+    final headerSource = read('lib/ui/settings_page_header.dart');
     final themeSource = read('lib/ui/theme.dart');
 
-    // 两个页面都真的复用了同一个组件。
-    expect(settingsSource, contains('RoundBackButton('));
-    expect(dataSource, contains('RoundBackButton('));
+    // 标题条统一走共享外壳，共享外壳里才画那颗返回钮。
+    expect(settingsSource, contains('SettingsPageHeader('));
+    expect(dataSource, contains('SettingsPageHeader('));
+    expect(headerSource, contains('RoundBackButton('));
 
     // 设置页不再自己写 Container + 描边 + 阴影，theme 里那两颗专用颜色/阴影
     // 也已经删掉——留着它们，下一个人很容易又接回去。

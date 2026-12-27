@@ -1,6 +1,4 @@
-﻿import 'dart:async';
-
-import '../data/license.dart';
+﻿import '../data/license.dart';
 import '../data/preferences.dart';
 import '../data/platform_caps.dart';
 import 'background.dart';
@@ -11,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'haptics.dart';
 import 'panel_dialog.dart';
 import 'smart_composer.dart';
-import 'spring_sheet.dart';
 
 import 'theme.dart';
 
@@ -79,70 +76,14 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
   late final Set<int> _selected = Set.of(widget.selected);
   late bool _strong = widget.strong;
 
-  /// 自定义提前量：面板上勾一个「45 分钟前」。
-  final TextEditingController _custom = TextEditingController();
-  int _customUnit = 1;
-  String? _customError;
-
-  Map<int, String> get _units => <int, String>{
-        1: tr('分钟'),
-        60: tr('小时'),
-        1440: tr('天'),
-        10080: tr('周'),
-        43200: tr('月'),
-      };
-
-  @override
-  void dispose() {
-    _custom.dispose();
-    super.dispose();
-  }
-
-  /// 把自定义的提前量加进「提醒种类」并立即选中。
-  ///
-  /// 单位由自定义下拉选择（分钟 / 小时 / 天 / 周 / 月），存进模型的始终是
-  /// 分钟数；设置里只能删除用户后加的项，不能在这里之外偷偷改默认六项。
-  Future<void> _addCustom() async {
-    final amount = int.tryParse(_custom.text.trim());
-    if (amount == null || amount <= 0) {
-      setState(() => _customError = tr('请输入大于 0 的提醒时间'));
-      return;
+  /// 这次要显示的列表：当前种类 + 任务里已有的旧自定义值（保证不会在勾选面板里消失）。
+  List<MapEntry<int, String>> get _entries {
+    final all = <int, String>{...widget.options};
+    for (final minutes in _selected) {
+      all.putIfAbsent(minutes, () => reminderOffsetLabel(minutes));
     }
-    final minutes = amount * _customUnit;
-    if (minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
-      setState(() => _customError = tr('提醒时间太长了'));
-      return;
-    }
-    Haptics.select();
-    setState(() {
-      _selected.add(minutes);
-      _custom.clear();
-      _customError = null;
-    });
-    // 已选状态先落界面（用户立刻看到/点“完成”）；种类写入随后完成。
-    if (!AppPrefs.reminderPresets.contains(minutes)) {
-      await AppPrefs.setReminderPresets(<int>{
-        ...AppPrefs.reminderPresets,
-        minutes,
-      });
-    }
+    return all.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
   }
-
-  Future<void> _pickCustomUnit() async {
-    final picked = await showSpringSheet<int>(
-      context,
-      builder: (_) => _ReminderUnitSheet(
-        selected: _customUnit,
-        units: _units,
-      ),
-    );
-    if (picked == null || !mounted) return;
-    setState(() => _customUnit = picked);
-  }
-
-  /// 已经勾上的、但不在固定选项里的那些（自定义的）。
-  List<int> get _customSelected =>
-      _selected.where((m) => !widget.options.containsKey(m)).toList()..sort();
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +139,7 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
                     ],
                   ),
                 ),
-                for (final entry in widget.options.entries)
+                for (final entry in _entries)
                   CheckboxListTile(
                     value: _selected.contains(entry.key),
                     activeColor: AppColors.ink,
@@ -217,132 +158,6 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
                       });
                     },
                   ),
-                // 自定义提前量：固定选项里没有的分钟数（比如 45 分钟前）。
-                for (final minutes in _customSelected)
-                  CheckboxListTile(
-                    value: true,
-                    activeColor: AppColors.ink,
-                    checkColor: AppColors.page,
-                    title: Text(
-                      reminderOffsetLabel(minutes),
-                      style: TextStyle(fontSize: 16, color: AppColors.ink),
-                    ),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: (checked) {
-                      Haptics.select();
-                      setState(() => _selected.remove(minutes));
-                    },
-                  ),
-                // 自己加一种提醒：数量 + 单位（自定义下拉）+ 添加。
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              key: const Key('reminder_custom_minutes'),
-                              controller: _custom,
-                              keyboardType: TextInputType.number,
-                              style: TextStyle(
-                                  fontSize: 16, color: AppColors.ink),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 12),
-                                hintText: tr('数量'),
-                                hintStyle: TextStyle(
-                                    color: AppColors.inkTertiary),
-                                border: OutlineInputBorder(
-                                  borderRadius: AppRadius.control,
-                                  borderSide: BorderSide(
-                                      color: AppColors.surfaceBorder),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: AppRadius.control,
-                                  borderSide: BorderSide(
-                                      color: AppColors.surfaceBorder),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: AppRadius.control,
-                                  borderSide: BorderSide(color: AppColors.ink),
-                                ),
-                              ),
-                              onSubmitted: (_) => _addCustom(),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            key: const Key('reminder_custom_unit'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickCustomUnit,
-                            child: Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                color: AppColors.settingsSurfaceRaised,
-                                borderRadius: AppRadius.control,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _units[_customUnit] ?? tr('分钟'),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  Icon(
-                                    Icons.expand_more_rounded,
-                                    size: 18,
-                                    color: AppColors.inkTertiary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            key: const Key('reminder_custom_add'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => unawaited(_addCustom()),
-                            child: Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.ink,
-                                borderRadius: AppRadius.control,
-                              ),
-                              child: Text(
-                                tr('添加'),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.onInk,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_customError != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          _customError!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.overdueMark,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
                 // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
                 // iOS 上也没有全屏强提醒（见 `platform_caps.dart`），同样不出现。
                 if (strongReminderAllowed &&
@@ -371,104 +186,6 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
                 const SizedBox(height: 10),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 自定义提醒的单位选择：和主面板同一套纸张/圆角，不弹系统下拉框。
-class _ReminderUnitSheet extends StatelessWidget {
-  const _ReminderUnitSheet({
-    required this.selected,
-    required this.units,
-  });
-
-  final int selected;
-  final Map<int, String> units;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: AppColors.sheetCard,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheetRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            16 + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                tr('选择单位'),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 10),
-              for (final entry in units.entries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GestureDetector(
-                    key: ValueKey('reminder_unit_${entry.key}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(context).pop(entry.key),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: entry.key == selected
-                            ? AppColors.settingsSurfaceRaised
-                            : Colors.transparent,
-                        borderRadius: AppRadius.control,
-                        border: Border.all(
-                          color: entry.key == selected
-                              ? AppColors.ink
-                              : AppColors.surfaceBorder,
-                          width: entry.key == selected ? 1.4 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              entry.value,
-                              style: TextStyle(
-                                  fontSize: 15, color: AppColors.ink),
-                            ),
-                          ),
-                          if (entry.key == selected)
-                            Icon(Icons.check_rounded,
-                                size: 18, color: AppColors.ink),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ),
         ),
       ),

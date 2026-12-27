@@ -42,6 +42,7 @@ import 'settings_metrics.dart';
 import 'spring_sheet.dart';
 import '../sync/sync_scheduler.dart';
 import 'sync_status_dialog.dart';
+import 'settings_page_header.dart';
 
 /// 独立的设置页，从首页右上角的设置入口进入。
 ///
@@ -1560,22 +1561,13 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 和「我的数据」页同一颗圆底返回键：无描边、无阴影。
-        const RoundBackButton(key: ValueKey('settings_back')),
-        const SizedBox(height: AppGap.gapLg),
-        Text(
-          tr('设置'),
-          style: AppText.pageTitle.copyWith(color: AppColors.settingsInk),
-        ),
-        const SizedBox(height: AppGap.gapXs),
-        Text(
-          _dateLabel,
-          style: AppText.pageSubtitle.copyWith(color: AppColors.settingsInk),
-        ),
-      ],
+    return SettingsPageHeader(
+      backKey: const ValueKey('settings_back'),
+      title: tr('设置'),
+      subtitle: _dateLabel,
+      titleColor: AppColors.settingsInk,
+      subtitleColor: AppColors.settingsInk,
+      background: AppColors.page,
     );
   }
 
@@ -2272,7 +2264,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('在提醒弹窗里可以添加；这里点开查看并删除自定义项。'),
+                  tr('点开管理；展开“自定义提醒”可以添加，自定义项可删除。'),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
@@ -4842,7 +4834,7 @@ class _ReminderOffsetSheet extends StatelessWidget {
   }
 }
 
-/// 设置里的「提醒种类」管理：自定义项可以删除。
+/// 设置里的「提醒种类」管理：列出种类、删除自定义项，并展开「自定义提醒」添加。
 class _ReminderPresetManagerSheet extends StatefulWidget {
   const _ReminderPresetManagerSheet();
 
@@ -4854,6 +4846,24 @@ class _ReminderPresetManagerSheet extends StatefulWidget {
 class _ReminderPresetManagerSheetState
     extends State<_ReminderPresetManagerSheet> {
   late List<int> _presets = List<int>.of(AppPrefs.reminderPresets);
+  final TextEditingController _custom = TextEditingController();
+  int _unit = 1;
+  bool _customOpen = false;
+  String? _error;
+
+  Map<int, String> get _units => <int, String>{
+        1: tr('分钟'),
+        60: tr('小时'),
+        1440: tr('天'),
+        10080: tr('周'),
+        43200: tr('月'),
+      };
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
 
   Future<void> _remove(int minutes) async {
     if (AppPrefs.defaultReminderPresetMinutes.contains(minutes)) return;
@@ -4868,6 +4878,40 @@ class _ReminderPresetManagerSheetState
     setState(() => _presets = List<int>.of(AppPrefs.reminderPresets));
   }
 
+  Future<void> _pickUnit() async {
+    final picked = await showSpringSheet<int>(
+      context,
+      builder: (_) => _ReminderPresetUnitSheet(
+        selected: _unit,
+        units: _units,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _unit = picked);
+  }
+
+  Future<void> _add() async {
+    final amount = int.tryParse(_custom.text.trim());
+    if (amount == null || amount <= 0) {
+      setState(() => _error = tr('请输入大于 0 的提醒时间'));
+      return;
+    }
+    final minutes = amount * _unit;
+    if (minutes <= 0 || minutes > 10 * 365 * 24 * 60) {
+      setState(() => _error = tr('提醒时间太长了'));
+      return;
+    }
+    Haptics.select();
+    final next = <int>{..._presets, minutes}.toList()..sort();
+    await AppPrefs.setReminderPresets(next);
+    if (!mounted) return;
+    setState(() {
+      _presets = List<int>.of(AppPrefs.reminderPresets);
+      _custom.clear();
+      _error = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -4880,7 +4924,7 @@ class _ReminderPresetManagerSheetState
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.78,
           ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -4914,7 +4958,7 @@ class _ReminderPresetManagerSheetState
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('在提醒弹窗里添加的项可以在这里删除；默认项保留。'),
+                  tr('自定义项可以删除；默认项保留。'),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
@@ -4935,6 +4979,9 @@ class _ReminderPresetManagerSheetState
                               decoration: BoxDecoration(
                                 color: AppColors.settingsSurfaceRaised,
                                 borderRadius: AppRadius.control,
+                                border: Border.all(
+                                  color: AppColors.surfaceBorder,
+                                ),
                               ),
                               child: Row(
                                 children: [
@@ -4973,12 +5020,257 @@ class _ReminderPresetManagerSheetState
                               ),
                             ),
                           ),
+                        const SizedBox(height: 2),
+                        GestureDetector(
+                          key: const ValueKey('reminder_custom_expand'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () =>
+                              setState(() => _customOpen = !_customOpen),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.settingsSurfaceRaised,
+                              borderRadius: AppRadius.control,
+                              border: Border.all(
+                                color: AppColors.surfaceBorder,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tr('自定义提醒'),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.ink,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  _customOpen
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
+                                  size: 20,
+                                  color: AppColors.inkTertiary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_customOpen) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const ValueKey('reminder_preset_amount'),
+                                  controller: _custom,
+                                  keyboardType: TextInputType.number,
+                                  style: TextStyle(
+                                      fontSize: 15, color: AppColors.ink),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    hintText: tr('数量'),
+                                    hintStyle:
+                                        TextStyle(color: AppColors.inkTertiary),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 12),
+                                    border: OutlineInputBorder(
+                                      borderRadius: AppRadius.control,
+                                      borderSide: BorderSide(
+                                          color: AppColors.surfaceBorder),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: AppRadius.control,
+                                      borderSide: BorderSide(
+                                          color: AppColors.surfaceBorder),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: AppRadius.control,
+                                      borderSide:
+                                          BorderSide(color: AppColors.ink),
+                                    ),
+                                  ),
+                                  onSubmitted: (_) => _add(),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                key: const ValueKey('reminder_preset_unit'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _pickUnit,
+                                child: Container(
+                                  height: 44,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.page,
+                                    borderRadius: AppRadius.control,
+                                    border: Border.all(
+                                      color: AppColors.surfaceBorder,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _units[_unit] ?? tr('分钟'),
+                                        style: TextStyle(
+                                            fontSize: 14, color: AppColors.ink),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        Icons.expand_more_rounded,
+                                        size: 18,
+                                        color: AppColors.inkTertiary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                key: const ValueKey('reminder_preset_add'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _add,
+                                child: Container(
+                                  height: 44,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.ink,
+                                    borderRadius: AppRadius.control,
+                                  ),
+                                  child: Text(
+                                    tr('添加'),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onInk,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _error!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.overdueMark,
+                              ),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置里「自定义提醒」的单位选择面板。
+class _ReminderPresetUnitSheet extends StatelessWidget {
+  const _ReminderPresetUnitSheet({
+    required this.selected,
+    required this.units,
+  });
+
+  final int selected;
+  final Map<int, String> units;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Material(
+        color: AppColors.sheetCard,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheetRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tr('选择单位'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final entry in units.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GestureDetector(
+                    key: ValueKey('reminder_preset_unit_${entry.key}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).pop(entry.key),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: entry.key == selected
+                            ? AppColors.settingsSurfaceRaised
+                            : AppColors.page,
+                        borderRadius: AppRadius.control,
+                        border: Border.all(
+                          color: entry.key == selected
+                              ? AppColors.ink
+                              : AppColors.surfaceBorder,
+                          width: entry.key == selected ? 1.4 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              entry.value,
+                              style:
+                                  TextStyle(fontSize: 15, color: AppColors.ink),
+                            ),
+                          ),
+                          if (entry.key == selected)
+                            Icon(Icons.check_rounded,
+                                size: 18, color: AppColors.ink),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -5202,6 +5494,12 @@ class _ReminderStatusRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 4),
+          Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: SettingsMetrics.trailingIconSize,
+            color: AppColors.inkTertiary,
+          ),
         ],
       ),
     );
@@ -5302,17 +5600,10 @@ class _SettingsSubPage extends StatelessWidget {
                     padding:
                         EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 20),
                     children: [
-                      // ListView 的 children 会被**横向拉伸**：直接放
-                      // RoundBackButton 会让那颗 42dp 的按钮变成整行宽的一条
-                      // （和别的页面不一样）。包一层 Align。
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: RoundBackButton(),
+                      SettingsPageHeader(
+                        title: title,
+                        subtitle: subtitle,
                       ),
-                      const SizedBox(height: 16),
-                      Text(title, style: AppText.pageTitle),
-                      const SizedBox(height: 3),
-                      Text(subtitle, style: AppText.pageSubtitle),
                       const SizedBox(height: 16),
                       ValueListenableBuilder<int>(
                         valueListenable: tick,

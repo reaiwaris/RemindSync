@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'settings_page_header.dart';
 
 /// 纯文字页面：使用手册、隐私说明。
 ///
@@ -34,25 +35,9 @@ class TextPage extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(context).maybePop(),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: AppRadius.control,
-                      ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 17, color: AppColors.ink),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(title, style: AppText.pageTitle),
-                ],
+              child: SettingsPageHeader(
+                title: title,
+                subtitle: 'RemindSync',
               ),
             ),
             Expanded(

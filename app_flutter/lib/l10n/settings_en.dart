@@ -703,4 +703,8 @@ final Map<String, String> settingsEn = {
       'Add them in the reminder popup; open here to view and delete custom types.',
   '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
       'Types added in the reminder popup can be deleted here; defaults stay.',
+  '自定义提醒': 'Custom reminder',
+  '自定义项可以删除；默认项保留。': 'Custom types can be removed; defaults stay.',
+  '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
+      'Open to manage; expand “Custom reminder” to add, and delete custom types.',
 };

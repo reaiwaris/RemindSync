@@ -45,7 +45,7 @@ void main() {
         home: Scaffold(
           body: TaskEditorSheet(
             task: const TaskItem(id: 'e1', title: '买牛奶'),
-                  onSave: onSave,
+            onSave: onSave,
           ),
         ),
       );
@@ -169,7 +169,7 @@ void main() {
           ),
         );
 
-    testWidgets('返回键在上、标题在返回键下方，和「近期完成」逐行对齐', (tester) async {
+    testWidgets('返回键在左、标题在右，和「近期完成」逐行对齐', (tester) async {
       usePhoneViewport(tester);
 
       await tester.pumpWidget(trash([TrashEntry.task(trashedTask('a'))]));
@@ -178,9 +178,10 @@ void main() {
       final trashBack =
           tester.getRect(find.byKey(const ValueKey('trash_back')));
       final trashTitle = tester.getRect(find.text('最近删除'));
-      expect(trashTitle.top, greaterThan(trashBack.bottom),
-          reason: '标题应该在返回键下面，而不是同一行');
-      expect(trashTitle.left, moreOrLessEquals(trashBack.left, epsilon: 4));
+      expect(trashTitle.left, greaterThan(trashBack.right),
+          reason: '标题应该在返回键右侧，而不是下一行');
+      expect(trashTitle.top, lessThan(trashBack.bottom),
+          reason: '标题和返回键应该在同一行');
 
       // 同一组内容，「近期完成」的间距是多少，这里就该是多少。
       await tester.pumpWidget(MaterialApp(
@@ -204,9 +205,9 @@ void main() {
       final recentTitle = tester.getRect(find.text('近期完成'));
 
       expect(
-        trashTitle.top - trashBack.bottom,
-        moreOrLessEquals(recentTitle.top - recentBack.bottom, epsilon: 1),
-        reason: '返回键到标题的距离应该和「近期完成」完全一致',
+        trashTitle.top - trashBack.top,
+        moreOrLessEquals(recentTitle.top - recentBack.top, epsilon: 1),
+        reason: '返回键和标题的相对位置应该和「近期完成」完全一致',
       );
       expect(trashBack.left, moreOrLessEquals(recentBack.left, epsilon: 1));
     });

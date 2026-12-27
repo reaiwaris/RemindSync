@@ -133,7 +133,7 @@ class AppPrefs {
   /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
   static bool quickButtonPeekEnabled = true;
 
-  /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天。
+  /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天、1 周、1 个月。
   static const List<int> defaultReminderPresetMinutes = <int>[
     0,
     5,
@@ -141,6 +141,8 @@ class AppPrefs {
     30,
     60,
     1440,
+    10080,
+    43200,
   ];
 
   /// 新任务默认提前多少分钟提醒（预装 5 分钟）。
@@ -169,9 +171,9 @@ class AppPrefs {
     for (final value in values) {
       if (value >= 0 && value <= 10 * 365 * 24 * 60) unique.add(value);
     }
-    if (unique.isEmpty) unique.addAll(defaultReminderPresetMinutes);
+    // 默认项永远是默认项：旧版本用户升级后自动补齐新增的默认提前量。
+    unique.addAll(defaultReminderPresetMinutes);
     final out = unique.toList()..sort();
-    if (!out.contains(0)) out.insert(0, 0);
     return out;
   }
 

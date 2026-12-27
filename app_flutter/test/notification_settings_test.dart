@@ -115,7 +115,7 @@ void main() {
     expect(find.byType(Switch), findsNothing);
   });
 
-  testWidgets('默认提醒和提醒种类可以修改、删除并持久化', (tester) async {
+  testWidgets('默认提醒和提醒种类可以修改、添加、删除并持久化', (tester) async {
     usePhoneViewport(tester);
     SharedPreferences.setMockInitialValues(<String, Object>{
       'default_reminder_minutes': '5',
@@ -155,8 +155,32 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reminder_presets_open')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('reminder_preset_delete_45')),
-        findsOneWidget);
+    // 一周、一个月也在默认列表里。
+    expect(AppPrefs.reminderPresets, containsAll(<int>[10080, 43200]));
+
+    // 展开「自定义提醒」，用自绘单位面板添加 2 周。
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('reminder_custom_expand')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reminder_custom_expand')));
+    await tester.pumpAndSettle();
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('reminder_preset_amount')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('reminder_preset_amount')), '2');
+    await tester.tap(find.byKey(const ValueKey('reminder_preset_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reminder_preset_unit_10080')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reminder_preset_add')));
+    await tester.pumpAndSettle();
+    expect(AppPrefs.reminderPresets, contains(2 * 7 * 24 * 60));
+
+    // 自定义的 45 分钟仍然可以删除。
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('reminder_preset_delete_45')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reminder_preset_delete_45')));
     await tester.pumpAndSettle();
     expect(AppPrefs.reminderPresets, isNot(contains(45)));

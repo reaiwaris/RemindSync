@@ -431,6 +431,25 @@ object StrongAlarm {
             context, "test-strong", "test-strong-$now", title, body, now,
             "none", "",
         )
+        // 测试时应用就在前台，全屏通知在 Android 14+ 需要额外授权，系统常常
+        // 只给一条普通通知。这里直接把原生全屏提醒页拉起来，保证测试一定看得到
+        // 全屏效果；真实到点提醒仍走上面的全屏通知 + 闹钟链路。
+        try {
+            context.startActivity(
+                StrongReminderFlutterActivity.intent(
+                    context,
+                    "test-strong",
+                    "test-strong-$now",
+                    title,
+                    body,
+                    now,
+                    "none",
+                    "",
+                ),
+            )
+        } catch (_: Exception) {
+            // 个别 ROM 禁止从后台直接启动 Activity；通知链路还在。
+        }
     }
 
     /** 是否拿到了「显示在其他应用上层」：没有它，后台直接拉起页面会被系统拦下。 */

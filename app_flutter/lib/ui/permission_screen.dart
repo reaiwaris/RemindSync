@@ -11,6 +11,7 @@ import 'permission_catalog.dart';
 import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'settings_page_header.dart';
 
 /// 这一页的垂直节奏：**只有一个间距**。
 ///
@@ -331,36 +332,9 @@ class _PermissionScreenState extends State<PermissionScreen>
   }
 
   Widget _header() {
-    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          button: true,
-          label: tr('返回'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: backSide,
-              height: backSide,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.control,
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 17,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(tr('权限'), style: AppText.pageTitle),
-        const SizedBox(height: 3),
-        Text(tr('点一行去系统设置里开启'), style: AppText.pageSubtitle),
-      ],
+    return SettingsPageHeader(
+      title: tr('权限'),
+      subtitle: tr('点一行去系统设置里开启'),
     );
   }
 
@@ -570,9 +544,7 @@ class _ClipSourcesCardState extends State<_ClipSourcesCard> {
                 Text(
                   tr('复制一句带时间的话，回到应用时会弹出一张卡片，可以直接添加。'),
                   style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: AppColors.inkTertiary),
+                      fontSize: 12, height: 1.5, color: AppColors.inkTertiary),
                 ),
               ],
             ),

@@ -10,6 +10,7 @@ import 'empty_state.dart';
 import 'task_card.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'settings_page_header.dart';
 
 /// 「近期完成」：单独一页，最近七天做完的事。
 ///
@@ -102,18 +103,10 @@ class _RecentScreenState extends State<RecentScreen> {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _BackButton(
-                    key: const ValueKey('recent_back'),
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(tr('近期完成'), style: AppText.pageTitle),
-                  const SizedBox(height: 3),
-                  Text(tr('最近七天完成的任务'), style: AppText.pageSubtitle),
-                ],
+              child: SettingsPageHeader(
+                backKey: const ValueKey('recent_back'),
+                title: tr('近期完成'),
+                subtitle: tr('最近七天完成的任务'),
               ),
             ),
             const SizedBox(height: 14),

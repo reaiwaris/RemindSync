@@ -18,6 +18,7 @@ import 'haptics.dart';
 import 'quick_button_settings.dart';
 import 'theme.dart';
 import 'widget_preview.dart';
+import 'settings_page_header.dart';
 
 /// 「设置 → 桌面小组件」：背景风格、磨砂程度、优先级色条。
 ///
@@ -295,36 +296,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   }
 
   Widget _header() {
-    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          button: true,
-          label: tr('返回'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: backSide,
-              height: backSide,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.control,
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 17,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(tr('更多功能'), style: AppText.pageTitle),
-        const SizedBox(height: 3),
-        Text(tr('小组件、悬浮快捷按钮与模拟显示'), style: AppText.pageSubtitle),
-      ],
+    return SettingsPageHeader(
+      title: tr('更多功能'),
+      subtitle: tr('小组件、悬浮快捷按钮与模拟显示'),
     );
   }
 

@@ -12,6 +12,7 @@ import 'haptics.dart';
 import 'settings_metrics.dart';
 import 'theme.dart';
 import 'toast_overlay.dart';
+import 'settings_page_header.dart';
 
 /// 「外观」独立页。
 ///
@@ -773,36 +774,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   }
 
   Widget _header() {
-    final backSide = AppLayout.of(context).isTablet ? 44.0 : 42.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          button: true,
-          label: tr('返回'),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              width: backSide,
-              height: backSide,
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.control,
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 17,
-                color: AppColors.ink,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(tr('外观自定义'), style: AppText.pageTitle),
-        const SizedBox(height: 3),
-        Text(tr('一处调好，整个应用跟着变'), style: AppText.pageSubtitle),
-      ],
+    return SettingsPageHeader(
+      title: tr('外观自定义'),
+      subtitle: tr('一处调好，整个应用跟着变'),
     );
   }
 }

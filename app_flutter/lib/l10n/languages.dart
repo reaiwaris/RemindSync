@@ -1295,6 +1295,9 @@ const Map<String, String> ja = {
   '{n} 种': '{n} 種類',
   '在提醒弹窗里可以添加；这里点开查看并删除自定义项。': 'リマインダーのポップアップで追加できます。ここでは追加した項目の確認と削除ができます。',
   '在提醒弹窗里添加的项可以在这里删除；默认项保留。': 'リマインダーのポップアップで追加した項目はここで削除できます。既定の項目は残ります。',
+  '自定义提醒': 'カスタムリマインダー',
+  '自定义项可以删除；默认项保留。': 'カスタム項目は削除できます。既定の項目は残ります。',
+  '点开管理；展开“自定义提醒”可以添加，自定义项可删除。': 'タップして管理。カスタムリマインダーを展開して追加、カスタム項目は削除できます。',
 };
 
 /// Español
@@ -2677,6 +2680,11 @@ const Map<String, String> es = {
       'Se añaden en la ventana de recordatorios; ábrela aquí para ver y borrar los personalizados.',
   '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
       'Los tipos añadidos en la ventana de recordatorios se pueden borrar aquí; los predeterminados se mantienen.',
+  '自定义提醒': 'Recordatorio personalizado',
+  '自定义项可以删除；默认项保留。':
+      'Los tipos personalizados se pueden borrar; los predeterminados se mantienen.',
+  '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
+      'Abre para gestionar; despliega “Recordatorio personalizado” para añadir y borrar tipos personalizados.',
 };
 
 /// Français
@@ -4082,6 +4090,11 @@ const Map<String, String> fr = {
       'Ajoutez-les dans la fenêtre de rappel ; ouvrez ici pour voir et supprimer les types personnalisés.',
   '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
       'Les types ajoutés dans la fenêtre de rappel peuvent être supprimés ici ; les valeurs par défaut restent.',
+  '自定义提醒': 'Rappel personnalisé',
+  '自定义项可以删除；默认项保留。':
+      'Les types personnalisés peuvent être supprimés ; les valeurs par défaut restent.',
+  '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
+      'Ouvrez pour gérer ; dépliez « Rappel personnalisé » pour ajouter, et supprimez les types personnalisés.',
 };
 
 /// Deutsch
@@ -5476,6 +5489,11 @@ const Map<String, String> de = {
       'Sie werden im Erinnerungsfenster hinzugefügt; hier öffnen, um eigene Arten anzusehen und zu löschen.',
   '在提醒弹窗里添加的项可以在这里删除；默认项保留。':
       'Im Erinnerungsfenster hinzugefügte Arten können hier gelöscht werden; die Standardwerte bleiben.',
+  '自定义提醒': 'Eigene Erinnerung',
+  '自定义项可以删除；默认项保留。':
+      'Eigene Arten können gelöscht werden; die Standardwerte bleiben.',
+  '点开管理；展开“自定义提醒”可以添加，自定义项可删除。':
+      'Zum Verwalten öffnen; „Eigene Erinnerung“ aufklappen zum Hinzufügen, eigene Arten löschen.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

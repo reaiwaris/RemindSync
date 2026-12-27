@@ -10,6 +10,7 @@ import 'toast_overlay.dart';
 import 'task_card.dart';
 import 'task_detail_sheet.dart';
 import 'theme.dart';
+import 'settings_page_header.dart';
 
 /// 「最近删除」：删掉的任务在这里留一天，随时能捞回来。
 ///
@@ -90,25 +91,12 @@ class _TrashScreenState extends State<TrashScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // 头部和「近期完成」逐行对齐：返回键单独一行，标题在它**下面**，
-            // 副标题再下面。以前标题和返回键挤在同一行，两个页面看起来不像
-            // 一套东西。
             Padding(
               padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _BackButton(
-                    key: const ValueKey('trash_back'),
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(tr('最近删除'), style: AppText.pageTitle),
-                  const SizedBox(height: 3),
-                  Text(
-                    tr('删掉的任务留一天，随时可以要回来'),
-                    style: AppText.pageSubtitle,
-                  ),
-                ],
+              child: SettingsPageHeader(
+                backKey: const ValueKey('trash_back'),
+                title: tr('最近删除'),
+                subtitle: tr('删掉的任务留一天，随时可以要回来'),
               ),
             ),
             const SizedBox(height: 14),
