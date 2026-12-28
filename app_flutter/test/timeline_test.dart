@@ -125,6 +125,21 @@ void main() {
       find.byKey(ValueKey('timeline_hour_${now.hour}')),
     );
     expect(nowText.left, closeTo(hourText.left, 0.5));
+
+    // 左侧背景比文字多伸出一点，不再像没有底色。
+    final nowBg = tester.getRect(
+      find.byKey(const ValueKey('timeline_now_label_body')),
+    );
+    expect(nowBg.left, lessThan(nowText.left - 4));
+    final nowTag = tester.getRect(
+      find.byKey(const ValueKey('timeline_now_label')),
+    );
+    final nowLine = tester.getRect(
+      find.byKey(const ValueKey('timeline_now_line')),
+    );
+    // 尖角压住线起点，线从标签末端接出。
+    expect(nowLine.left, closeTo(nowTag.right, 1));
+    expect(nowLine.center.dy, closeTo(nowTag.center.dy, 1));
   });
 
   testWidgets('focusTaskId scrolls to and flashes the overdue card',

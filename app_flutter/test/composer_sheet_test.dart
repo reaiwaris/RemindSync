@@ -15,6 +15,7 @@ import 'package:remindsync/data/ai_config.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/model/task.dart';
 import 'package:remindsync/ui/composer_sheet.dart';
+import 'package:remindsync/ui/reminder_picker.dart';
 import 'package:remindsync/ui/task_editor.dart';
 
 void main() {
@@ -306,5 +307,15 @@ void main() {
       find.byKey(const ValueKey('composer_start_time')),
     );
     expect(restoredStart.top, closeTo(beforeStart.top, 1));
+  });
+  testWidgets('编辑页提醒弹窗占整体屏幕的 2/3', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, asEditor: true);
+    await tester.tap(find.byKey(const Key('composer_reminder')));
+    await tester.pumpAndSettle();
+    final size = tester.getSize(find.byType(ReminderPickerSheet));
+    final screen =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(size.height, closeTo(screen * 2 / 3, 2));
   });
 }

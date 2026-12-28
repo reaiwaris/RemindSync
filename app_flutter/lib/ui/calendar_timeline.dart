@@ -573,11 +573,12 @@ class _NowTimeTag extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            left: 0,
+            // 背景向左多伸 6px，给文字留出左侧底色；超出时间轴内容一点也没关系。
+            left: -6,
             top: 0,
             child: Container(
               key: const ValueKey('timeline_now_label_body'),
-              width: 36,
+              width: 42,
               height: 18,
               decoration: BoxDecoration(
                 color: color,

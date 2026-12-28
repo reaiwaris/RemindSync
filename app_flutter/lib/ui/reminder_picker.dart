@@ -104,8 +104,9 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // 高度最多半屏：列表在中部滚，强提醒固定底部，不再把整张纸拉高。
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
+    // 编辑/新增时提醒面板固定占整屏 2/3：选项列表有足够空间，
+    // 强提醒固定底部，不再是一张矮矮的小纸。
+    final sheetHeight = MediaQuery.sizeOf(context).height * 2 / 3;
     return GlassSurface(
       radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
@@ -114,10 +115,10 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
       shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SizedBox(
+          height: sheetHeight,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: MainAxisSize.max,
             children: [
               if (widget.showHandle) SheetHandle(onTap: _done),
               Padding(
@@ -147,7 +148,7 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
                 ),
               ),
               Flexible(
-                fit: FlexFit.loose,
+                fit: FlexFit.tight,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Column(
