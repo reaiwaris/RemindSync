@@ -193,6 +193,11 @@ void main() {
     expect(card.left, closeTo(48, 1));
     expect(card.width, closeTo(352, 1));
     expect(card.right, closeTo(400, 1));
+    // 卡片顶边就落在 09:00 那条线上，不能往下偏。
+    final hour = tester.getRect(
+      find.byKey(const ValueKey('timeline_hour_9')),
+    );
+    expect(card.top, closeTo(hour.top, 1));
   });
 
   testWidgets('two overlapping cards use the full width with an 8px gap',

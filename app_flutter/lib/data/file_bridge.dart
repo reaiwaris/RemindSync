@@ -79,6 +79,15 @@ class PickedFile {
   ///
   /// `text/*` 是标准 MIME；再补几个常见后缀——有的应用给 `.md`、`.csv`
   /// 的类型是空的或者 `application/octet-stream`。
+  /// 任务导入导出只认 .ics（日历标准）；别的文本类型即使能读也不该当日历。
+  bool get isCalendar {
+    final lower = name.toLowerCase();
+    return mime == 'text/calendar' ||
+        mime == 'application/ics' ||
+        lower.endsWith('.ics') ||
+        lower.endsWith('.ical');
+  }
+
   bool get isText {
     if (mime.startsWith('text/')) return true;
     final lower = name.toLowerCase();

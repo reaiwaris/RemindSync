@@ -80,8 +80,6 @@ class SettingsScreen extends StatefulWidget {
     this.onReplayGuide,
     this.onThemeChanged,
     this.onLanguageChanged,
-    this.onExport,
-    this.onImport,
     this.onExportIcs,
     this.onImportIcs,
     this.onClearTasks,
@@ -235,12 +233,6 @@ class SettingsScreen extends StatefulWidget {
 
   /// 语言切换回调，参数是「简体中文」「English」之一。
   final ValueChanged<String>? onLanguageChanged;
-
-  /// 导出全部任务为 JSON 文本，由外层决定写到哪里。
-  final Future<String> Function()? onExport;
-
-  /// 导入 JSON 文本，返回写入（或合并）的任务条数。
-  final Future<int> Function(String json)? onImport;
 
   /// 导出为通用日历格式（.ics），用于飞书 / 钉钉 / iCloud 等日历。
   final Future<String> Function()? onExportIcs;
@@ -829,7 +821,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     Haptics.select();
     final picked = await FileBridge.pick();
     if (picked == null) return;
-    if (!picked.isText) {
+    if (!picked.isCalendar) {
       if (mounted) showToast(context, tr('请选择 .ics 日历文件'));
       return;
     }
@@ -837,83 +829,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       final count = await import(picked.asText);
       if (!mounted) return;
       showToast(context, tr('已导入 {count} 条日历事件', args: {'count': '$count'}));
-    } on FormatException catch (error) {
-      if (!mounted) return;
-      showToast(context, tr('导入失败：{msg}', args: {'msg': '${error.message}'}));
-    }
-  }
-
-  /// 导出：把 JSON 显示在一个可选中的弹窗里，顺手复制到剪贴板。
-  ///
-  /// 没有引入文件选择器/分享插件，所以走剪贴板这条路——它不需要新依赖，而且
-  /// 用户可以直接粘到任何地方保存。
-  Future<void> _export() async {
-    final export = widget.onExport;
-    if (export == null) return;
-    Haptics.select();
-    final json = await export();
-    if (!mounted) return;
-    await Clipboard.setData(ClipboardData(text: json));
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('已复制到剪贴板')),
-        content: SizedBox(
-          height: 260,
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: SelectableText(
-              json,
-              style: const TextStyle(fontSize: 11, height: 1.4),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(tr('关闭'))),
-        ],
-      ),
-    );
-  }
-
-  /// 导入：粘贴 JSON，解析后合并进本地库。
-  Future<void> _import() async {
-    final import = widget.onImport;
-    if (import == null) return;
-    Haptics.select();
-    final controller = TextEditingController();
-    final json = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(tr('粘贴备份内容')),
-        content: TextField(
-          controller: controller,
-          maxLines: 8,
-          style: const TextStyle(fontSize: 12),
-          decoration: InputDecoration(
-            hintText: tr('把导出的 JSON 粘贴到这里'),
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(tr('取消'))),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(tr('导入')),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (json == null || json.trim().isEmpty || !mounted) return;
-    try {
-      final count = await import(json);
-      if (!mounted) return;
-      showToast(context, tr('已导入 {count} 条任务', args: {'count': '$count'}));
     } on FormatException catch (error) {
       if (!mounted) return;
       showToast(context, tr('导入失败：{msg}', args: {'msg': '${error.message}'}));
@@ -2543,10 +2458,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  /// 备份与恢复那张卡的内容。
-  ///
-  /// 优先给通用的日历格式：飞书、钉钉、iCloud 等都认 `.ics`；JSON 只留下
-  /// 「RemindSync 完整备份」，用来本应用自己的全量恢复，不再冒充日历互通。
+  /// 备份与迁移：只保留国际通用的 .ics（RFC 5545）日历。
   Widget _buildBackupBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2562,35 +2474,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                     label: tr('导入 .ics'), onPressed: _importIcs)),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          tr('支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。'),
-          style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          tr('RemindSync 完整备份（JSON）'),
-          style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-                child: _SecondaryButton(label: tr('导出备份'), onPressed: _export)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _SecondaryButton(label: tr('导入备份'), onPressed: _import)),
-          ],
-        ),
         const SizedBox(height: 10),
         Text(
-          tr('JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。'),
+          tr('兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。'),
           style: TextStyle(
-              fontSize: 12.5, height: 1.5, color: AppColors.inkTertiary),
+            fontSize: 12.5,
+            height: 1.55,
+            color: AppColors.inkTertiary,
+          ),
         ),
       ],
     );
@@ -4485,7 +4376,7 @@ RemindSync 使用手册
 3. 数据变化后组件自动刷新；系统也保证至少每 30 分钟刷新一次。
 
 七、备份与迁移
-1. 设置 → 关于 → 导出，会把全部任务导出为 JSON 文本，可复制保存。
+1. 设置 → 备份与恢复 → 导出 .ics，会把有截止时间的任务导出为标准日历文件。
 2. 换设备时，填同一个同步密钥并同步一次，比导入导出更省事。
 
 八、常见问题

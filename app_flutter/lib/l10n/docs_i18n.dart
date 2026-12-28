@@ -133,8 +133,8 @@ RemindSync ユーザーガイド
 3. データが変わると自動的に更新されます。システムも少なくとも30分に1回は更新します。
 
 八、バックアップと移行
-1. 「設定 → バックアップと復元」で全タスクを JSON テキストに書き出せます。コピーして
-   保存できます。
+1. 「設定 → バックアップと復元」→「.ics を書き出し」で、期限のあるタスクを
+   標準カレンダーファイルとして保存できます。読み込みは .ics ファイルを選びます。
 2. 端末を替えるときは、同じ同期キーを入れて1度同期するほうが、インポート／エクスポートより
    手間がかかりません。
 
@@ -247,8 +247,8 @@ Este documento cubre todas las funciones de ambos extremos; los pasos marcados c
 3. El widget se actualiza cuando cambian los datos y, como mínimo, cada 30 minutos.
 
 8. Copia de seguridad y migración
-1. En «Ajustes → Copia y restauración» puedes exportar todas las tareas como texto JSON
-   que se copia y se guarda.
+1. En «Ajustes → Copia y restauración» → «Exportar .ics» puedes exportar las tareas con
+   fecha como archivo de calendario estándar; para importar, elige un archivo .ics.
 2. Al cambiar de dispositivo, introduce la misma clave y sincroniza una vez: es más
    sencillo que importar y exportar.
 
@@ -362,8 +362,8 @@ Ce guide décrit toutes les fonctions des deux versions ; les étapes signalées
 3. Le widget se rafraîchit quand les données changent, et au moins toutes les 30 minutes.
 
 8. Sauvegarde et migration
-1. Dans « Réglages → Sauvegarde et restauration », vous pouvez exporter toutes les
-   tâches en texte JSON, que vous copiez et gardez.
+1. Dans « Réglages → Sauvegarde et restauration » → « Exporter .ics », vous pouvez
+   exporter les tâches datées dans un fichier de calendrier standard ; pour importer, choisissez un fichier .ics.
 2. Pour changer d’appareil, saisissez la même clé et synchronisez une fois : c’est
    plus simple qu’un import/export.
 
@@ -483,8 +483,8 @@ Dieses Handbuch beschreibt alle Funktionen beider Seiten; mit „Handy“ oder �
 3. Das Widget aktualisiert sich bei Datenänderungen und mindestens alle 30 Minuten.
 
 8. Sicherung und Umzug
-1. Unter „Einstellungen → Sichern und Wiederherstellen“ kannst du alle Aufgaben als
-   JSON-Text exportieren, den du kopierst und aufbewahrst.
+1. Unter „Einstellungen → Sichern und Wiederherstellen“ → „.ics exportieren“ kannst du
+   Aufgaben mit Fälligkeit als Standard-Kalenderdatei speichern; zum Importieren wählst du eine .ics-Datei.
 2. Beim Wechsel des Geräts genügt es, denselben Sync-Schlüssel einzutragen und einmal
    zu synchronisieren – das ist einfacher als Import und Export.
 
@@ -577,7 +577,7 @@ RemindSync プライバシー説明
      ときだけ尋ねます。追加 をタップしたときだけ保存し、送信することはありません。
 
 7. あなたの管理権
-   - いつでも同期の解除、同期キーの消去、全タスクの JSON 書き出しができます。
+   - いつでも同期の解除、同期キーの消去、タスクの .ics 書き出しができます。
    - AI スマート入力はいつでも無効にできます：「追加方法」を「手動入力」に戻すか、
      エンドポイントとキーを消してください。
    - 端末の記録を削除しても、その一覧から消えるだけで鍵は取り消されません。
@@ -671,7 +671,7 @@ En una frase: esta aplicación no tiene servidor y tus tareas nunca pasan por un
 
 7. Tu control
    - Puedes desconectar la sincronización, borrar la clave o exportar todas las tareas
-     como JSON cuando quieras.
+     como .ics cuando quieras.
    - La captura inteligente con IA se puede apagar cuando quieras: vuelve «Cómo
      añadir» a «Entrada manual» o borra la dirección y la clave.
    - Quitar un dispositivo de la lista solo deja de mostrarlo; no revoca la clave.
@@ -770,7 +770,7 @@ En une phrase : cette application n’a pas de serveur et vos tâches ne passent
 
 7. Votre contrôle
    - Vous pouvez à tout moment déconnecter la synchronisation, effacer la clé ou
-     exporter toutes les tâches en JSON.
+     exporter les tâches en .ics.
    - La saisie intelligente par IA se désactive quand vous voulez : remettez « Mode
      de saisie » sur « Saisie manuelle », ou effacez l’adresse et la clé.
    - Retirer un appareil de la liste ne fait que le retirer de l’affichage ; cela ne
@@ -871,7 +871,7 @@ In einem Satz: Diese App hat keinen Server, und deine Aufgaben laufen nie über 
 
 7. Deine Kontrolle
    - Du kannst jederzeit die Synchronisierung trennen, den Schlüssel löschen oder alle
-     Aufgaben als JSON exportieren.
+     Aufgaben als .ics exportieren.
    - Die intelligente KI-Erfassung lässt sich jederzeit abschalten: Stelle „Art der
      Eingabe“ wieder auf „Manuelle Eingabe“ oder lösche Adresse und Schlüssel.
    - Ein Gerät aus der Liste zu entfernen lässt es nur verschwinden; der Schlüssel
@@ -918,7 +918,7 @@ RemindSync 免責事項とライセンス
      をアップロードします。作者にサーバーはないため、あなたのデータを閲覧・バックアップ・
      復元・回収することはできません。
    - 同期キーを忘れると、同期済みのデータを失います。12 語のリカバリーフレーズを
-     控えておき、定期的に JSON 書き出しでバックアップを取ってください。
+     控えておき、定期的に .ics 書き出しでバックアップを取ってください。
    - 作者はデータの損失について赔偿责任を負いません。
 
 4. 备案と責任の範囲
@@ -981,7 +981,7 @@ En una frase: es la obra de un desarrollador independiente. El código es de có
      respaldar, restaurar ni recuperar tus datos.
    - Perder la clave de sincronización significa perder los datos ya sincronizados.
      Apunta la frase de recuperación de 12 palabras y exporta de vez en cuando una
-     copia en JSON.
+     copia en .ics.
    - El autor no responde por la pérdida de datos.
 
 4. Registro y límites de responsabilidad
@@ -1052,7 +1052,7 @@ En une phrase : c’est l’œuvre d’un développeur indépendant. Le code est
      données.
    - Perdre la clé de synchronisation, c’est perdre les données déjà synchronisées.
      Notez la phrase de récupération de 12 mots et exportez de temps en autre une
-     sauvegarde JSON.
+     sauvegarde .ics.
    - L’auteur n’est pas responsable des pertes de données.
 
 4. Enregistrement et limites de responsabilité
@@ -1126,7 +1126,7 @@ In einem Satz: Das ist die Arbeit eines unabhängigen Entwicklers. Der Code ist 
      wiederherstellen noch zurückholen.
    - Den Synchronisierungsschlüssel zu verlieren heißt, die synchronisierten Daten zu
      verlieren. Schreibe die 12-Wort-Wiederherstellungsphrase auf und exportiere
-     regelmäßig eine JSON-Sicherung.
+     regelmäßig eine .ics-Sicherung.
    - Der Autor haftet nicht für Datenverlust.
 
 4. Registrierung und Verantwortungsgrenzen

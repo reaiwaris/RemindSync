@@ -7,7 +7,6 @@ import 'haptics.dart';
 import '../data/ai_client.dart';
 import '../data/app_theme_style.dart';
 import '../data/appearance_access.dart';
-import '../data/backup.dart';
 import '../data/clip_candidate.dart';
 import '../data/ics.dart';
 import '../data/clip_probe.dart';
@@ -144,7 +143,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// → 近三日 → 近七日 → 近十五日），搜索挪到顶栏。
   int _tab = 0;
 
-  /// 首页时间轴形态：由左下角清单按钮长按切换，默认关闭；状态会跨重启保留。
+  /// 首页时间轴形态：默认开启；由左下角清单按钮长按切换，状态会跨重启保留。
   bool _homeTimeline =
       AppPrefs.calendarTimelineEnabled && AppPrefs.homeTimelineActive;
   DateTime _homeTimelineDay = DateTime.now();
@@ -1114,7 +1113,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 导入一批任务：落库、重排提醒、刷新界面、推给网盘。
   ///
-  /// JSON 备份和 .ics 日历共用这一条；以前 JSON 导入只 upsert 不排提醒，
+  /// .ics 日历导入走这一条；以前只 upsert 不排提醒，
   /// 导进来的任务看起来有日期却不会响，这是不真实的导入。
   Future<int> _importTasks(List<TaskItem> imported) async {
     final now = DateTime.now();
@@ -2015,8 +2014,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 widget.onLocaleChange!(l);
               }
             },
-            onExport: () async => Backup.encode(_tasks),
-            onImport: (json) async => _importTasks(Backup.decode(json)),
             onExportIcs: () async => Ics.encode(_tasks),
             onImportIcs: (ics) async => _importTasks(Ics.decode(ics)),
             onClearTasks: () async {

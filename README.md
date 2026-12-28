@@ -27,7 +27,7 @@
 | Platform | Stack | Source | Version |
 |---|---|---|---|
 | Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.4.1 |
-| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.99 |
+| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.100 |
 | iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | Shares the Android code, must be built on macOS |
 
 ---
@@ -38,14 +38,14 @@ All installers are on the [Releases](https://github.com/reaiwaris/RemindSync/rel
 
 | Platform | File |
 |---|---|
-| Android | [`RemindSync-1.86.99-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.99/RemindSync-1.86.99-android.apk) |
+| Android | [`RemindSync-1.86.100-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.100/RemindSync-1.86.100-android.apk) |
 | Windows | [`RemindSync-1.4.1-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.4.1/RemindSync-1.4.1-win-x64.zip) |
 
 **In-browser demo** (the desktop interface, data stays in your browser only; reminders use browser notifications): <https://reaiwaris.github.io/RemindSync/remindsync/app/>
 
 **Windows**: unzip anywhere, then run `RemindSync.exe` inside the folder. No installer, no admin rights, no registry entries — delete the folder to uninstall.
 
-**Android**: sideload the APK (allow "install unknown apps" once). The current build is signed with a debug key, so uninstalling it also wipes its local database — export a JSON backup first if you care about the data.
+**Android**: sideload the APK (allow "install unknown apps" once). The current build is signed with a debug key, so uninstalling it also wipes its local database — export an .ics calendar first if you care about the data.
 
 **iOS**: the Xcode project is in the repo, but an `.ipa` can only be produced on macOS. See [`app_flutter/docs/ios-交付说明.md`](app_flutter/docs/ios-交付说明.md) or run `app_flutter/tool/build_ios.sh`.
 
@@ -212,7 +212,7 @@ Microphone is requested **on demand** only, when AI intake starts recording; den
 
 - **Encryption**: XChaCha20-Poly1305; subkeys derived from the master key, file names derived with HMAC — the server sees neither plaintext nor real names
 - **The master key never leaves your devices**: forget the recovery phrase and have no unlocked device, and the data is gone
-- **Backup**: export JSON from Settings → Backup & restore (contains **no keys**)
+- **Backup**: export a standard `.ics` calendar from Settings → Backup & restore (contains **no keys**)
 - **AI keys** follow the same rule: device-local, never synced
 - **No telemetry**: no analytics, no tracking, no device reporting
 
@@ -369,7 +369,7 @@ snapshot/<id>         compacted history (encrypted)
 
 **Licence codes** grant a right of use only — no copyright transfer. Verification is entirely local: no network calls, no device reporting, and nothing stops working if a server disappears.
 
-**Data and responsibility**: your data lives on your devices and **your own WebDAV**. The author runs no server and therefore cannot view, back up, restore or recover anything. Losing the sync key means losing synced data — write the 12 words down and export JSON backups regularly. **Back up anything important.**
+**Data and responsibility**: your data lives on your devices and **your own WebDAV**. The author runs no server and therefore cannot view, back up, restore or recover anything. Losing the sync key means losing synced data — write the 12 words down and export .ics backups regularly. **Back up anything important.**
 
 **Compliance**: this project operates no server and provides no public internet information service; installers are distributed through third-party platforms that hold the required filings. The WebDAV server you configure is **yours** — any ICP filing obligations in mainland China are yours as the operator.
 

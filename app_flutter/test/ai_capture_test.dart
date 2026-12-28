@@ -514,6 +514,22 @@ void main() {
   group('选文件', () {
     test('图片看 mime，文本看后缀', () {
       expect(
+        const PickedFile(
+          name: 'calendar.ics',
+          mime: 'application/octet-stream',
+          bytes: [1],
+        ).isCalendar,
+        isTrue,
+      );
+      expect(
+        const PickedFile(
+          name: 'calendar.json',
+          mime: 'application/json',
+          bytes: [1],
+        ).isCalendar,
+        isFalse,
+      );
+      expect(
         const PickedFile(name: 'a.png', mime: 'image/png', bytes: [1]).isImage,
         isTrue,
       );

@@ -1291,6 +1291,8 @@ const Map<String, String> ja = {
   '导入 .ics': '.ics を読み込む',
   '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
       'Feishu、DingTalk、iCloud、Google カレンダーなど、標準的な .ics カレンダーに対応します。',
+  '兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。':
+      '飛書、DingTalk、iCloud、Google カレンダーなどの .ics（RFC 5545）ファイルに対応。',
   'RemindSync 完整备份（JSON）': 'RemindSync の完全バックアップ（JSON）',
   'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
       'JSON は RemindSync の完全バックアップ用です。カレンダー イベントには上の .ics を使用してください。',
@@ -2692,6 +2694,8 @@ const Map<String, String> es = {
   '导入 .ics': 'Importar .ics',
   '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
       'Compatible con calendarios .ics estándar como Feishu, DingTalk, iCloud y Google Calendar.',
+  '兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。':
+      'Compatible con archivos .ics (RFC 5545) de Feishu, DingTalk, iCloud, Google Calendar y otros.',
   'RemindSync 完整备份（JSON）': 'Copia completa de RemindSync (JSON)',
   'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
       'JSON solo sirve para la copia completa de RemindSync; para eventos de calendario usa los botones .ics de arriba.',
@@ -4119,6 +4123,8 @@ const Map<String, String> fr = {
   '导入 .ics': 'Importer .ics',
   '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
       'Compatible avec les calendriers .ics standard comme Feishu, DingTalk, iCloud et Google Calendar.',
+  '兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。':
+      'Compatible avec les fichiers .ics (RFC 5545) de Feishu, DingTalk, iCloud, Google Agenda, etc.',
   'RemindSync 完整备份（JSON）': 'Sauvegarde complète RemindSync (JSON)',
   'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
       'JSON sert uniquement à la sauvegarde complète de RemindSync ; pour les événements de calendrier, utilisez les boutons .ics ci-dessus.',
@@ -5537,6 +5543,8 @@ const Map<String, String> de = {
   '导入 .ics': '.ics importieren',
   '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
       'Unterstützt Standard-.ics-Kalender wie Feishu, DingTalk, iCloud und Google Kalender.',
+  '兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。':
+      'Kompatibel mit .ics-Dateien (RFC 5545) von Feishu, DingTalk, iCloud, Google Kalender und anderen.',
   'RemindSync 完整备份（JSON）': 'RemindSync-Vollbackup (JSON)',
   'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
       'JSON dient nur dem vollständigen RemindSync-Backup; für Kalenderereignisse nutze die .ics-Schaltflächen oben.',

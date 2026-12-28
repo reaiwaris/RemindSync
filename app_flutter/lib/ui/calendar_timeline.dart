@@ -199,9 +199,8 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     });
     if (!_scroll.hasClients) return;
     final viewport = _scroll.position.viewportDimension;
-    final top = allDay
-        ? 0.0
-        : widget.topPadding + _startOf(item) / 60 * _hourHeight + 2;
+    final top =
+        allDay ? 0.0 : widget.topPadding + _startOf(item) / 60 * _hourHeight;
     final target = (top - viewport * 0.35)
         .clamp(0.0, _scroll.position.maxScrollExtent)
         .toDouble();
@@ -426,15 +425,12 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                           children: [
                             SizedBox(
                               width: _labelWidth,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  '${hour.toString().padLeft(2, '0')}:00',
-                                  key: ValueKey('timeline_hour_$hour'),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.inkTertiary,
-                                  ),
+                              child: Text(
+                                '${hour.toString().padLeft(2, '0')}:00',
+                                key: ValueKey('timeline_hour_$hour'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.inkTertiary,
                                 ),
                               ),
                             ),
@@ -456,16 +452,11 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             SizedBox(
-                              width: _labelWidth,
-                              height: 18,
+                              width: _labelWidth - 8,
+                              height: 16,
                               child: Stack(
-                                clipBehavior: Clip.none,
                                 children: [
-                                  Positioned(
-                                    left: -4,
-                                    right: 8,
-                                    top: 0,
-                                    bottom: 0,
+                                  Positioned.fill(
                                     child: Container(
                                       key: const ValueKey('timeline_now_label'),
                                       decoration: BoxDecoration(
@@ -476,7 +467,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                                   ),
                                   Positioned(
                                     left: 0,
-                                    top: 2,
+                                    top: 0,
                                     child: Text(
                                       '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
                                       key: const ValueKey('timeline_now_text'),
@@ -491,7 +482,12 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                               ),
                             ),
                             Expanded(
-                                child: Container(height: 2, color: accent)),
+                              child: Container(
+                                key: const ValueKey('timeline_now_line'),
+                                height: 2,
+                                color: accent,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -500,7 +496,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         key: ValueKey('timeline_block_${block.item.task.id}'),
                         duration: const Duration(milliseconds: 140),
                         curve: Curves.easeOutCubic,
-                        top: block.start / 60 * _hourHeight + 2,
+                        top: block.start / 60 * _hourHeight,
                         left: _labelWidth +
                             block.column *
                                 (((areaWidth - 8 * (block.columns - 1)) /

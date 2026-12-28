@@ -90,4 +90,22 @@ void main() {
     await AppPrefs.loadOverdueAcknowledged();
     expect(AppPrefs.isOverdueAcknowledged('task1|123'), isTrue);
   });
+  test('没写过时间轴设置时默认开启，显式关闭后仍关闭', () async {
+    final memory = <String, String>{};
+    PrefsBackend.useDatabase(
+      read: (key) async => memory[key],
+      write: (key, value) async => memory[key] = value,
+    );
+    AppPrefs.calendarTimelineEnabled = false;
+    AppPrefs.homeTimelineActive = false;
+    await AppPrefs.loadTimelineMode();
+    expect(AppPrefs.calendarTimelineEnabled, isTrue);
+    expect(AppPrefs.homeTimelineActive, isTrue);
+
+    memory['calendar_timeline_enabled'] = '0';
+    memory['home_timeline_active'] = '0';
+    await AppPrefs.loadTimelineMode();
+    expect(AppPrefs.calendarTimelineEnabled, isFalse);
+    expect(AppPrefs.homeTimelineActive, isFalse);
+  });
 }

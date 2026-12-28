@@ -96,8 +96,8 @@ immediately and survives a restart. The desktop offers the same three choices.
 3. The widget refreshes when data changes, and at least every 30 minutes.
 
 9. Backup and migration
-1. Settings → Backup & restore → Export writes every task as JSON you can copy
-   anywhere; Import pastes it back.
+1. Settings → Backup & restore → Export .ics writes tasks with a due time as a
+   standard calendar file; Import picks a .ics file.
 2. Moving to a new phone: enter the same sync key and sync once — simpler than
    import/export.
 
@@ -192,7 +192,7 @@ party.
   content changed. Saved only when you tap Add, never sent.
 
 7. Your control
-- Disconnect sync, clear the sync key, or export everything as JSON at any time.
+- Disconnect sync, clear the sync key, or export tasks as .ics at any time.
 - AI smart capture can be switched off whenever you like: set "How to add" back
   to "Manual entry", or clear the endpoint and key.
 - Removing a device from the list only stops it showing there; it does not revoke
@@ -238,7 +238,7 @@ source, and the licence ships inside the app.
   your own drive account. The author runs no server and therefore cannot view,
   back up, restore or recover your data.
 - Losing the sync key means losing the synced data. Write down the 12-word
-  recovery phrase and export a JSON backup now and then.
+  recovery phrase and export an .ics backup now and then.
 - The author is not liable for loss of data.
 
 4. Filing and responsibility

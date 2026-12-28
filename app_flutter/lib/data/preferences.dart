@@ -133,11 +133,11 @@ class AppPrefs {
   /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
   static bool quickButtonPeekEnabled = true;
 
-  /// 首页时间轴功能：默认关闭；开启后长按左下角清单按钮进入/退出。
-  static bool calendarTimelineEnabled = false;
+  /// 首页时间轴功能：默认开启；长按左下角清单按钮进入/退出。
+  static bool calendarTimelineEnabled = true;
 
-  /// 首页当前是否停在时间轴形态；长按清单按钮切换后会跨重启保留。
-  static bool homeTimelineActive = false;
+  /// 首页当前是否停在时间轴形态；默认开启，长按清单按钮切换后跨重启保留。
+  static bool homeTimelineActive = true;
 
   /// 已经点过提醒、用户自己明白的逾期条目键（taskId|dueMillis）。
   static Set<String> overdueAcknowledged = <String>{};
@@ -188,10 +188,12 @@ class AppPrefs {
   /// 时间轴功能开关和当前是否停在时间轴，必须在数据库打开后再读。
   /// 启动早期 [load] 走 shared_preferences，拿不到数据库里的值。
   static Future<void> loadTimelineMode() async {
-    calendarTimelineEnabled =
-        (await PrefsBackend.read('calendar_timeline_enabled')) == '1';
+    final feature = await PrefsBackend.read('calendar_timeline_enabled');
+    calendarTimelineEnabled = feature == null ? true : feature == '1';
+    final active = await PrefsBackend.read('home_timeline_active');
+    // 之前没写过这个键：功能开着就按新默认直接进时间轴；写过的以用户为准。
     homeTimelineActive =
-        (await PrefsBackend.read('home_timeline_active')) == '1';
+        active == null ? calendarTimelineEnabled : active == '1';
   }
 
   /// 读回已经点过的逾期提醒（也必须等数据库打开后再读）。

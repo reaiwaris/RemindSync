@@ -527,7 +527,7 @@ class ComposerToolbar extends StatelessWidget {
     this.height = 34,
   });
 
-  /// 是否在工具栏里画时间按钮。编辑页把开始/截止放在上面了，这里就不重复。
+  /// 是否在工具栏里画时间按钮。编辑页把开始/截止放在底部横线上方了，这里就不重复。
   final bool showTime;
 
   /// 编辑页把右下角对勾拉成两倍宽，好按。

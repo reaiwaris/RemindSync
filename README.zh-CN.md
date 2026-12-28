@@ -27,7 +27,7 @@
 | 平台 | 技术栈 | 源码目录 | 当前版本 |
 |---|---|---|---|
 | Windows 10+ | Electron + Vite + React + TypeScript | [`desktop-app/`](desktop-app/) | 1.4.1 |
-| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.99 |
+| Android 8.0+ | Flutter | [`app_flutter/`](app_flutter/) | 1.86.100 |
 | iOS 15+ | Flutter | [`app_flutter/ios/`](app_flutter/ios/) | 与安卓共用同一套代码，需在 macOS 上构建 |
 
 ---
@@ -38,14 +38,14 @@
 
 | 平台 | 文件 |
 |---|---|
-| Android | [`RemindSync-1.86.99-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.99/RemindSync-1.86.99-android.apk) |
+| Android | [`RemindSync-1.86.100-android.apk`](https://github.com/reaiwaris/RemindSync/releases/download/v1.86.100/RemindSync-1.86.100-android.apk) |
 | Windows | [`RemindSync-1.4.1-win-x64.zip`](https://github.com/reaiwaris/RemindSync/releases/download/v1.4.1/RemindSync-1.4.1-win-x64.zip) |
 
 **浏览器体验版**（与桌面端同一套界面；数据只存在你的浏览器本地，提醒走浏览器通知）：<https://reaiwaris.github.io/RemindSync/remindsync/app/>
 
 **Windows**：解压到任意目录，双击里面的 `RemindSync.exe` 即可。没有安装程序、不要管理员权限、不写注册表 —— 不要了就整个文件夹删掉。
 
-**Android**：直接安装 APK（需要允许一次「安装未知应用」）。当前是 debug 签名，所以**卸载会连同本地数据库一起清空** —— 在意数据的话先导出一次 JSON 备份。
+**Android**：直接安装 APK（需要允许一次「安装未知应用」）。当前是 debug 签名，所以**卸载会连同本地数据库一起清空** —— 在意数据的话先导出一次 .ics 备份。
 
 **iOS**：Xcode 工程就在仓库里，但 `.ipa` 只能在 macOS 上产出。步骤见 [`app_flutter/docs/ios-交付说明.md`](app_flutter/docs/ios-交付说明.md)，或直接跑 `app_flutter/tool/build_ios.sh`。
 
@@ -216,7 +216,7 @@ GET manifest.bin
 
 - **加密**：XChaCha20-Poly1305；子密钥由主密钥派生，文件名用 HMAC 派生，网盘上看不到明文与真实文件名
 - **主密钥只在你的设备上**：忘记恢复码且没有其它已解锁设备，数据无法找回
-- **备份**：设置里的「备份与恢复」可导出 JSON（**不含任何密钥**）
+- **备份**：设置里的「备份与恢复」可导出标准 .ics（**不含任何密钥**）
 - **AI 接口密钥**同理：只在这台设备上，不进网盘同步
 - **没有遥测**：不统计、不埋点、不上报设备信息
 
@@ -377,7 +377,7 @@ snapshot/<id>         历史压实后的快照（加密）
 
 **许可证（激活码）**授予的是**使用权**，不转移源码著作权。本机离线校验：不联网、不上传设备信息、不存在「服务停了就不能用」。
 
-**数据与责任**：数据在你的设备和**你自己的网盘**里。作者没有服务器，因此**无法**查看、备份、恢复或找回你的数据。忘记同步密钥 = 失去已同步的数据，请抄好 12 词并定期导出 JSON 备份。**重要数据请自行备份。**
+**数据与责任**：数据在你的设备和**你自己的网盘**里。作者没有服务器，因此**无法**查看、备份、恢复或找回你的数据。忘记同步密钥 = 失去已同步的数据，请抄好 12 词并定期导出 .ics 备份。**重要数据请自行备份。**
 
 **备案边界**：本应用不运营服务器、不提供面向公众的互联网信息服务，安装包通过已备案的第三方平台分发。你填写的 WebDAV 地址属于**你自己的服务**，境内主机与域名的 ICP 备案义务由你自行完成。
 

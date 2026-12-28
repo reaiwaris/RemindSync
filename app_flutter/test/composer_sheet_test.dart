@@ -279,4 +279,16 @@ void main() {
     final body = tester.getRect(find.byKey(const Key('composer_sheet_body')));
     expect(start.center.dy, greaterThan(body.center.dy));
   });
+  testWidgets('编辑页没有「时间范围」标题，键盘弹出时也不抬走时间', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, asEditor: true);
+    expect(find.text('时间范围'), findsNothing);
+    final startFinder = find.byKey(const ValueKey('composer_start_time'));
+    final before = tester.getRect(startFinder);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final after = tester.getRect(startFinder);
+    expect(after.top, closeTo(before.top, 1));
+  });
 }

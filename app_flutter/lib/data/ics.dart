@@ -45,7 +45,10 @@ class Ics {
       lines
         ..add('BEGIN:VEVENT')
         ..add('UID:${_escape(uid)}')
-        ..add('DTSTAMP:${_utcStamp(at)}');
+        ..add('DTSTAMP:${_utcStamp(at)}')
+        ..add('SEQUENCE:0')
+        ..add('CREATED:${_utcStamp(task.createdAt ?? at)}')
+        ..add('LAST-MODIFIED:${_utcStamp(at)}');
       if (task.isAllDay) {
         lines
           ..add('DTSTART;VALUE=DATE:${_dateOnly(due)}')
@@ -170,6 +173,9 @@ class Ics {
         case 'DTEND':
           final parsedDate = _parseDate(value, parsed.params);
           if (parsedDate != null) current.end = parsedDate.$1;
+        case 'DURATION':
+          final minutes = _triggerMinutes(value);
+          if (minutes != null) current.durationMinutes = minutes;
       }
     }
     if (events.isEmpty) throw FormatException(tr('日历文件里没有可导入的事件'));
@@ -196,12 +202,16 @@ class Ics {
               : rawPriority <= 8
                   ? Priority.medium
                   : Priority.low;
+      final end = event.end ??
+          (event.durationMinutes == null
+              ? null
+              : event.start!.add(Duration(minutes: event.durationMinutes!)));
       tasks.add(TaskItem(
         id: id,
         title:
             event.summary.trim().isEmpty ? tr('未命名任务') : event.summary.trim(),
         dueAt: event.start,
-        dueEnd: event.end,
+        dueEnd: end,
         isAllDay: event.allDay,
         priority: priority,
         done: event.status == 'COMPLETED',
@@ -438,6 +448,7 @@ class _VEvent {
   RepeatRule repeat = RepeatRule.none;
   DateTime? start;
   DateTime? end;
+  int? durationMinutes;
   bool allDay = false;
   final List<int> alarms = <int>[];
 }

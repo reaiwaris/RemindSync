@@ -690,6 +690,8 @@ final Map<String, String> settingsEn = {
   '导入 .ics': 'Import .ics',
   '支持飞书、钉钉、iCloud、Google 日历等标准 .ics 日历文件。':
       'Works with standard .ics calendars such as Feishu, DingTalk, iCloud and Google Calendar.',
+  '兼容飞书、钉钉、iCloud、Google 日历等 .ics（RFC 5545）文件。':
+      'Works with standard .ics (RFC 5545) files from Feishu, DingTalk, iCloud, Google Calendar and more.',
   'RemindSync 完整备份（JSON）': 'RemindSync full backup (JSON)',
   'JSON 只用于本应用的全量备份；导出的日历事件请优先使用上面的 .ics。':
       'JSON is only for a full RemindSync backup; prefer the .ics buttons above for calendar events.',

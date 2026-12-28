@@ -35,6 +35,9 @@ void main() {
     expect(text, contains('PRIORITY:1'));
     expect(text, contains('RRULE:FREQ=WEEKLY'));
     expect(text, contains('TRIGGER:-PT10M'));
+    expect(text, contains('SEQUENCE:0'));
+    expect(text, contains('CREATED:'));
+    expect(text, contains('LAST-MODIFIED:'));
     expect(text, contains('DTSTART:20260306T070000Z'));
   });
 
@@ -88,6 +91,21 @@ void main() {
     expect(item.isAllDay, isTrue);
     expect(item.dueAt, DateTime(2026, 4, 1));
     expect(item.reminderOffsets, [5, 30]);
+  });
+
+  test('imports standard DURATION when DTEND is absent', () {
+    const source = 'BEGIN:VCALENDAR\r\n'
+        'VERSION:2.0\r\n'
+        'BEGIN:VEVENT\r\n'
+        'UID:duration@example.com\r\n'
+        'DTSTART:20260306T150000Z\r\n'
+        'DURATION:PT1H30M\r\n'
+        'SUMMARY:标准时长\r\n'
+        'END:VEVENT\r\n'
+        'END:VCALENDAR\r\n';
+    final item = Ics.decode(source).single;
+    expect(item.dueAt!.toUtc(), DateTime.utc(2026, 3, 6, 15));
+    expect(item.dueEnd!.toUtc(), DateTime.utc(2026, 3, 6, 16, 30));
   });
 
   test('rejects a file without events', () {
