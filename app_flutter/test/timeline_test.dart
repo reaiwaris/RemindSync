@@ -102,6 +102,51 @@ void main() {
     expect(end, DateTime(2026, 1, 1, 2, 45));
   });
 
+  testWidgets('two overlapping cards use the full width with an 8px gap',
+      (tester) async {
+    usePhoneViewport(tester);
+    final day = DateTime(2026, 1, 1);
+    List<TaskItem> tasks = [
+      TaskItem(
+        id: 'w1',
+        title: '甲',
+        dueAt: DateTime(2026, 1, 1, 9),
+        dueEnd: DateTime(2026, 1, 1, 10),
+      ),
+      TaskItem(
+        id: 'w2',
+        title: '乙',
+        dueAt: DateTime(2026, 1, 1, 9),
+        dueEnd: DateTime(2026, 1, 1, 10),
+      ),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CalendarTimelineView(
+          day: day,
+          tasks: [
+            for (final task in tasks)
+              CalendarTimelineTask(
+                task: task,
+                done: false,
+                onTap: () {},
+                onTimeChanged: (_) {},
+              ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final a = tester.getRect(find.byKey(const ValueKey('timeline_block_w1')));
+    final b = tester.getRect(find.byKey(const ValueKey('timeline_block_w2')));
+    final left = a.left < b.left ? a : b;
+    final right = a.left < b.left ? b : a;
+    expect(right.left - left.right, closeTo(8, 0.5));
+    expect(left.width, closeTo(right.width, 0.5));
+    // 右侧卡片一直铺到时间轴内容的最右缘。
+    expect(right.right, closeTo(400, 1));
+  });
+
   testWidgets('home timeline shows this week and swipes to the next day',
       (tester) async {
     usePhoneViewport(tester);
@@ -119,7 +164,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('本周'), findsOneWidget);
+    expect(find.text('本周'), findsNothing);
 
     await tester.fling(
       find.byType(PageView),
@@ -134,6 +179,36 @@ void main() {
     expect(selected!.month, expected.month);
     expect(selected!.day, expected.day);
   });
+  testWidgets('week days show at most three task dots', (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HomeTimeline(
+          tasks: [
+            for (var i = 0; i < 4; i++)
+              TaskItem(
+                id: 'd$i',
+                title: '任务 $i',
+                dueAt: day.add(Duration(hours: 9 + i)),
+              ),
+          ],
+          selectedDay: day,
+          onDayChanged: (_) {},
+          onEdit: (_) {},
+          onTaskTimeChanged: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final prefix = day.toIso8601String();
+    expect(find.byKey(ValueKey('home_dot_${prefix}_0')), findsOneWidget);
+    expect(find.byKey(ValueKey('home_dot_${prefix}_1')), findsOneWidget);
+    expect(find.byKey(ValueKey('home_dot_${prefix}_2')), findsOneWidget);
+    expect(find.byKey(ValueKey('home_dot_${prefix}_3')), findsNothing);
+  });
+
   testWidgets('tapping another day jumps directly without walking weekdays',
       (tester) async {
     usePhoneViewport(tester);

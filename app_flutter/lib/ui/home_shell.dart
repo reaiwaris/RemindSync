@@ -143,8 +143,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// → 近三日 → 近七日 → 近十五日），搜索挪到顶栏。
   int _tab = 0;
 
-  /// 首页时间轴形态：由左下角清单按钮长按切换，默认关闭。
-  bool _homeTimeline = false;
+  /// 首页时间轴形态：由左下角清单按钮长按切换，默认关闭；状态会跨重启保留。
+  bool _homeTimeline =
+      AppPrefs.calendarTimelineEnabled && AppPrefs.homeTimelineActive;
   DateTime _homeTimelineDay = DateTime.now();
   bool _loading = true;
 
@@ -1238,11 +1239,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 切页。
   void _selectTab(int index) {
     Haptics.select();
-    setState(() {
-      _tab = index;
-      // 点清单按钮回到普通首页；长按才是切换时间轴。
-      if (index == 0 && _homeTimeline) _homeTimeline = false;
-    });
+    setState(() => _tab = index);
   }
 
   bool get _homeTodayVisible =>
@@ -1255,11 +1252,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (!AppPrefs.calendarTimelineEnabled) return;
     Haptics.select();
     setState(() {
-      final wasActive = _tab == 0 && _homeTimeline;
+      final wasActive = _homeTimeline;
       _tab = 0;
       _homeTimeline = !wasActive;
       if (_homeTimeline) _homeTimelineDay = DateTime.now();
     });
+    unawaited(AppPrefs.setHomeTimelineActive(_homeTimeline));
   }
 
   void _goHomeToday() {
@@ -1603,13 +1601,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       // 提前量是 AI 按事情的关键程度定下来的：0 表示准点提醒。
       // 落库时补一个默认提前量都没有的提醒是不对的——用户没说准点提醒，
       // 但也没说不要提醒。真的一个偏移量都没有时就不排提醒，让用户自己定。
-      final offsets =
-          draft.remindMinutes > 0 ? <int>[draft.remindMinutes] : <int>[];
+      final offsets = draft.remindMinutes >= 0 && draft.dueAt != null
+          ? <int>[draft.remindMinutes]
+          : <int>[];
       final task = TaskItem(
         id: 'ai-${now.microsecondsSinceEpoch}-${seq++}',
         title: title,
         dueAt: draft.dueAt,
-        dueEnd: draft.dueEnd,
+        dueEnd: draft.dueEnd ??
+            (draft.dueAt == null
+                ? null
+                : draft.dueAt!.add(const Duration(hours: 1))),
         priority: draft.priority,
         reminderCount: offsets.length,
         reminderOffsets: offsets,
@@ -2037,6 +2039,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // theme here creates that dependency: a light/dark switch rebuilds the screen
     // and every card on it picks up the new palette.
     Theme.of(context);
+    // 设置里关掉功能、或文件里记录的激活状态被清掉时，内存里的旧页面
+    // 形态也要跟着落下，免得下次长按需要按两下。
+    if (!AppPrefs.calendarTimelineEnabled || !AppPrefs.homeTimelineActive) {
+      _homeTimeline = false;
+    }
     final layout = AppLayout.of(context);
 
     return Scaffold(

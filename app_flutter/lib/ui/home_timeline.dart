@@ -30,7 +30,7 @@ class HomeTimeline extends StatefulWidget {
 
 class _HomeTimelineState extends State<HomeTimeline> {
   static const int _basePage = 10000;
-  static const double _headerHeight = 94;
+  static const double _headerHeight = 80;
 
   late final DateTime _anchor;
   late final PageController _controller;
@@ -174,6 +174,36 @@ class _HomeTimelineState extends State<HomeTimeline> {
     return entries;
   }
 
+  /// 周条上每天的圆点：最多三颗，按未完成优先、优先级高到低，
+  /// 已完成的用灰点保留「这天做过事」的痕迹。
+  List<Color> _dotColors(DateTime day) {
+    final open = <TaskItem>[];
+    final done = <TaskItem>[];
+    for (final task in widget.tasks) {
+      if (!occursOn(task, day)) continue;
+      final finished = task.done ||
+          (task.repeat != RepeatRule.none && isCompletedOn(task, day));
+      (finished ? done : open).add(task);
+    }
+    open.sort((a, b) => a.priority.index.compareTo(b.priority.index));
+    final colors = <Color>[];
+    for (final task in open) {
+      if (colors.length >= 3) break;
+      colors.add(_priorityColor(task.priority));
+    }
+    for (var i = 0; i < done.length && colors.length < 3; i++) {
+      colors.add(AppColors.inkMeta);
+    }
+    return colors;
+  }
+
+  static Color _priorityColor(Priority priority) => switch (priority) {
+        Priority.high => AppColors.priorityHigh,
+        Priority.medium => AppColors.priorityMedium,
+        Priority.low => AppColors.priorityLow,
+        Priority.none => AppColors.priorityNone,
+      };
+
   @override
   Widget build(BuildContext context) {
     final weekStart = _day.subtract(Duration(days: _day.weekday - 1));
@@ -200,48 +230,28 @@ class _HomeTimelineState extends State<HomeTimeline> {
               AppColors.page.withValues(alpha: 0.94),
               AppColors.page.withValues(alpha: 0),
             ],
-            stops: const [0, 0.72, 1],
+            stops: const [0, 0.78, 1],
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+          child: Row(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _cancelInteraction,
-                child: Text(
-                  tr('本周'),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: _WeekdayCell(
+                    key: ValueKey(
+                        'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
+                    day: weekStart.add(Duration(days: i)),
+                    weekdayLabel: weekdayLabels[i],
+                    selected: _sameDate(weekStart.add(Duration(days: i)), _day),
+                    today: _sameDate(weekStart.add(Duration(days: i)), today),
+                    dotColors: _dotColors(weekStart.add(Duration(days: i))),
+                    onTap: () {
+                      _goToDay(weekStart.add(Duration(days: i)));
+                    },
                   ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(
-                      child: _WeekdayCell(
-                        key: ValueKey(
-                            'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
-                        day: weekStart.add(Duration(days: i)),
-                        weekdayLabel: weekdayLabels[i],
-                        selected:
-                            _sameDate(weekStart.add(Duration(days: i)), _day),
-                        today:
-                            _sameDate(weekStart.add(Duration(days: i)), today),
-                        onTap: () {
-                          _goToDay(weekStart.add(Duration(days: i)));
-                        },
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 5),
             ],
           ),
         ),
@@ -323,6 +333,7 @@ class _WeekdayCell extends StatelessWidget {
     required this.weekdayLabel,
     required this.selected,
     required this.today,
+    required this.dotColors,
     required this.onTap,
   });
 
@@ -330,6 +341,7 @@ class _WeekdayCell extends StatelessWidget {
   final String weekdayLabel;
   final bool selected;
   final bool today;
+  final List<Color> dotColors;
   final VoidCallback onTap;
 
   @override
@@ -342,7 +354,7 @@ class _WeekdayCell extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 58,
-        margin: const EdgeInsets.symmetric(horizontal: 3),
+        margin: EdgeInsets.zero,
         decoration: BoxDecoration(
           color: selected
               ? AppColors.ink
@@ -371,18 +383,28 @@ class _WeekdayCell extends StatelessWidget {
                 color: ink,
               ),
             ),
-            const SizedBox(height: 2),
-            if (today)
-              Container(
-                width: 4,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.onInk : AppColors.inkTertiary,
-                  shape: BoxShape.circle,
-                ),
-              )
-            else
-              const SizedBox(height: 4),
+            const SizedBox(height: 3),
+            SizedBox(
+              height: 6,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < dotColors.length && i < 3; i++)
+                    Container(
+                      key: ValueKey('home_dot_${day.toIso8601String()}_$i'),
+                      width: 4,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.onInk.withValues(alpha: 0.82)
+                            : dotColors[i],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

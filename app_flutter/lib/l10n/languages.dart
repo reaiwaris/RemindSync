@@ -119,6 +119,14 @@ const Map<String, String> zhHant = {
   '开启后，任务到期前 10 分钟便签自动伸出，显示任务标题和时间，90 秒后缩回；关闭后不再伸出。':
       '開啟後，任務到期前 10 分鐘便籤自動伸出，顯示任務標題和時間，90 秒後縮回；關閉後不再伸出。',
   '打开应用时自动隐藏，应用内直接查看。': '開啟應用時自動隱藏，應用內直接查看。',
+  '时间范围': '時間範圍',
+  '开始': '開始',
+  '截止': '截止',
+  '设截止': '設截止',
+  '选截止日期': '選截止日期',
+  '选截止时间': '選截止時間',
+  '日期': '日期',
+  'AI 正在识别细节…': 'AI 正在識別細節…',
 };
 
 /// 日本語
@@ -1308,6 +1316,14 @@ const Map<String, String> ja = {
   '时间轴': 'タイムライン',
   '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
       'タップして管理。下部で数量と単位を選んで直接追加でき、カスタム項目は削除できます。',
+  '时间范围': '時間範囲',
+  '开始': '開始',
+  '截止': '終了',
+  '设截止': '終了を設定',
+  '选截止日期': '終了日を選択',
+  '选截止时间': '終了時刻を選択',
+  '日期': '日付',
+  'AI 正在识别细节…': 'AI が詳細を認識中…',
 };
 
 /// Español
@@ -2705,6 +2721,14 @@ const Map<String, String> es = {
   '时间轴': 'Línea de tiempo',
   '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
       'Abre para gestionar; introduce una cantidad, elige una unidad y añade directamente desde abajo. Los tipos personalizados se pueden borrar.',
+  '时间范围': 'Rango de tiempo',
+  '开始': 'Inicio',
+  '截止': 'Fin',
+  '设截止': 'Definir fin',
+  '选截止日期': 'Elegir fecha de fin',
+  '选截止时间': 'Elegir hora de fin',
+  '日期': 'Fecha',
+  'AI 正在识别细节…': 'La IA está reconociendo los detalles…',
 };
 
 /// Français
@@ -4125,6 +4149,14 @@ const Map<String, String> fr = {
   '时间轴': 'Chronologie',
   '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
       'Ouvrez pour gérer ; saisissez un montant, choisissez une unité et ajoutez directement en bas. Les types personnalisés peuvent être supprimés.',
+  '时间范围': 'Plage horaire',
+  '开始': 'Début',
+  '截止': 'Fin',
+  '设截止': 'Définir la fin',
+  '选截止日期': 'Choisir la date de fin',
+  '选截止时间': 'Choisir l\'heure de fin',
+  '日期': 'Date',
+  'AI 正在识别细节…': 'L\'IA reconnaît les détails…',
 };
 
 /// Deutsch
@@ -5534,6 +5566,14 @@ const Map<String, String> de = {
   '时间轴': 'Zeitachse',
   '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
       'Zum Verwalten öffnen; Menge eingeben, Einheit wählen und unten direkt hinzufügen. Eigene Arten können gelöscht werden.',
+  '时间范围': 'Zeitraum',
+  '开始': 'Beginn',
+  '截止': 'Ende',
+  '设截止': 'Ende festlegen',
+  '选截止日期': 'Enddatum wählen',
+  '选截止时间': 'Endzeit wählen',
+  '日期': 'Datum',
+  'AI 正在识别细节…': 'KI erkennt Details…',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

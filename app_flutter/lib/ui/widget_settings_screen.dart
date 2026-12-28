@@ -222,6 +222,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     Haptics.select();
     setState(() => _timelineEnabled = value);
     await AppPrefs.setCalendarTimelineEnabled(value);
+    if (!value) await AppPrefs.setHomeTimelineActive(false);
   }
 
   Future<void> _refresh() async {

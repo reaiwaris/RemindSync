@@ -89,9 +89,9 @@ double settingsHeaderSide(BuildContext context) =>
 /// 标题区从状态栏往下占的高度。
 double settingsHeaderTop(BuildContext context) => topInset(context) + 6;
 
-/// 内容在标题遮布下方开始的位置。
+/// 内容在标题遮布下方开始的位置。和设置卡片之间一样留 10。
 double settingsContentTop(BuildContext context) =>
-    settingsHeaderTop(context) + settingsHeaderSide(context) + 4;
+    settingsHeaderTop(context) + settingsHeaderSide(context) + 10;
 
 /// 固定在顶部的渐变遮布：上实下透，下面是滚动内容，能看出上方仍有内容。
 class SettingsHeaderOverlay extends StatelessWidget {
@@ -116,11 +116,11 @@ class SettingsHeaderOverlay extends StatelessWidget {
               ground.withValues(alpha: 0.94),
               ground.withValues(alpha: 0),
             ],
-            stops: const [0, 0.82, 1],
+            stops: const [0, 0.90, 1],
           ),
         ),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, top, 20, 0),
+          padding: EdgeInsets.fromLTRB(20, top, 20, 10),
           child: Align(alignment: Alignment.topCenter, child: child),
         ),
       ),

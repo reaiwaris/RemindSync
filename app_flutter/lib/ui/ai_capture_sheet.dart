@@ -15,6 +15,7 @@ import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import '../voice/quick_parse.dart';
 import 'background.dart';
+import 'ai_skeleton.dart';
 import 'haptics.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
@@ -804,6 +805,10 @@ class _AiCaptureSheetState extends State<AiCaptureSheet> {
                       !configured) ...[
                     const SizedBox(height: AppGap.gapMd),
                     _statusArea(),
+                  ],
+                  if (_busy) ...[
+                    const SizedBox(height: AppGap.gapSm),
+                    const AiTaskSkeletonList(count: 2),
                   ],
                   if (!configured) ...[
                     const SizedBox(height: AppGap.gapMd),

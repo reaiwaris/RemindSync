@@ -246,17 +246,16 @@ void main() {
     });
   });
 
-  testWidgets('编辑弹窗不是一薄条：有一块能写字的高度', (tester) async {
+  testWidgets('编辑弹窗占屏幕 1/2 到 2/3，而不是一薄条', (tester) async {
     usePhoneViewport(tester);
     await open(tester, asEditor: true);
 
+    final screen =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
     final body = tester.getRect(find.byKey(const Key('composer_sheet_body')));
-    // 1200×2600 / dpr 3 = 400×866 逻辑像素。纸至少要有一块能写字的高度，
-    // 否则标题和备注挤在屏幕最底下的一小条里。
-    expect(body.height, greaterThan(200));
-    // 但也不能是一整屏：多出来的高度是落在「写」和「按」之间的空当，
-    // 空当过大就成了一个洞。
-    expect(body.height, lessThan(400));
+    // 编辑已有任务时，开始/截止时间也要摆得下；高度落在半屏到三分之二屏。
+    expect(body.height, greaterThanOrEqualTo(screen * 0.5 - 1));
+    expect(body.height, lessThanOrEqualTo(screen * 2 / 3 + 1));
   });
 
   testWidgets('编辑时备注一直摆着，不用先按换行把它「召唤」出来', (tester) async {

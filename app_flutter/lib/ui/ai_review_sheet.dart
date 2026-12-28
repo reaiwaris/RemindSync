@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../data/ai_client.dart';
+import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'background.dart';
 import 'haptics.dart';
+import 'smart_composer.dart';
 import 'spring_sheet.dart';
 import 'theme.dart';
 
@@ -38,7 +40,12 @@ class AiReviewSheet extends StatefulWidget {
 }
 
 class _AiReviewSheetState extends State<AiReviewSheet> {
-  late final List<AiTaskDraft> _drafts = List.of(widget.drafts);
+  late final List<AiTaskDraft> _drafts = [
+    for (final draft in widget.drafts)
+      draft.dueAt != null && draft.dueEnd == null
+          ? draft.copyWith(dueEnd: draft.dueAt!.add(const Duration(hours: 1)))
+          : draft,
+  ];
 
   /// 每一条勾没勾。默认全勾：绝大多数时候 AI 拆得对，用户想的是「少一条」，
   /// 不是「多勾一条」。
@@ -83,8 +90,60 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
       time?.hour ?? initial.hour,
       time?.minute ?? initial.minute,
     );
+    final oldDue = draft.dueAt;
+    final oldEnd = draft.dueEnd;
+    final duration = oldDue != null && oldEnd != null && oldEnd.isAfter(oldDue)
+        ? oldEnd.difference(oldDue)
+        : const Duration(hours: 1);
     setState(() {
-      _drafts[index] = draft.copyWith(dueAt: due);
+      _drafts[index] = draft.copyWith(
+        dueAt: due,
+        dueEnd: due.add(duration),
+      );
+    });
+  }
+
+  Future<void> _pickEnd(int index) async {
+    Haptics.select();
+    final draft = _drafts[index];
+    final due = draft.dueAt;
+    if (due == null) {
+      await _pickTime(index);
+      if (!mounted) return;
+      final updated = _drafts[index];
+      if (updated.dueAt != null && updated.dueEnd == null) {
+        setState(() {
+          _drafts[index] = updated.copyWith(
+            dueEnd: updated.dueAt!.add(const Duration(hours: 1)),
+          );
+        });
+      }
+      return;
+    }
+    final base = draft.dueEnd ?? due.add(const Duration(hours: 1));
+    final first = DateTime(due.year, due.month, due.day);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: base.isBefore(first) ? first : base,
+      firstDate: first,
+      lastDate: DateTime.now().add(const Duration(days: 3650)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(base),
+    );
+    if (!mounted) return;
+    var end = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time?.hour ?? base.hour,
+      time?.minute ?? base.minute,
+    );
+    if (!end.isAfter(due)) end = due.add(const Duration(hours: 1));
+    setState(() {
+      _drafts[index] = draft.copyWith(dueEnd: end);
     });
   }
 
@@ -136,6 +195,95 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
     setState(() {
       _drafts[index] = draft.copyWith(strongReminder: !draft.strongReminder);
     });
+  }
+
+  void _removeTag(int index, String tag) {
+    Haptics.select();
+    final draft = _drafts[index];
+    setState(() {
+      _drafts[index] = draft.copyWith(
+        tags: draft.tags.where((value) => value != tag).toList(),
+      );
+    });
+  }
+
+  Future<void> _addTag(int index) async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('标签')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(hintText: tr('标签')),
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(tr('取消')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: Text(tr('添加')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.isEmpty || !mounted) return;
+    final draft = _drafts[index];
+    if (draft.tags.contains(value)) return;
+    Haptics.select();
+    setState(() {
+      _drafts[index] = draft.copyWith(tags: [...draft.tags, value]);
+    });
+  }
+
+  Future<void> _pickReminder(int index) async {
+    Haptics.select();
+    final draft = _drafts[index];
+    final presets = AppPrefs.reminderPresets;
+    final options = <String>[
+      tr('不提醒'),
+      for (final minutes in presets) _leadLabel(minutes),
+    ];
+    final current = _reminderLabel(draft);
+    final picked = await showChoiceSheet(
+      context,
+      title: tr('提醒'),
+      options: options,
+      current: current,
+    );
+    if (picked == null || !mounted) return;
+    if (picked == tr('不提醒')) {
+      setState(() => _drafts[index] = draft.copyWith(remindMinutes: -1));
+      return;
+    }
+    final offset = presets.indexWhere((m) => _leadLabel(m) == picked);
+    if (offset < 0) return;
+    setState(() {
+      _drafts[index] = draft.copyWith(remindMinutes: presets[offset]);
+    });
+  }
+
+  Future<void> _pickRepeat(int index) async {
+    Haptics.select();
+    final draft = _drafts[index];
+    final picked = await showChoiceSheet(
+      context,
+      title: tr('重复'),
+      options: [for (final rule in RepeatRule.values) rule.label],
+      current: draft.repeat.label,
+    );
+    if (picked == null || !mounted) return;
+    final rule = RepeatRule.values.firstWhere(
+      (r) => r.label == picked,
+      orElse: () => RepeatRule.none,
+    );
+    setState(() => _drafts[index] = draft.copyWith(repeat: rule));
   }
 
   /// 优先级对应的词条 key（中文原值当 key，显示时逐条 tr）。
@@ -367,65 +515,121 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
                                       _drafts[index].copyWith(title: value);
                                 },
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _timeButton(
+                                      icon: Icons.schedule_rounded,
+                                      label: tr('开始'),
+                                      value: _formatStart(draft),
+                                      onTap: () => _pickTime(index),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _timeButton(
+                                      icon: Icons.timelapse_rounded,
+                                      label: tr('截止'),
+                                      value: draft.dueAt == null
+                                          ? tr('未设置')
+                                          : _formatEnd(draft),
+                                      onTap: draft.dueAt == null
+                                          ? null
+                                          : () => _pickEnd(index),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
                               Wrap(
                                 spacing: 7,
                                 runSpacing: 7,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   _metaButton(
-                                    icon: Icons.schedule_rounded,
-                                    label: draft.dueAt == null
-                                        ? tr('没有时间')
-                                        : _formatDue(draft),
-                                    onTap: () => _pickTime(index),
-                                  ),
-                                  _metaButton(
                                     icon: Icons.flag_rounded,
                                     label: tr(_priorityLabel(draft.priority)),
                                     onTap: () => _pickPriority(index),
                                   ),
-                                  // 0 分钟不必占位置：没有提醒比「到点提醒」更常见，
-                                  // 只有 AI 真的给了提前量才显示这一颗。
-                                  if (draft.remindMinutes > 0)
-                                    _metaButton(
-                                      icon: Icons.notifications_none_rounded,
-                                      label: _leadLabel(draft.remindMinutes),
-                                      onTap: null,
-                                    ),
+                                  _metaButton(
+                                    icon: Icons.notifications_none_rounded,
+                                    label: _reminderLabel(draft),
+                                    onTap: () => _pickReminder(index),
+                                  ),
+                                  _metaButton(
+                                    icon: Icons.repeat_rounded,
+                                    label: draft.repeat.label,
+                                    onTap: () => _pickRepeat(index),
+                                  ),
                                   _strongButton(index),
                                   for (final tag in draft.tags)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.chipFill,
-                                        borderRadius: AppRadius.pill,
-                                      ),
-                                      child: Text(
-                                        tag,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: AppColors.inkMeta,
+                                    GestureDetector(
+                                      onTap: () => _removeTag(index, tag),
+                                      behavior: HitTestBehavior.opaque,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.chipFill,
+                                          borderRadius: AppRadius.pill,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              tag,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: AppColors.inkMeta,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Icon(
+                                              Icons.close_rounded,
+                                              size: 11,
+                                              color: AppColors.inkTertiary,
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
+                                  _metaButton(
+                                    icon: Icons.add_rounded,
+                                    label: tr('标签'),
+                                    onTap: () => _addTag(index),
+                                  ),
                                 ],
                               ),
-                              if (draft.notes != null &&
-                                  draft.notes!.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  draft.notes!,
-                                  style: TextStyle(
+                              const SizedBox(height: 4),
+                              TextFormField(
+                                initialValue: draft.notes ?? '',
+                                maxLines: 3,
+                                minLines: 1,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.35,
+                                  color: AppColors.inkMeta,
+                                ),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.zero,
+                                  hintText: tr('备注'),
+                                  hintStyle: TextStyle(
                                     fontSize: 12.5,
-                                    height: 1.35,
-                                    color: AppColors.inkMeta,
+                                    color: AppColors.inkTertiary,
                                   ),
                                 ),
-                              ],
+                                onChanged: (value) {
+                                  _drafts[index] = _drafts[index].copyWith(
+                                    notes: value,
+                                    clearNotes: value.trim().isEmpty,
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
@@ -454,6 +658,58 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
       case Priority.none:
         return AppColors.divider;
     }
+  }
+
+  Widget _timeButton({
+    required IconData icon,
+    required String label,
+    required String value,
+    required VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        decoration: BoxDecoration(
+          color: AppColors.chipFill,
+          borderRadius: AppRadius.card,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: AppColors.inkMeta),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkMeta,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _metaButton({
@@ -519,6 +775,14 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
     );
   }
 
+  String _reminderLabel(AiTaskDraft draft) {
+    if (draft.remindMinutes > 0) return _leadLabel(draft.remindMinutes);
+    if (draft.dueAt != null && draft.remindMinutes >= 0) {
+      return _leadLabel(draft.remindMinutes);
+    }
+    return tr('不提醒');
+  }
+
   /// 提前多少分钟提醒，说成人话。
   String _leadLabel(int minutes) {
     if (minutes <= 0) return tr('到点提醒');
@@ -531,19 +795,30 @@ class _AiReviewSheetState extends State<AiReviewSheet> {
     return tr('提前 {n} 天', args: {'n': '${minutes ~/ (60 * 24)}'});
   }
 
-  /// 时间显示成「11-17 09:30」这种。跨一整段时间的后面再补一段结束时间。
-  String _formatDue(AiTaskDraft draft) {
-    final due = draft.dueAt!;
+  /// 开始时间显示成「11-17 09:30」。
+  String _formatStart(AiTaskDraft draft) {
+    final due = draft.dueAt;
+    if (due == null) return tr('没有时间');
+    return _dateTime(due);
+  }
+
+  String _formatEnd(AiTaskDraft draft) {
+    final due = draft.dueAt;
+    if (due == null) return tr('没有时间');
+    final end = draft.dueEnd ?? due.add(const Duration(hours: 1));
+    return _dateTime(end);
+  }
+
+  String _dateTime(DateTime value) {
     final now = DateTime.now();
-    final month = due.month.toString().padLeft(2, '0');
-    final day = due.day.toString().padLeft(2, '0');
-    final hour = due.hour.toString().padLeft(2, '0');
-    final minute = due.minute.toString().padLeft(2, '0');
-    final end = draft.dueEnd == null ? '' : ' → ${_clock(draft.dueEnd!)}';
-    if (due.year == now.year) {
-      return '$month-$day $hour:$minute$end';
+    final month = value.month.toString().padLeft(2, '0');
+    final day = value.day.toString().padLeft(2, '0');
+    final hour = value.hour.toString().padLeft(2, '0');
+    final minute = value.minute.toString().padLeft(2, '0');
+    if (value.year == now.year) {
+      return '$month-$day $hour:$minute';
     }
-    return '${due.year}-$month-$day $hour:$minute$end';
+    return '${value.year}-$month-$day $hour:$minute';
   }
 
   /// 「09:30」

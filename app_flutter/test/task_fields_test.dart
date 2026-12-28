@@ -264,4 +264,25 @@ void main() {
       expect(saved!.title, '写周报');
     });
   });
+  testWidgets('编辑页默认截止时间是开始时间后一小时', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2800);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    TaskItem? saved;
+    final due = DateTime(2026, 1, 2, 9);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TaskEditorSheet(
+          task: TaskItem(id: 'e-end', title: '开会', dueAt: due),
+          onSave: (task) => saved = task,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('composer_start_time')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer_end_time')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('composer_save')));
+    await tester.pumpAndSettle();
+    expect(saved!.dueEnd, due.add(const Duration(hours: 1)));
+  });
 }

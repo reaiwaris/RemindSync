@@ -133,8 +133,11 @@ class AppPrefs {
   /// 到期前 10 分钟让便签伸出显示标题和时间；默认开。
   static bool quickButtonPeekEnabled = true;
 
-  /// 日历时间轴视图：默认关闭；开启后长按日历页的「今」进入/退出。
+  /// 首页时间轴功能：默认关闭；开启后长按左下角清单按钮进入/退出。
   static bool calendarTimelineEnabled = false;
+
+  /// 首页当前是否停在时间轴形态；长按清单按钮切换后会跨重启保留。
+  static bool homeTimelineActive = false;
 
   /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天、1 周、1 个月。
   static const List<int> defaultReminderPresetMinutes = <int>[
@@ -172,6 +175,11 @@ class AppPrefs {
   static Future<void> setCalendarTimelineEnabled(bool value) async {
     calendarTimelineEnabled = value;
     await _save('calendar_timeline_enabled', value);
+  }
+
+  static Future<void> setHomeTimelineActive(bool value) async {
+    homeTimelineActive = value;
+    await _save('home_timeline_active', value);
   }
 
   static List<int> normalizeReminderPresets(Iterable<int> values) {
@@ -381,6 +389,10 @@ class AppPrefs {
           await readBool('quick_button_priority') ?? quickButtonPriorityColor;
       quickButtonPeekEnabled =
           await readBool('quick_button_peek') ?? quickButtonPeekEnabled;
+      calendarTimelineEnabled = await readBool('calendar_timeline_enabled') ??
+          calendarTimelineEnabled;
+      homeTimelineActive =
+          await readBool('home_timeline_active') ?? homeTimelineActive;
       await loadReminderSettings();
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;

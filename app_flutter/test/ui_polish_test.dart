@@ -103,7 +103,8 @@ void main() {
       }
       // 时间那颗也是同一块底。
       expect(
-          fillInside(tester, find.byKey(const Key('composer_time'))), expected);
+          fillInside(tester, find.byKey(const ValueKey('composer_start_time'))),
+          expected);
       // 提醒默认就是「提前 5 分钟」，所以那颗已经有值了：底色深一档。
       expect(fillInside(tester, find.byKey(const Key('composer_reminder'))),
           AppColors.surfaceRaised);

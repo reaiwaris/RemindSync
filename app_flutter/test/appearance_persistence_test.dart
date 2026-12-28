@@ -61,7 +61,21 @@ void main() {
     // 模拟重启：内存值回到默认，走 main 同样的启动读取路径。
     AppPrefs.floatingBarRadius = AppPrefs.defaultFloatingBarRadius;
     await AppPrefs.loadFloatingBarRadius();
-    expect(AppPrefs.floatingBarRadius, 26,
-        reason: '重启后不能回到 24：用户调过的圆角要留下');
+    expect(AppPrefs.floatingBarRadius, 26, reason: '重启后不能回到 24：用户调过的圆角要留下');
+  });
+  test('首页时间轴功能与激活状态都能跨重启读回', () async {
+    final memory = <String, String>{};
+    PrefsBackend.useDatabase(
+      read: (key) async => memory[key],
+      write: (key, value) async => memory[key] = value,
+    );
+
+    await AppPrefs.setCalendarTimelineEnabled(true);
+    await AppPrefs.setHomeTimelineActive(true);
+    AppPrefs.calendarTimelineEnabled = false;
+    AppPrefs.homeTimelineActive = false;
+    await AppPrefs.load();
+    expect(AppPrefs.calendarTimelineEnabled, isTrue);
+    expect(AppPrefs.homeTimelineActive, isTrue);
   });
 }

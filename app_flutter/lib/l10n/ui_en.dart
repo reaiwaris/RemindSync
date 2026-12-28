@@ -410,4 +410,12 @@ const Map<String, String> uiEn = {
       'When on, the note expands 10 minutes before a task is due, showing its title and time, then retracts after 90 seconds; off disables it.',
   '打开应用时自动隐藏，应用内直接查看。':
       'Hidden while RemindSync is open; view everything inside the app.',
+  '时间范围': 'Time range',
+  '开始': 'Start',
+  '截止': 'End',
+  '设截止': 'Set end',
+  '选截止日期': 'Select end date',
+  '选截止时间': 'Select end time',
+  '日期': 'Date',
+  'AI 正在识别细节…': 'AI is recognizing details…',
 };

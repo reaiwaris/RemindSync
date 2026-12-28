@@ -1098,10 +1098,6 @@ class _MetaRow extends StatelessWidget {
       );
     }
 
-    // 优先级旗子一直显示：没选优先级也给它默认色，和编辑器里的按钮一致。
-    pieces.add(AppIcon(AppIcons.flag,
-        size: AppMetrics.cardMetaIcon, color: priorityBarColor(task)));
-
     if (task.repeat != RepeatRule.none) {
       pieces.add(AppIcon(AppIcons.repeat,
           size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));

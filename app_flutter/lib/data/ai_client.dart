@@ -52,7 +52,7 @@ class AiTaskDraft {
   final String? notes;
   final RepeatRule repeat;
 
-  /// 提前多少分钟提醒，0 表示准点。
+  /// 提前多少分钟提醒，0 表示准点，-1 表示不提醒。
   ///
   /// 这个数不是用户填的，是 AI 按事情的关键程度自己定的：越是要紧、越是不
   /// 能错过的事，提醒得越早（见 [AiClient._systemPrompt] 里的规则）。
@@ -144,7 +144,7 @@ Every element is an object with exactly these fields:
 - "tags": array of strings, [] when there are none.
 - "notes": string or null. Extra details worth keeping.
 - "repeat": "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly".
-- "remindMinutes": integer, minutes before the due time; 0 means on time.
+- "remindMinutes": integer, minutes before the due time; 0 means on time, -1 means no reminder.
 - "strongReminder": boolean, true only for a full-screen alert.
 
 Judge the task, do not just transcribe it:
@@ -165,6 +165,51 @@ Use the same language as the user's input for "title" and "notes".
 If the input contains several separate things to do, return one element for each.
 ''';
 
+  /// 系统语言对应的输出语言要求。不同地区用户说中文/日文/西语时，任务字段
+  /// 也应该落在同一门语言里，而不是跟着模型默认英文走。
+  static String _languageInstruction(String? locale) {
+    switch (locale) {
+      case 'zhHans':
+        return 'Output language: Simplified Chinese. Write title, notes and tags in Simplified Chinese; keep dueText in the user\'s original language.';
+      case 'zhHant':
+        return 'Output language: Traditional Chinese. Write title, notes and tags in Traditional Chinese; keep dueText in the user\'s original language.';
+      case 'ja':
+        return 'Output language: Japanese. Write title, notes and tags in Japanese; keep dueText in the user\'s original language.';
+      case 'es':
+        return 'Output language: Spanish. Write title, notes and tags in Spanish; keep dueText in the user\'s original language.';
+      case 'fr':
+        return 'Output language: French. Write title, notes and tags in French; keep dueText in the user\'s original language.';
+      case 'de':
+        return 'Output language: German. Write title, notes and tags in German; keep dueText in the user\'s original language.';
+      case 'en':
+        return 'Output language: English. Write title, notes and tags in English; keep dueText in the user\'s original language.';
+      default:
+        return 'Use the same language as the user\'s input for title, notes and tags.';
+    }
+  }
+
+  static String _promptFor({String? locale, required DateTime now}) {
+    final weekday = const [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ][now.weekday - 1];
+    final hour = now.hour.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
+    final language = _languageInstruction(locale);
+    return '''$_systemPrompt
+
+Current local date and time: ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $hour:$minute ($weekday).
+Resolve relative dates and times (today, tomorrow, next Monday, in two hours, tonight) against this local date and time.
+For a task with a specific due time, set dueEnd as well. If the duration is not stated, use one hour after due. For an all-day or no-time task leave dueEnd null.
+Do not leave priority, repeat, remindMinutes, strongReminder or dueEnd unset when the input gives a clue; infer the most reasonable value from what the user said. Repeat should be inferred from phrases such as every day, every weekday, every week, every month, every year. Strong reminder is only for genuinely critical events.
+$language''';
+  }
+
   /// 把内容交给 AI，换成一组任务草稿。
   ///
   /// [text] 是识别出来的文字（可以为空——只看图也行）；
@@ -174,6 +219,8 @@ If the input contains several separate things to do, return one element for each
     required String text,
     List<AiAttachment> attachments = const [],
     http.Client? client,
+    String? locale,
+    DateTime? now,
   }) async {
     if (!config.isConfigured) {
       throw const AiException('ai.error.notConfigured');
@@ -207,7 +254,10 @@ If the input contains several separate things to do, return one element for each
       'model': model,
       'temperature': 0.2,
       'messages': [
-        {'role': 'system', 'content': _systemPrompt},
+        {
+          'role': 'system',
+          'content': _promptFor(locale: locale, now: now ?? DateTime.now()),
+        },
         {'role': 'user', 'content': userContent},
       ],
     };
@@ -496,7 +546,8 @@ If the input contains several separate things to do, return one element for each
     }
 
     final priority = _priority(_string(raw['priority']));
-    final lead = _leadMinutes(raw['remindMinutes'], priority: priority, dueAt: dueAt);
+    final lead =
+        _leadMinutes(raw['remindMinutes'], priority: priority, dueAt: dueAt);
 
     return AiTaskDraft(
       title: title,
@@ -533,7 +584,7 @@ If the input contains several separate things to do, return one element for each
       // 再离谱也别超过一周：提醒提前一周没有意义，只是让提醒排在很早以前。
       return given.clamp(0, 60 * 24 * 7);
     }
-    if (given < 0) return 0;
+    if (given < 0) return -1;
     if (dueAt == null) return 0;
     return switch (priority) {
       Priority.high => 30,

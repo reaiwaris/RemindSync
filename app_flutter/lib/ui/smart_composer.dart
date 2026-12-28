@@ -60,6 +60,9 @@ class SmartComposerController {
   /// 整条替换标题（AI 把图片读成一条任务时用）。
   void setTitle(String text) => _state?._setTitle(text);
 
+  /// 整条替换备注（AI 把图片读成一条任务时用）。
+  void setNotes(String text) => _state?._setNotes(text);
+
   /// 用户**原样打出来**的全文：标题 + 备注，没做任何剥离。
   ///
   /// 交给 AI 的必须是这个，而不是解析后的 `title`：解析会把「明天早上八点半」
@@ -265,6 +268,14 @@ class _SmartComposerState extends State<SmartComposer> {
     final notes = _notes.text.trim();
     if (notes.isEmpty) return title;
     return '$title\n$notes';
+  }
+
+  void _setNotes(String value) {
+    _notes.text = value;
+    if (value.trim().isNotEmpty && !_notesVisible) {
+      setState(() => _notesVisible = true);
+    }
+    _report();
   }
 
   /// 整条替换标题，光标放到末尾。
@@ -494,6 +505,7 @@ class RecognisedUnderlay extends CustomPainter {
 class ComposerToolbar extends StatelessWidget {
   const ComposerToolbar({
     super.key,
+    this.showTime = true,
     required this.timeLabel,
     required this.onTime,
     required this.onReminder,
@@ -513,6 +525,9 @@ class ComposerToolbar extends StatelessWidget {
     this.saveLabel,
     this.height = 34,
   });
+
+  /// 是否在工具栏里画时间按钮。编辑页把开始/截止放在上面了，这里就不重复。
+  final bool showTime;
 
   /// 时间按钮上的字：今天 18:00 / 明天 18:00 / 10月24日 18:00 / 设时间。
   final String timeLabel;
@@ -565,14 +580,16 @@ class ComposerToolbar extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
-            child: ComposerTimeChip(
-              label: timeLabel,
-              onTap: onTime,
-              height: touch,
-            ),
+            child: showTime
+                ? ComposerTimeChip(
+                    label: timeLabel,
+                    onTap: onTime,
+                    height: touch,
+                  )
+                : const SizedBox.shrink(),
           ),
         ),
-        const SizedBox(width: 4),
+        if (showTime) const SizedBox(width: 4),
         ComposerIconTool(
           key: const Key('composer_reminder'),
           icon: AppIcons.bell,

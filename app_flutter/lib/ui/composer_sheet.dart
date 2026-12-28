@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/ai_client.dart';
@@ -15,6 +15,7 @@ import 'background.dart';
 import 'haptics.dart';
 import 'reminder_picker.dart';
 import 'ai_review_sheet.dart';
+import 'ai_skeleton.dart';
 import 'smart_composer.dart';
 import 'theme.dart';
 
@@ -91,6 +92,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
 
   /// 用户自己挑的时间：挑过之后，打字不再盖掉它。
   DateTime? _pickedDue;
+  DateTime? _pickedDueEnd;
   bool _pickedAllDay = false;
 
   /// 话里认出来的时间。
@@ -174,6 +176,21 @@ class _ComposerSheetState extends State<ComposerSheet> {
   /// 时间：手选 > 话里认的 > 任务原本带的。
   DateTime? get _due => _pickedDue ?? _spokenDue ?? widget.task.dueAt;
 
+  /// 结束时间：手选 > 原任务时长 > 开始时间 + 1 小时。
+  DateTime? get _dueEnd {
+    final due = _due;
+    if (due == null || _allDay) return null;
+    if (_pickedDueEnd != null) return _pickedDueEnd;
+    final originalStart = widget.task.dueAt;
+    final originalEnd = widget.task.dueEnd;
+    if (originalStart != null &&
+        originalEnd != null &&
+        originalEnd.isAfter(originalStart)) {
+      return due.add(originalEnd.difference(originalStart));
+    }
+    return due.add(const Duration(hours: 1));
+  }
+
   bool get _allDay {
     if (_pickedDue != null) return _pickedAllDay;
     if (_spokenDue != null) return _spokenAllDay;
@@ -244,16 +261,61 @@ class _ComposerSheetState extends State<ComposerSheet> {
       helpText: tr('选时间'),
     );
     if (!mounted) return;
+    final newDue = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time?.hour ?? base.hour,
+      time?.minute ?? base.minute,
+    );
+    final oldDue = _due;
+    final oldEnd = _dueEnd;
+    final duration = oldDue != null && oldEnd != null && oldEnd.isAfter(oldDue)
+        ? oldEnd.difference(oldDue)
+        : const Duration(hours: 1);
     setState(() {
-      _pickedDue = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time?.hour ?? base.hour,
-        time?.minute ?? base.minute,
-      );
+      _pickedDue = newDue;
+      _pickedDueEnd = newDue.add(duration);
       _pickedAllDay = false;
     });
+  }
+
+  /// 选截止时间：默认跟着开始时间 + 1 小时，改成更晚/更早都行。
+  Future<void> _pickEndTime() async {
+    final due = _due;
+    if (due == null) {
+      await _pickTime();
+      if (_due != null && _pickedDueEnd == null) {
+        setState(() => _pickedDueEnd = _due!.add(const Duration(hours: 1)));
+      }
+      return;
+    }
+    final base = _dueEnd ?? due.add(const Duration(hours: 1));
+    final now = DateTime.now();
+    final first = DateTime(due.year, due.month, due.day);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: base.isBefore(first) ? first : base,
+      firstDate: first,
+      lastDate: DateTime(now.year + 8),
+      helpText: tr('选截止日期'),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(base),
+      helpText: tr('选截止时间'),
+    );
+    if (!mounted) return;
+    var end = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time?.hour ?? base.hour,
+      time?.minute ?? base.minute,
+    );
+    if (!end.isAfter(due)) end = due.add(const Duration(hours: 1));
+    setState(() => _pickedDueEnd = end);
   }
 
   Future<void> _pickReminder() async {
@@ -347,7 +409,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       // 「编辑一下，今天的打卡没了」。
       completedDays: widget.task.completedDays,
       skippedDays: widget.task.skippedDays,
-      dueEnd: widget.task.dueEnd,
+      dueEnd: _dueEnd,
       done: widget.task.done,
       completedAt: widget.task.completedAt,
       notes: notes.isEmpty ? null : notes,
@@ -390,6 +452,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     return before.title != after.title ||
         before.notes != after.notes ||
         before.dueAt != after.dueAt ||
+        before.dueEnd != after.dueEnd ||
         before.isAllDay != after.isAllDay ||
         before.priority != after.priority ||
         before.repeat != after.repeat ||
@@ -480,7 +543,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     // 那块空当就变成一个洞（用户看到的是「中间空了一大块」）。
     final screen = MediaQuery.sizeOf(context).height;
     final usable = (screen - keyboard).clamp(180.0, double.infinity);
-    final minHeight = widget.roomy ? (usable * 0.26).clamp(200.0, 380.0) : 0.0;
+    final minHeight = widget.roomy ? usable * 0.55 : 0.0;
 
     // 下限高度 + spaceBetween：纸矮的时候上下两块自然贴在一起；纸高的时候
     // 多出来的那一截落在「写」和「按」之间，上面是内容，下面是操作，
@@ -544,6 +607,35 @@ class _ComposerSheetState extends State<ComposerSheet> {
                           : null,
                     ),
                     if (widget.showTagChips) _tagChips(),
+                    if (widget.roomy) ...[
+                      const SizedBox(height: 10),
+                      _timeRangeEditor(),
+                    ],
+                    if (_aiBusy) ...[
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              tr('AI 正在识别细节…'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.inkSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const AiTaskSkeletonList(count: 1),
+                    ],
                   ],
                 ),
               ),
@@ -568,6 +660,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                 child: ComposerToolbar(
+                  showTime: !widget.roomy,
                   timeLabel: _dueLabel,
                   onTime: _pickTime,
                   onReminder: _pickReminder,
@@ -743,6 +836,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
       final drafts = await AiClient.extractTasks(
         config: AiConfig.current,
         text: text,
+        locale: resolveLocale(appLocale.value).name,
       );
       if (!mounted) return;
       await _handleDrafts(drafts);
@@ -829,6 +923,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
         config: AiConfig.current,
         text: _title,
         attachments: attachments,
+        locale: resolveLocale(appLocale.value).name,
       );
       if (!mounted) return;
       await _handleDrafts(drafts);
@@ -872,13 +967,23 @@ class _ComposerSheetState extends State<ComposerSheet> {
       _composer.setTitle(draft.title.trim());
       _title = draft.title.trim();
     }
+    _notes = draft.notes ?? '';
+    _composer.setNotes(_notes);
     setState(() {
       if (draft.dueAt != null) {
         _pickedDue = draft.dueAt;
+        _pickedDueEnd =
+            draft.dueEnd ?? draft.dueAt!.add(const Duration(hours: 1));
         _pickedAllDay = false;
       }
       if (draft.priority != Priority.none) _pickedPriority = draft.priority;
-      if (draft.remindMinutes > 0) _reminders = {draft.remindMinutes};
+      if (draft.repeat != RepeatRule.none)
+        _pickedRepeat = draft.repeat.rawLabel;
+      if (draft.remindMinutes < 0) {
+        _reminders = <int>{};
+      } else if (draft.dueAt != null) {
+        _reminders = {draft.remindMinutes};
+      }
       _strong = draft.strongReminder;
       if (draft.tags.isNotEmpty) {
         _tags = [
@@ -927,6 +1032,137 @@ class _ComposerSheetState extends State<ComposerSheet> {
         ],
       ),
     );
+  }
+
+  Widget _timeRangeEditor() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            tr('时间范围'),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.inkTertiary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (_allDay)
+          _timeField(
+            key: const ValueKey('composer_start_time'),
+            label: tr('日期'),
+            value: _dueLabel,
+            icon: Icons.calendar_today_rounded,
+            onTap: _pickTime,
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: _timeField(
+                  key: const ValueKey('composer_start_time'),
+                  label: tr('开始'),
+                  value: _dueLabel,
+                  icon: Icons.schedule_rounded,
+                  onTap: _pickTime,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _timeField(
+                  key: const ValueKey('composer_end_time'),
+                  label: tr('截止'),
+                  value: _endLabel,
+                  icon: Icons.timelapse_rounded,
+                  onTap: _pickEndTime,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _timeField({
+    Key? key,
+    required String label,
+    required String value,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: AppRadius.card,
+          border: Border.all(color: AppColors.surfaceBorder),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: AppColors.inkSecondary),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded,
+                size: 16, color: AppColors.inkTertiary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 截止时间按钮上的字。
+  String get _endLabel {
+    final end = _dueEnd;
+    if (end == null) return tr('设截止');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(end.year, end.month, end.day);
+    final gap = day.difference(today).inDays;
+    final dayText = switch (gap) {
+      0 => tr('今天'),
+      1 => tr('明天'),
+      2 => tr('后天'),
+      _ => tr('{month}月{day}日', args: {
+          'month': '${end.month}',
+          'day': '${end.day}',
+        }),
+    };
+    final hour = end.hour.toString().padLeft(2, '0');
+    final minute = end.minute.toString().padLeft(2, '0');
+    return '$dayText $hour:$minute';
   }
 
   /// 时间按钮上的字：今天 18:00 / 明天 18:00 / 10月24日 18:00 / 设时间。

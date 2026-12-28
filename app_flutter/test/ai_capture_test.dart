@@ -150,14 +150,51 @@ void main() {
       expect(
         () => AiClient.parseAiTasks('[]'),
         throwsA(
-          isA<AiException>()
-              .having((e) => e.messageKey, 'messageKey', 'ai.error.emptyResult'),
+          isA<AiException>().having(
+              (e) => e.messageKey, 'messageKey', 'ai.error.emptyResult'),
         ),
       );
     });
   });
 
   group('AI 接口', () {
+    test('提示词带上系统语言和当前本地日期', () async {
+      String? systemPrompt;
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final messages = body['messages'] as List<dynamic>;
+        systemPrompt =
+            (messages.first as Map<String, dynamic>)['content'] as String?;
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': '[{"title":"歯医者"}]',
+                },
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      await AiClient.extractTasks(
+        config: const AiConfig(
+          enabled: true,
+          baseUrl: 'https://example.com/v1',
+          apiKey: 'secret',
+          model: 'gpt-4o-mini',
+        ),
+        text: '明日歯医者',
+        locale: 'ja',
+        now: DateTime(2026, 12, 28, 13, 45),
+        client: client,
+      );
+      expect(systemPrompt, contains('Output language: Japanese'));
+      expect(systemPrompt, contains('2026-12-28 13:45'));
+    });
+
     test('模型答对了，就拆得出草稿', () async {
       final client = MockClient((request) async {
         expect(request.url.path, '/v1/chat/completions');
@@ -223,8 +260,8 @@ void main() {
           client: client,
         ),
         throwsA(
-          isA<AiException>()
-              .having((e) => e.messageKey, 'messageKey', 'ai.error.notConfigured'),
+          isA<AiException>().having(
+              (e) => e.messageKey, 'messageKey', 'ai.error.notConfigured'),
         ),
       );
       expect(called, isFalse);
@@ -364,8 +401,8 @@ void main() {
           bytes: List<int>.filled(2048, 7),
           client: client,
         ),
-        throwsA(isA<AiException>().having((e) => e.messageKey, 'messageKey',
-            'ai.error.badTranscribeModel')),
+        throwsA(isA<AiException>().having(
+            (e) => e.messageKey, 'messageKey', 'ai.error.badTranscribeModel')),
       );
     });
 
@@ -477,13 +514,11 @@ void main() {
   group('选文件', () {
     test('图片看 mime，文本看后缀', () {
       expect(
-        const PickedFile(name: 'a.png', mime: 'image/png', bytes: [1])
-            .isImage,
+        const PickedFile(name: 'a.png', mime: 'image/png', bytes: [1]).isImage,
         isTrue,
       );
       expect(
-        const PickedFile(name: 'a.txt', mime: 'text/plain', bytes: [1])
-            .isText,
+        const PickedFile(name: 'a.txt', mime: 'text/plain', bytes: [1]).isText,
         isTrue,
       );
       // 有的应用给 .md / .csv 的类型是空的或者 octet-stream。
@@ -581,7 +616,8 @@ void main() {
         reason: '验收纸至少要占屏幕的一半',
       );
       // 按钮固定在最下面：不是跟着内容浮在中间。
-      final button = tester.getRect(find.widgetWithText(FilledButton, '添加 2 条'));
+      final button =
+          tester.getRect(find.widgetWithText(FilledButton, '添加 2 条'));
       expect(
         sheet.bottom - button.bottom,
         lessThan(40),
@@ -655,6 +691,78 @@ void main() {
       expect(result!.single.remindMinutes, 60);
     });
 
+    testWidgets('验收页给有开始时间的草稿补上默认一小时截止时间', (tester) async {
+      final due = DateTime(2026, 12, 28, 9);
+      List<AiTaskDraft>? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showAiReviewSheet(
+                    context,
+                    drafts: [AiTaskDraft(title: '开会', dueAt: due)],
+                  );
+                },
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      expect(find.text('开始'), findsOneWidget);
+      expect(find.text('截止'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '添加 1 条'));
+      await tester.pumpAndSettle();
+      expect(result!.single.dueEnd, due.add(const Duration(hours: 1)));
+    });
+
+    testWidgets('验收页可以手动改提醒提前量和重复', (tester) async {
+      List<AiTaskDraft>? result;
+      final due = DateTime(2026, 12, 28, 9);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showAiReviewSheet(
+                    context,
+                    drafts: [
+                      AiTaskDraft(
+                        title: '交周报',
+                        dueAt: due,
+                        remindMinutes: 60,
+                        repeat: RepeatRule.weekly,
+                      ),
+                    ],
+                  );
+                },
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('提前 1 小时').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('提前 5 分钟').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每周').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每天').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '添加 1 条'));
+      await tester.pumpAndSettle();
+      expect(result!.single.remindMinutes, 5);
+      expect(result!.single.repeat, RepeatRule.daily);
+    });
+
     testWidgets('确认后交回勾上的那些条', (tester) async {
       List<AiTaskDraft>? result;
       await tester.pumpWidget(MaterialApp(
@@ -722,7 +830,8 @@ void main() {
     }
 
     /// 原生把一个事件推给 Dart（partial / final / error…）。
-    Future<void> pushSpeech(String method, {String text = '', String code = ''}) async {
+    Future<void> pushSpeech(String method,
+        {String text = '', String code = ''}) async {
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .handlePlatformMessage(
         SpeechBridge.channel.name,

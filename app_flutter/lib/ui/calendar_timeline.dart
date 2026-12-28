@@ -308,7 +308,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
 
     final now = DateTime.now();
     final isToday = _sameDay(widget.day, now);
-    final nowTop = isToday ? _minutesOf(now) / 60 * _hourHeight : null;
+    final nowTop = isToday ? _minutesOf(now) / 60 * _hourHeight + 2 : null;
     final accent = AppColors.overdueMark;
 
     return ListView(
@@ -426,9 +426,14 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         curve: Curves.easeOutCubic,
                         top: block.start / 60 * _hourHeight + 2,
                         left: _labelWidth +
-                            2 +
-                            block.column * (areaWidth / block.columns),
-                        width: math.max(0.0, (areaWidth / block.columns) - 4),
+                            block.column *
+                                (((areaWidth - 8 * (block.columns - 1)) /
+                                        block.columns) +
+                                    8),
+                        width: math.max(
+                          0.0,
+                          (areaWidth - 8 * (block.columns - 1)) / block.columns,
+                        ),
                         height: math.max(
                           48.0,
                           (block.end - block.start) / 60 * _hourHeight - 4,
@@ -598,7 +603,6 @@ class _TimelineBlockCard extends StatelessWidget {
                 if (task.repeat != RepeatRule.none)
                   AppIcon(AppIcons.repeat,
                       size: 12, color: AppColors.inkSecondary),
-                AppIcon(AppIcons.flag, size: 12, color: color),
                 if (task.tags.isNotEmpty) ...[
                   AppIcon(AppIcons.tag,
                       size: 12, color: AppColors.inkSecondary),
