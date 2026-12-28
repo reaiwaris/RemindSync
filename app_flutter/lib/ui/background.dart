@@ -823,3 +823,50 @@ Future<Uint8List?> readBackgroundBytes() async {
   if (path == null || path.isEmpty) return null;
   return backgroundReadBytes(path);
 }
+
+/// 顶部遮布：把 [BottomScrollEdge] 那条 smootherstep 幕布上下翻转 180°，
+/// 顶部（`headerHeight` 这段）保持实底，往下用同样的曲线渐隐，让用户知道
+/// 上面还有内容。和底部遮布共用一条曲线，不是简单的三段式渐变。
+class TopScrollEdge extends StatelessWidget {
+  const TopScrollEdge({
+    super.key,
+    required this.headerHeight,
+    this.fade = AppMetrics.bottomEdgeFade,
+  });
+
+  final double headerHeight;
+  final double fade;
+
+  @override
+  Widget build(BuildContext context) {
+    final band = math.max(1.0, headerHeight + fade);
+    final anchor = (fade / band).clamp(0.08, 0.92).toDouble();
+    final ground = AppColors.page;
+    const samples = 24;
+    final stops = <double>[];
+    final colors = <Color>[];
+    for (var i = 0; i < samples; i++) {
+      final t = i / (samples - 1);
+      stops.add(t);
+      // 翻转：顶部的 alpha 对应原底部幕布底端的浓度。
+      final alpha =
+          BottomScrollEdge._veilAlpha((1 - t).clamp(0.0, 1.0), anchor);
+      colors.add(ground.withValues(alpha: alpha));
+    }
+    return IgnorePointer(
+      child: SizedBox(
+        height: band,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: colors,
+              stops: stops,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

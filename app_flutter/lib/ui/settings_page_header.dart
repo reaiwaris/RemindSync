@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 
 import 'adaptive.dart';
+import 'background.dart';
 import 'round_back_button.dart';
 import 'theme.dart';
 
@@ -103,26 +104,23 @@ class SettingsHeaderOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = settingsHeaderTop(context);
     final side = settingsHeaderSide(context);
-    final ground = AppColors.page;
+    final solid = top + side + 10;
     return SizedBox(
-      height: top + side + 14,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              ground,
-              ground.withValues(alpha: 0.94),
-              ground.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.90, 1],
+      height: solid,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: TopScrollEdge(headerHeight: solid),
           ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, top, 20, 10),
-          child: Align(alignment: Alignment.topCenter, child: child),
-        ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, top, 20, 10),
+            child: Align(alignment: Alignment.topCenter, child: child),
+          ),
+        ],
       ),
     );
   }

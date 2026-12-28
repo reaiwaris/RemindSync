@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import 'background.dart';
 import 'calendar_timeline.dart';
 import 'haptics.dart';
 import 'theme.dart';
@@ -220,41 +221,39 @@ class _HomeTimelineState extends State<HomeTimeline> {
 
     final header = SizedBox(
       height: _headerHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppColors.page,
-              AppColors.page.withValues(alpha: 0.94),
-              AppColors.page.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.78, 1],
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: TopScrollEdge(headerHeight: _headerHeight),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-          child: Row(
-            children: [
-              for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: _WeekdayCell(
-                    key: ValueKey(
-                        'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
-                    day: weekStart.add(Duration(days: i)),
-                    weekdayLabel: weekdayLabels[i],
-                    selected: _sameDate(weekStart.add(Duration(days: i)), _day),
-                    today: _sameDate(weekStart.add(Duration(days: i)), today),
-                    dotColors: _dotColors(weekStart.add(Duration(days: i))),
-                    onTap: () {
-                      _goToDay(weekStart.add(Duration(days: i)));
-                    },
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: _WeekdayCell(
+                      key: ValueKey(
+                          'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
+                      day: weekStart.add(Duration(days: i)),
+                      weekdayLabel: weekdayLabels[i],
+                      selected:
+                          _sameDate(weekStart.add(Duration(days: i)), _day),
+                      today: _sameDate(weekStart.add(Duration(days: i)), today),
+                      dotColors: _dotColors(weekStart.add(Duration(days: i))),
+                      onTap: () {
+                        _goToDay(weekStart.add(Duration(days: i)));
+                      },
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
 

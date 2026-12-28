@@ -74,7 +74,7 @@ void main() {
     await AppPrefs.setHomeTimelineActive(true);
     AppPrefs.calendarTimelineEnabled = false;
     AppPrefs.homeTimelineActive = false;
-    await AppPrefs.load();
+    await AppPrefs.loadTimelineMode();
     expect(AppPrefs.calendarTimelineEnabled, isTrue);
     expect(AppPrefs.homeTimelineActive, isTrue);
   });

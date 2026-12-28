@@ -182,6 +182,15 @@ class AppPrefs {
     await _save('home_timeline_active', value);
   }
 
+  /// 时间轴功能开关和当前是否停在时间轴，必须在数据库打开后再读。
+  /// 启动早期 [load] 走 shared_preferences，拿不到数据库里的值。
+  static Future<void> loadTimelineMode() async {
+    calendarTimelineEnabled =
+        (await PrefsBackend.read('calendar_timeline_enabled')) == '1';
+    homeTimelineActive =
+        (await PrefsBackend.read('home_timeline_active')) == '1';
+  }
+
   static List<int> normalizeReminderPresets(Iterable<int> values) {
     final unique = <int>{};
     for (final value in values) {
@@ -389,10 +398,6 @@ class AppPrefs {
           await readBool('quick_button_priority') ?? quickButtonPriorityColor;
       quickButtonPeekEnabled =
           await readBool('quick_button_peek') ?? quickButtonPeekEnabled;
-      calendarTimelineEnabled = await readBool('calendar_timeline_enabled') ??
-          calendarTimelineEnabled;
-      homeTimelineActive =
-          await readBool('home_timeline_active') ?? homeTimelineActive;
       await loadReminderSettings();
       allowLandscape = await readBool('allow_landscape') ?? allowLandscape;
       floatingTabBar = await readBool('floating_tab_bar') ?? floatingTabBar;

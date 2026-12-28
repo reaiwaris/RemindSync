@@ -41,6 +41,30 @@ class _TimelineBlock {
   final int end;
   int column = 0;
   int columns = 1;
+  List<_TimelineSegment> segments = const [];
+}
+
+/// 一块任务卡片在某个时间段里的列位置。宽卡在没人重叠时会变回整行；
+/// 被别的任务挤到边上的时间段才会变窄。同一任务可以有多段，视觉上连成一张卡。
+class _TimelineSegment {
+  _TimelineSegment({
+    required this.block,
+    required this.index,
+    required this.start,
+    required this.end,
+    required this.column,
+    required this.columns,
+  });
+
+  final _TimelineBlock block;
+  final int index;
+  final int start;
+  final int end;
+  int column;
+  int columns;
+  bool isFirst = false;
+  bool isLast = false;
+  bool showContent = false;
 }
 
 /// 日历/首页的时间轴日视图：24 小时纵向时间线，任务按时刻落成卡片；
@@ -305,6 +329,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     }
     timed.sort((a, b) => a.start.compareTo(b.start));
     _packColumns(timed);
+    _splitSegments(timed);
 
     final now = DateTime.now();
     final isToday = _sameDay(widget.day, now);
@@ -420,49 +445,60 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         ),
                       ),
                     for (final block in timed)
-                      AnimatedPositioned(
-                        key: ValueKey('timeline_block_${block.item.task.id}'),
-                        duration: const Duration(milliseconds: 140),
-                        curve: Curves.easeOutCubic,
-                        top: block.start / 60 * _hourHeight + 2,
-                        left: _labelWidth +
-                            block.column *
-                                (((areaWidth - 8 * (block.columns - 1)) /
-                                        block.columns) +
-                                    8),
-                        width: math.max(
-                          0.0,
-                          (areaWidth - 8 * (block.columns - 1)) / block.columns,
+                      for (final segment in block.segments)
+                        AnimatedPositioned(
+                          key: segment.showContent
+                              ? ValueKey('timeline_block_${block.item.task.id}')
+                              : ValueKey(
+                                  'timeline_segment_${block.item.task.id}_${segment.index}'),
+                          duration: const Duration(milliseconds: 140),
+                          curve: Curves.easeOutCubic,
+                          top: segment.start / 60 * _hourHeight + 2,
+                          left: _labelWidth +
+                              segment.column *
+                                  (((areaWidth - 8 * (segment.columns - 1)) /
+                                          segment.columns) +
+                                      8),
+                          width: math.max(
+                            0.0,
+                            (areaWidth - 8 * (segment.columns - 1)) /
+                                segment.columns,
+                          ),
+                          height: math.max(
+                            segment.isFirst && segment.isLast ? 48.0 : 4.0,
+                            (segment.end - segment.start) / 60 * _hourHeight -
+                                (segment.isLast ? 4 : 0),
+                          ),
+                          child: _TimelineBlockCard(
+                            block: block,
+                            selected: _selectedId == block.item.task.id &&
+                                block.item.onTimeChanged != null,
+                            showContent: segment.showContent,
+                            showTopHandle: segment.isFirst,
+                            showBottomHandle: segment.isLast,
+                            isFirst: segment.isFirst,
+                            isLast: segment.isLast,
+                            onTap: () {
+                              if (_selectedId == block.item.task.id) {
+                                block.item.onTap();
+                              } else {
+                                _select(block.item.task.id);
+                              }
+                            },
+                            onLongPressStart: (y) => _beginDrag(
+                                block.item.task.id, _DragMode.move, y),
+                            onLongPressMove: _updateDrag,
+                            onLongPressEnd: _finishDrag,
+                            onTopStart: (y) => _beginDrag(
+                                block.item.task.id, _DragMode.top, y),
+                            onTopMove: _updateDrag,
+                            onTopEnd: _finishDrag,
+                            onBottomStart: (y) => _beginDrag(
+                                block.item.task.id, _DragMode.bottom, y),
+                            onBottomMove: _updateDrag,
+                            onBottomEnd: _finishDrag,
+                          ),
                         ),
-                        height: math.max(
-                          48.0,
-                          (block.end - block.start) / 60 * _hourHeight - 4,
-                        ),
-                        child: _TimelineBlockCard(
-                          block: block,
-                          selected: _selectedId == block.item.task.id &&
-                              block.item.onTimeChanged != null,
-                          onTap: () {
-                            if (_selectedId == block.item.task.id) {
-                              block.item.onTap();
-                            } else {
-                              _select(block.item.task.id);
-                            }
-                          },
-                          onLongPressStart: (y) =>
-                              _beginDrag(block.item.task.id, _DragMode.move, y),
-                          onLongPressMove: _updateDrag,
-                          onLongPressEnd: _finishDrag,
-                          onTopStart: (y) =>
-                              _beginDrag(block.item.task.id, _DragMode.top, y),
-                          onTopMove: _updateDrag,
-                          onTopEnd: _finishDrag,
-                          onBottomStart: (y) => _beginDrag(
-                              block.item.task.id, _DragMode.bottom, y),
-                          onBottomMove: _updateDrag,
-                          onBottomEnd: _finishDrag,
-                        ),
-                      ),
                   ],
                 ),
               );
@@ -471,6 +507,85 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
         ),
       ],
     );
+  }
+
+  /// 按实际同时重叠的任务数切分卡片：只有一个任务的时间段占满整行，
+  /// 两个任务重叠的时间段各占一半。任务横跨一整段时每段分别计算。
+  void _splitSegments(List<_TimelineBlock> blocks) {
+    if (blocks.isEmpty) return;
+    final bounds = <int>{
+      for (final block in blocks) ...[block.start, block.end],
+    }.toList()
+      ..sort();
+    final lists = <_TimelineBlock, List<_TimelineSegment>>{};
+    for (final block in blocks) {
+      lists[block] = [];
+    }
+    for (var i = 0; i + 1 < bounds.length; i++) {
+      final start = bounds[i];
+      final end = bounds[i + 1];
+      if (end <= start) continue;
+      final active = blocks
+          .where((block) => block.start <= start && block.end >= end)
+          .toList()
+        ..sort((a, b) {
+          final byColumn = a.column.compareTo(b.column);
+          if (byColumn != 0) return byColumn;
+          final byStart = a.start.compareTo(b.start);
+          if (byStart != 0) return byStart;
+          return a.item.task.id.compareTo(b.item.task.id);
+        });
+      if (active.isEmpty) continue;
+      for (var c = 0; c < active.length; c++) {
+        final block = active[c];
+        final list = lists[block]!;
+        final last = list.isEmpty ? null : list.last;
+        if (last != null &&
+            last.end == start &&
+            last.column == c &&
+            last.columns == active.length) {
+          // 相邻时间段列数和列位置都没变：合并，少画一截。
+          list[list.length - 1] = _TimelineSegment(
+            block: block,
+            index: last.index,
+            start: last.start,
+            end: end,
+            column: c,
+            columns: active.length,
+          );
+        } else {
+          list.add(_TimelineSegment(
+            block: block,
+            index: list.length,
+            start: start,
+            end: end,
+            column: c,
+            columns: active.length,
+          ));
+        }
+      }
+    }
+    for (final block in blocks) {
+      final list = lists[block] ?? const <_TimelineSegment>[];
+      for (var i = 0; i < list.length; i++) {
+        list[i].isFirst = i == 0;
+        list[i].isLast = i == list.length - 1;
+      }
+      if (list.isNotEmpty) {
+        _TimelineSegment? chosen;
+        for (final segment in list) {
+          final height = (segment.end - segment.start) / 60 * _hourHeight - 4;
+          if (height >= 48) {
+            chosen = segment;
+            break;
+          }
+        }
+        chosen ??= list
+            .reduce((a, b) => (b.end - b.start) > (a.end - a.start) ? b : a);
+        chosen.showContent = true;
+      }
+      block.segments = list;
+    }
   }
 
   /// 把互相重叠的任务分到不同列，形成并排时间块。
@@ -508,6 +623,11 @@ class _TimelineBlockCard extends StatelessWidget {
     required this.block,
     required this.selected,
     required this.onTap,
+    this.showContent = true,
+    this.showTopHandle = true,
+    this.showBottomHandle = true,
+    this.isFirst = true,
+    this.isLast = true,
     required this.onLongPressStart,
     required this.onLongPressMove,
     required this.onLongPressEnd,
@@ -522,6 +642,11 @@ class _TimelineBlockCard extends StatelessWidget {
   final _TimelineBlock block;
   final bool selected;
   final VoidCallback onTap;
+  final bool showContent;
+  final bool showTopHandle;
+  final bool showBottomHandle;
+  final bool isFirst;
+  final bool isLast;
   final ValueChanged<double> onLongPressStart;
   final ValueChanged<double> onLongPressMove;
   final VoidCallback onLongPressEnd;
@@ -550,76 +675,91 @@ class _TimelineBlockCard extends StatelessWidget {
         PlatformCaps.supportsStrongReminder;
     final time = '${_hm(block.start)} - ${_hm(block.end)}';
 
+    final side = BorderSide(
+      color: selected ? color : color.withValues(alpha: 0.82),
+      width: selected ? 1.6 : 1.1,
+    );
+    final radius = BorderRadius.only(
+      topLeft: isFirst ? AppRadius.control.topLeft : Radius.zero,
+      topRight: isFirst ? AppRadius.control.topRight : Radius.zero,
+      bottomLeft: isLast ? AppRadius.control.bottomLeft : Radius.zero,
+      bottomRight: isLast ? AppRadius.control.bottomRight : Radius.zero,
+    );
+    final decoration = BoxDecoration(
+      color: color.withValues(alpha: fillAlpha),
+      borderRadius: radius,
+      border: Border(
+        top: isFirst ? side : BorderSide.none,
+        bottom: isLast ? side : BorderSide.none,
+        left: side,
+        right: side,
+      ),
+    );
     final content = Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: fillAlpha),
-        borderRadius: AppRadius.control,
-        border: Border.all(
-          color: selected ? color : color.withValues(alpha: 0.82),
-          width: selected ? 1.6 : 1.1,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 7, 7, 7),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              task.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                decoration: item.done ? TextDecoration.lineThrough : null,
-                color: AppColors.ink,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Wrap(
-              spacing: 5,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  time,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.inkSecondary,
-                  ),
-                ),
-                if (task.reminderCount > 0 || strong)
-                  AppIcon(
-                    AppIcons.bell,
-                    size: 12,
-                    color: strong
-                        ? AppColors.priorityHigh
-                        : AppColors.inkSecondary,
-                  ),
-                if (task.repeat != RepeatRule.none)
-                  AppIcon(AppIcons.repeat,
-                      size: 12, color: AppColors.inkSecondary),
-                if (task.tags.isNotEmpty) ...[
-                  AppIcon(AppIcons.tag,
-                      size: 12, color: AppColors.inkSecondary),
+      decoration: decoration,
+      child: showContent
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(9, 7, 7, 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '${task.tags.length}',
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.inkSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      decoration: item.done ? TextDecoration.lineThrough : null,
+                      color: AppColors.ink,
                     ),
                   ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        time,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkSecondary,
+                        ),
+                      ),
+                      if (task.reminderCount > 0 || strong)
+                        AppIcon(
+                          AppIcons.bell,
+                          size: 12,
+                          color: strong
+                              ? AppColors.priorityHigh
+                              : AppColors.inkSecondary,
+                        ),
+                      if (task.repeat != RepeatRule.none)
+                        AppIcon(AppIcons.repeat,
+                            size: 12, color: AppColors.inkSecondary),
+                      if (task.tags.isNotEmpty) ...[
+                        AppIcon(AppIcons.tag,
+                            size: 12, color: AppColors.inkSecondary),
+                        Text(
+                          '${task.tags.length}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
-              ],
-            ),
-          ],
-        ),
-      ),
+              ),
+            )
+          : const SizedBox.expand(),
     );
 
     final card = GestureDetector(
@@ -636,65 +776,67 @@ class _TimelineBlockCard extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           content,
-          if (selected) ...[
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 30,
-              child: Listener(
-                key: const ValueKey('timeline_resize_top'),
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (event) => onTopStart(event.position.dy),
-                onPointerMove: (event) => onTopMove(event.position.dy),
-                onPointerUp: (_) => onTopEnd(),
-                onPointerCancel: (_) => onTopEnd(),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Transform.translate(
-                    offset: const Offset(0, -2.5),
-                    child: Container(
-                      width: 32,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(2.5),
-                        border: Border.all(color: AppColors.page, width: 1),
+          if (selected && (showTopHandle || showBottomHandle)) ...[
+            if (showTopHandle)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 30,
+                child: Listener(
+                  key: const ValueKey('timeline_resize_top'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => onTopStart(event.position.dy),
+                  onPointerMove: (event) => onTopMove(event.position.dy),
+                  onPointerUp: (_) => onTopEnd(),
+                  onPointerCancel: (_) => onTopEnd(),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Transform.translate(
+                      offset: const Offset(0, -2.5),
+                      child: Container(
+                        width: 32,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(2.5),
+                          border: Border.all(color: AppColors.page, width: 1),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: 30,
-              child: Listener(
-                key: const ValueKey('timeline_resize_bottom'),
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (event) => onBottomStart(event.position.dy),
-                onPointerMove: (event) => onBottomMove(event.position.dy),
-                onPointerUp: (_) => onBottomEnd(),
-                onPointerCancel: (_) => onBottomEnd(),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Transform.translate(
-                    offset: const Offset(0, 2.5),
-                    child: Container(
-                      width: 32,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(2.5),
-                        border: Border.all(color: AppColors.page, width: 1),
+            if (showBottomHandle)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 30,
+                child: Listener(
+                  key: const ValueKey('timeline_resize_bottom'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => onBottomStart(event.position.dy),
+                  onPointerMove: (event) => onBottomMove(event.position.dy),
+                  onPointerUp: (_) => onBottomEnd(),
+                  onPointerCancel: (_) => onBottomEnd(),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Transform.translate(
+                      offset: const Offset(0, 2.5),
+                      child: Container(
+                        width: 32,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(2.5),
+                          border: Border.all(color: AppColors.page, width: 1),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ],
       ),

@@ -156,8 +156,7 @@ class _BootstrapState extends State<_Bootstrap> {
     AppPrefs.quickButtonPeekEnabled =
         (await PrefsBackend.read('quick_button_peek')) != '0';
     await AppPrefs.loadReminderSettings();
-    AppPrefs.calendarTimelineEnabled =
-        (await PrefsBackend.read('calendar_timeline_enabled')) == '1';
+    await AppPrefs.loadTimelineMode();
     await QuickAddBridge.setEnabled(AppPrefs.clipboardQuickAdd);
     // 悬浮卡在原生侧绘制，文案要跟着应用语言走。
     // 「识别来源」现在只剩一个开关（复制）；输入框 / 屏幕那两条已经删掉，
