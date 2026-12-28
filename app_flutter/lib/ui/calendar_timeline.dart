@@ -398,6 +398,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Text(
                                   '${hour.toString().padLeft(2, '0')}:00',
+                                  key: ValueKey('timeline_hour_$hour'),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: AppColors.inkTertiary,
@@ -422,18 +423,19 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         child: Row(
                           children: [
                             Container(
+                              key: const ValueKey('timeline_now_label'),
                               width: _labelWidth,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 2),
+                              padding: const EdgeInsets.symmetric(vertical: 2),
                               decoration: BoxDecoration(
                                 color: accent,
-                                borderRadius: AppRadius.control,
+                                borderRadius: BorderRadius.circular(4),
                               ),
-                              alignment: Alignment.center,
+                              alignment: Alignment.centerLeft,
                               child: Text(
                                 '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                                key: const ValueKey('timeline_now_text'),
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.onInk,
                                 ),
@@ -696,6 +698,9 @@ class _TimelineBlockCard extends StatelessWidget {
       ),
     );
     final content = Container(
+      key: showContent
+          ? ValueKey('timeline_card_body_${block.item.task.id}')
+          : null,
       clipBehavior: Clip.antiAlias,
       decoration: decoration,
       child: showContent
@@ -773,6 +778,7 @@ class _TimelineBlockCard extends StatelessWidget {
       },
       onLongPressEnd: (_) => onLongPressEnd(),
       child: Stack(
+        fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
           content,

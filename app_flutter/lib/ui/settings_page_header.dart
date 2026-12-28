@@ -114,7 +114,10 @@ class SettingsHeaderOverlay extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            child: TopScrollEdge(headerHeight: solid),
+            child: TopScrollEdge(
+              headerHeight: solid,
+              maxAlpha: 0.85,
+            ),
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(20, top, 20, 10),

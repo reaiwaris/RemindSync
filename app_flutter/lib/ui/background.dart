@@ -832,10 +832,14 @@ class TopScrollEdge extends StatelessWidget {
     super.key,
     required this.headerHeight,
     this.fade = AppMetrics.bottomEdgeFade,
+    this.maxAlpha = 1,
   });
 
   final double headerHeight;
   final double fade;
+
+  /// 顶部实底的最大浓度；设置页会传 0.85，让标题区也半透明、能透出背景。
+  final double maxAlpha;
 
   @override
   Widget build(BuildContext context) {
@@ -849,7 +853,7 @@ class TopScrollEdge extends StatelessWidget {
       final t = i / (samples - 1);
       stops.add(t);
       // 翻转：顶部的 alpha 对应原底部幕布底端的浓度。
-      final alpha =
+      final alpha = maxAlpha *
           BottomScrollEdge._veilAlpha((1 - t).clamp(0.0, 1.0), anchor);
       colors.add(ground.withValues(alpha: alpha));
     }

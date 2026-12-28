@@ -102,6 +102,32 @@ void main() {
     expect(end, DateTime(2026, 1, 1, 2, 45));
   });
 
+  testWidgets(
+      'current-time label aligns with hour labels and is a small rectangle',
+      (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CalendarTimelineView(day: day, tasks: const []),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final nowBadge = tester.widget<Container>(
+      find.byKey(const ValueKey('timeline_now_label')),
+    );
+    expect(nowBadge.alignment, Alignment.centerLeft);
+    final decoration = nowBadge.decoration! as BoxDecoration;
+    expect(decoration.borderRadius, BorderRadius.circular(4));
+    final nowText =
+        tester.getRect(find.byKey(const ValueKey('timeline_now_text')));
+    final hourText = tester.getRect(
+      find.byKey(ValueKey('timeline_hour_${now.hour}')),
+    );
+    expect(nowText.left, closeTo(hourText.left, 0.5));
+  });
+
   testWidgets('a lone timeline card fills the full content width',
       (tester) async {
     usePhoneViewport(tester);
@@ -256,6 +282,39 @@ void main() {
     expect(selected!.month, expected.month);
     expect(selected!.day, expected.day);
   });
+  testWidgets('home timeline lone card spans the page content width',
+      (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HomeTimeline(
+          tasks: [
+            TaskItem(
+              id: 'home-solo',
+              title: '单独一条',
+              dueAt: day.add(const Duration(hours: 9)),
+              dueEnd: day.add(const Duration(hours: 10)),
+            ),
+          ],
+          selectedDay: day,
+          onDayChanged: (_) {},
+          onEdit: (_) {},
+          onTaskTimeChanged: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final card = tester.getRect(
+      find.byKey(const ValueKey('timeline_block_home-solo')),
+    );
+    // 页面左右各 16，时间标签占 48：卡片应铺满剩下全部。
+    expect(card.left, closeTo(16 + 48, 1));
+    expect(card.width, closeTo(400 - 32 - 48, 1));
+    expect(card.right, closeTo(400 - 16, 1));
+  });
+
   testWidgets('week days show at most three task dots', (tester) async {
     usePhoneViewport(tester);
     final now = DateTime.now();
