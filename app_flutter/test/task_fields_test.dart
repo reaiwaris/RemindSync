@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:remindsync/data/license.dart';
 import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/data/reminder_service.dart';
 import 'package:remindsync/data/task_store.dart';
 import 'package:remindsync/model/task.dart';
+import 'package:remindsync/ui/smart_composer.dart';
 import 'package:remindsync/ui/task_editor.dart';
 
 /// 备注和提醒以前是"只能填、存不住"的两个字段：界面上有输入框，模型里却没有
@@ -171,6 +173,63 @@ void main() {
       expect(saved, isNotNull);
       expect(saved!.reminderOffsets, contains(45));
       expect(saved!.reminderCount, saved!.reminderOffsets.length);
+    });
+
+    testWidgets('closing the reminder popup by its handle keeps the choice',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 2800);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+      TaskItem? saved;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TaskEditorSheet(
+            task: const TaskItem(id: 'e5', title: '交材料'),
+            onSave: (task) => saved = task,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_reminder')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10 分钟前'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SheetHandle), findsWidgets);
+      await tester.tap(find.byType(SheetHandle).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved, isNotNull);
+      expect(saved!.reminderOffsets, contains(10));
+    });
+
+    testWidgets('long-pressing the reminder icon toggles strong reminder',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 2800);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+      LicenseStore.instance.debugSetAccess(
+        entitlement: Entitlement.licensed,
+        enforced: true,
+      );
+      addTearDown(LicenseStore.instance.debugClearAccess);
+
+      TaskItem? saved;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: TaskEditorSheet(
+            task: const TaskItem(id: 'e6', title: '叫醒我'),
+            onSave: (task) => saved = task,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(const Key('composer_reminder')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('composer_save')));
+      await tester.pumpAndSettle();
+      expect(saved, isNotNull);
+      expect(saved!.strongReminder, isTrue);
     });
 
     testWidgets('the editor saves the tags the user adds', (tester) async {

@@ -710,4 +710,8 @@ final Map<String, String> settingsEn = {
   '时间轴视图': 'Timeline view',
   '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
       'When on, long-press “Today” on the calendar page to switch to timeline; long-press again to return. Off by default.',
+  '首页时间轴': 'Home timeline',
+  '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
+      'When on, long-press the leftmost list button in the bottom bar to turn the home page into a timeline; tap the list button to return to the normal home. Off by default.',
+  '本周': 'This week', '时间轴': 'Timeline',
 };

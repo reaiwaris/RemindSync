@@ -173,4 +173,22 @@ void main() {
     expect(find.text('今天八点'), findsOneWidget);
     expect(find.text('明天的任务'), findsNothing, reason: '不按提前量把明天的提前放进来');
   });
+  testWidgets('首页时间轴开关默认关闭并持久化', (tester) async {
+    tester.view.physicalSize = const Size(1200, 4800);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    AppPrefs.calendarTimelineEnabled = false;
+    addTearDown(() => AppPrefs.calendarTimelineEnabled = false);
+    await tester.pumpWidget(
+      MaterialApp(home: WidgetSettingsScreen(tasks: [_task('a', 18)])),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('首页时间轴'), findsOneWidget);
+    expect(AppPrefs.calendarTimelineEnabled, isFalse);
+    await tester.tap(find.byKey(const ValueKey('calendar_timeline_switch')));
+    await tester.pumpAndSettle();
+    expect(AppPrefs.calendarTimelineEnabled, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('calendar_timeline_enabled'), '1');
+  });
 }

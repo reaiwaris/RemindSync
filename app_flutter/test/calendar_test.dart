@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:remindsync/data/preferences.dart';
 import 'package:remindsync/model/task.dart';
-import 'package:remindsync/ui/calendar_timeline.dart';
 import 'package:remindsync/ui/lists_and_calendar.dart';
 import 'package:remindsync/ui/task_card.dart';
 
@@ -477,30 +475,5 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, 160));
     await tester.pumpAndSettle();
     expect(gridHeight(tester), closeTo(400, 1));
-  });
-  testWidgets('long-press toggle only works after the timeline switch is on',
-      (tester) async {
-    usePhoneViewport(tester);
-    AppPrefs.calendarTimelineEnabled = false;
-    addTearDown(() => AppPrefs.calendarTimelineEnabled = false);
-    final key = GlobalKey<CalendarScreenState>();
-    await tester.pumpWidget(wrap(CalendarScreen(key: key, tasks: const [])));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CalendarTimelineView), findsNothing);
-    key.currentState!.toggleTimeline();
-    await tester.pumpAndSettle();
-    expect(find.byType(CalendarTimelineView), findsNothing,
-        reason: '开关默认关闭时，长按不应切进时间轴');
-
-    AppPrefs.calendarTimelineEnabled = true;
-    key.currentState!.toggleTimeline();
-    await tester.pumpAndSettle();
-    expect(find.byType(CalendarTimelineView), findsOneWidget);
-
-    // 再长按一次切回普通视图。
-    key.currentState!.toggleTimeline();
-    await tester.pumpAndSettle();
-    expect(find.byType(CalendarTimelineView), findsNothing);
   });
 }

@@ -1,4 +1,5 @@
 import '../l10n/app_locale.dart';
+
 /// The task model, and the sample rows the screens can be built against.
 ///
 /// Kept deliberately close to the fields the web and Kotlin clients use
@@ -77,11 +78,13 @@ class TaskItem {
   final String? listName;
   final DateTime? dueAt;
   final bool isAllDay;
+
   /// When the task spans a range, the end; otherwise null.
   final DateTime? dueEnd;
   final Priority priority;
   final bool done;
   final int reminderCount;
+
   /// 提前多少分钟提醒，0 表示准点。一条任务可以同时设多个提醒。
   final List<int> reminderOffsets;
   final List<String> tags;
@@ -98,6 +101,7 @@ class TaskItem {
   /// 重复任务不能像一次性任务那样整体标记完成——那样整串都会消失。完成一次只是
   /// 把「今天」记下来：日历里那天显示成已完成，而之后的日子照常出现。
   final List<String> completedDays;
+
   /// 备注。
   final String? notes;
 
@@ -219,6 +223,8 @@ class TaskItem {
     DateTime? createdAt,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
+    DateTime? dueEnd,
+    bool clearDueEnd = false,
   }) =>
       TaskItem(
         id: id,
@@ -226,7 +232,7 @@ class TaskItem {
         listName: listName ?? this.listName,
         dueAt: dueAt ?? this.dueAt,
         isAllDay: isAllDay,
-        dueEnd: dueEnd,
+        dueEnd: clearDueEnd ? null : (dueEnd ?? this.dueEnd),
         priority: priority ?? this.priority,
         done: done ?? this.done,
         reminderCount: reminderCount ?? this.reminderCount,
@@ -237,7 +243,8 @@ class TaskItem {
         completedDays: completedDays ?? this.completedDays,
         notes: notes ?? this.notes,
         strongReminder: strongReminder ?? this.strongReminder,
-        completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+        completedAt:
+            clearCompletedAt ? null : (completedAt ?? this.completedAt),
         createdAt: createdAt ?? this.createdAt,
         deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       );
@@ -254,7 +261,8 @@ final List<TaskItem> demoTasks = [
   TaskItem(
     id: '2',
     title: '开会提醒我',
-    dueAt: DateTime.now().subtract(const Duration(days: 1, hours: 1, minutes: 30)),
+    dueAt:
+        DateTime.now().subtract(const Duration(days: 1, hours: 1, minutes: 30)),
     priority: Priority.medium,
     reminderCount: 1,
   ),
@@ -472,7 +480,6 @@ DateTime? nextPendingOccurrence(TaskItem task, {DateTime? after}) {
   return null;
 }
 
-
 /// 重复任务**未来的**下一次：今天这一次已经过点但没做，也算「这一次过去了」，
 /// 直接给下一次。
 ///
@@ -480,7 +487,8 @@ DateTime? nextPendingOccurrence(TaskItem task, {DateTime? after}) {
 /// 时刻，于是「逾期未完成」的重复任务永远排不上提醒。
 DateTime? nextFutureOccurrence(TaskItem task, {DateTime? after}) {
   final from = after ?? DateTime.now();
-  if (task.repeat == RepeatRule.none) return nextPendingOccurrence(task, after: from);
+  if (task.repeat == RepeatRule.none)
+    return nextPendingOccurrence(task, after: from);
   final due = task.dueAt;
   if (due == null) return null;
 
@@ -632,10 +640,8 @@ List<TaskGroup> groupTasks(
   ];
 }
 
-
 /// `yyyy-mm-dd`，和「跳过」记录里用的格式一致。
-String dayKey(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-'
+String dayKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
 

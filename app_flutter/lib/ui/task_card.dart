@@ -1046,6 +1046,10 @@ class _MetaRow extends StatelessWidget {
       pieces.add(Icon(Icons.check_circle_rounded,
           size: AppMetrics.cardMetaIcon, color: AppColors.priorityLow));
       pieces.add(_text(_completedLabel(completedAt), AppText.cardMeta));
+      if (task.repeat != RepeatRule.none) {
+        pieces.add(AppIcon(AppIcons.repeat,
+            size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
+      }
       if (task.tags.isNotEmpty) {
         pieces.add(AppIcon(AppIcons.tag,
             size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
@@ -1076,14 +1080,15 @@ class _MetaRow extends StatelessWidget {
     //
     // 强提醒不再额外画一个闪电：直接把这颗铃铛画成红色就够了。
     // 一颗红铃比「铃铛 + 闪电」两个图标更干净，也和桌面小组件保持一致。
-    if (task.reminderCount > 0) {
+    final strongForBell = task.strongReminder &&
+        strongReminderAllowed &&
+        PlatformCaps.supportsStrongReminder;
+    if (task.reminderCount > 0 || strongForBell) {
       // 试用到期后强提醒按普通通知发：铃铛就不再标红，免得看起来会亮屏。
       // iOS 上没有全屏强提醒这回事（见 `platform_caps.dart`），同样不标红——
       // 否则一条从安卓同步过来的任务会在 iOS 上显示一颗「会亮屏」的红铃，
       // 结果永远只是普通通知。
-      final strong = task.strongReminder &&
-          strongReminderAllowed &&
-          PlatformCaps.supportsStrongReminder;
+      final strong = strongForBell;
       pieces.add(
         AppIcon(
           AppIcons.bell,
@@ -1091,6 +1096,15 @@ class _MetaRow extends StatelessWidget {
           color: strong ? AppColors.priorityHigh : AppColors.inkMeta,
         ),
       );
+    }
+
+    // 优先级旗子一直显示：没选优先级也给它默认色，和编辑器里的按钮一致。
+    pieces.add(AppIcon(AppIcons.flag,
+        size: AppMetrics.cardMetaIcon, color: priorityBarColor(task)));
+
+    if (task.repeat != RepeatRule.none) {
+      pieces.add(AppIcon(AppIcons.repeat,
+          size: AppMetrics.cardMetaIcon, color: AppColors.inkMeta));
     }
 
     if (task.tags.isNotEmpty) {

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../data/ai_client.dart';
 import '../data/ai_config.dart';
 import '../data/file_bridge.dart';
+import '../data/license.dart';
 import '../data/platform_caps.dart';
 import '../data/preferences.dart';
 import '../l10n/app_locale.dart';
@@ -260,6 +261,14 @@ class _ComposerSheetState extends State<ComposerSheet> {
       context,
       selected: Set.of(_reminders),
       strong: _strong,
+      // 选一项就立刻写回当前编辑稿：点空白、拖走、按返回关闭都等于保存。
+      onChanged: (value) {
+        if (!mounted) return;
+        setState(() {
+          _reminders = <int>{...value.offsets};
+          _strong = value.strong;
+        });
+      },
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -267,6 +276,19 @@ class _ComposerSheetState extends State<ComposerSheet> {
       _strong = picked.strong;
     });
   }
+
+  void _toggleStrongReminder() {
+    if (!strongReminderAllowed || !PlatformCaps.supportsStrongReminder) return;
+    Haptics.select();
+    setState(() => _strong = !_strong);
+  }
+
+  Color get _priorityColor => switch (_priority) {
+        Priority.high => AppColors.priorityHigh,
+        Priority.medium => AppColors.priorityMedium,
+        Priority.low => AppColors.priorityLow,
+        Priority.none => AppColors.priorityNone,
+      };
 
   Future<void> _pickPriority() async {
     final picked = await showChoiceSheet(
@@ -549,6 +571,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
                   timeLabel: _dueLabel,
                   onTime: _pickTime,
                   onReminder: _pickReminder,
+                  onReminderLongPress: _toggleStrongReminder,
                   onPriority: _pickPriority,
                   onRepeat: _pickRepeat,
                   onTag: _composer.insertTag,
@@ -558,7 +581,11 @@ class _ComposerSheetState extends State<ComposerSheet> {
                       ? null
                       : _DeleteIconButton(onTap: _confirmDelete, size: touch),
                   reminderActive: _reminders.isNotEmpty,
+                  reminderStrong: _strong &&
+                      strongReminderAllowed &&
+                      PlatformCaps.supportsStrongReminder,
                   priorityActive: _priority != Priority.none,
+                  priorityColor: _priorityColor,
                   repeatActive: _repeat != '不重复', // l10n-key
                   tagActive: _tags.isNotEmpty,
                   saveEnabled: _title.trim().isNotEmpty,

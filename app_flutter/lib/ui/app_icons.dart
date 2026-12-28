@@ -64,7 +64,6 @@ class AppIcons {
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><path fill="currentColor" d="M20.71 5.275h-4.69v-.89a2.37 2.37 0 0 0-.7-1.68a2.4 2.4 0 0 0-1.68-.7h-3.26a2.38 2.38 0 0 0-1.69.7a2.4 2.4 0 0 0-.7 1.68v.89H3.3a.75.75 0 1 0 0 1.5h1.43v11.76a3.48 3.48 0 0 0 1 2.46a3.54 3.54 0 0 0 2.46 1h7.62a3.47 3.47 0 0 0 3.47-3.47V6.775h1.42a.75.75 0 0 0 0-1.5zm-11.22-.89a.9.9 0 0 1 .549-.813a.9.9 0 0 1 .341-.067h3.26a.9.9 0 0 1 .812.544q.068.16.068.336v.89h-5zm5.24 13.07H9.29a1 1 0 0 1 0-2h5.44a1 1 0 0 1 0 2m0-4.35H9.29a1 1 0 0 1 0-2h5.44a1 1 0 0 1 0 2"/></svg>
 ''';
 
-
   /// 标签图标（Mage Icons 的 tag，用户提供）。
   static const String tag = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M21.52 11.615a3.3 3.3 0 0 0-.76-1l-7-7a4.56 4.56 0 0 0-3.25-1.35H5.59a3.31 3.31 0 0 0-3.32 3.31v4.92a4.58 4.58 0 0 0 1.35 3.26l7 7a3.3 3.3 0 0 0 1.08.72c.401.171.833.26 1.27.26a3.33 3.33 0 0 0 2.34-1l2.73-2.72l2.72-2.72a3.3 3.3 0 0 0 .72-1.08a3.35 3.35 0 0 0 0-2.54zm-12.37.28a2.87 2.87 0 1 1 2.87-2.87a2.88 2.88 0 0 1-2.87 2.9z"/></svg>''';
@@ -75,7 +74,7 @@ class AppIcons {
   /// 已有的 bell / calendar / globe 是同一个 24 网格、同样 1.5 的描边粗细，
   /// 混在一排图标按钮里不会显得是另外画的。
   static const String flag = '''
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.382 14.72s1.089-1.088 4.353-1.088c3.265 0 3.265 2.177 6.53 2.177a11.3 11.3 0 0 0 4.353-1.088V3.838a11.3 11.3 0 0 1-4.353 1.088C12 4.926 12 2.75 8.735 2.75c-3.264 0-4.353 1.088-4.353 1.088m0 17.412V3.838"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="m19.064 8.969l1.864 4.66l.066.263c.053.483-.243.886-.678 1.057l-3.478 1.159c-1.466.449-3.002.469-4.453-.057c-.588-.214-1.093-.555-1.657-.813a4.8 4.8 0 0 0-3.622-.139c-.362.132-.768.35-1.106.519V21a1 1 0 0 1-.102.44c-.473.967-1.838.599-1.898-.44V5.236c.02-.563.149-1.094.448-1.577c.441-.714 1.135-1.122 1.9-1.412a6.8 6.8 0 0 1 4.645-.056c.629.221 1.164.59 1.769.857a4.8 4.8 0 0 0 1.702.402c.6.029 1.169-.068 1.742-.239l3.478-1.16c.817-.222 1.487.448 1.265 1.265Z"/></svg>
 ''';
 
   static const String folderCheck = '''
@@ -154,7 +153,7 @@ class AppIcons {
   /// rest of the line set so it sits next to the bell and the folder without
   /// shouting.
   static const String repeat = '''
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M4.5 10.4A7.6 7.6 0 0 1 17.6 5.6l2 1.9"/><path d="M19.9 3.4v4.3h-4.3"/><path d="M19.5 13.6A7.6 7.6 0 0 1 6.4 18.4l-2-1.9"/><path d="M4.1 20.6v-4.3h4.3"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="M7.621 17.5H17c.359-.016.688-.118.966-.353c.348-.293.514-.701.534-1.147v-4c.009-.204.023-.331.094-.523c.479-1.291 2.333-1.291 2.812 0c.071.192.085.319.094.523v4c-.069 2.559-1.941 4.431-4.5 4.5H4a1.6 1.6 0 0 1-.727-.188c-.901-.499-.999-1.637-.334-2.373l3-3c.17-.153.283-.242.497-.329c1.218-.496 2.45.736 1.954 1.954c-.156.385-.484.651-.769.936m8.758-11H7c-.358.016-.688.118-.966.353c-.348.293-.514.701-.534 1.147v4a1.5 1.5 0 0 1-.094.523c-.479 1.291-2.333 1.291-2.812 0A1.5 1.5 0 0 1 2.5 12V8C2.569 5.441 4.441 3.569 7 3.5h13c.259.011.498.061.727.188c.901.499 1 1.637.334 2.373l-3 3c-.17.153-.283.242-.497.329c-1.218.496-2.45-.736-1.954-1.954c.156-.384.484-.651.769-.936"/></svg>
 ''';
 
   /// The expand glyph: four corner brackets pointing outwards.

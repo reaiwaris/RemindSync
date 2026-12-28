@@ -38,6 +38,7 @@ import 'background.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
 import 'group_header.dart';
+import 'home_timeline.dart';
 import 'lists_and_calendar.dart';
 import 'license_nudge_button.dart';
 import 'license_screen.dart';
@@ -141,6 +142,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 像同一个功能写了两遍，于是合并成一页：今日页列出全部待办（逾期 → 今日
   /// → 近三日 → 近七日 → 近十五日），搜索挪到顶栏。
   int _tab = 0;
+
+  /// 首页时间轴形态：由左下角清单按钮长按切换，默认关闭。
+  bool _homeTimeline = false;
+  DateTime _homeTimelineDay = DateTime.now();
   bool _loading = true;
 
   /// The controller is created once the persisted settings have been read, because it
@@ -1216,19 +1221,68 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
-  String get _title => _tab == 1 ? tr('tab.calendar') : tr('tab.today');
+  String get _title {
+    if (_tab == 1) return tr('tab.calendar');
+    if (AppPrefs.calendarTimelineEnabled && _homeTimeline) {
+      return tr('时间轴');
+    }
+    return tr('tab.today');
+  }
 
-  /// 标题下面那行：日历页说一句怎么用，其它页是日期。
-  String get _headerSubtitle => _dateLabel;
+  /// 标题下面那行：时间轴模式下跟着选中的日子走，其它页是今天。
+  String get _headerSubtitle =>
+      _tab == 0 && AppPrefs.calendarTimelineEnabled && _homeTimeline
+          ? _dateLabelFor(_homeTimelineDay)
+          : _dateLabel;
 
   /// 切页。
   void _selectTab(int index) {
     Haptics.select();
-    setState(() => _tab = index);
+    setState(() {
+      _tab = index;
+      // 点清单按钮回到普通首页；长按才是切换时间轴。
+      if (index == 0 && _homeTimeline) _homeTimeline = false;
+    });
   }
 
-  String get _dateLabel {
-    final now = DateTime.now();
+  bool get _homeTodayVisible =>
+      _tab == 0 &&
+      AppPrefs.calendarTimelineEnabled &&
+      _homeTimeline &&
+      !DateUtils.isSameDay(_homeTimelineDay, DateTime.now());
+
+  void _toggleHomeTimeline() {
+    if (!AppPrefs.calendarTimelineEnabled) return;
+    Haptics.select();
+    setState(() {
+      final wasActive = _tab == 0 && _homeTimeline;
+      _tab = 0;
+      _homeTimeline = !wasActive;
+      if (_homeTimeline) _homeTimelineDay = DateTime.now();
+    });
+  }
+
+  void _goHomeToday() {
+    Haptics.select();
+    setState(() => _homeTimelineDay = DateTime.now());
+  }
+
+  void _onHomeDayChanged(DateTime day) {
+    setState(() => _homeTimelineDay = day);
+  }
+
+  void _updateTimelineTask(TaskItem task) {
+    setState(() {
+      _setTasks([
+        for (final item in _tasks) item.id == task.id ? task : item,
+      ]);
+    });
+    void_apply(_persist(task));
+  }
+
+  String get _dateLabel => _dateLabelFor(DateTime.now());
+
+  String _dateLabelFor(DateTime now) {
     const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     return tr('{year}年{month}月{day}日 周{weekday}', args: {
       'year': '${now.year}',
@@ -2089,8 +2143,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 size: _todayButtonSize,
                 radius: _todayButtonRadius,
-                onTap: () => _calendarKey.currentState?.goToToday(),
-                onLongPress: () => _calendarKey.currentState?.toggleTimeline()),
+                onTap: () => _calendarKey.currentState?.goToToday()),
+          ),
+        if (_homeTodayVisible)
+          Positioned(
+            right: _todayButtonRight,
+            bottom: _todayButtonBottom(context),
+            child: TodayButton(
+              size: _todayButtonSize,
+              radius: _todayButtonRadius,
+              onTap: _goHomeToday,
+            ),
           ),
         // 「买许可证」的悬浮按钮：浮在**今日页**底部栏那颗加号的上方。
         //
@@ -2099,7 +2162,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         //
         // 什么时候出现：还在试用期（= 首次安装之后的那几天）。试用期一到它自己
         // 就消失，用户不用去关（见 data/license_nudge.dart）。
-        if (_tab == 0 && _showLicenseNudge)
+        if (_tab == 0 && _showLicenseNudge && !_homeTodayVisible)
           Positioned(
             right: _licenseNudgeRight,
             bottom: _licenseNudgeBottom(context),
@@ -2215,15 +2278,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: TodayButton(
                 size: _todayButtonSize,
                 radius: _todayButtonRadius,
-                onTap: () => _calendarKey.currentState?.goToToday(),
-                onLongPress: () => _calendarKey.currentState?.toggleTimeline()),
+                onTap: () => _calendarKey.currentState?.goToToday()),
+          ),
+        if (_homeTodayVisible)
+          Positioned(
+            right: railEdge + 16,
+            bottom: 26,
+            child: TodayButton(
+              size: _todayButtonSize,
+              radius: _todayButtonRadius,
+              onTap: _goHomeToday,
+            ),
           ),
         // 「买许可证」的悬浮按钮：浮在**今日页**右栏的右下角。
         //
         // 手机上它在底部栏那颗加号的上方；平板没有底部栏（加号在竖排导航里），
         // 所以落在右栏的右下角——右边线和底边都跟「今」按钮齐平。两颗按钮不会
         // 同时出现（一个在 tab 0、一个在 tab 1），不会互相压。
-        if (_tab == 0 && _showLicenseNudge)
+        if (_tab == 0 && _showLicenseNudge && !_homeTodayVisible)
           Positioned(
             right: railEdge + 16,
             bottom: 26,
@@ -2404,6 +2476,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       index: _tab,
       onSelect: _selectTab,
       onAdd: () => _openEditor(),
+      onListLongPress: _toggleHomeTimeline,
     );
   }
 
@@ -2438,6 +2511,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           onSaveEdit: _saveFromCalendar,
         );
       default:
+        if (AppPrefs.calendarTimelineEnabled && _homeTimeline) {
+          return HomeTimeline(
+            tasks: _tasks,
+            selectedDay: _homeTimelineDay,
+            onDayChanged: _onHomeDayChanged,
+            onEdit: (task) => _openEditor(task),
+            onTaskTimeChanged: _updateTimelineTask,
+          );
+        }
         // 今日页现在列出**全部**待办：逾期 → 今日 → 近三日 → 近七日 → 近十五日。
         //
         // 以前今日页只到「近三日」，更远的都塞在清单页里；清单页去掉之后，
@@ -3022,11 +3104,13 @@ class TabBarFloating extends StatelessWidget {
     required this.index,
     required this.onSelect,
     required this.onAdd,
+    this.onListLongPress,
   });
 
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onAdd;
+  final VoidCallback? onListLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -3038,7 +3122,8 @@ class TabBarFloating extends StatelessWidget {
             svg: AppIcons.listCheck,
             active: index == 0,
             label: tr('tab.today'),
-            onTap: () => onSelect(0)),
+            onTap: () => onSelect(0),
+            onLongPress: onListLongPress),
       ),
       Expanded(
         child: _TabIcon(
@@ -3069,7 +3154,8 @@ class TabBarFloating extends StatelessWidget {
             active: index == 0,
             label: tr('tab.today'),
             size: iconSize,
-            onTap: () => onSelect(0)),
+            onTap: () => onSelect(0),
+            onLongPress: onListLongPress),
         _TabIcon(
             svg: AppIcons.calendar,
             active: index == 1,
@@ -3215,12 +3301,14 @@ class _TabIcon extends StatelessWidget {
       required this.active,
       required this.label,
       required this.onTap,
+      this.onLongPress,
       this.size = 32});
 
   final String svg;
   final bool active;
   final String label;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// 图标尺寸：通栏 32，悬浮胶囊（52dp 高）用 26。
   final double size;
@@ -3234,6 +3322,7 @@ class _TabIcon extends StatelessWidget {
       child: SizedBox.expand(
         child: InkResponse(
           onTap: onTap,
+          onLongPress: onLongPress,
           radius: 40,
           child: Center(
             child: AppIcon(svg,

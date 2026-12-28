@@ -2,26 +2,50 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/license.dart';
+import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
 import '../model/task.dart';
+import 'app_icons.dart';
+import 'haptics.dart';
 import 'theme.dart';
 
-/// 时间轴上的一条任务：标题、时刻、颜色和点击动作。
+/// 时间轴上的一条任务：标题、时刻、颜色和交互。
 class CalendarTimelineTask {
   const CalendarTimelineTask({
     required this.task,
     required this.done,
     required this.onTap,
+    this.onTimeChanged,
   });
 
   final TaskItem task;
   final bool done;
   final VoidCallback onTap;
+
+  /// 拖动/拉长结束后的新起止时刻（已按 15 分钟对齐）。
+  final ValueChanged<({DateTime start, DateTime end})>? onTimeChanged;
 }
 
-/// 日历的时间轴视图：24 小时纵向时间线，任务按时刻落成卡片；
-/// 同一时间段的任务自动并排，不互相盖住。
-class CalendarTimelineView extends StatelessWidget {
+enum _DragMode { move, top, bottom }
+
+class _TimelineBlock {
+  _TimelineBlock({
+    required this.item,
+    required this.start,
+    required this.end,
+  });
+
+  final CalendarTimelineTask item;
+  final int start;
+  final int end;
+  int column = 0;
+  int columns = 1;
+}
+
+/// 日历/首页的时间轴日视图：24 小时纵向时间线，任务按时刻落成卡片；
+/// 同一时间段的任务自动并排。
+class CalendarTimelineView extends StatefulWidget {
   const CalendarTimelineView({
     super.key,
     required this.day,
@@ -33,9 +57,39 @@ class CalendarTimelineView extends StatelessWidget {
   final List<CalendarTimelineTask> tasks;
   final double bottomPadding;
 
+  @override
+  State<CalendarTimelineView> createState() => _CalendarTimelineViewState();
+}
+
+class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   static const double _hourHeight = 64;
   static const double _labelWidth = 56;
   static const double _dayHeight = 24 * _hourHeight;
+  static const double _snapMinutes = 15;
+
+  String? _selectedId;
+  String? _dragId;
+  _DragMode? _dragMode;
+  double _dragStartY = 0;
+  int _dragStartStart = 0;
+  int _dragStartEnd = 0;
+  int? _previewStart;
+  int? _previewEnd;
+
+  @override
+  void didUpdateWidget(covariant CalendarTimelineView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedId != null &&
+        !widget.tasks.any((item) => item.task.id == _selectedId)) {
+      _selectedId = null;
+    }
+    if (_dragId != null &&
+        !widget.tasks.any((item) => item.task.id == _dragId)) {
+      _dragId = null;
+      _previewStart = null;
+      _previewEnd = null;
+    }
+  }
 
   static int _minutesOf(DateTime time) => time.hour * 60 + time.minute;
 
@@ -49,31 +103,134 @@ class CalendarTimelineView extends StatelessWidget {
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  int _startOf(CalendarTimelineTask item) {
+    final due = item.task.dueAt;
+    if (due == null) return 0;
+    return _minutesOf(due);
+  }
+
+  int _endOf(CalendarTimelineTask item) {
+    final start = _startOf(item);
+    final due = item.task.dueAt!;
+    final end = item.task.dueEnd;
+    if (end == null || !end.isAfter(due)) {
+      return math.min(24 * 60, start + 60);
+    }
+    final midnight = DateTime(due.year, due.month, due.day);
+    final minutes = end.difference(midnight).inMinutes;
+    return minutes > start
+        ? minutes.clamp(0, 24 * 60).toInt()
+        : math.min(24 * 60, start + 60);
+  }
+
+  void _select(String id) {
+    setState(() => _selectedId = id);
+  }
+
+  void _beginDrag(String id, _DragMode mode, double globalY) {
+    final item = widget.tasks.firstWhere((entry) => entry.task.id == id);
+    Haptics.select();
+    setState(() {
+      _selectedId = id;
+      _dragId = id;
+      _dragMode = mode;
+      _dragStartY = globalY;
+      _dragStartStart = _startOf(item);
+      _dragStartEnd = _endOf(item);
+      _previewStart = _dragStartStart;
+      _previewEnd = _dragStartEnd;
+    });
+  }
+
+  void _updateDrag(double globalY) {
+    if (_dragId == null || _dragMode == null) return;
+    final mode = _dragMode!;
+    final rawDelta = (globalY - _dragStartY) / _hourHeight * 60;
+    final delta = (rawDelta / _snapMinutes).round() * _snapMinutes.toInt();
+    final duration = _dragStartEnd - _dragStartStart;
+    var start = _dragStartStart;
+    var end = _dragStartEnd;
+    switch (mode) {
+      case _DragMode.move:
+        start = (_dragStartStart + delta).clamp(0, 24 * 60 - duration).toInt();
+        end = start + duration;
+      case _DragMode.top:
+        start = (_dragStartStart + delta)
+            .clamp(0, math.max(0, _dragStartEnd - _snapMinutes.toInt()))
+            .toInt();
+        end = _dragStartEnd;
+      case _DragMode.bottom:
+        start = _dragStartStart;
+        end = (_dragStartEnd + delta)
+            .clamp(
+              math.min(24 * 60, _dragStartStart + _snapMinutes.toInt()),
+              24 * 60,
+            )
+            .toInt();
+    }
+    if (start == _previewStart && end == _previewEnd) return;
+    setState(() {
+      _previewStart = start;
+      _previewEnd = end;
+    });
+  }
+
+  void _finishDrag() {
+    final id = _dragId;
+    if (id == null) return;
+    final item = widget.tasks.firstWhere((entry) => entry.task.id == id);
+    final start = _previewStart;
+    final end = _previewEnd;
+    final changed = start != null &&
+        end != null &&
+        (start != _dragStartStart || end != _dragStartEnd);
+    setState(() {
+      _dragId = null;
+      _dragMode = null;
+      _previewStart = null;
+      _previewEnd = null;
+    });
+    if (!changed) return;
+    final base = DateTime(widget.day.year, widget.day.month, widget.day.day);
+    item.onTimeChanged?.call((
+      start: base.add(Duration(minutes: start!)),
+      end: base.add(Duration(minutes: end!)),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final allDay = <CalendarTimelineTask>[];
     final timed = <_TimelineBlock>[];
-    for (final item in tasks) {
+    for (final item in widget.tasks) {
       final due = item.task.dueAt;
       if (due == null || item.task.isAllDay) {
         allDay.add(item);
-        continue;
+      } else {
+        var start = _startOf(item);
+        var end = _endOf(item);
+        if (_dragId == item.task.id &&
+            _previewStart != null &&
+            _previewEnd != null) {
+          start = _previewStart!;
+          end = _previewEnd!;
+        }
+        timed.add(_TimelineBlock(item: item, start: start, end: end));
       }
-      final start = _minutesOf(due);
-      // 任务模型没有结束时间，按一小时展示；重叠任务会并排。
-      timed.add(_TimelineBlock(item: item, start: start, end: start + 60));
     }
     timed.sort((a, b) => a.start.compareTo(b.start));
     _packColumns(timed);
 
     final now = DateTime.now();
-    final isToday = _sameDay(day, now);
+    final isToday = _sameDay(widget.day, now);
     final nowTop = isToday ? _minutesOf(now) / 60 * _hourHeight : null;
-    final accent = AppColors.priorityLow;
+    final accent = AppColors.overdueMark;
 
     return ListView(
-      padding: EdgeInsets.only(top: 4, bottom: bottomPadding),
-      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.only(top: 4, bottom: widget.bottomPadding),
+      physics: _dragId == null
+          ? const ClampingScrollPhysics()
+          : const NeverScrollableScrollPhysics(),
       children: [
         if (allDay.isNotEmpty)
           Padding(
@@ -94,7 +251,7 @@ class CalendarTimelineView extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final item in allDay) _TimelineChip(item: item),
+                    for (final item in allDay) _TimelineChip(item: item)
                   ],
                 ),
               ],
@@ -165,27 +322,48 @@ class CalendarTimelineView extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Expanded(
-                            child: Container(height: 2, color: accent),
-                          ),
+                          Expanded(child: Container(height: 2, color: accent)),
                         ],
                       ),
                     ),
                   for (final block in timed)
-                    Positioned(
+                    AnimatedPositioned(
+                      key: ValueKey('timeline_block_${block.item.task.id}'),
+                      duration: const Duration(milliseconds: 140),
+                      curve: Curves.easeOutCubic,
                       top: block.start / 60 * _hourHeight + 2,
                       left: _labelWidth +
                           block.column * (areaWidth / block.columns) +
                           4,
-                      width: math.max(
-                        0.0,
-                        (areaWidth / block.columns) - 8,
-                      ),
+                      width: math.max(0.0, (areaWidth / block.columns) - 8),
                       height: math.max(
-                        38.0,
+                        40.0,
                         (block.end - block.start) / 60 * _hourHeight - 4,
                       ),
-                      child: _TimelineBlockCard(block: block),
+                      child: _TimelineBlockCard(
+                        block: block,
+                        selected: _selectedId == block.item.task.id &&
+                            block.item.onTimeChanged != null,
+                        onTap: () {
+                          if (_selectedId == block.item.task.id) {
+                            block.item.onTap();
+                          } else {
+                            _select(block.item.task.id);
+                          }
+                        },
+                        onLongPressStart: (y) =>
+                            _beginDrag(block.item.task.id, _DragMode.move, y),
+                        onLongPressMove: _updateDrag,
+                        onLongPressEnd: _finishDrag,
+                        onTopStart: (y) =>
+                            _beginDrag(block.item.task.id, _DragMode.top, y),
+                        onTopMove: _updateDrag,
+                        onTopEnd: _finishDrag,
+                        onBottomStart: (y) =>
+                            _beginDrag(block.item.task.id, _DragMode.bottom, y),
+                        onBottomMove: _updateDrag,
+                        onBottomEnd: _finishDrag,
+                      ),
                     ),
                 ],
               );
@@ -196,7 +374,7 @@ class CalendarTimelineView extends StatelessWidget {
     );
   }
 
-  /// 把互相重叠的任务分到不同列，形成 ColorOS 那种并排时间块。
+  /// 把互相重叠的任务分到不同列，形成并排时间块。
   static void _packColumns(List<_TimelineBlock> blocks) {
     var i = 0;
     while (i < blocks.length) {
@@ -226,76 +404,191 @@ class CalendarTimelineView extends StatelessWidget {
   }
 }
 
-class _TimelineBlock {
-  _TimelineBlock({
-    required this.item,
-    required this.start,
-    required this.end,
+class _TimelineBlockCard extends StatelessWidget {
+  const _TimelineBlockCard({
+    required this.block,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPressStart,
+    required this.onLongPressMove,
+    required this.onLongPressEnd,
+    required this.onTopStart,
+    required this.onTopMove,
+    required this.onTopEnd,
+    required this.onBottomStart,
+    required this.onBottomMove,
+    required this.onBottomEnd,
   });
 
-  final CalendarTimelineTask item;
-  final int start;
-  final int end;
-  int column = 0;
-  int columns = 1;
-}
-
-class _TimelineBlockCard extends StatelessWidget {
-  const _TimelineBlockCard({required this.block});
-
   final _TimelineBlock block;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueChanged<double> onLongPressStart;
+  final ValueChanged<double> onLongPressMove;
+  final VoidCallback onLongPressEnd;
+  final ValueChanged<double> onTopStart;
+  final ValueChanged<double> onTopMove;
+  final VoidCallback onTopEnd;
+  final ValueChanged<double> onBottomStart;
+  final ValueChanged<double> onBottomMove;
+  final VoidCallback onBottomEnd;
+
+  String _hm(int minutes) {
+    final hour = minutes ~/ 60;
+    final minute = minutes % 60;
+    return '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final item = block.item;
     final task = item.task;
-    final color = CalendarTimelineView._priorityColor(task.priority);
-    final start = task.dueAt!;
-    final end = start.add(const Duration(hours: 1));
-    String two(int n) => n.toString().padLeft(2, '0');
-    final time =
-        '${two(start.hour)}:${two(start.minute)} - ${two(end.hour)}:${two(end.minute)}';
-    return GestureDetector(
+    final color = _CalendarTimelineViewState._priorityColor(task.priority);
+    final baseAlpha = AppColors.isDark ? 0.22 : 0.10;
+    final fillAlpha = selected ? (AppColors.isDark ? 0.40 : 0.22) : baseAlpha;
+    final strong = task.strongReminder &&
+        strongReminderAllowed &&
+        PlatformCaps.supportsStrongReminder;
+    final time = '${_hm(block.start)} - ${_hm(block.end)}';
+
+    final card = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: item.onTap,
-      child: Opacity(
-        opacity: item.done ? 0.55 : 1,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            borderRadius: AppRadius.control,
-            border: Border(left: BorderSide(color: color, width: 3)),
+      onTap: onTap,
+      onLongPressStart: (details) {
+        onLongPressStart(details.globalPosition.dy);
+      },
+      onLongPressMoveUpdate: (details) {
+        onLongPressMove(details.globalPosition.dy);
+      },
+      onLongPressEnd: (_) => onLongPressEnd(),
+      child: Container(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: fillAlpha),
+          borderRadius: AppRadius.control,
+          border: Border.all(
+            color: selected ? color : color.withValues(alpha: 0.82),
+            width: selected ? 1.6 : 1.1,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                task.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  decoration: item.done ? TextDecoration.lineThrough : null,
-                  color: AppColors.ink,
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      decoration: item.done ? TextDecoration.lineThrough : null,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        time,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkSecondary,
+                        ),
+                      ),
+                      if (task.reminderCount > 0 || strong)
+                        AppIcon(
+                          AppIcons.bell,
+                          size: 13,
+                          color: strong
+                              ? AppColors.priorityHigh
+                              : AppColors.inkSecondary,
+                        ),
+                      if (task.repeat != RepeatRule.none)
+                        AppIcon(AppIcons.repeat,
+                            size: 13, color: AppColors.inkSecondary),
+                      AppIcon(AppIcons.flag, size: 13, color: color),
+                      if (task.tags.isNotEmpty) ...[
+                        AppIcon(AppIcons.tag,
+                            size: 13, color: AppColors.inkSecondary),
+                        Text(
+                          '${task.tags.length}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (selected) ...[
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 22,
+                child: Listener(
+                  key: const ValueKey('timeline_resize_top'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => onTopStart(event.position.dy),
+                  onPointerMove: (event) => onTopMove(event.position.dy),
+                  onPointerUp: (_) => onTopEnd(),
+                  onPointerCancel: (_) => onTopEnd(),
+                  child: Center(
+                    child: Container(
+                      width: 30,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                time,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.inkSecondary,
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 22,
+                child: Listener(
+                  key: const ValueKey('timeline_resize_bottom'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (event) => onBottomStart(event.position.dy),
+                  onPointerMove: (event) => onBottomMove(event.position.dy),
+                  onPointerUp: (_) => onBottomEnd(),
+                  onPointerCancel: (_) => onBottomEnd(),
+                  child: Center(
+                    child: Container(
+                      width: 30,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
+
+    return Opacity(opacity: item.done ? 0.55 : 1, child: card);
   }
 }
 
@@ -307,7 +600,7 @@ class _TimelineChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final task = item.task;
-    final color = CalendarTimelineView._priorityColor(task.priority);
+    final color = _CalendarTimelineViewState._priorityColor(task.priority);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: item.onTap,
@@ -316,9 +609,9 @@ class _TimelineChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
+            color: color.withValues(alpha: AppColors.isDark ? 0.22 : 0.10),
             borderRadius: AppRadius.control,
-            border: Border(left: BorderSide(color: color, width: 3)),
+            border: Border.all(color: color, width: 1.1),
           ),
           child: Text(
             task.title,

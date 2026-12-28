@@ -158,12 +158,7 @@ void main() {
     // 一周、一个月也在默认列表里。
     expect(AppPrefs.reminderPresets, containsAll(<int>[10080, 43200]));
 
-    // 展开「自定义提醒」，用自绘单位面板添加 2 周。
-    await tester
-        .ensureVisible(find.byKey(const ValueKey('reminder_custom_expand')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('reminder_custom_expand')));
-    await tester.pumpAndSettle();
+    // 自定义提醒固定在底部，不需要展开。
     await tester
         .ensureVisible(find.byKey(const ValueKey('reminder_preset_amount')));
     await tester.pumpAndSettle();

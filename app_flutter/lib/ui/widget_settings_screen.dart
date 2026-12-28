@@ -409,12 +409,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                               value: _timelineEnabled,
                               onChanged: _setTimelineEnabled,
                               title: Text(
-                                tr('时间轴视图'),
+                                tr('首页时间轴'),
                                 style: TextStyle(
                                     fontSize: 14.5, color: AppColors.ink),
                               ),
                               subtitle: Text(
-                                tr('开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。'),
+                                tr('开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。'),
                                 style: TextStyle(
                                   fontSize: 12,
                                   height: 1.4,

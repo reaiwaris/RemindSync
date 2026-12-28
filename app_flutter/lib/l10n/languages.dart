@@ -1301,6 +1301,11 @@ const Map<String, String> ja = {
   '时间轴视图': 'タイムライン表示',
   '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
       'オンにするとカレンダー画面の「今」を長押ししてタイムラインに切り替え、もう一度長押しで戻ります。既定はオフです。',
+  '首页时间轴': 'ホームのタイムライン',
+  '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
+      'オンにすると、下部バーの左端のリストボタンを長押ししてホームをタイムラインに切り替え、タップで通常のホームに戻ります。既定はオフです。',
+  '本周': '今週',
+  '时间轴': 'タイムライン',
 };
 
 /// Español
@@ -2691,6 +2696,11 @@ const Map<String, String> es = {
   '时间轴视图': 'Vista de línea de tiempo',
   '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
       'Si está activado, mantén pulsado «Hoy» en el calendario para cambiar a la línea de tiempo; mantén pulsado de nuevo para volver. Desactivado por defecto.',
+  '首页时间轴': 'Línea de tiempo de inicio',
+  '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
+      'Si está activado, mantén pulsado el botón de lista de la barra inferior para convertir la página de inicio en línea de tiempo; toca el botón para volver al inicio normal. Desactivado por defecto.',
+  '本周': 'Esta semana',
+  '时间轴': 'Línea de tiempo',
 };
 
 /// Français
@@ -4104,6 +4114,11 @@ const Map<String, String> fr = {
   '时间轴视图': 'Vue chronologie',
   '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
       'Si activé, appuyez longuement sur « Aujourd’hui » dans le calendrier pour passer à la chronologie ; appuyez à nouveau longuement pour revenir. Désactivé par défaut.',
+  '首页时间轴': 'Chronologie d’accueil',
+  '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
+      'Si activé, appuyez longuement sur le bouton liste à gauche de la barre inférieure pour transformer l’accueil en chronologie ; touchez-le pour revenir à l’accueil normal. Désactivé par défaut.',
+  '本周': 'Cette semaine',
+  '时间轴': 'Chronologie',
 };
 
 /// Deutsch
@@ -5506,6 +5521,11 @@ const Map<String, String> de = {
   '时间轴视图': 'Zeitachse',
   '开启后，在日历页长按底部「今」切换到时间轴，再长按切回；默认关闭。':
       'Wenn aktiviert, „Heute“ im Kalender lange drücken, um zur Zeitachse zu wechseln; erneut lange drücken zum Zurückkehren. Standardmäßig aus.',
+  '首页时间轴': 'Zeitachse auf Startseite',
+  '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
+      'Wenn aktiviert, die linke Listen-Schaltfläche der unteren Leiste lange drücken, um die Startseite in eine Zeitachse zu verwandeln; tippen zum Zurückkehren zur normalen Startseite. Standardmäßig aus.',
+  '本周': 'Diese Woche',
+  '时间轴': 'Zeitachse',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

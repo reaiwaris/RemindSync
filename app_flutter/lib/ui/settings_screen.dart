@@ -4864,7 +4864,6 @@ class _ReminderPresetManagerSheetState
   late List<int> _presets = List<int>.of(AppPrefs.reminderPresets);
   final TextEditingController _custom = TextEditingController();
   int _unit = 1;
-  bool _customOpen = false;
   String? _error;
 
   Map<int, String> get _units => <int, String>{
@@ -5040,146 +5039,115 @@ class _ReminderPresetManagerSheetState
                     ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                GestureDetector(
-                  key: const ValueKey('reminder_custom_expand'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _customOpen = !_customOpen),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.settingsSurfaceRaised,
-                      borderRadius: AppRadius.control,
-                      border: Border.all(
-                        color: AppColors.surfaceBorder,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr('自定义提醒'),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          _customOpen
-                              ? Icons.expand_less_rounded
-                              : Icons.expand_more_rounded,
-                          size: 20,
-                          color: AppColors.inkTertiary,
-                        ),
-                      ],
-                    ),
+                Text(
+                  tr('自定义提醒'),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
                   ),
                 ),
-                if (_customOpen) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('reminder_preset_amount'),
-                          controller: _custom,
-                          keyboardType: TextInputType.number,
-                          style: TextStyle(fontSize: 15, color: AppColors.ink),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: tr('数量'),
-                            hintStyle: TextStyle(color: AppColors.inkTertiary),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            border: OutlineInputBorder(
-                              borderRadius: AppRadius.control,
-                              borderSide:
-                                  BorderSide(color: AppColors.surfaceBorder),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: AppRadius.control,
-                              borderSide:
-                                  BorderSide(color: AppColors.surfaceBorder),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: AppRadius.control,
-                              borderSide: BorderSide(color: AppColors.ink),
-                            ),
-                          ),
-                          onSubmitted: (_) => _add(),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        key: const ValueKey('reminder_preset_unit'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _pickUnit,
-                        child: Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.transparent,
+                const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('reminder_preset_amount'),
+                        controller: _custom,
+                        keyboardType: TextInputType.number,
+                        style: TextStyle(fontSize: 15, color: AppColors.ink),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: tr('数量'),
+                          hintStyle: TextStyle(color: AppColors.inkTertiary),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(
                             borderRadius: AppRadius.control,
-                            border: Border.all(
-                              color: AppColors.surfaceBorder,
-                            ),
+                            borderSide:
+                                BorderSide(color: AppColors.surfaceBorder),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _units[_unit] ?? tr('分钟'),
-                                style: TextStyle(
-                                    fontSize: 14, color: AppColors.ink),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                Icons.expand_more_rounded,
-                                size: 18,
-                                color: AppColors.inkTertiary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        key: const ValueKey('reminder_preset_add'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _add,
-                        child: Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.ink,
+                          enabledBorder: OutlineInputBorder(
                             borderRadius: AppRadius.control,
+                            borderSide:
+                                BorderSide(color: AppColors.surfaceBorder),
                           ),
-                          child: Text(
-                            tr('添加'),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.onInk,
-                            ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.control,
+                            borderSide: BorderSide(color: AppColors.ink),
                           ),
                         ),
+                        onSubmitted: (_) => _add(),
                       ),
-                    ],
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.overdueMark,
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('reminder_preset_unit'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _pickUnit,
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.transparent,
+                          borderRadius: AppRadius.control,
+                          border: Border.all(
+                            color: AppColors.surfaceBorder,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _units[_unit] ?? tr('分钟'),
+                              style:
+                                  TextStyle(fontSize: 14, color: AppColors.ink),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.expand_more_rounded,
+                              size: 18,
+                              color: AppColors.inkTertiary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      key: const ValueKey('reminder_preset_add'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _add,
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.ink,
+                          borderRadius: AppRadius.control,
+                        ),
+                        child: Text(
+                          tr('添加'),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.onInk,
+                          ),
+                        ),
                       ),
                     ),
                   ],
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.overdueMark,
+                    ),
+                  ),
                 ],
               ],
             ),

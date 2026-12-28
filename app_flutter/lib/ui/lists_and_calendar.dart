@@ -8,7 +8,6 @@ import '../l10n/app_locale.dart';
 import '../model/task.dart';
 import 'adaptive.dart';
 import 'background.dart';
-import 'calendar_timeline.dart';
 import 'app_icons.dart';
 import 'empty_state.dart';
 import 'group_header.dart';
@@ -510,9 +509,6 @@ class CalendarScreenState extends State<CalendarScreen>
   /// How far the finger has travelled during that drag.
   double _collapseDragDy = 0;
 
-  /// 是否显示时间轴视图；只能由长按「今」切换，且受设置开关控制。
-  bool _timeline = false;
-
   /// 当天的清单够不够长，长到需要自己滚动。
   ///
   /// 只是「有没有溢出」这一个事实。要不要把竖向手势交给清单，还得看月份：
@@ -802,7 +798,6 @@ class CalendarScreenState extends State<CalendarScreen>
   }
 
   Widget _buildPane(BuildContext context) {
-    if (!AppPrefs.calendarTimelineEnabled) _timeline = false;
     // 三栏：一块面板塞不下整页，所以左栏只画月历、右栏只画当天清单。
     // 两边共用 [CalendarLink]，点左边的日子，右边的清单立刻跟着换。
     if (widget.part == CalendarPart.month) {
@@ -1101,18 +1096,6 @@ class CalendarScreenState extends State<CalendarScreen>
         curve: Curves.easeOutCubic);
   }
 
-  /// 长按「今」：开关开启时在时间轴与普通视图之间切换。
-  void toggleTimeline() {
-    if (!AppPrefs.calendarTimelineEnabled) return;
-    Haptics.select();
-    setState(() => _timeline = !_timeline);
-    _collapseAnim.animateTo(
-      _timeline ? 1 : 0,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
   /// The month's headline with an arrow on either side.
   ///
   /// The month name sits exactly in the middle between the two arrows — not
@@ -1200,7 +1183,6 @@ class CalendarScreenState extends State<CalendarScreen>
             (AppearanceAccess.floatingTabBar
                 ? AppMetrics.bottomEdgeFade - 4
                 : 28);
-    if (_timeline) return _timelinePage(day, endInset);
     if (tasks.isEmpty) {
       return SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
@@ -1271,25 +1253,6 @@ class CalendarScreenState extends State<CalendarScreen>
           ),
         ),
       ),
-    );
-  }
-
-  Widget _timelinePage(DateTime day, double endInset) {
-    final items = <CalendarTimelineTask>[];
-    for (final original in _tasksOn(day)) {
-      final occurrence = occurrenceOf(original, day);
-      final completed = original.done ||
-          (original.repeat != RepeatRule.none && isCompletedOn(original, day));
-      items.add(CalendarTimelineTask(
-        task: occurrence,
-        done: completed,
-        onTap: () => widget.onEdit?.call(original, day),
-      ));
-    }
-    return CalendarTimelineView(
-      day: day,
-      tasks: items,
-      bottomPadding: endInset,
     );
   }
 

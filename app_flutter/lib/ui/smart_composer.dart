@@ -502,8 +502,11 @@ class ComposerToolbar extends StatelessWidget {
     required this.onTag,
     required this.onSave,
     this.leading,
+    this.onReminderLongPress,
     this.reminderActive = false,
+    this.reminderStrong = false,
     this.priorityActive = false,
+    this.priorityColor,
     this.repeatActive = false,
     this.tagActive = false,
     this.saveEnabled = true,
@@ -516,6 +519,7 @@ class ComposerToolbar extends StatelessWidget {
 
   final VoidCallback onTime;
   final VoidCallback onReminder;
+  final VoidCallback? onReminderLongPress;
   final VoidCallback onPriority;
   final VoidCallback onRepeat;
 
@@ -532,7 +536,13 @@ class ComposerToolbar extends StatelessWidget {
   final Widget? leading;
 
   final bool reminderActive;
+
+  /// 强提醒已开：铃铛直接染红，和弹出面板、清单卡片保持同一种提示。
+  final bool reminderStrong;
   final bool priorityActive;
+
+  /// 优先级旗子的颜色：用户选了哪一档就是哪一档，没选则用默认色。
+  final Color? priorityColor;
   final bool repeatActive;
   final bool tagActive;
   final bool saveEnabled;
@@ -568,7 +578,9 @@ class ComposerToolbar extends StatelessWidget {
           icon: AppIcons.bell,
           tooltip: tr('提醒'),
           active: reminderActive,
+          iconColor: reminderStrong ? AppColors.priorityHigh : null,
           onTap: onReminder,
+          onLongPress: onReminderLongPress,
           size: touch,
         ),
         const SizedBox(width: 4),
@@ -577,6 +589,7 @@ class ComposerToolbar extends StatelessWidget {
           icon: AppIcons.flag,
           tooltip: tr('优先级'),
           active: priorityActive,
+          iconColor: priorityColor,
           onTap: onPriority,
           size: touch,
         ),
@@ -672,16 +685,22 @@ class ComposerIconTool extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.onLongPress,
     this.active = false,
+    this.iconColor,
     this.size = 34,
   });
 
   final String icon;
   final String tooltip;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// 这一项已经有值了：底色加深，一眼看出设过没有。
   final bool active;
+
+  /// 只给图标单独上色时用（优先级旗子、强提醒铃铛）。
+  final Color? iconColor;
 
   /// 方形按钮的边长。
   final double size;
@@ -690,6 +709,9 @@ class ComposerIconTool extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
+      triggerMode: onLongPress == null
+          ? TooltipTriggerMode.longPress
+          : TooltipTriggerMode.manual,
       child: Semantics(
         button: true,
         label: tooltip,
@@ -698,6 +720,12 @@ class ComposerIconTool extends StatelessWidget {
             Haptics.select();
             onTap();
           },
+          onLongPress: onLongPress == null
+              ? null
+              : () {
+                  Haptics.select();
+                  onLongPress!();
+                },
           borderRadius: AppRadius.control,
           child: Container(
             width: size,
@@ -713,7 +741,8 @@ class ComposerIconTool extends StatelessWidget {
             child: Center(
               child: AppIcon(icon,
                   size: size >= 44 ? 20 : 16,
-                  color: active ? AppColors.ink : AppColors.inkSecondary),
+                  color: iconColor ??
+                      (active ? AppColors.ink : AppColors.inkSecondary)),
             ),
           ),
         ),
@@ -784,21 +813,31 @@ class SheetHandle extends StatelessWidget {
   const SheetHandle({
     super.key,
     this.margin = const EdgeInsets.only(top: 10, bottom: 6),
+    this.onTap,
   });
 
   /// 把手四周的留白。放进已有的一行里时传 `EdgeInsets.zero`。
   final EdgeInsets margin;
+
+  /// 点一下把手也能关（有的 ROM 上从把手起步的拖拽会被内层滚动吃掉）。
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: margin,
       child: Center(
-        child: Listener(
+        child: GestureDetector(
           // 这一块要**吃住**手指：把手本身是一根装饰的小条，它自己不会命中测试，
           // 手指落在上面时事件会一路穿到遮罩，弹窗「点一下自己就关了」。
           // 同时它也是拖拽的抓手——事件被它吃住，上层那道手势才认得到。
           behavior: HitTestBehavior.opaque,
+          onTap: onTap == null
+              ? null
+              : () {
+                  Haptics.select();
+                  onTap!();
+                },
           child: Padding(
             // 手势区比那根小条大一圈：手指头没那么细。
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),

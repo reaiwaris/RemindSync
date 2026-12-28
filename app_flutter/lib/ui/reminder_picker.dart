@@ -54,6 +54,7 @@ class ReminderPickerSheet extends StatefulWidget {
     this.strong = false,
     this.showHandle = false,
     this.topOnly = true,
+    this.onChanged,
   });
 
   final Map<int, String> options;
@@ -67,6 +68,9 @@ class ReminderPickerSheet extends StatefulWidget {
 
   /// 只有上面两个角是圆的：贴着屏幕底边的面板用；居中弹窗要四个角都圆。
   final bool topOnly;
+
+  /// 勾选/切换时立即回传，关闭面板也保留这些改动。
+  final ValueChanged<({Set<int> offsets, bool strong})>? onChanged;
 
   @override
   State<ReminderPickerSheet> createState() => _ReminderPickerSheetState();
@@ -85,107 +89,119 @@ class _ReminderPickerSheetState extends State<ReminderPickerSheet> {
     return all.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
   }
 
+  void _done() {
+    Haptics.select();
+    Navigator.of(context).pop(
+      (offsets: Set<int>.of(_selected), strong: _strong),
+    );
+  }
+
+  void _notify() {
+    widget.onChanged?.call(
+      (offsets: Set<int>.of(_selected), strong: _strong),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // 面板本身比半屏高，默认的底弹窗只给一半高度，强提醒那一行会被挤到
-    // 屏幕外、藏在底部安全区下面。所以这里放开高度限制，内容超出就自己滚。
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
-    // 和「大卡片」同一套：底色 sheetCard + 磨砂 8。圆角走统一的 token，
-    // 外面那层（`showModalBottomSheet` 的框）也是同一个半径，两个角对得上。
+    // 高度最多半屏：列表在中部滚，强提醒固定底部，不再把整张纸拉高。
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
     return GlassSurface(
       radius: AppRadius.sheetRadius,
       color: AppColors.sheetCard,
       topOnly: widget.topOnly,
-      // 和「一张纸」同款的柔和投影：这几个面板是同一家人，看上去就该一样。
       elevation: 12,
       shadowColor: Colors.black.withValues(alpha: 0.10),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.showHandle) const SheetHandle(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                  child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.showHandle) SheetHandle(onTap: _done),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr('提醒'),
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _done,
+                      child: Text(
+                        tr('完成'),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                fit: FlexFit.loose,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Text(
-                          tr('提醒'),
-                          style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink),
+                      for (final entry in _entries)
+                        CheckboxListTile(
+                          value: _selected.contains(entry.key),
+                          activeColor: AppColors.ink,
+                          checkColor: AppColors.page,
+                          title: Text(entry.value,
+                              style: TextStyle(
+                                  fontSize: 16, color: AppColors.ink)),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          onChanged: (checked) {
+                            Haptics.select();
+                            setState(() {
+                              if (checked == true) {
+                                _selected.add(entry.key);
+                              } else {
+                                _selected.remove(entry.key);
+                              }
+                            });
+                            _notify();
+                          },
                         ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          Haptics.select();
-                          Navigator.of(context).pop(
-                            (offsets: Set<int>.of(_selected), strong: _strong),
-                          );
-                        },
-                        child: Text(
-                          tr('完成'),
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink),
-                        ),
-                      ),
                     ],
                   ),
                 ),
-                for (final entry in _entries)
-                  CheckboxListTile(
-                    value: _selected.contains(entry.key),
-                    activeColor: AppColors.ink,
-                    checkColor: AppColors.page,
-                    title: Text(entry.value,
-                        style: TextStyle(fontSize: 16, color: AppColors.ink)),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: (checked) {
-                      Haptics.select();
-                      setState(() {
-                        if (checked == true) {
-                          _selected.add(entry.key);
-                        } else {
-                          _selected.remove(entry.key);
-                        }
-                      });
-                    },
+              ),
+              // 强提醒常驻底部，不跟列表滚；全屏能力由现有权限和平台约束把关。
+              if (strongReminderAllowed &&
+                  PlatformCaps.supportsStrongReminder) ...[
+                Divider(height: 1, color: AppColors.divider),
+                SwitchListTile(
+                  value: _strong,
+                  activeColor: AppColors.ink,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  title: Text(tr('强提醒（全屏）'),
+                      style: TextStyle(fontSize: 15.5, color: AppColors.ink)),
+                  subtitle: Text(
+                    tr('到点直接亮屏全屏提醒，锁屏时也会弹出来'),
+                    style: TextStyle(
+                        fontSize: 12.5, color: AppColors.inkSecondary),
                   ),
-                // 强提醒是激活版功能：没激活就整行不出现——看得见点不了更伤。
-                // iOS 上也没有全屏强提醒（见 `platform_caps.dart`），同样不出现。
-                if (strongReminderAllowed &&
-                    PlatformCaps.supportsStrongReminder) ...[
-                  Divider(height: 20, color: AppColors.inkTertiary),
-                  // 强提醒：锁屏或者应用在后台时直接亮屏提醒。
-                  SwitchListTile(
-                    value: _strong,
-                    activeColor: AppColors.ink,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    title: Text(tr('强提醒（全屏）'),
-                        style: TextStyle(fontSize: 16, color: AppColors.ink)),
-                    subtitle: Text(
-                      tr('到点直接亮屏全屏提醒，锁屏时也会弹出来'),
-                      style: TextStyle(
-                          fontSize: 13, color: AppColors.inkSecondary),
-                    ),
-                    onChanged: (value) {
-                      Haptics.select();
-                      setState(() => _strong = value);
-                    },
-                  ),
-                ],
-                const SizedBox(height: 8),
-                // 底部安全区（手势条）之上再留 10px，强提醒那一行就不会被挡住。
-                const SizedBox(height: 10),
+                  onChanged: (value) {
+                    Haptics.select();
+                    setState(() => _strong = value);
+                    _notify();
+                  },
+                ),
               ],
-            ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
       ),
@@ -199,6 +215,7 @@ Future<({Set<int> offsets, bool strong})?> showReminderPicker(
   required Set<int> selected,
   bool strong = false,
   Map<int, String>? options,
+  ValueChanged<({Set<int> offsets, bool strong})>? onChanged,
 }) {
   Haptics.select();
   options ??= kReminderOptions;
@@ -214,6 +231,7 @@ Future<({Set<int> offsets, bool strong})?> showReminderPicker(
         selected: selected,
         strong: strong,
         topOnly: false,
+        onChanged: onChanged,
       ),
     );
   }
@@ -229,6 +247,7 @@ Future<({Set<int> offsets, bool strong})?> showReminderPicker(
       selected: selected,
       strong: strong,
       showHandle: true,
+      onChanged: onChanged,
     ),
   );
 }
