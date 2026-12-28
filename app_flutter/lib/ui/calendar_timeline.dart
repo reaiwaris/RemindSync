@@ -41,30 +41,6 @@ class _TimelineBlock {
   final int end;
   int column = 0;
   int columns = 1;
-  List<_TimelineSegment> segments = const [];
-}
-
-/// 一块任务卡片在某个时间段里的列位置。宽卡在没人重叠时会变回整行；
-/// 被别的任务挤到边上的时间段才会变窄。同一任务可以有多段，视觉上连成一张卡。
-class _TimelineSegment {
-  _TimelineSegment({
-    required this.block,
-    required this.index,
-    required this.start,
-    required this.end,
-    required this.column,
-    required this.columns,
-  });
-
-  final _TimelineBlock block;
-  final int index;
-  final int start;
-  final int end;
-  int column;
-  int columns;
-  bool isFirst = false;
-  bool isLast = false;
-  bool showContent = false;
 }
 
 /// 日历/首页的时间轴日视图：24 小时纵向时间线，任务按时刻落成卡片；
@@ -78,6 +54,8 @@ class CalendarTimelineView extends StatefulWidget {
     this.topPadding = 4,
     this.focusOnNow = false,
     this.focusEpoch = 0,
+    this.focusTaskId,
+    this.focusTaskEpoch = 0,
     this.resetToken = 0,
     this.onInteractionChanged,
   });
@@ -92,6 +70,10 @@ class CalendarTimelineView extends StatefulWidget {
   /// 选中的是今天时，把当前时间线滚到视野里。
   final bool focusOnNow;
   final int focusEpoch;
+
+  /// 逾期提醒跳转：滚到并闪一下这个任务。
+  final String? focusTaskId;
+  final int focusTaskEpoch;
 
   /// 外部（返回键/点其他天）要求退出拖动状态时递增。
   final int resetToken;
@@ -112,6 +94,8 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   final ScrollController _scroll = ScrollController();
   bool _dragging = false;
   String? _selectedId;
+  String? _flashId;
+  int _flashNonce = 0;
   String? _dragId;
   _DragMode? _dragMode;
   double _dragStartY = 0;
@@ -125,6 +109,12 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     super.initState();
     if (widget.focusOnNow) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
+    }
+    if (widget.focusTaskId != null) {
+      final id = widget.focusTaskId!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusTaskOn(id);
+      });
     }
   }
 
@@ -143,6 +133,14 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     if (widget.focusOnNow &&
         (!oldWidget.focusOnNow || oldWidget.focusEpoch != widget.focusEpoch)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToNow());
+    }
+    if (widget.focusTaskId != null &&
+        (oldWidget.focusTaskId != widget.focusTaskId ||
+            oldWidget.focusTaskEpoch != widget.focusTaskEpoch)) {
+      final id = widget.focusTaskId!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusTaskOn(id);
+      });
     }
     if (_selectedId != null &&
         !widget.tasks.any((item) => item.task.id == _selectedId)) {
@@ -174,6 +172,36 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     final minutes = now.hour * 60 + now.minute;
     final top = widget.topPadding + minutes / 60 * _hourHeight;
     final viewport = _scroll.position.viewportDimension;
+    final target = (top - viewport * 0.35)
+        .clamp(0.0, _scroll.position.maxScrollExtent)
+        .toDouble();
+    _scroll.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _focusTaskOn(String id) {
+    CalendarTimelineTask? item;
+    for (final entry in widget.tasks) {
+      if (entry.task.id == id) {
+        item = entry;
+        break;
+      }
+    }
+    if (item == null) return;
+    final due = item.task.dueAt;
+    final allDay = item.task.isAllDay || due == null;
+    setState(() {
+      _flashId = id;
+      _flashNonce++;
+    });
+    if (!_scroll.hasClients) return;
+    final viewport = _scroll.position.viewportDimension;
+    final top = allDay
+        ? 0.0
+        : widget.topPadding + _startOf(item) / 60 * _hourHeight + 2;
     final target = (top - viewport * 0.35)
         .clamp(0.0, _scroll.position.maxScrollExtent)
         .toDouble();
@@ -329,7 +357,6 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     }
     timed.sort((a, b) => a.start.compareTo(b.start));
     _packColumns(timed);
-    _splitSegments(timed);
 
     final now = DateTime.now();
     final isToday = _sameDay(widget.day, now);
@@ -365,7 +392,12 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final item in allDay) _TimelineChip(item: item)
+                    for (final item in allDay)
+                      _TimelineChip(
+                        key: ValueKey('timeline_chip_${item.task.id}'),
+                        item: item,
+                        flashNonce: _flashId == item.task.id ? _flashNonce : 0,
+                      )
                   ],
                 ),
               ],
@@ -421,24 +453,41 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         right: 0,
                         top: nowTop,
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              key: const ValueKey('timeline_now_label'),
+                            SizedBox(
                               width: _labelWidth,
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              decoration: BoxDecoration(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-                                key: const ValueKey('timeline_now_text'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.onInk,
-                                ),
+                              height: 18,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned(
+                                    left: -4,
+                                    right: 8,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      key: const ValueKey('timeline_now_label'),
+                                      decoration: BoxDecoration(
+                                        color: accent,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 0,
+                                    top: 2,
+                                    child: Text(
+                                      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                                      key: const ValueKey('timeline_now_text'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.onInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             Expanded(
@@ -447,60 +496,51 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                         ),
                       ),
                     for (final block in timed)
-                      for (final segment in block.segments)
-                        AnimatedPositioned(
-                          key: segment.showContent
-                              ? ValueKey('timeline_block_${block.item.task.id}')
-                              : ValueKey(
-                                  'timeline_segment_${block.item.task.id}_${segment.index}'),
-                          duration: const Duration(milliseconds: 140),
-                          curve: Curves.easeOutCubic,
-                          top: segment.start / 60 * _hourHeight + 2,
-                          left: _labelWidth +
-                              segment.column *
-                                  (((areaWidth - 8 * (segment.columns - 1)) /
-                                          segment.columns) +
-                                      8),
-                          width: math.max(
-                            0.0,
-                            (areaWidth - 8 * (segment.columns - 1)) /
-                                segment.columns,
-                          ),
-                          height: math.max(
-                            segment.isFirst && segment.isLast ? 48.0 : 4.0,
-                            (segment.end - segment.start) / 60 * _hourHeight -
-                                (segment.isLast ? 4 : 0),
-                          ),
-                          child: _TimelineBlockCard(
-                            block: block,
-                            selected: _selectedId == block.item.task.id &&
-                                block.item.onTimeChanged != null,
-                            showContent: segment.showContent,
-                            showTopHandle: segment.isFirst,
-                            showBottomHandle: segment.isLast,
-                            isFirst: segment.isFirst,
-                            isLast: segment.isLast,
-                            onTap: () {
-                              if (_selectedId == block.item.task.id) {
-                                block.item.onTap();
-                              } else {
-                                _select(block.item.task.id);
-                              }
-                            },
-                            onLongPressStart: (y) => _beginDrag(
-                                block.item.task.id, _DragMode.move, y),
-                            onLongPressMove: _updateDrag,
-                            onLongPressEnd: _finishDrag,
-                            onTopStart: (y) => _beginDrag(
-                                block.item.task.id, _DragMode.top, y),
-                            onTopMove: _updateDrag,
-                            onTopEnd: _finishDrag,
-                            onBottomStart: (y) => _beginDrag(
-                                block.item.task.id, _DragMode.bottom, y),
-                            onBottomMove: _updateDrag,
-                            onBottomEnd: _finishDrag,
-                          ),
+                      AnimatedPositioned(
+                        key: ValueKey('timeline_block_${block.item.task.id}'),
+                        duration: const Duration(milliseconds: 140),
+                        curve: Curves.easeOutCubic,
+                        top: block.start / 60 * _hourHeight + 2,
+                        left: _labelWidth +
+                            block.column *
+                                (((areaWidth - 8 * (block.columns - 1)) /
+                                        block.columns) +
+                                    8),
+                        width: math.max(
+                          0.0,
+                          (areaWidth - 8 * (block.columns - 1)) / block.columns,
                         ),
+                        height: math.max(
+                          48.0,
+                          (block.end - block.start) / 60 * _hourHeight - 4,
+                        ),
+                        child: _TimelineBlockCard(
+                          block: block,
+                          selected: _selectedId == block.item.task.id &&
+                              block.item.onTimeChanged != null,
+                          flashNonce:
+                              _flashId == block.item.task.id ? _flashNonce : 0,
+                          onTap: () {
+                            if (_selectedId == block.item.task.id) {
+                              block.item.onTap();
+                            } else {
+                              _select(block.item.task.id);
+                            }
+                          },
+                          onLongPressStart: (y) =>
+                              _beginDrag(block.item.task.id, _DragMode.move, y),
+                          onLongPressMove: _updateDrag,
+                          onLongPressEnd: _finishDrag,
+                          onTopStart: (y) =>
+                              _beginDrag(block.item.task.id, _DragMode.top, y),
+                          onTopMove: _updateDrag,
+                          onTopEnd: _finishDrag,
+                          onBottomStart: (y) => _beginDrag(
+                              block.item.task.id, _DragMode.bottom, y),
+                          onBottomMove: _updateDrag,
+                          onBottomEnd: _finishDrag,
+                        ),
+                      ),
                   ],
                 ),
               );
@@ -509,85 +549,6 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
         ),
       ],
     );
-  }
-
-  /// 按实际同时重叠的任务数切分卡片：只有一个任务的时间段占满整行，
-  /// 两个任务重叠的时间段各占一半。任务横跨一整段时每段分别计算。
-  void _splitSegments(List<_TimelineBlock> blocks) {
-    if (blocks.isEmpty) return;
-    final bounds = <int>{
-      for (final block in blocks) ...[block.start, block.end],
-    }.toList()
-      ..sort();
-    final lists = <_TimelineBlock, List<_TimelineSegment>>{};
-    for (final block in blocks) {
-      lists[block] = [];
-    }
-    for (var i = 0; i + 1 < bounds.length; i++) {
-      final start = bounds[i];
-      final end = bounds[i + 1];
-      if (end <= start) continue;
-      final active = blocks
-          .where((block) => block.start <= start && block.end >= end)
-          .toList()
-        ..sort((a, b) {
-          final byColumn = a.column.compareTo(b.column);
-          if (byColumn != 0) return byColumn;
-          final byStart = a.start.compareTo(b.start);
-          if (byStart != 0) return byStart;
-          return a.item.task.id.compareTo(b.item.task.id);
-        });
-      if (active.isEmpty) continue;
-      for (var c = 0; c < active.length; c++) {
-        final block = active[c];
-        final list = lists[block]!;
-        final last = list.isEmpty ? null : list.last;
-        if (last != null &&
-            last.end == start &&
-            last.column == c &&
-            last.columns == active.length) {
-          // 相邻时间段列数和列位置都没变：合并，少画一截。
-          list[list.length - 1] = _TimelineSegment(
-            block: block,
-            index: last.index,
-            start: last.start,
-            end: end,
-            column: c,
-            columns: active.length,
-          );
-        } else {
-          list.add(_TimelineSegment(
-            block: block,
-            index: list.length,
-            start: start,
-            end: end,
-            column: c,
-            columns: active.length,
-          ));
-        }
-      }
-    }
-    for (final block in blocks) {
-      final list = lists[block] ?? const <_TimelineSegment>[];
-      for (var i = 0; i < list.length; i++) {
-        list[i].isFirst = i == 0;
-        list[i].isLast = i == list.length - 1;
-      }
-      if (list.isNotEmpty) {
-        _TimelineSegment? chosen;
-        for (final segment in list) {
-          final height = (segment.end - segment.start) / 60 * _hourHeight - 4;
-          if (height >= 48) {
-            chosen = segment;
-            break;
-          }
-        }
-        chosen ??= list
-            .reduce((a, b) => (b.end - b.start) > (a.end - a.start) ? b : a);
-        chosen.showContent = true;
-      }
-      block.segments = list;
-    }
   }
 
   /// 把互相重叠的任务分到不同列，形成并排时间块。
@@ -620,11 +581,44 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   }
 }
 
+class _FlashOverlay extends StatelessWidget {
+  const _FlashOverlay({required this.nonce, this.radius});
+
+  final int nonce;
+  final BorderRadius? radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey('timeline_flash_$nonce'),
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1000),
+        builder: (context, value, _) {
+          final pulse =
+              value <= 0 || value >= 1 ? 0.0 : math.sin(value * math.pi).abs();
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.overdueMark.withValues(alpha: pulse * 0.18),
+              borderRadius: radius ?? AppRadius.control,
+              border: Border.all(
+                color: AppColors.overdueMark.withValues(alpha: pulse),
+                width: 2,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _TimelineBlockCard extends StatelessWidget {
   const _TimelineBlockCard({
     required this.block,
     required this.selected,
     required this.onTap,
+    this.flashNonce = 0,
     this.showContent = true,
     this.showTopHandle = true,
     this.showBottomHandle = true,
@@ -644,6 +638,7 @@ class _TimelineBlockCard extends StatelessWidget {
   final _TimelineBlock block;
   final bool selected;
   final VoidCallback onTap;
+  final int flashNonce;
   final bool showContent;
   final bool showTopHandle;
   final bool showBottomHandle;
@@ -782,6 +777,8 @@ class _TimelineBlockCard extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           content,
+          if (flashNonce > 0)
+            Positioned.fill(child: _FlashOverlay(nonce: flashNonce)),
           if (selected && (showTopHandle || showBottomHandle)) ...[
             if (showTopHandle)
               Positioned(
@@ -853,9 +850,10 @@ class _TimelineBlockCard extends StatelessWidget {
 }
 
 class _TimelineChip extends StatelessWidget {
-  const _TimelineChip({required this.item});
+  const _TimelineChip({super.key, required this.item, this.flashNonce = 0});
 
   final CalendarTimelineTask item;
+  final int flashNonce;
 
   @override
   Widget build(BuildContext context) {
@@ -866,24 +864,31 @@ class _TimelineChip extends StatelessWidget {
       onTap: item.onTap,
       child: Opacity(
         opacity: item.done ? 0.55 : 1,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: AppColors.isDark ? 0.22 : 0.10),
-            borderRadius: AppRadius.control,
-            border: Border.all(color: color, width: 1.1),
-          ),
-          child: Text(
-            task.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              decoration: item.done ? TextDecoration.lineThrough : null,
-              color: AppColors.ink,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: AppColors.isDark ? 0.22 : 0.10),
+                borderRadius: AppRadius.control,
+                border: Border.all(color: color, width: 1.1),
+              ),
+              child: Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  decoration: item.done ? TextDecoration.lineThrough : null,
+                  color: AppColors.ink,
+                ),
+              ),
             ),
-          ),
+            if (flashNonce > 0)
+              Positioned.fill(child: _FlashOverlay(nonce: flashNonce)),
+          ],
         ),
       ),
     );

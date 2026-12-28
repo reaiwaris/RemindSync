@@ -188,6 +188,11 @@ class AppIcons {
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.5" d="M12 21.5a9.5 9.5 0 1 0 0-19a9.5 9.5 0 0 0 0 19m.005-4.222v-6.333"/><path stroke-width="2" d="M11.956 7.443h.01"/></g></svg>
 ''';
 
+  /// 逾期提醒：用户提供的 MingCute 警告三角。
+  static const String warningOverdue = '''
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="M11.741 16.966a1 1 0 0 1-.607-.466c-.439-.759.29-1.69 1.127-1.465c.254.068.475.237.607.466c.439.759-.29 1.69-1.127 1.465m-.707-8.224c.226-.843 1.396-.997 1.832-.242c.101.175.121.302.134.5v4.001c-.03.45-.288.844-.741.965c-.656.176-1.217-.326-1.259-.965V9ZM3.213 20.341c-1.104-.129-1.653-1.272-1.146-2.238l8.634-14.955c.414-.648 1.24-.953 1.951-.596c.274.138.482.338.647.596l8.634 14.955c.263.501.265 1.076-.04 1.56c-.276.437-.751.67-1.259.69H3.366Zm1.019-1.988h15.536L12 4.898Z"/></svg>
+''';
+
   static const String warning = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="1.5" d="M10.367 4.462L2.752 17.655a1.885 1.885 0 0 0 1.634 2.827h15.228a1.885 1.885 0 0 0 1.633-2.827L13.633 4.462a1.885 1.885 0 0 0-3.266 0m1.628 3.116v6.277"/><path stroke-width="2" d="M12.043 17.326h-.009"/></g></svg>
 ''';

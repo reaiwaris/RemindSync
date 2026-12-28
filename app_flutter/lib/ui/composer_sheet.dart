@@ -607,10 +607,6 @@ class _ComposerSheetState extends State<ComposerSheet> {
                           : null,
                     ),
                     if (widget.showTagChips) _tagChips(),
-                    if (widget.roomy) ...[
-                      const SizedBox(height: 10),
-                      _timeRangeEditor(),
-                    ],
                     if (_aiBusy) ...[
                       const SizedBox(height: 12),
                       Padding(
@@ -650,6 +646,11 @@ class _ComposerSheetState extends State<ComposerSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.roomy)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: _timeRangeEditor(),
+                ),
               // 一条细线把「写的」和「按的」分开：上面是内容，下面是操作。
               // 以前两部分混在一块，标题、备注、按钮糊成一片。
               Padding(
@@ -661,6 +662,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                 child: ComposerToolbar(
                   showTime: !widget.roomy,
+                  saveWide: widget.roomy,
                   timeLabel: _dueLabel,
                   onTime: _pickTime,
                   onReminder: _pickReminder,
@@ -1105,23 +1107,28 @@ class _ComposerSheetState extends State<ComposerSheet> {
           border: Border.all(color: AppColors.surfaceBorder),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 16, color: AppColors.inkSecondary),
-            const SizedBox(width: 7),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.inkTertiary,
-                    ),
+                  Row(
+                    children: [
+                      Icon(icon, size: 15, color: AppColors.inkSecondary),
+                      const SizedBox(width: 5),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkTertiary,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     value,
                     maxLines: 1,
@@ -1135,8 +1142,11 @@ class _ComposerSheetState extends State<ComposerSheet> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded,
-                size: 16, color: AppColors.inkTertiary),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(Icons.chevron_right_rounded,
+                  size: 15, color: AppColors.inkTertiary),
+            ),
           ],
         ),
       ),

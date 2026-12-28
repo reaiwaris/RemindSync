@@ -434,6 +434,29 @@ bool isOverdueAt(TaskItem task, DateTime now) {
   return task.dueAt!.isBefore(now);
 }
 
+/// 逾期提醒要展示的条目：只取最近 [urgentOverdueDays] 天、还没被点掉的。
+/// 重复任务用当前这一次，不拿很久以前的起点算「逾期三天」。
+List<({TaskItem task, DateTime due, String key})> recentOverdueTasks(
+  Iterable<TaskItem> tasks, {
+  DateTime? now,
+  Set<String> acknowledged = const {},
+}) {
+  final clock = now ?? DateTime.now();
+  final out = <({TaskItem task, DateTime due, String key})>[];
+  for (final task in tasks) {
+    if (task.dueAt == null) continue;
+    final occurrence = currentOccurrence(task, now: clock);
+    final due = occurrence.dueAt;
+    if (due == null || !due.isBefore(clock) || occurrence.done) continue;
+    if (daysOverdue(due, clock) > urgentOverdueDays) continue;
+    final key = '${task.id}|${due.millisecondsSinceEpoch}';
+    if (acknowledged.contains(key)) continue;
+    out.add((task: task, due: due, key: key));
+  }
+  out.sort((a, b) => b.due.compareTo(a.due));
+  return out;
+}
+
 /// 本周从星期几开始（周一）。
 DateTime startOfWeek(DateTime moment) {
   final day = startOfDayOf(moment);

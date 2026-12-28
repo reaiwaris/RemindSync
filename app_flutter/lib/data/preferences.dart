@@ -139,6 +139,9 @@ class AppPrefs {
   /// 首页当前是否停在时间轴形态；长按清单按钮切换后会跨重启保留。
   static bool homeTimelineActive = false;
 
+  /// 已经点过提醒、用户自己明白的逾期条目键（taskId|dueMillis）。
+  static Set<String> overdueAcknowledged = <String>{};
+
   /// 出厂提醒提前量：准点、5 分钟、10 分钟、30 分钟、1 小时、1 天、1 周、1 个月。
   static const List<int> defaultReminderPresetMinutes = <int>[
     0,
@@ -189,6 +192,35 @@ class AppPrefs {
         (await PrefsBackend.read('calendar_timeline_enabled')) == '1';
     homeTimelineActive =
         (await PrefsBackend.read('home_timeline_active')) == '1';
+  }
+
+  /// 读回已经点过的逾期提醒（也必须等数据库打开后再读）。
+  static Future<void> loadOverdueAcknowledged() async {
+    final raw = await PrefsBackend.read('overdue_ack');
+    if (raw == null || raw.isEmpty) {
+      overdueAcknowledged = <String>{};
+      return;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        overdueAcknowledged = {
+          for (final item in decoded)
+            if (item is String && item.isNotEmpty) item,
+        };
+      }
+    } catch (_) {
+      overdueAcknowledged = <String>{};
+    }
+  }
+
+  static bool isOverdueAcknowledged(String key) =>
+      overdueAcknowledged.contains(key);
+
+  static Future<void> acknowledgeOverdue(String key) async {
+    overdueAcknowledged.add(key);
+    await PrefsBackend.write(
+        'overdue_ack', jsonEncode(overdueAcknowledged.toList()));
   }
 
   static List<int> normalizeReminderPresets(Iterable<int> values) {

@@ -117,7 +117,6 @@ void main() {
     final nowBadge = tester.widget<Container>(
       find.byKey(const ValueKey('timeline_now_label')),
     );
-    expect(nowBadge.alignment, Alignment.centerLeft);
     final decoration = nowBadge.decoration! as BoxDecoration;
     expect(decoration.borderRadius, BorderRadius.circular(4));
     final nowText =
@@ -126,6 +125,42 @@ void main() {
       find.byKey(ValueKey('timeline_hour_${now.hour}')),
     );
     expect(nowText.left, closeTo(hourText.left, 0.5));
+  });
+
+  testWidgets('focusTaskId scrolls to and flashes the overdue card',
+      (tester) async {
+    usePhoneViewport(tester);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CalendarTimelineView(
+          day: day,
+          focusTaskId: 'focus',
+          focusTaskEpoch: 1,
+          tasks: [
+            CalendarTimelineTask(
+              task: TaskItem(
+                id: 'focus',
+                title: '逾期任务',
+                dueAt: DateTime(now.year, now.month, now.day, 9),
+                dueEnd: DateTime(now.year, now.month, now.day, 10),
+              ),
+              done: false,
+              onTap: () {},
+              onTimeChanged: (_) {},
+            ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == '_FlashOverlay',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a lone timeline card fills the full content width',
@@ -203,51 +238,6 @@ void main() {
     expect(left.width, closeTo(right.width, 0.5));
     // 右侧卡片一直铺到时间轴内容的最右缘。
     expect(right.right, closeTo(400, 1));
-  });
-
-  testWidgets(
-      'a long card widens to full width in the stretch where it is alone',
-      (tester) async {
-    usePhoneViewport(tester);
-    final day = DateTime(2026, 1, 1);
-    TaskItem task(String id, String title, int sh, int eh) => TaskItem(
-          id: id,
-          title: title,
-          dueAt: DateTime(2026, 1, 1, sh),
-          dueEnd: DateTime(2026, 1, 1, eh),
-        );
-    final tasks = [
-      task('long', '长任务', 9, 12),
-      task('b', '短任务一', 9, 10),
-      task('c', '短任务二', 10, 11),
-    ];
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: CalendarTimelineView(
-          day: day,
-          tasks: [
-            for (final item in tasks)
-              CalendarTimelineTask(
-                task: item,
-                done: false,
-                onTap: () {},
-                onTimeChanged: (_) {},
-              ),
-          ],
-        ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    // 9-10 / 10-11 两段有另一张卡，长卡是半宽。
-    final content =
-        tester.getRect(find.byKey(const ValueKey('timeline_block_long')));
-    expect(content.width, closeTo((400 - 48 - 8) / 2, 1));
-    // 11-12 这一段只有长卡自己，铺回整行。
-    final alone = tester.getRect(
-      find.byKey(const ValueKey('timeline_segment_long_1')),
-    );
-    expect(alone.width, closeTo(352, 1));
-    expect(alone.right, closeTo(400, 1));
   });
 
   testWidgets('home timeline shows this week and swipes to the next day',

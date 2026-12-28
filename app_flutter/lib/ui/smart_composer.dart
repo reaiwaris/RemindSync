@@ -506,6 +506,7 @@ class ComposerToolbar extends StatelessWidget {
   const ComposerToolbar({
     super.key,
     this.showTime = true,
+    this.saveWide = false,
     required this.timeLabel,
     required this.onTime,
     required this.onReminder,
@@ -528,6 +529,9 @@ class ComposerToolbar extends StatelessWidget {
 
   /// 是否在工具栏里画时间按钮。编辑页把开始/截止放在上面了，这里就不重复。
   final bool showTime;
+
+  /// 编辑页把右下角对勾拉成两倍宽，好按。
+  final bool saveWide;
 
   /// 时间按钮上的字：今天 18:00 / 明天 18:00 / 10月24日 18:00 / 设时间。
   final String timeLabel;
@@ -632,6 +636,7 @@ class ComposerToolbar extends StatelessWidget {
         ComposerSaveButton(
           key: const Key('composer_save'),
           onTap: onSave,
+          wide: saveWide,
           enabled: saveEnabled,
           label: saveLabel,
           height: touch,
@@ -780,6 +785,7 @@ class ComposerSaveButton extends StatelessWidget {
     this.enabled = true,
     this.label,
     this.height = 34,
+    this.wide = false,
   });
 
   final VoidCallback onTap;
@@ -789,6 +795,9 @@ class ComposerSaveButton extends StatelessWidget {
   final String? label;
 
   final double height;
+
+  /// 编辑页里拉成两倍宽；新建页保持方形。
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -805,7 +814,7 @@ class ComposerSaveButton extends StatelessWidget {
         borderRadius: AppRadius.control,
         child: Container(
           // 和旁边那几颗一样是正方形，这一排看起来才是一排。
-          width: height,
+          width: height * (wide ? 2 : 1),
           height: height,
           decoration: BoxDecoration(
             color: AppColors.surface,

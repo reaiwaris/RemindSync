@@ -841,9 +841,11 @@ class TopScrollEdge extends StatelessWidget {
   /// 顶部实底的最大浓度；设置页会传 0.85，让标题区也半透明、能透出背景。
   final double maxAlpha;
 
+  // 注意：遮布高度就是 headerHeight，绝不往下伸进内容区；渐变只在这段高度内完成。
+
   @override
   Widget build(BuildContext context) {
-    final band = math.max(1.0, headerHeight + fade);
+    final band = math.max(1.0, headerHeight);
     final anchor = (fade / band).clamp(0.08, 0.92).toDouble();
     final ground = AppColors.page;
     const samples = 24;

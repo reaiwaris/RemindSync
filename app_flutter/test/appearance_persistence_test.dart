@@ -78,4 +78,16 @@ void main() {
     expect(AppPrefs.calendarTimelineEnabled, isTrue);
     expect(AppPrefs.homeTimelineActive, isTrue);
   });
+  test('逾期提醒的已读记录能跨重启读回', () async {
+    final memory = <String, String>{};
+    PrefsBackend.useDatabase(
+      read: (key) async => memory[key],
+      write: (key, value) async => memory[key] = value,
+    );
+
+    await AppPrefs.acknowledgeOverdue('task1|123');
+    AppPrefs.overdueAcknowledged = <String>{};
+    await AppPrefs.loadOverdueAcknowledged();
+    expect(AppPrefs.isOverdueAcknowledged('task1|123'), isTrue);
+  });
 }

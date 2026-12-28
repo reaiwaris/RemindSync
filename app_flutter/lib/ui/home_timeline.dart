@@ -17,6 +17,8 @@ class HomeTimeline extends StatefulWidget {
     required this.onDayChanged,
     required this.onEdit,
     required this.onTaskTimeChanged,
+    this.focusTaskId,
+    this.focusTaskEpoch = 0,
   });
 
   final List<TaskItem> tasks;
@@ -24,6 +26,10 @@ class HomeTimeline extends StatefulWidget {
   final ValueChanged<DateTime> onDayChanged;
   final ValueChanged<TaskItem> onEdit;
   final ValueChanged<TaskItem> onTaskTimeChanged;
+
+  /// 从逾期提醒跳进来时，要滚到并闪一下的那张卡。
+  final String? focusTaskId;
+  final int focusTaskEpoch;
 
   @override
   State<HomeTimeline> createState() => _HomeTimelineState();
@@ -297,6 +303,12 @@ class _HomeTimelineState extends State<HomeTimeline> {
                     focusEpoch: _focusEpoch,
                     resetToken: _resetToken,
                     onInteractionChanged: _onInteractionChanged,
+                    focusTaskId: _sameDate(day, widget.selectedDay)
+                        ? widget.focusTaskId
+                        : null,
+                    focusTaskEpoch: _sameDate(day, widget.selectedDay)
+                        ? widget.focusTaskEpoch
+                        : 0,
                   ),
                 );
               },

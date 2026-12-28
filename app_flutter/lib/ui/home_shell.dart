@@ -48,6 +48,7 @@ import 'recent_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'onboarding_guide.dart';
+import 'overdue_alert_button.dart';
 import 'strong_reminder_screen.dart';
 import 'sync_status_banner.dart';
 import 'sync_status_dialog.dart';
@@ -147,6 +148,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool _homeTimeline =
       AppPrefs.calendarTimelineEnabled && AppPrefs.homeTimelineActive;
   DateTime _homeTimelineDay = DateTime.now();
+  String? _timelineFocusTaskId;
+  int _timelineFocusTaskEpoch = 0;
   bool _loading = true;
 
   /// The controller is created once the persisted settings have been read, because it
@@ -1269,6 +1272,37 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     setState(() => _homeTimelineDay = day);
   }
 
+  /// 三天内、还没点过的逾期项。点了提醒钮就记下一条，红点减一。
+  List<({TaskItem task, DateTime due, String key})> _recentOverdueEntries() =>
+      recentOverdueTasks(
+        _tasks,
+        acknowledged: AppPrefs.overdueAcknowledged,
+      );
+
+  void _openOverdueEntry(
+    List<({TaskItem task, DateTime due, String key})> entries,
+  ) {
+    if (entries.isEmpty) return;
+    final entry = entries.first;
+    Haptics.select();
+    unawaited(AppPrefs.acknowledgeOverdue(entry.key));
+    final epoch = _timelineFocusTaskEpoch + 1;
+    setState(() {
+      _tab = 0;
+      _homeTimeline = true;
+      _homeTimelineDay = startOfDayOf(entry.due);
+      _timelineFocusTaskId = entry.task.id;
+      _timelineFocusTaskEpoch = epoch;
+    });
+    final focusId = entry.task.id;
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      if (_timelineFocusTaskId == focusId && _timelineFocusTaskEpoch == epoch) {
+        setState(() => _timelineFocusTaskId = null);
+      }
+    });
+  }
+
   void _updateTimelineTask(TaskItem task) {
     setState(() {
       _setTasks([
@@ -2089,6 +2123,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// 手机 / 平板竖屏：原来的单列 + 底部栏。
   Widget _singleColumn(BuildContext context, AppLayout layout) {
+    final overdue = _recentOverdueEntries();
     return Stack(
       children: [
         Column(
@@ -2179,6 +2214,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onTap: _openLicensePage,
             ),
           ),
+        if (_tab == 0 &&
+            AppPrefs.calendarTimelineEnabled &&
+            _homeTimeline &&
+            overdue.isNotEmpty)
+          Positioned(
+            right: _todayButtonRight,
+            bottom: _overdueButtonBottom(context),
+            child: OverdueAlertButton(
+              count: overdue.length,
+              size: _todayButtonSize,
+              radius: _todayButtonRadius,
+              onTap: () => _openOverdueEntry(overdue),
+            ),
+          ),
         // 剪贴板里刚复制的那句话：问一句要不要建成任务，浮在**顶部安全区下方**
         // 5dp（见 [clipOfferTop]），不挡底部栏，也不盖住正在看的列表。
         _clipboardOverlay(context),
@@ -2228,6 +2277,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   double _licenseNudgeBottom(BuildContext context) =>
       contentBottomPadding(context);
 
+  /// 逾期提醒钮要躲开「今 / 买许可证」那一行；没有那一行时直接贴加号上方。
+  double _overdueButtonBottom(BuildContext context) {
+    final rowOccupied = _homeTodayVisible || (_tab == 0 && _showLicenseNudge);
+    return contentBottomPadding(context) +
+        (rowOccupied ? _todayButtonSize + 12 : 0);
+  }
+
   /// 边长：跟「今」按钮、加号钮一样大（[floatingAddButtonSize]）。
   double get _licenseNudgeSize => floatingAddButtonSize;
 
@@ -2247,6 +2303,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// 和桌面端同一套比例：两块面板 3 : 2，中间 10dp，外层 10dp，导航固定
   /// [AppLayout.railWidth]（76dp）。
   Widget _threePane(BuildContext context, AppLayout layout) {
+    final overdue = _recentOverdueEntries();
     // 导航那一列占掉的横向空间：外层 10 + 导航 76 + 间距 10。
     // 浮在面板上的东西（「今」按钮、剪贴板卡片）都要避开它。
     final railEdge = 10 + layout.railWidth + 10;
@@ -2310,6 +2367,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               size: _licenseNudgeSize,
               radius: _licenseNudgeRadius,
               onTap: _openLicensePage,
+            ),
+          ),
+        if (_tab == 0 &&
+            AppPrefs.calendarTimelineEnabled &&
+            _homeTimeline &&
+            overdue.isNotEmpty)
+          Positioned(
+            right: railEdge + 16,
+            bottom: 26 +
+                ((_homeTodayVisible || (_tab == 0 && _showLicenseNudge))
+                    ? _todayButtonSize + 12
+                    : 0),
+            child: OverdueAlertButton(
+              count: overdue.length,
+              size: _todayButtonSize,
+              radius: _todayButtonRadius,
+              onTap: () => _openOverdueEntry(overdue),
             ),
           ),
         // 识别卡：顶部安全区下方 5dp，左右与两栏内容的留白对齐
@@ -2525,6 +2599,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onDayChanged: _onHomeDayChanged,
             onEdit: (task) => _openEditor(task),
             onTaskTimeChanged: _updateTimelineTask,
+            focusTaskId: _timelineFocusTaskId,
+            focusTaskEpoch: _timelineFocusTaskEpoch,
           );
         }
         // 今日页现在列出**全部**待办：逾期 → 今日 → 近三日 → 近七日 → 近十五日。

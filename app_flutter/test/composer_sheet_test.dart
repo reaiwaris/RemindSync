@@ -268,4 +268,15 @@ void main() {
 
     expect(find.byKey(const Key('composer_notes')), findsOneWidget);
   });
+  testWidgets('编辑页时间范围在底部，对勾是两倍宽', (tester) async {
+    usePhoneViewport(tester);
+    await open(tester, asEditor: true);
+    final save = tester.getRect(find.byKey(const Key('composer_save')));
+    expect(save.width, closeTo(save.height * 2, 1));
+    final start = tester.getRect(
+      find.byKey(const ValueKey('composer_start_time')),
+    );
+    final body = tester.getRect(find.byKey(const Key('composer_sheet_body')));
+    expect(start.center.dy, greaterThan(body.center.dy));
+  });
 }
