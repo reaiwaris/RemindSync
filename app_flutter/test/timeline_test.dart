@@ -193,12 +193,12 @@ void main() {
     expect(card.left, closeTo(48, 1));
     expect(card.width, closeTo(352, 1));
     expect(card.right, closeTo(400, 1));
-    // 卡片背景按 70% 浓度铺，不能透明到能看穿下面的整点线。
+    // 卡片背景只比刚才浓 5 个百分点。
     final body = tester.widget<Container>(
       find.byKey(const ValueKey('timeline_card_body_solo')),
     );
     final fill = (body.decoration! as BoxDecoration).color!;
-    expect(fill.a, closeTo(0.70, 0.02));
+    expect(fill.a, closeTo(0.15, 0.02));
     // 卡片顶边就落在 09:00 那条线上，不能往下偏。
     final hour = tester.getRect(
       find.byKey(const ValueKey('timeline_hour_9')),

@@ -368,6 +368,9 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
     final accent = AppColors.overdueMark;
 
     return ListView(
+      // 不裁切视口：当前时间标签的左侧阴影可以落到外面的留白里，
+      // 标签本体和卡片宽度都不用因此缩进去。
+      clipBehavior: Clip.none,
       padding: EdgeInsets.only(
         top: widget.topPadding,
         bottom: widget.bottomPadding,
@@ -582,8 +585,8 @@ class _NowTimeTag extends StatelessWidget {
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x22000000),
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
+                    blurRadius: 3,
+                    offset: Offset(0, 1.5),
                   ),
                 ],
               ),
@@ -592,9 +595,10 @@ class _NowTimeTag extends StatelessWidget {
           // 向右的小尖角：把标签和当前时间线接成一体，像参考图那样。
           Positioned(
             left: 35,
-            top: 5,
+            top: 4,
             child: CustomPaint(
-              size: const Size(5, 8),
+              // 尖角多伸出 2px，压在时间线起点的下面一点，视觉上完全接住。
+              size: const Size(7, 10),
               painter: _TagTailPainter(color),
             ),
           ),
@@ -722,8 +726,8 @@ class _TimelineBlockCard extends StatelessWidget {
     final item = block.item;
     final task = item.task;
     final color = _CalendarTimelineViewState._priorityColor(task.priority);
-    const baseAlpha = 0.70;
-    final fillAlpha = selected ? 0.82 : baseAlpha;
+    final baseAlpha = AppColors.isDark ? 0.27 : 0.15;
+    final fillAlpha = selected ? (AppColors.isDark ? 0.45 : 0.27) : baseAlpha;
     final strong = task.strongReminder &&
         strongReminderAllowed &&
         PlatformCaps.supportsStrongReminder;
@@ -927,7 +931,7 @@ class _TimelineChip extends StatelessWidget {
             Container(
               padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.70),
+                color: color.withValues(alpha: AppColors.isDark ? 0.27 : 0.15),
                 borderRadius: AppRadius.control,
                 border: Border.all(color: color, width: 1.1),
               ),
