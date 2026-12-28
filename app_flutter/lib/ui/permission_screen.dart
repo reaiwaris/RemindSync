@@ -204,15 +204,10 @@ class _PermissionScreenState extends State<PermissionScreen>
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
-                Padding(
-                  padding:
-                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
-                  child: _header(),
-                ),
                 Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20,
-                        bottomInset(context) + 28),
+                  child: SettingsPageContent(
+                    header: _header(),
+                    bottomPadding: bottomInset(context) + 28,
                     children: [
                       // 页首总说明：这一页存在的唯一理由。读不到状态时换一句话，
                       // 把「这不是你的错」说清楚，并给一个重试。

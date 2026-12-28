@@ -65,15 +65,10 @@ class LicenseScreen extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 children: [
-                  Padding(
-                    padding:
-                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
-                    child: _header(context),
-                  ),
                   Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(20, topInset(context) + 6,
-                          20, bottomInset(context) + 28),
+                    child: SettingsPageContent(
+                      header: _header(context),
+                      bottomPadding: bottomInset(context) + 28,
                       children: [
                         // 许可证卡片 + 它下面的展开区：点卡片才展开「已激活信息」。
                         const _LicenseHeroSection(),

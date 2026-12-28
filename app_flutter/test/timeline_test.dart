@@ -52,7 +52,7 @@ void main() {
     // 64px = 1 hour; snapping is 15 minutes.
     await tester.drag(
       find.byKey(const ValueKey('timeline_resize_bottom')),
-      const Offset(0, 64),
+      const Offset(0, 72),
     );
     await tester.pumpAndSettle();
     expect(start, DateTime(2026, 1, 1, 0, 45));
@@ -133,5 +133,34 @@ void main() {
     expect(selected!.year, expected.year);
     expect(selected!.month, expected.month);
     expect(selected!.day, expected.day);
+  });
+  testWidgets('tapping another day jumps directly without walking weekdays',
+      (tester) async {
+    usePhoneViewport(tester);
+    final today = DateTime.now();
+    final target = DateTime(today.year, today.month, today.day)
+        .add(const Duration(days: 3));
+    final changed = <DateTime>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HomeTimeline(
+          tasks: const [],
+          selectedDay: today,
+          onDayChanged: changed.add,
+          onEdit: (_) {},
+          onTaskTimeChanged: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final cell = find.byKey(ValueKey(
+        'home_day_${DateTime(target.year, target.month, target.day).toIso8601String()}'));
+    await tester.ensureVisible(cell);
+    await tester.tap(cell);
+    await tester.pumpAndSettle();
+    expect(changed, hasLength(1));
+    expect(changed.single.year, target.year);
+    expect(changed.single.month, target.month);
+    expect(changed.single.day, target.day);
   });
 }

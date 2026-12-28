@@ -30,10 +30,14 @@ class HomeTimeline extends StatefulWidget {
 
 class _HomeTimelineState extends State<HomeTimeline> {
   static const int _basePage = 10000;
+  static const double _headerHeight = 94;
 
   late final DateTime _anchor;
   late final PageController _controller;
   late DateTime _day;
+  bool _interactionActive = false;
+  int _resetToken = 0;
+  int _focusEpoch = 0;
 
   static DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
@@ -58,14 +62,15 @@ class _HomeTimelineState extends State<HomeTimeline> {
     final incoming = _dateOnly(widget.selectedDay);
     if (!_sameDate(incoming, _day)) {
       _day = incoming;
+      if (_sameDate(incoming, _dateOnly(DateTime.now()))) {
+        _focusEpoch++;
+      }
+      _resetToken++;
+      _interactionActive = false;
       final page = _basePage + incoming.difference(_anchor).inDays;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_controller.hasClients) return;
-        _controller.animateToPage(
-          page,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        );
+        _controller.jumpToPage(page);
       });
     }
   }
@@ -76,19 +81,35 @@ class _HomeTimelineState extends State<HomeTimeline> {
     super.dispose();
   }
 
+  void _cancelInteraction() {
+    if (!_interactionActive) return;
+    setState(() {
+      _interactionActive = false;
+      _resetToken++;
+    });
+  }
+
+  void _onInteractionChanged(bool active) {
+    if (_interactionActive == active) return;
+    setState(() => _interactionActive = active);
+  }
+
   void _goToDay(DateTime day) {
     Haptics.select();
     final target = _dateOnly(day);
     if (_sameDate(target, _day)) return;
+    final today = _sameDate(target, _dateOnly(DateTime.now()));
+    setState(() {
+      _day = target;
+      _resetToken++;
+      _interactionActive = false;
+      if (today) _focusEpoch++;
+    });
     widget.onDayChanged(target);
-    setState(() => _day = target);
     final page = _basePage + target.difference(_anchor).inDays;
     if (_controller.hasClients) {
-      _controller.animateToPage(
-        page,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      );
+      // 点哪天就立刻到哪天，不穿过中间几天。
+      _controller.jumpToPage(page);
     }
   }
 
@@ -167,81 +188,131 @@ class _HomeTimelineState extends State<HomeTimeline> {
       tr('日'),
     ];
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: Row(
-            children: [
-              Text(
-                tr('本周'),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${weekStart.month}.${weekStart.day} - '
-                '${weekStart.add(const Duration(days: 6)).month}.${weekStart.add(const Duration(days: 6)).day}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.inkTertiary,
-                ),
-              ),
+    final header = SizedBox(
+      height: _headerHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.page,
+              AppColors.page.withValues(alpha: 0.94),
+              AppColors.page.withValues(alpha: 0),
             ],
+            stops: const [0, 0.72, 1],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: _WeekdayCell(
-                    key: ValueKey(
-                        'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
-                    day: weekStart.add(Duration(days: i)),
-                    weekdayLabel: weekdayLabels[i],
-                    selected: _sameDate(weekStart.add(Duration(days: i)), _day),
-                    today: _sameDate(weekStart.add(Duration(days: i)), today),
-                    onTap: () {
-                      _goToDay(weekStart.add(Duration(days: i)));
-                    },
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _cancelInteraction,
+                child: Text(
+                  tr('本周'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
                   ),
                 ),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: _WeekdayCell(
+                        key: ValueKey(
+                            'home_day_${weekStart.add(Duration(days: i)).toIso8601String()}'),
+                        day: weekStart.add(Duration(days: i)),
+                        weekdayLabel: weekdayLabels[i],
+                        selected:
+                            _sameDate(weekStart.add(Duration(days: i)), _day),
+                        today:
+                            _sameDate(weekStart.add(Duration(days: i)), today),
+                        onTap: () {
+                          _goToDay(weekStart.add(Duration(days: i)));
+                        },
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 5),
             ],
           ),
         ),
-        const SizedBox(height: 6),
-        Expanded(
-          child: PageView.builder(
-            controller: _controller,
-            physics: const PageScrollPhysics(),
-            onPageChanged: (page) {
-              final day = _anchor.add(Duration(days: page - _basePage));
-              if (_sameDate(day, _day)) return;
-              setState(() => _day = day);
-              widget.onDayChanged(day);
-            },
-            itemBuilder: (context, page) {
-              final day = _anchor.add(Duration(days: page - _basePage));
-              final entries = _entries(day);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: CalendarTimelineView(
-                  day: day,
-                  tasks: entries,
-                  bottomPadding: contentBottomPadding(context),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+      ),
     );
+
+    return PopScope(
+      canPop: !_interactionActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancelInteraction();
+      },
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: PageView.builder(
+              controller: _controller,
+              physics: _interactionActive
+                  ? const NeverScrollableScrollPhysics()
+                  : const _DeliberatePageScrollPhysics(),
+              onPageChanged: (page) {
+                final day = _anchor.add(Duration(days: page - _basePage));
+                if (_sameDate(day, _day)) return;
+                setState(() {
+                  _resetToken++;
+                  _interactionActive = false;
+                  _day = day;
+                  if (_sameDate(day, _dateOnly(DateTime.now()))) {
+                    _focusEpoch++;
+                  }
+                });
+                widget.onDayChanged(day);
+              },
+              itemBuilder: (context, page) {
+                final day = _anchor.add(Duration(days: page - _basePage));
+                final entries = _entries(day);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: CalendarTimelineView(
+                    day: day,
+                    tasks: entries,
+                    topPadding: _headerHeight + 4,
+                    bottomPadding: contentBottomPadding(context),
+                    focusOnNow: _sameDate(day, today),
+                    focusEpoch: _focusEpoch,
+                    resetToken: _resetToken,
+                    onInteractionChanged: _onInteractionChanged,
+                  ),
+                );
+              },
+            ),
+          ),
+          Positioned(top: 0, left: 0, right: 0, child: header),
+        ],
+      ),
+    );
+  }
+}
+
+/// 左右切换要足够明显：先横向移动一段、再甩动才翻页，降低上下滚动时的误触。
+class _DeliberatePageScrollPhysics extends PageScrollPhysics {
+  const _DeliberatePageScrollPhysics({super.parent});
+
+  @override
+  double get dragStartDistanceMotionThreshold => 36;
+
+  @override
+  double get minFlingVelocity => 450;
+
+  @override
+  _DeliberatePageScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _DeliberatePageScrollPhysics(parent: buildParent(ancestor));
   }
 }
 
@@ -263,12 +334,9 @@ class _WeekdayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.priorityLow;
-    final ink = selected
-        ? AppColors.onInk
-        : today
-            ? accent
-            : AppColors.ink;
+    final ink = selected ? AppColors.onInk : AppColors.ink;
+    final todayBackground =
+        AppColors.inkTertiary.withValues(alpha: AppColors.isDark ? 0.24 : 0.14);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -279,7 +347,7 @@ class _WeekdayCell extends StatelessWidget {
           color: selected
               ? AppColors.ink
               : today
-                  ? accent.withValues(alpha: AppColors.isDark ? 0.22 : 0.12)
+                  ? todayBackground
                   : Colors.transparent,
           borderRadius: AppRadius.control,
         ),
@@ -309,7 +377,7 @@ class _WeekdayCell extends StatelessWidget {
                 width: 4,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: selected ? AppColors.onInk : accent,
+                  color: selected ? AppColors.onInk : AppColors.inkTertiary,
                   shape: BoxShape.circle,
                 ),
               )

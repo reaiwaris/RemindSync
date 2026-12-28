@@ -1301,17 +1301,10 @@ class _SettingsScreenState extends State<SettingsScreen>
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
-                Padding(
-                  padding:
-                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
-                  child: _buildHeader(),
-                ),
                 Expanded(
-                  child: ListView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20,
-                        bottomInset(context) + 28),
+                  child: SettingsPageContent(
+                    header: _buildHeader(),
+                    bottomPadding: bottomInset(context) + 28,
                     children: [
                       _buildDataCard(),
                       // 试用到期且曾经配置过同步：同步卡片整张不出现，但必须说清楚本机
@@ -2278,7 +2271,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('点开管理；展开“自定义提醒”可以添加，自定义项可删除。'),
+                  tr('点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。'),
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
@@ -4946,7 +4939,9 @@ class _ReminderPresetManagerSheetState
               20,
               12,
               20,
-              16 + MediaQuery.paddingOf(context).bottom,
+              16 +
+                  MediaQuery.paddingOf(context).bottom +
+                  MediaQuery.viewInsetsOf(context).bottom,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -5039,15 +5034,6 @@ class _ReminderPresetManagerSheetState
                     ),
                   ),
                 ),
-                Text(
-                  tr('自定义提醒'),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 8),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -5573,17 +5559,13 @@ class _SettingsSubPage extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               children: [
-                Padding(
-                  padding:
-                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
-                  child: SettingsPageHeader(
-                    title: title,
-                    subtitle: subtitle,
-                  ),
-                ),
                 Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(20, 10, 20, 20),
+                  child: SettingsPageContent(
+                    header: SettingsPageHeader(
+                      title: title,
+                      subtitle: subtitle,
+                    ),
+                    bottomPadding: 20,
                     children: [
                       ValueListenableBuilder<int>(
                         valueListenable: tick,

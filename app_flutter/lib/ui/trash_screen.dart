@@ -91,69 +91,82 @@ class _TrashScreenState extends State<TrashScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // 头部和「近期完成」逐行对齐：返回键单独一行，标题在它**下面**，
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
-              child: SettingsPageHeader(
-                backKey: const ValueKey('trash_back'),
-                title: tr('最近删除'),
-                subtitle: tr('删掉的任务留一天，随时可以要回来'),
-              ),
-            ),
-            const SizedBox(height: 14),
             Expanded(
-              child: _entries.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-                      child: EmptyState(
-                        title: tr('最近删除是空的'),
-                        hint: tr('删掉的任务会在这里留一天。'),
-                        icon: AppIcons.archiveBox,
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: EdgeInsets.fromLTRB(
-                          16, 4, 16, bottomInset(context) + 20),
-                      itemCount: _entries.length,
-                      separatorBuilder: (_, __) =>
-                          SizedBox(height: AppMetrics.listGap),
-                      itemBuilder: (context, index) {
-                        final entry = _entries[index];
-                        final task = entry.task;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding:
-                                  const EdgeInsets.only(left: 10, bottom: 4),
-                              child: Text(
-                                // 先标类型，再标还能留多久：任务和清单混在一起，
-                                // 一眼要能看出这条是什么、什么时候会消失。
-                                '${tr('任务')} · ${_left(entry.deletedAt)}',
-                                style: TextStyle(
-                                    fontSize: 12, color: AppColors.inkTertiary),
-                              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _entries.isEmpty
+                        ? Padding(
+                            padding: EdgeInsets.fromLTRB(
+                                20, settingsContentTop(context) + 24, 20, 32),
+                            child: EmptyState(
+                              title: tr('最近删除是空的'),
+                              hint: tr('删掉的任务会在这里留一天。'),
+                              icon: AppIcons.archiveBox,
                             ),
-                            if (task != null)
-                              TaskCard(
-                                task: task,
-                                // 左滑恢复：这是这一页唯一真正要做的事。
-                                leftActionIcon: AppIcons.undo,
-                                leftActionLabel: tr('恢复'),
-                                onLeftAction: () => _restore(entry),
-                                rightActionIcon: AppIcons.eye,
-                                rightActionLabel: tr('查看'),
-                                onRightAction: () => _open(task),
-                                onComplete: (_) {},
-                                onDelete: () {},
-                                onEdit: () {},
-                                // 最近删除里的卡只能恢复 / 查看，点一下不能
-                                // 触发完成（这里的任务本来就不该被改状态）。
-                                showCompleteBox: false,
-                              ),
-                          ],
-                        );
-                      },
-                    ),
+                          )
+                        : ListView.separated(
+                            padding: EdgeInsets.fromLTRB(
+                                16,
+                                settingsContentTop(context),
+                                16,
+                                bottomInset(context) + 20),
+                            itemCount: _entries.length,
+                            separatorBuilder: (_, __) =>
+                                SizedBox(height: AppMetrics.listGap),
+                            itemBuilder: (context, index) {
+                              final entry = _entries[index];
+                              final task = entry.task;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        left: 10, bottom: 4),
+                                    child: Text(
+                                      // 先标类型，再标还能留多久：任务和清单混在一起，
+                                      // 一眼要能看出这条是什么、什么时候会消失。
+                                      '${tr('任务')} · ${_left(entry.deletedAt)}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.inkTertiary),
+                                    ),
+                                  ),
+                                  if (task != null)
+                                    TaskCard(
+                                      task: task,
+                                      // 左滑恢复：这是这一页唯一真正要做的事。
+                                      leftActionIcon: AppIcons.undo,
+                                      leftActionLabel: tr('恢复'),
+                                      onLeftAction: () => _restore(entry),
+                                      rightActionIcon: AppIcons.eye,
+                                      rightActionLabel: tr('查看'),
+                                      onRightAction: () => _open(task),
+                                      onComplete: (_) {},
+                                      onDelete: () {},
+                                      onEdit: () {},
+                                      // 最近删除里的卡只能恢复 / 查看，点一下不能
+                                      // 触发完成（这里的任务本来就不该被改状态）。
+                                      showCompleteBox: false,
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: SettingsHeaderOverlay(
+                        child: SettingsPageHeader(
+                      backKey: const ValueKey('trash_back'),
+                      title: tr('最近删除'),
+                      subtitle: tr('删掉的任务留一天，随时可以要回来'),
+                    )),
+                  ),
+                ],
+              ),
             ),
             // 清空固定在页面最底部（在滚动区域之外）：列表再长，它也在原位。
             // 一条都没有时整块不出现——一个点不动的按钮比没有按钮更让人困惑。

@@ -1306,6 +1306,8 @@ const Map<String, String> ja = {
       'オンにすると、下部バーの左端のリストボタンを長押ししてホームをタイムラインに切り替え、タップで通常のホームに戻ります。既定はオフです。',
   '本周': '今週',
   '时间轴': 'タイムライン',
+  '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
+      'タップして管理。下部で数量と単位を選んで直接追加でき、カスタム項目は削除できます。',
 };
 
 /// Español
@@ -2701,6 +2703,8 @@ const Map<String, String> es = {
       'Si está activado, mantén pulsado el botón de lista de la barra inferior para convertir la página de inicio en línea de tiempo; toca el botón para volver al inicio normal. Desactivado por defecto.',
   '本周': 'Esta semana',
   '时间轴': 'Línea de tiempo',
+  '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
+      'Abre para gestionar; introduce una cantidad, elige una unidad y añade directamente desde abajo. Los tipos personalizados se pueden borrar.',
 };
 
 /// Français
@@ -4119,6 +4123,8 @@ const Map<String, String> fr = {
       'Si activé, appuyez longuement sur le bouton liste à gauche de la barre inférieure pour transformer l’accueil en chronologie ; touchez-le pour revenir à l’accueil normal. Désactivé par défaut.',
   '本周': 'Cette semaine',
   '时间轴': 'Chronologie',
+  '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
+      'Ouvrez pour gérer ; saisissez un montant, choisissez une unité et ajoutez directement en bas. Les types personnalisés peuvent être supprimés.',
 };
 
 /// Deutsch
@@ -5526,6 +5532,8 @@ const Map<String, String> de = {
       'Wenn aktiviert, die linke Listen-Schaltfläche der unteren Leiste lange drücken, um die Startseite in eine Zeitachse zu verwandeln; tippen zum Zurückkehren zur normalen Startseite. Standardmäßig aus.',
   '本周': 'Diese Woche',
   '时间轴': 'Zeitachse',
+  '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
+      'Zum Verwalten öffnen; Menge eingeben, Einheit wählen und unten direkt hinzufügen. Eigene Arten können gelöscht werden.',
 };
 
 /// 简体 → 繁体：只收「两边写法不同」的字。

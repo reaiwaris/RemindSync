@@ -101,26 +101,35 @@ class _RecentScreenState extends State<RecentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
-              child: SettingsPageHeader(
-                backKey: const ValueKey('recent_back'),
-                title: tr('近期完成'),
-                subtitle: tr('最近七天完成的任务'),
-              ),
-            ),
-            const SizedBox(height: 14),
             Expanded(
-              child: _tasks.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-                      child: EmptyState(
-                        title: tr('这七天还没有完成的任务'),
-                        hint: tr('做完一件事，它就会出现在这里。'),
-                        icon: AppIcons.archive,
-                      ),
-                    )
-                  : _list(),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _tasks.isEmpty
+                        ? Padding(
+                            padding: EdgeInsets.fromLTRB(
+                                20, settingsContentTop(context) + 24, 20, 32),
+                            child: EmptyState(
+                              title: tr('这七天还没有完成的任务'),
+                              hint: tr('做完一件事，它就会出现在这里。'),
+                              icon: AppIcons.archive,
+                            ),
+                          )
+                        : _list(),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: SettingsHeaderOverlay(
+                        child: SettingsPageHeader(
+                      backKey: const ValueKey('recent_back'),
+                      title: tr('近期完成'),
+                      subtitle: tr('最近七天完成的任务'),
+                    )),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -131,7 +140,8 @@ class _RecentScreenState extends State<RecentScreen> {
   Widget _list() {
     return ListView.separated(
       // 16dp 的左右留白跟其他列表一致；底部给系统手势条留出位置。
-      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset(context) + 20),
+      padding: EdgeInsets.fromLTRB(
+          16, settingsContentTop(context), 16, bottomInset(context) + 20),
       itemCount: _tasks.length,
       separatorBuilder: (_, __) => SizedBox(height: AppMetrics.listGap),
       itemBuilder: (context, index) {

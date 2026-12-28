@@ -713,5 +713,8 @@ final Map<String, String> settingsEn = {
   '首页时间轴': 'Home timeline',
   '开启后，长按底部栏左侧清单按钮，把首页切换为时间轴；点击清单按钮回到普通首页。默认关闭。':
       'When on, long-press the leftmost list button in the bottom bar to turn the home page into a timeline; tap the list button to return to the normal home. Off by default.',
-  '本周': 'This week', '时间轴': 'Timeline',
+  '本周': 'This week',
+  '时间轴': 'Timeline',
+  '点开管理；在底部填写数量、选择单位后可以直接添加，自定义项可删除。':
+      'Open to manage; enter an amount, choose a unit, and add directly from the bottom. Custom types can be deleted.',
 };

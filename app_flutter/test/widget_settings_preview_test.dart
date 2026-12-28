@@ -124,9 +124,6 @@ void main() {
     expect((icon.decoration as BoxDecoration).shape, BoxShape.circle);
     expect(find.text('便签自动伸出提醒'), findsOneWidget);
 
-    await tester
-        .ensureVisible(find.byKey(const ValueKey('quick_button_peek_switch')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('quick_button_peek_switch')));
     await tester.pumpAndSettle();
     expect(AppPrefs.quickButtonPeekEnabled, isFalse);

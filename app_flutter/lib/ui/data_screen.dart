@@ -55,148 +55,134 @@ class _DataScreenState extends State<DataScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 980),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: SettingsPageContent(
+              header: SettingsPageHeader(
+                backKey: const ValueKey('data_back'),
+                title: tr('统计'),
+                subtitle:
+                    tr('基于 {n} 条任务', args: {'n': '${widget.tasks.length}'}),
+              ),
+              bottomPadding: bottomInset(context) + 28,
               children: [
-                Padding(
-                  padding:
-                      EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 0),
-                  child: SettingsPageHeader(
-                    backKey: const ValueKey('data_back'),
-                    title: tr('统计'),
-                    subtitle:
-                        tr('基于 {n} 条任务', args: {'n': '${widget.tasks.length}'}),
+                // 「哪些提醒真的排上了」：以前挂在「设置 → 通知」里，那一页现在
+                // 只剩「允许通知 / 测试通知」两项，这个诊断入口挪到数据页。
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    Haptics.select();
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ScheduledRemindersPage(tasks: widget.tasks),
+                    ));
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: AppRadius.card,
+                    ),
+                    child: Row(
+                      children: [
+                        // 与设置页各行同一规格：22×22 图标、图标与文字间距 12。
+                        AppIcon(
+                          AppIcons.bell,
+                          size: SettingsMetrics.iconSize,
+                          color: AppColors.ink,
+                        ),
+                        const SizedBox(width: SettingsMetrics.iconGap),
+                        Expanded(
+                          child: Text(
+                            tr('已排好的提醒'),
+                            style:
+                                TextStyle(fontSize: 14.5, color: AppColors.ink),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 20, color: AppColors.inkTertiary),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(
-                        20, 0, 20, bottomInset(context) + 28),
+                // 先给结论：完成率、已完成、逾期三张并排的卡。
+                StatsFacts(facts: _facts(stats)),
+                const SizedBox(height: 16),
+                StatsSection(
+                  title: tr('状态分布'),
+                  subtitle: tr('完成、未完成与逾期各占多少'),
+                  child: StatsDonut(status: stats.status),
+                ),
+                const SizedBox(height: 16),
+                StatsSection(
+                  title: tr('每周哪天最勤快'),
+                  subtitle: tr('按完成的那一天算'),
+                  child: StatsBars(
+                    counts: stats.byWeekday,
+                    labels: [
+                      tr('一'),
+                      tr('二'),
+                      tr('三'),
+                      tr('四'),
+                      tr('五'),
+                      tr('六'),
+                      tr('日')
+                    ],
+                    color: AppColors.priorityLow,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                StatsSection(
+                  title: tr('完成热力图'),
+                  subtitle: tr('最近 12 周每天完成了多少'),
+                  child: StatsHeatmap(days: stats.heatmap),
+                ),
+                const SizedBox(height: 16),
+                StatsSection(
+                  title: tr('完成日历'),
+                  subtitle: tr('这个月每天完成了多少'),
+                  child: StatsCalendar(
+                    days: stats.calendar,
+                    month: DateTime(stats.now.year, stats.now.month),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                StatsSection(
+                  title: tr('待办按优先级'),
+                  subtitle: tr('还没做的任务各占多少'),
+                  child: Column(
                     children: [
-                      const SizedBox(height: 16),
-                      // 「哪些提醒真的排上了」：以前挂在「设置 → 通知」里，那一页现在
-                      // 只剩「允许通知 / 测试通知」两项，这个诊断入口挪到数据页。
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          Haptics.select();
-                          Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) =>
-                                ScheduledRemindersPage(tasks: widget.tasks),
-                          ));
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: AppRadius.card,
+                      for (final priority in Priority.values)
+                        StatsBarRow(
+                          label: _priorityLabel(priority),
+                          value: stats.byPriority[priority] ?? 0,
+                          max: stats.byPriority.values.fold<int>(
+                            1,
+                            (a, b) => a > b ? a : b,
                           ),
-                          child: Row(
-                            children: [
-                              // 与设置页各行同一规格：22×22 图标、图标与文字间距 12。
-                              AppIcon(
-                                AppIcons.bell,
-                                size: SettingsMetrics.iconSize,
-                                color: AppColors.ink,
-                              ),
-                              const SizedBox(width: SettingsMetrics.iconGap),
-                              Expanded(
-                                child: Text(
-                                  tr('已排好的提醒'),
-                                  style: TextStyle(
-                                      fontSize: 14.5, color: AppColors.ink),
-                                ),
-                              ),
-                              Icon(Icons.chevron_right_rounded,
-                                  size: 20, color: AppColors.inkTertiary),
-                            ],
-                          ),
+                          color: _priorityColor(priority),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      // 先给结论：完成率、已完成、逾期三张并排的卡。
-                      StatsFacts(facts: _facts(stats)),
-                      const SizedBox(height: 16),
-                      StatsSection(
-                        title: tr('状态分布'),
-                        subtitle: tr('完成、未完成与逾期各占多少'),
-                        child: StatsDonut(status: stats.status),
-                      ),
-                      const SizedBox(height: 16),
-                      StatsSection(
-                        title: tr('每周哪天最勤快'),
-                        subtitle: tr('按完成的那一天算'),
-                        child: StatsBars(
-                          counts: stats.byWeekday,
-                          labels: [
-                            tr('一'),
-                            tr('二'),
-                            tr('三'),
-                            tr('四'),
-                            tr('五'),
-                            tr('六'),
-                            tr('日')
-                          ],
-                          color: AppColors.priorityLow,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      StatsSection(
-                        title: tr('完成热力图'),
-                        subtitle: tr('最近 12 周每天完成了多少'),
-                        child: StatsHeatmap(days: stats.heatmap),
-                      ),
-                      const SizedBox(height: 16),
-                      StatsSection(
-                        title: tr('完成日历'),
-                        subtitle: tr('这个月每天完成了多少'),
-                        child: StatsCalendar(
-                          days: stats.calendar,
-                          month: DateTime(stats.now.year, stats.now.month),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      StatsSection(
-                        title: tr('待办按优先级'),
-                        subtitle: tr('还没做的任务各占多少'),
-                        child: Column(
-                          children: [
-                            for (final priority in Priority.values)
-                              StatsBarRow(
-                                label: _priorityLabel(priority),
-                                value: stats.byPriority[priority] ?? 0,
-                                max: stats.byPriority.values.fold<int>(
-                                  1,
-                                  (a, b) => a > b ? a : b,
-                                ),
-                                color: _priorityColor(priority),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (stats.byTag.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        StatsSection(
-                          title: tr('标签分布'),
-                          subtitle: tr('数量与完成率'),
-                          child: Column(
-                            children: [
-                              for (final entry in stats.byTag)
-                                StatsBarRow(
-                                  label: entry.tag,
-                                  value: entry.count,
-                                  max: stats.byTag.first.count,
-                                  color: AppColors.inkSecondary,
-                                  trailing: '${(entry.rate * 100).round()}%',
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
+                if (stats.byTag.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  StatsSection(
+                    title: tr('标签分布'),
+                    subtitle: tr('数量与完成率'),
+                    child: Column(
+                      children: [
+                        for (final entry in stats.byTag)
+                          StatsBarRow(
+                            label: entry.tag,
+                            value: entry.count,
+                            max: stats.byTag.first.count,
+                            color: AppColors.inkSecondary,
+                            trailing: '${(entry.rate * 100).round()}%',
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

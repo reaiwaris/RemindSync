@@ -82,15 +82,10 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 children: [
-                  Padding(
-                    padding:
-                        EdgeInsets.fromLTRB(20, topInset(context) + 6, 20, 2),
-                    child: _header(),
-                  ),
                   Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(20, topInset(context) + 6,
-                          20, bottomInset(context) + 28),
+                    child: SettingsPageContent(
+                      header: _header(),
+                      bottomPadding: bottomInset(context) + 28,
                       children: [
                         if (!allowed)
                           _licenseNotice()

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'theme.dart';
 import 'settings_page_header.dart';
@@ -29,42 +29,33 @@ class TextPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: SafeArea(
+        top: false,
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: SettingsPageContent(
+          header: SettingsPageHeader(
+            title: title,
+            subtitle: 'RemindSync',
+          ),
+          bottomPadding: 40,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
-              child: SettingsPageHeader(
-                title: title,
-                subtitle: 'RemindSync',
+            if (lead != null) ...[
+              Text(
+                lead!,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.75,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                children: [
-                  if (lead != null) ...[
-                    Text(
-                      lead!,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.75,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: AppGap.gapLg),
-                  ],
-                  Text(
-                    body,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.75,
-                      color: AppColors.inkSecondary,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: AppGap.gapLg),
+            ],
+            Text(
+              body,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.75,
+                color: AppColors.inkSecondary,
               ),
             ),
           ],

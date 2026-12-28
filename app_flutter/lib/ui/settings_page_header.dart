@@ -6,8 +6,9 @@ import 'theme.dart';
 
 /// 设置主页面和所有设置子页面共用的标题条。
 ///
-/// 布局固定为：左侧返回键 + 右侧大标题，标题下方小标题；整条无底色、无边框，
-/// 在页面顶部固定不随内容滚动。
+/// 布局固定为：左侧返回键 + 右侧大标题，标题下方小标题。标题条本身没有卡片
+/// 边框，只在页面顶部覆盖一层从页面色渐隐到透明的遮布，内容从下方滚过时能
+/// 看出上面还有内容。
 class SettingsPageHeader extends StatelessWidget {
   const SettingsPageHeader({
     super.key,
@@ -77,6 +78,92 @@ class SettingsPageHeader extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// 标题区高度（返回键边长）。
+double settingsHeaderSide(BuildContext context) =>
+    AppLayout.of(context).isTablet ? 44.0 : 42.0;
+
+/// 标题区从状态栏往下占的高度。
+double settingsHeaderTop(BuildContext context) => topInset(context) + 6;
+
+/// 内容在标题遮布下方开始的位置。
+double settingsContentTop(BuildContext context) =>
+    settingsHeaderTop(context) + settingsHeaderSide(context) + 4;
+
+/// 固定在顶部的渐变遮布：上实下透，下面是滚动内容，能看出上方仍有内容。
+class SettingsHeaderOverlay extends StatelessWidget {
+  const SettingsHeaderOverlay({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = settingsHeaderTop(context);
+    final side = settingsHeaderSide(context);
+    final ground = AppColors.page;
+    return SizedBox(
+      height: top + side + 14,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              ground,
+              ground.withValues(alpha: 0.94),
+              ground.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.82, 1],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, top, 20, 0),
+          child: Align(alignment: Alignment.topCenter, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// 所有设置页共用的滚动内容：标题遮布固定在顶部，列表内容从它下面滚过。
+class SettingsPageContent extends StatelessWidget {
+  const SettingsPageContent({
+    super.key,
+    required this.header,
+    required this.children,
+    this.bottomPadding,
+  });
+
+  final Widget header;
+  final List<Widget> children;
+  final double? bottomPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(
+              20,
+              settingsContentTop(context),
+              20,
+              bottomPadding ?? bottomInset(context) + 28,
+            ),
+            children: children,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SettingsHeaderOverlay(child: header),
+        ),
+      ],
     );
   }
 }
