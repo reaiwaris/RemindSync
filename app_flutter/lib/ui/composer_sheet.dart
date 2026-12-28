@@ -526,13 +526,12 @@ class _ComposerSheetState extends State<ComposerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // 快捷新增仍然抬到键盘上沿（正在打字，工具栏也在）。
-    // 编辑页的「开始/截止」和底部工具栏不跟着键盘走：它们留在屏幕原处，
-    // 键盘直接盖住下半段，避免时间范围跟着上下跳。
+    // 键盘顶上来的时候，内容整体抬到键盘上沿：标题还在，工具栏也还在。
+    // 编辑页的「时间范围」留在原处不跟着跳（见下面的 if 条件），
+    // 横线和它下方的工具栏照常跟键盘抬起，保存钮仍然点得到。
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final isTablet = AppLayout.of(context).isTablet;
-    final liftForKeyboard = !(widget.roomy && !isTablet);
-    final keyboardLift = liftForKeyboard ? keyboard : 0.0;
+    final keyboardLift = keyboard;
     final touch = isTablet ? 44.0 : 34.0;
 
     // 这张纸的最低高度（只有编辑已有任务时才要，见 [roomy]）。
@@ -546,7 +545,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     // 比例别取太大：多出来的高度是落在「写」和「按」之间的空当，取大了
     // 那块空当就变成一个洞（用户看到的是「中间空了一大块」）。
     final screen = MediaQuery.sizeOf(context).height;
-    final usable = (screen - keyboardLift).clamp(180.0, double.infinity);
+    final usable = (screen - keyboard).clamp(180.0, double.infinity);
     final minHeight = widget.roomy ? usable * 0.55 : 0.0;
 
     // 下限高度 + spaceBetween：纸矮的时候上下两块自然贴在一起；纸高的时候
@@ -650,7 +649,8 @@ class _ComposerSheetState extends State<ComposerSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.roomy)
+              // 输入内容时时间范围让位，不跟着键盘上跳；收起键盘后回到原处。
+              if (widget.roomy && keyboard == 0)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                   child: _timeRangeEditor(),
@@ -659,8 +659,12 @@ class _ComposerSheetState extends State<ComposerSheet> {
               // 以前两部分混在一块，标题、备注、按钮糊成一片。
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child:
-                    Divider(height: 1, thickness: 1, color: AppColors.divider),
+                child: Divider(
+                  key: const Key('composer_footer_divider'),
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.divider,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),

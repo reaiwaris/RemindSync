@@ -115,10 +115,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final nowBadge = tester.widget<Container>(
-      find.byKey(const ValueKey('timeline_now_label')),
+      find.byKey(const ValueKey('timeline_now_label_body')),
     );
     final decoration = nowBadge.decoration! as BoxDecoration;
-    expect(decoration.borderRadius, BorderRadius.circular(4));
+    expect(decoration.borderRadius, BorderRadius.circular(6));
     final nowText =
         tester.getRect(find.byKey(const ValueKey('timeline_now_text')));
     final hourText = tester.getRect(
@@ -193,11 +193,17 @@ void main() {
     expect(card.left, closeTo(48, 1));
     expect(card.width, closeTo(352, 1));
     expect(card.right, closeTo(400, 1));
+    // 卡片背景按 70% 浓度铺，不能透明到能看穿下面的整点线。
+    final body = tester.widget<Container>(
+      find.byKey(const ValueKey('timeline_card_body_solo')),
+    );
+    final fill = (body.decoration! as BoxDecoration).color!;
+    expect(fill.a, closeTo(0.70, 0.02));
     // 卡片顶边就落在 09:00 那条线上，不能往下偏。
     final hour = tester.getRect(
       find.byKey(const ValueKey('timeline_hour_9')),
     );
-    expect(card.top, closeTo(hour.top, 1));
+    expect(card.top, closeTo(hour.center.dy, 1));
   });
 
   testWidgets('two overlapping cards use the full width with an 8px gap',

@@ -279,16 +279,32 @@ void main() {
     final body = tester.getRect(find.byKey(const Key('composer_sheet_body')));
     expect(start.center.dy, greaterThan(body.center.dy));
   });
-  testWidgets('编辑页没有「时间范围」标题，键盘弹出时也不抬走时间', (tester) async {
+  testWidgets('编辑页没有「时间范围」标题；键盘弹起时横线和工具栏上抬、时间范围不跟着跳', (tester) async {
     usePhoneViewport(tester);
     await open(tester, asEditor: true);
     expect(find.text('时间范围'), findsNothing);
     final startFinder = find.byKey(const ValueKey('composer_start_time'));
-    final before = tester.getRect(startFinder);
+    final beforeStart = tester.getRect(startFinder);
+    final beforeLine = tester.getRect(
+      find.byKey(const Key('composer_footer_divider')),
+    );
+    final beforeSave = tester.getRect(find.byKey(const Key('composer_save')));
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    final after = tester.getRect(startFinder);
-    expect(after.top, closeTo(before.top, 1));
+    final afterLine = tester.getRect(
+      find.byKey(const Key('composer_footer_divider')),
+    );
+    final afterSave = tester.getRect(find.byKey(const Key('composer_save')));
+    expect(afterLine.top, lessThan(beforeLine.top - 40));
+    expect(afterSave.top, lessThan(beforeSave.top - 40));
+    // 时间范围在输入时让位；收起键盘后回到原来的位置。
+    expect(find.byKey(const ValueKey('composer_start_time')), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    final restoredStart = tester.getRect(
+      find.byKey(const ValueKey('composer_start_time')),
+    );
+    expect(restoredStart.top, closeTo(beforeStart.top, 1));
   });
 }

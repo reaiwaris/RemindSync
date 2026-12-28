@@ -297,7 +297,7 @@ class _HomeTimelineState extends State<HomeTimeline> {
                   child: CalendarTimelineView(
                     day: day,
                     tasks: entries,
-                    topPadding: _headerHeight + 4,
+                    topPadding: _headerHeight + 12,
                     bottomPadding: contentBottomPadding(context),
                     focusOnNow: _sameDate(day, today),
                     focusEpoch: _focusEpoch,

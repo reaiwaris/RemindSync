@@ -51,7 +51,7 @@ class CalendarTimelineView extends StatefulWidget {
     required this.day,
     required this.tasks,
     this.bottomPadding = 24,
-    this.topPadding = 4,
+    this.topPadding = 12,
     this.focusOnNow = false,
     this.focusEpoch = 0,
     this.focusTaskId,
@@ -88,6 +88,8 @@ class CalendarTimelineView extends StatefulWidget {
 class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   static const double _hourHeight = 72;
   static const double _labelWidth = 48;
+  static const double _hourLabelHeight = 16;
+  static const double _nowLabelHeight = 18;
   static const double _dayHeight = 24 * _hourHeight;
   static const double _snapMinutes = 15;
 
@@ -155,6 +157,9 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   }
 
   static int _minutesOf(DateTime time) => time.hour * 60 + time.minute;
+
+  static String _clockOf(DateTime time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
   static Color _priorityColor(Priority priority) => switch (priority) {
         Priority.high => AppColors.priorityHigh,
@@ -359,7 +364,7 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
 
     final now = DateTime.now();
     final isToday = _sameDay(widget.day, now);
-    final nowTop = isToday ? _minutesOf(now) / 60 * _hourHeight + 2 : null;
+    final nowTop = isToday ? _minutesOf(now) / 60 * _hourHeight : null;
     final accent = AppColors.overdueMark;
 
     return ListView(
@@ -416,71 +421,43 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
                   children: [
                     for (var hour = 0; hour < 24; hour++)
                       Positioned(
-                        left: 0,
+                        left: _labelWidth,
                         right: 0,
                         top: hour * _hourHeight,
-                        height: _hourHeight,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: _labelWidth,
-                              child: Text(
-                                '${hour.toString().padLeft(2, '0')}:00',
-                                key: ValueKey('timeline_hour_$hour'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.inkTertiary,
-                                ),
-                              ),
+                        child: Container(
+                          key: ValueKey('timeline_hour_line_$hour'),
+                          height: 1,
+                          color: AppColors.divider,
+                        ),
+                      ),
+                    for (var hour = 0; hour < 24; hour++)
+                      Positioned(
+                        left: 0,
+                        width: _labelWidth,
+                        top: hour * _hourHeight - _hourLabelHeight / 2,
+                        height: _hourLabelHeight,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${hour.toString().padLeft(2, '0')}:00',
+                            key: ValueKey('timeline_hour_$hour'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.inkTertiary,
                             ),
-                            Expanded(
-                              child: Container(
-                                height: 1,
-                                color: AppColors.divider,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     if (nowTop != null)
                       Positioned(
                         left: 0,
                         right: 0,
-                        top: nowTop,
+                        top: nowTop - _nowLabelHeight / 2,
+                        height: _nowLabelHeight,
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            SizedBox(
-                              width: _labelWidth - 8,
-                              height: 16,
-                              child: Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: Container(
-                                      key: const ValueKey('timeline_now_label'),
-                                      decoration: BoxDecoration(
-                                        color: accent,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    left: 0,
-                                    top: 0,
-                                    child: Text(
-                                      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-                                      key: const ValueKey('timeline_now_text'),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.onInk,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            _NowTimeTag(label: _clockOf(now), color: accent),
                             Expanded(
                               child: Container(
                                 key: const ValueKey('timeline_now_line'),
@@ -577,6 +554,90 @@ class _CalendarTimelineViewState extends State<CalendarTimelineView> {
   }
 }
 
+class _NowTimeTag extends StatelessWidget {
+  const _NowTimeTag({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const ValueKey('timeline_now_label'),
+      width: 40,
+      height: 18,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: Container(
+              key: const ValueKey('timeline_now_label_body'),
+              width: 36,
+              height: 18,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // 向右的小尖角：把标签和当前时间线接成一体，像参考图那样。
+          Positioned(
+            left: 35,
+            top: 5,
+            child: CustomPaint(
+              size: const Size(5, 8),
+              painter: _TagTailPainter(color),
+            ),
+          ),
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                key: const ValueKey('timeline_now_text'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.onInk,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TagTailPainter extends CustomPainter {
+  const _TagTailPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, size.height / 2)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TagTailPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _FlashOverlay extends StatelessWidget {
   const _FlashOverlay({required this.nonce, this.radius});
 
@@ -661,8 +722,8 @@ class _TimelineBlockCard extends StatelessWidget {
     final item = block.item;
     final task = item.task;
     final color = _CalendarTimelineViewState._priorityColor(task.priority);
-    final baseAlpha = AppColors.isDark ? 0.22 : 0.10;
-    final fillAlpha = selected ? (AppColors.isDark ? 0.40 : 0.22) : baseAlpha;
+    const baseAlpha = 0.70;
+    final fillAlpha = selected ? 0.82 : baseAlpha;
     final strong = task.strongReminder &&
         strongReminderAllowed &&
         PlatformCaps.supportsStrongReminder;
@@ -866,7 +927,7 @@ class _TimelineChip extends StatelessWidget {
             Container(
               padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: AppColors.isDark ? 0.22 : 0.10),
+                color: color.withValues(alpha: 0.70),
                 borderRadius: AppRadius.control,
                 border: Border.all(color: color, width: 1.1),
               ),
