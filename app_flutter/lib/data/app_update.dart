@@ -6,10 +6,30 @@ import 'package:http/http.dart' as http;
 
 import 'app_version.dart';
 
-/// Gitee release 里可以下载的安装包后缀。
+/// Release 里可以下载的安装包后缀。
 const String apkAssetSuffix = '.apk';
 
-/// Gitee 上这个仓库的最新 release 接口。
+/// 更新源。
+///
+/// 主站是 GitHub；国内网络无法访问 GitHub 时，自动回退到同仓库的 Gitee
+/// 镜像。两边发布的是同一套 tag / 同名 APK，用户不需要手动切换。
+enum UpdateSource { github, gitee }
+
+/// 默认优先顺序：GitHub 主站 → Gitee 国内镜像。
+const List<UpdateSource> defaultUpdateSources = [
+  UpdateSource.github,
+  UpdateSource.gitee,
+];
+
+/// GitHub 主站上的 release 列表 / 最新 release 接口。
+const String githubLatestReleaseApi =
+    'https://api.github.com/repos/reaiwaris/RemindSync/releases/latest';
+const String githubReleasesListApi =
+    'https://api.github.com/repos/reaiwaris/RemindSync/releases?per_page=30&page=1';
+const String githubReleasePageFallback =
+    'https://github.com/reaiwaris/RemindSync/releases';
+
+/// Gitee 国内镜像的 release 最新接口。
 const String latestReleaseApi =
     'https://gitee.com/api/v5/repos/warisablimit/RemindSync/releases/latest';
 
@@ -34,6 +54,10 @@ const Duration updateCheckTimeout = Duration(seconds: 12);
 /// 接口没给 `html_url` 时的兜底下载页（Gitee 的 release 列表）。
 const String releasePageFallback =
     'https://gitee.com/warisablimit/RemindSync/releases';
+
+/// GitHub 主站的超时比镜像短：连不上 GitHub 时尽快切到 Gitee，
+/// 不让国内用户陪着等满 12 秒。能访问 GitHub 的用户仍然先走 GitHub。
+const Duration githubUpdateTimeout = Duration(seconds: 5);
 
 /// Gitee release 接口里我们用到的两个字段。
 @immutable
@@ -193,7 +217,7 @@ int _numberPrefix(String raw) {
 ///
 /// 只返回界面真正需要的字段；字段缺失或格式不对时返回 null，由调用方当作
 /// 「检查失败」，绝不把异常抛到界面上。
-ReleaseInfo? parseLatestRelease(String body) {
+ReleaseInfo? parseLatestRelease(String body, {String fallbackPage = releasePageFallback}) {
   try {
     final decoded = jsonDecode(body);
     if (decoded is! Map) return null;
@@ -207,7 +231,7 @@ ReleaseInfo? parseLatestRelease(String body) {
     return ReleaseInfo(
       tagName: tag,
       version: version,
-      htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : releasePageFallback,
+      htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : fallbackPage,
       apkUrl: pickApkAssetUrl(decoded['assets']),
     );
   } on Object {
@@ -223,7 +247,7 @@ ReleaseInfo? parseLatestRelease(String body) {
 ///      时间倒序，和版本号大小无关）。
 ///
 /// 一个可用的都没有时返回 null，调用方回退到 `/releases/latest`。
-ReleaseInfo? parseBestAndroidRelease(String body) {
+ReleaseInfo? parseBestAndroidRelease(String body, {String fallbackPage = releasePageFallback}) {
   try {
     final decoded = jsonDecode(body);
     if (decoded is! List) return null;
@@ -241,7 +265,7 @@ ReleaseInfo? parseBestAndroidRelease(String body) {
       final info = ReleaseInfo(
         tagName: tag,
         version: version,
-        htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : releasePageFallback,
+        htmlUrl: _isHttpUrl(htmlUrl) ? htmlUrl : fallbackPage,
         apkUrl: apk,
       );
       if (best == null || isNewerVersion(info.version, best.version)) best = info;
@@ -282,47 +306,52 @@ bool _isHttpUrl(String value) {
       uri.host.isNotEmpty;
 }
 
-/// 请求 Gitee 最新 release，和本机版本比较。
+/// 请求一个更新源，和本机版本比较。
 ///
-/// 任何失败（无网、超时、非 200、JSON 不对）都返回 [UpdateStatus.failed]，
-/// 不抛异常——按钮点下去界面最坏也只是弹一句「检查失败，请稍后重试」。
-///
-/// [httpClient] 只给测试注入用；传 null 时自己建一个，并在结束时关掉。
-Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
-  final currentVersion = normalizeVersion(appVersion);
-  final client = httpClient ?? http.Client();
-  const headers = {
-    // 带上 UA：Gitee 前面的 CDN 会拦「一个 UA 都没有」的请求（浏览器和 curl
-    // 都自带一个，所以从电脑上试总是好的，手机上却可能被挡）。
-    'Accept': 'application/json',
-    'User-Agent': 'RemindSync/$appVersion (Android)',
-  };
+/// 先用「带 APK 的 release 列表」找 Android 最新版，找排序逻辑与 Gitee 相同；
+/// 列表接口不可用时才退回 `/releases/latest`。任何失败都返回 failed，不抛异常。
+Future<UpdateCheckResult> _checkSource({
+  required http.Client client,
+  required UpdateSource source,
+  required String currentVersion,
+  required Map<String, String> headers,
+  required Duration timeout,
+}) async {
+  final listApi = source == UpdateSource.github
+      ? githubReleasesListApi
+      : releasesListApi;
+  final latestApi = source == UpdateSource.github
+      ? githubLatestReleaseApi
+      : latestReleaseApi;
+  final fallbackPage = source == UpdateSource.github
+      ? githubReleasePageFallback
+      : releasePageFallback;
+
   try {
-    // 先按「带 APK 的最新版」找——桌面版的 release 再新也不会干扰。
-    // 这一步失败（网络抖动、列表接口变了）才退回 /releases/latest。
-    var response = await client
-        .get(Uri.parse(releasesListApi), headers: headers)
-        .timeout(updateCheckTimeout);
+    var response = await client.get(Uri.parse(listApi), headers: headers)
+        .timeout(timeout);
     ReleaseInfo? release;
     if (response.statusCode == 200) {
-      release = parseBestAndroidRelease(response.body);
+      release = parseBestAndroidRelease(
+        response.body,
+        fallbackPage: fallbackPage,
+      );
     }
     if (release == null) {
-      response = await client
-          .get(Uri.parse(latestReleaseApi), headers: headers)
-          .timeout(updateCheckTimeout);
+      response = await client.get(Uri.parse(latestApi), headers: headers)
+          .timeout(timeout);
       if (response.statusCode != 200) {
-        debugPrint('update check bad status: ${response.statusCode}');
+        debugPrint('update check bad status (${source.name}): ${response.statusCode}');
         return UpdateCheckResult.failed(
           currentVersion: currentVersion,
           failure: UpdateFailure.badStatus,
           statusCode: response.statusCode,
         );
       }
-      release = parseLatestRelease(response.body);
+      release = parseLatestRelease(response.body, fallbackPage: fallbackPage);
     }
     if (release == null) {
-      debugPrint('update check unparsable body (${response.body.length} chars)');
+      debugPrint('update check unparsable body (${source.name}, ${response.body.length} chars)');
       return UpdateCheckResult.failed(
         currentVersion: currentVersion,
         failure: UpdateFailure.badResponse,
@@ -341,18 +370,59 @@ Future<UpdateCheckResult> checkForUpdate({http.Client? httpClient}) async {
       latestVersion: release.version,
     );
   } on TimeoutException catch (error) {
-    debugPrint('update check timed out: $error');
+    debugPrint('update check timed out (${source.name}): $error');
     return UpdateCheckResult.failed(
       currentVersion: currentVersion,
       failure: UpdateFailure.timeout,
     );
   } on Object catch (error) {
-    // SocketException / HandshakeException / FormatException 都在这里收口。
-    debugPrint('update check failed: $error');
+    debugPrint('update check failed (${source.name}): $error');
     return UpdateCheckResult.failed(
       currentVersion: currentVersion,
       failure: UpdateFailure.offline,
     );
+  }
+}
+
+/// 检查更新：默认 GitHub 主站优先，失败后自动走 Gitee 国内镜像。
+///
+/// 每个源内部仍然先用 release 列表挑最大的 Android 版本，再退回 latest；
+/// 一个源失败（被墙、超时、接口 500、JSON 坏了）就换下一个源。**只有所有源
+/// 都失败时才返回 failed**，错误原因保留最后一个源的具体原因。
+///
+/// [sources] 只给测试和调试用；正常调用不传，就是 GitHub → Gitee。
+Future<UpdateCheckResult> checkForUpdate({
+  http.Client? httpClient,
+  List<UpdateSource> sources = defaultUpdateSources,
+}) async {
+  final currentVersion = normalizeVersion(appVersion);
+  if (sources.isEmpty) {
+    return UpdateCheckResult.failed(currentVersion: currentVersion);
+  }
+  final client = httpClient ?? http.Client();
+  const headers = {
+    // 带上 UA：Gitee 前面的 CDN 会拦「一个 UA 都没有」的请求；GitHub
+    // API 也要求有 User-Agent。
+    'Accept': 'application/json',
+    'User-Agent': 'RemindSync/$appVersion (Android)',
+  };
+  try {
+    UpdateCheckResult? lastFailure;
+    for (final source in sources) {
+      final result = await _checkSource(
+        client: client,
+        source: source,
+        currentVersion: currentVersion,
+        headers: headers,
+        timeout: source == UpdateSource.github
+            ? githubUpdateTimeout
+            : updateCheckTimeout,
+      );
+      if (result.status != UpdateStatus.failed) return result;
+      lastFailure = result;
+    }
+    return lastFailure ??
+        UpdateCheckResult.failed(currentVersion: currentVersion);
   } finally {
     if (httpClient == null) client.close();
   }

@@ -144,8 +144,12 @@ void main() {
   });
 
   group('checkForUpdate', () {
-    Future<UpdateCheckResult> run(MockClient client) =>
-        checkForUpdate(httpClient: client);
+    Future<UpdateCheckResult> run(MockClient client) => checkForUpdate(
+          httpClient: client,
+          // 下面这些用例验证的是 Gitee 镜像本身；默认顺序（GitHub → Gitee）
+          // 另有专门用例覆盖，避免两套断言互相干扰。
+          sources: const [UpdateSource.gitee],
+        );
 
     /// 桩：版本列表返回 [list]，`/releases/latest` 返回 [latest]（可为 null）。
     ///
@@ -175,10 +179,15 @@ void main() {
       });
     }
 
-    Map<String, Object?> releaseJson(String tag, {String? apk, bool desktop = false}) => {
+    Map<String, Object?> releaseJson(
+      String tag, {
+      String? apk,
+      bool desktop = false,
+      String repoBase = 'https://gitee.com/warisablimit/RemindSync',
+    }) =>
+        {
           'tag_name': tag,
-          'html_url':
-              'https://gitee.com/warisablimit/RemindSync/releases/tag/$tag',
+          'html_url': '$repoBase/releases/tag/$tag',
           'assets': [
             if (apk != null)
               {
@@ -189,7 +198,7 @@ void main() {
               {
                 'name': 'RemindSync-1.3.90-win-x64.zip.001',
                 'browser_download_url':
-                    'https://gitee.com/warisablimit/RemindSync/releases/download/v1.3.90/RemindSync-1.3.90-win-x64.zip.001',
+                    '$repoBase/releases/download/v1.3.90/RemindSync-1.3.90-win-x64.zip.001',
               },
           ],
         };
@@ -300,6 +309,77 @@ void main() {
       }));
       expect(seenUa, isNotNull);
       expect(seenUa, contains('RemindSync'));
+    });
+
+    test('默认源：GitHub 主站优先', () async {
+      const githubBase = 'https://github.com/reaiwaris/RemindSync';
+      const apkUrl =
+          '$githubBase/releases/download/v1.99.0/RemindSync-1.99.0-android.apk';
+      final requested = <String>[];
+      final client = MockClient((request) async {
+        final url = request.url.toString();
+        requested.add(url);
+        if (url == githubReleasesListApi) {
+          return http.Response(
+            jsonEncode([
+              releaseJson('v1.99.0', apk: apkUrl, repoBase: githubBase),
+            ]),
+            200,
+          );
+        }
+        return http.Response('unexpected $url', 500);
+      });
+
+      final result = await checkForUpdate(httpClient: client);
+
+      expect(requested.first, githubReleasesListApi);
+      expect(result.status, UpdateStatus.updateAvailable);
+      expect(result.latestVersion, '1.99.0');
+      expect(result.downloadUrl, '$githubBase/releases/tag/v1.99.0');
+      expect(result.apkUrl, apkUrl);
+    });
+
+    test('GitHub 不可用时自动回退到 Gitee 镜像', () async {
+      const apkUrl =
+          'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0-android.apk';
+      final client = MockClient((request) async {
+        final url = request.url.toString();
+        if (url.startsWith('https://api.github.com')) {
+          throw const SocketException('github blocked');
+        }
+        if (url == releasesListApi) {
+          return http.Response(jsonEncode([releaseJson('v1.99.0', apk: apkUrl)]), 200);
+        }
+        return http.Response('not found', 404);
+      });
+
+      final result = await checkForUpdate(httpClient: client);
+
+      expect(result.status, UpdateStatus.updateAvailable);
+      expect(result.latestVersion, '1.99.0');
+      expect(result.downloadUrl,
+          'https://gitee.com/warisablimit/RemindSync/releases/tag/v1.99.0');
+      expect(result.apkUrl, apkUrl);
+    });
+
+    test('GitHub 返回 500 时也回退到 Gitee 镜像', () async {
+      const apkUrl =
+          'https://gitee.com/warisablimit/RemindSync/releases/download/v1.99.0/RemindSync-1.99.0-android.apk';
+      final client = MockClient((request) async {
+        final url = request.url.toString();
+        if (url.startsWith('https://api.github.com')) {
+          return http.Response('rate limited', 403);
+        }
+        if (url == releasesListApi) {
+          return http.Response(jsonEncode([releaseJson('v1.99.0', apk: apkUrl)]), 200);
+        }
+        return http.Response('not found', 404);
+      });
+
+      final result = await checkForUpdate(httpClient: client);
+
+      expect(result.status, UpdateStatus.updateAvailable);
+      expect(result.apkUrl, apkUrl);
     });
 
     test('超时上限是 12 秒', () {
