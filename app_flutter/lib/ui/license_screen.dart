@@ -8,7 +8,6 @@ import '../data/license.dart';
 import '../data/media_bridge.dart';
 import '../data/platform_caps.dart';
 import '../l10n/app_locale.dart';
-import 'adaptive.dart';
 import 'haptics.dart';
 import 'license_card.dart';
 import 'theme.dart';
@@ -78,6 +77,9 @@ class LicenseScreen extends StatelessWidget {
                         _sectionLabel(tr('功能对比')),
                         const SizedBox(height: _gap),
                         const LicenseCompareTable(),
+                        // 已购买的人才会看到用户群卡片：功能和「已激活」保持一致，
+                        // 不把购买入口继续挂给已经买过的人。
+                        const _WhenLicensed(child: _QqGroupCard()),
                         // 下面这三块只在**还没激活**时出现。
                         //
                         // 已经买过的人再看到「输入激活码」和「购买说明」，实际体验是
@@ -140,6 +142,85 @@ class _WhenUnlicensed extends StatelessWidget {
         if (licensed) return const SizedBox.shrink();
         return child;
       },
+    );
+  }
+}
+
+/// 只在**已经买过**时出现的一块。
+///
+/// 跟 [_WhenUnlicensed] 是同一套授权状态判断，但反过来：用户群只给已激活的
+/// 用户看。试用期、试用结束都不显示，避免把只在购买后才有的入口提前露出来。
+class _WhenLicensed extends StatelessWidget {
+  const _WhenLicensed({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: LicenseStore.instance,
+      builder: (context, _) {
+        final licensed =
+            LicenseStore.instance.entitlement == Entitlement.licensed;
+        if (!licensed) return const SizedBox.shrink();
+        // 上边距挂在自己身上：没激活时整块消失，也不会留下空档。
+        return Padding(
+          padding: const EdgeInsets.only(top: _gap),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// 已购买用户群卡片：扫码进群 / 用群号查找。
+///
+/// 卡片图片由作者提供，内容已经在图里说明清楚，这里只负责：
+///  * 只渲染已激活用户看得到的版本；
+///  * 手机窄屏也能完整显示，不裁掉二维码；
+///  * 贴图失败时仍留一个群号兜底。
+class _QqGroupCard extends StatelessWidget {
+  const _QqGroupCard();
+
+  static const String _asset = 'assets/images/qq-group.png';
+  static const String _groupNumber = '1138620784';
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.surfaceBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: AspectRatio(
+            aspectRatio: 3 / 2,
+            child: Image.asset(
+              _asset,
+              key: const ValueKey('license_qq_group_card'),
+              fit: BoxFit.contain,
+              semanticLabel: 'RemindSync user group, QQ group $_groupNumber',
+              errorBuilder: (context, error, stackTrace) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+                color: Colors.white,
+                alignment: Alignment.center,
+                child: const Text(
+                  'QQ 1138620784',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

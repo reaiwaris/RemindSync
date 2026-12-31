@@ -357,6 +357,39 @@ void main() {
     expect(find.text('粘贴激活码（RSYNC1.…）'), findsOneWidget);
   });
 
+  testWidgets('已购买：功能对比下方出现用户群卡片', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.licensed,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const ValueKey('license_qq_group_card'));
+    expect(card, findsOneWidget);
+    final tableRect = tester.getRect(find.byType(LicenseCompareTable));
+    final cardRect = tester.getRect(card);
+    expect(cardRect.top, greaterThan(tableRect.bottom));
+  });
+
+  testWidgets('试用期：不显示已购买用户群卡片', (tester) async {
+    usePhoneViewport(tester);
+    LicenseStore.instance.debugSetAccess(
+      entitlement: Entitlement.trial,
+      enforced: true,
+    );
+
+    await tester.pumpWidget(buildLicensePage());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('license_qq_group_card')),
+      findsNothing,
+    );
+  });
+
   testWidgets('页面最下面那三条说明都在', (tester) async {
     usePhoneViewport(tester);
     LicenseStore.instance.debugSetAccess(
